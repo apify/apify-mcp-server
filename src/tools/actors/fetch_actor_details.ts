@@ -319,8 +319,6 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
 
     const nextStep = buildMcpServerNextStep(details, loadedToolNames, loadedActorIds);
 
-    // Some MCP clients only read text content, while others only read structured content. The JSON
-    // mirror in content[0] serves the first; repeating the data as prose would double the response.
     const { texts, structuredContent } = buildActorDetailsTextResponse({
         details,
         output: resolvedOutput,
