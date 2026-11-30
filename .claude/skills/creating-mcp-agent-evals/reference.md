@@ -43,13 +43,13 @@ One object in the JSON array of `evals/cases/<tier>/<tool-or-family>.json`, keys
 }
 ```
 
-- Keep the cases of a file sorted by id. `pnpm run test:unit` (`tests/unit/evals.cases.test.ts`) checks the files: valid cases, the right file for each id, only tools and categories that exist.
+- `pnpm run test:unit` (`tests/unit/evals.cases.test.ts`) checks the files: valid cases, the right file for each id, only tools and categories that exist.
 - `{{uniq}}` in `query` and `reference` is replaced by the runner with `<runId>-n<runId length>-t<trial>r<attempt>`; put it in both or neither, and keep the static part of the name at 34 characters or fewer (63-char platform cap). Not substituted in `expectedArgs`.
 - A case is strict-validated (`langfuse/dataset.ts`): unknown keys fail the run before LLM spend. Knobs: `category`, `kind`, `expectedTools`, `expectedArgs`, `expectedErrors`, `maxTurns`, `tools`, `failTools`, `mcpToolsOnly`.
 - `category` = tool under test (what `--category` filters); difficulty goes in the id's `<slug>` half.
 - `kind: "agent"` requires `reference` (multi-turn, judged, `expectedErrors`/`failTools`/`maxTurns` apply); `kind: "tool-call"` requires a non-empty `expectedTools` instead, and rejects `reference`, `expectedErrors`, `failTools`, and `maxTurns` (turns are fixed at 2). `expectedArgs` (optional, `kind: "tool-call"` only): a flat object, every key deep-equals the captured call's same key, unlisted keys ignored — use it to pin an argument the tool-name check alone would miss (e.g. a resolved vs. guessed Actor slug). Only pin `expectedArgs` when `expectedTools` names a single tool, or when every tool it lists shares the pinned keys with the same expected values — a flat object can't apply differently per tool. `pr/call-actor/rag-web-browser` is the example: `apify/rag-web-browser` resolves to either the generic `call-actor` tool (`{actor, input}`) or, when the session selects the Actor, its `apify--rag-web-browser` Server Actor tool (`{method, path, query}`), two incompatible argument shapes, so that item lists both tools in `expectedTools` and carries no `expectedArgs`.
 - A `kind: "agent"` case that provokes an error on purpose sets `expectedErrors: ["<tool-name>", ...]` — the tool(s) allowed to fail on that item; there is no run-wide error-tolerance flag.
-- `mcpToolsOnly: true` on a `kind: "tool-call"` item drops Claude Code's built-ins for that item alone (OR-ed with the run-wide `--mcp-tools-only`) — use it when a case must isolate MCP-vs-MCP tool choice, or when the built-in's own tool-search meta-tool (`ToolSearch`) would otherwise be a false first capture.
+- `mcpToolsOnly` has no effect (the agent never gets Claude Code's built-ins); it is still accepted so older cases parse.
 - The id carries its tier as the first segment: `pr/<tool>/<slug>` (e.g. `pr/search-actors/flight-data-booking-sites`) or `merge/<family>/<slug>` (e.g. `merge/tasks/chain-hard-1`), where the middle segment is the tool or the coarse family (`mcp-agent`, `tasks`, `web-fetch`, `web-selection`), distinct from the fine-grained `category` above. Filter one family with `--id '^merge/<family>/'`.
 - Retire a case by deleting it from its file.
 - `maxTurns` guide: single tool 6–8, create+verify 10, chains 12–18. Budget for the longest path the reference permits (explore → decline → fallback), not the happy path; Actor-run cases need headroom for a poll cycle when the run outlives the wait cap.
@@ -77,9 +77,40 @@ Working preamble for CLI calls:
 cd /tmp && export $(grep -E '^LANGFUSE' <repo>/.env | xargs) && export LANGFUSE_HOST="$LANGFUSE_BASE_URL"
 ```
 
+The edit loop per case: edit the case file → re-run just that case with `--id '<substring-regex>'` → read the transcript.
+
+Read failing transcripts (judge reason + per-turn tool calls). `--from-start-time` is **required**;
+the item's `output` field is a JSON **string** — pipe through `fromjson`:
+
 ```bash
-npx -y langfuse-cli api traces list --json                  # read traces and scores of a run; cases are not stored in Langfuse
+npx -y langfuse-cli api experiment-items list \
+  --experiment-name "<runName from console>" --from-start-time "<ISO>" --fields core,io --all --json \
+  | jq -r '.body.data[] | (.output | fromjson) as $o | $o.id + " " + $o.judgeResult.verdict + "\n"
+      + ([$o.transcript[] | to_entries[] | "  " + .key + ": " + (.value | tostring | .[0:300])] | join("\n"))'
 ```
+
+Sweep for unexpected errors after a run. Read this on `kind: "agent"` items only: an
+agent run with no `expectedErrors` items must contribute zero rows, but every passing
+`kind: "tool-call"` trial produces one ERROR span by design (the deny-all hook refuses the
+call it is measuring), and tool-call items cannot declare `expectedErrors`.
+
+```bash
+npx -y langfuse-cli api observations list --level ERROR \
+  --from-start-time "<run start ISO>" --fields core,basic,io --limit 100
+```
+
+## API probe pattern (before writing platform-dependent cases)
+
+Throwaway script in `evals/scripts/probe_*_tmp.ts`, run with `pnpm exec tsx`, **delete after use**. Probe with the real `apify-client` exactly what the case will depend on: required fields, uniqueness errors, publish requirements, length limits, secret handling. Capture exact error messages and `type` slugs — references can require the agent to react to them (tool errors include `(API error type: <slug>)`). For live-web cases, probe the exact target URL and verify the fetched *content* supports the premise (status, body, the fact the answer needs) — and prefer stable hosts (rfc-editor.org, example.com) over flaky ones (httpbin.org 503s regularly) wherever content is the deliverable.
+
+```ts
+import 'dotenv/config';
+import { ApifyClient } from 'apify-client';
+const client = new ApifyClient({ token: process.env.APIFY_TOKEN });
+// create the thing the case assumes, read it back, print the error/shape, delete it
+```
+
+## Fixtures script pattern
 
 One script for every stateful family, `evals/scripts/fixtures.ts` (`pnpm run evals:mcp-agent:fixtures`): sweep leftovers, then create each permanent fixture if missing and **reset its mutable state** every run (an eval agent may have mutated it). A new stateful family adds its sweep and fixture there.
 

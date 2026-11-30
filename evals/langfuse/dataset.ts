@@ -1,7 +1,7 @@
 /**
  * Langfuse dataset mapping for MCP agent evaluations.
  *
- * The dataset is the source of truth and nothing here writes to it. An item's
+ * Nothing here writes to a dataset. An item's
  * `input.query` is the agent prompt, `expectedOutput` is what the judge scores against,
  * and `metadata` carries the harness knobs.
  */
@@ -10,8 +10,7 @@ import type { LangfuseClient } from '@langfuse/client';
 import { z } from 'zod';
 
 /**
- * The tool-call items that gate PRs, and the CLI's default. The judged agent items live in
- * `mcp-server-evals-merge`, selected with `--dataset`.
+ * The default dataset of `evals:mcp-agent:export-dataset`.
  */
 export const MCP_AGENT_PR_DATASET_NAME = 'mcp-server-evals-pr';
 
@@ -146,7 +145,7 @@ export type McpAgentTestCase = z.infer<typeof McpAgentMetadataValidator> & {
 export type McpAgentCase = McpAgentTestCase & { item: DatasetItem };
 
 /**
- * Validate a dataset item before anything depends on its shape. It is UI-editable JSON,
+ * Validate a dataset item before anything depends on its shape. It is hand-edited JSON (a case file or a dataset item),
  * so an unchecked cast would surface as a TypeError mid-run, after LLM spend.
  */
 export function parseMcpAgentItem(item: unknown): McpAgentItem {
@@ -178,7 +177,7 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),
         // metadata.iteration is runner-injected, never hand-authored in the dataset: left out
-        // here so the committed snapshot (built from toMcpAgentTestCase) stays byte-stable.
+        // here so the exported snapshot stays byte-stable.
     };
 }
 

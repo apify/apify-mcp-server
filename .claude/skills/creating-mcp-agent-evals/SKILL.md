@@ -9,7 +9,7 @@ description: Use when adding Langfuse MCP agent evals for a tool family of the A
 
 Build a small, calibrated Langfuse eval suite for one tool family (tasks, storage, runs, …), then use its failures to fix the tools. Core principle: **evals are designed from user intent, never from tool descriptions** — the eval defines what should work; descriptions get fixed afterward to make naive agents pass it.
 
-Commands, item shapes, probe patterns, and sweep queries: [reference.md](reference.md).
+Commands, case shape, probe patterns, and sweep queries: [reference.md](reference.md).
 
 ## The flow
 
@@ -26,7 +26,7 @@ Commands, item shapes, probe patterns, and sweep queries: [reference.md](referen
 | Suspect | Symptoms | Fix |
 |---|---|---|
 | **The case** | Query references context the agent can't obtain ("my usual setup"); input violates the actor's schema; the smart model's "wrong" behavior is actually defensible | Rewrite query self-contained; give round trips a purpose ("confirm it's live, then take it down") |
-| **The judge/reference** | Agent did the right thing, reference demands the impossible (e.g. echo values the tool never returns) | Reword `expectedOutput`; it must only require what's observable (judge sees tool calls + args + final text, never tool results) |
+| **The judge/reference** | Agent did the right thing, reference demands the impossible (e.g. echo values the tool never returns) | Reword `reference`; it must only require what's observable (judge sees tool calls + args + final text, never tool results) |
 | **The product** | The tool cannot satisfy a natural user request by design | Surface as a decision, don't silently adjust the case or the tool |
 | **The description/output** | Naive model stalls to ask, guesses instead of using a discovery tool, hallucinates from an ambiguously named field | Output nudge first, description second; rename fields whose names invite misreading |
 | **The world** | The live target page is down, changed, or empty (a 503 outage, a profile with zero posts) — the agent behaved correctly | Move content-bearing cases to stable hosts; where HTTP behavior IS the axis, make the reference outage-tolerant (a truthfully reported upstream error is a PASS path) |
@@ -44,7 +44,7 @@ Always read the transcript before assigning blame. The judge's one-liner is a hi
 - **Tool-call cases must accept every defensible answer.** `expectedTools` is a list and the scorer passes on any member, so when a second tool legitimately serves the target (an Apify docs URL when `fetch-apify-docs` is loaded), name both rather than failing defensible behavior. Prefer targets where only the tool under test fits; where that is impossible, widen the list and skip `expectedArgs`, whose keys must hold for whichever tool the model picks.
 - **Probe the target, not just the mechanism.** For live-web cases, fetch the exact URL at authoring time and check the *content* supports the premise (a probed-working scraper still returned nothing for a profile that turned out to have zero posts).
 - **State is account-global.** `eval-` prefixed resource names; every name a case creates carries `{{uniq}}` in the query **and** the reference, which the runner resolves to `<runId>-n<runId length>-t<trial>r<attempt>` (a fresh name per retry attempt). A fixtures script seeds, resets and sweeps: `--run-id` deletes only the finished run's names; without it, the seed sweep deletes `eval-*` leftovers older than 6 hours. Each conversation is self-contained (create → act → clean up), with one permanent read-only fixture for pure "get" cases. Deterministic platform facts belong in the integration suite, not in judged items.
-- **A case id must be unique across both tiers**, and its first two segments are its directory and file. Results in Langfuse are matched by id (`metadata.caseId`), so renaming a case starts a new history.
+- **A case id's first two segments are its directory and file.** Langfuse matches results by id (`metadata.caseId`), so renaming a case starts a new history.
 
 ## Red flags — stop and rethink
 

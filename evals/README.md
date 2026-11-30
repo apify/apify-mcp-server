@@ -41,24 +41,24 @@ pnpm run build
 pnpm run evals:mcp-agent
 ```
 
-Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
+Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory (default `evals/cases/pr`), `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
-`--cases <dir>` runs the cases from the `*.json` files in a directory; without it a run uses `evals/cases/pr`. `--dataset <name>` runs a Langfuse dataset instead and cannot be combined with `--cases`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
+`--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`. A run from `evals/cases/<tier>` is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`.
 
 ### Two tiers: kind, id scheme, and expectedErrors
 
-Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`, and a case sits in the file named after the middle segment, for example `evals/cases/merge/tasks.json`.
+Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
 
 - `kind`: what the item asserts.
   - `"tool-call"`: only the first tool call the agent attempts, by name and optionally
     arguments. No judge, nothing executes - see "Tool-call mode" below.
   - `"agent"`: the agent runs to completion and an LLM judge scores the result against the
-    item's `reference`/`expectedOutput`.
+    case's `reference`.
 - `expectedErrors` (optional, `kind: "agent"` only): tool names allowed to fail on this item
   without failing the zero-tool-error gate below. The gate exempts only the named tools; any
   other tool's failure still fails the item.
 
-The ID family is separate from the fine-grained `metadata.category` used by `--category`. Filter a family with `--id`, for example `--cases evals/cases/merge --id '^merge/tasks/'`.
+The ID family is separate from the fine-grained `category` used by `--category`. Filter a family with `--id`, for example `--cases evals/cases/merge --id '^merge/tasks/'`.
 
 Agent items fail on any unexpected tool error, even with a passing judgment. `expectedErrors` exempts only its listed server tools; built-ins and injected `failTools` do not count.
 
@@ -196,7 +196,7 @@ agent and the judge; `attempt` is `1`, or `2` on the transient-failure retry. Ke
 
 Substitute both or neither — a marker in the query alone makes the judge demand a name the agent never
 used. An unmarked item keeps colliding exactly as before, so the fix is per item, not automatic.
-`metadata.expectedArgs` is never substituted.
+`expectedArgs` is never substituted.
 
 `--run-id` overrides the generated id (lowercase letters, digits and dashes, at most 18 characters); CI passes
 `<github.run_id>-<github.run_attempt>` to the run and to its teardown step. A run prints its id and its
@@ -214,12 +214,11 @@ teardown command when it finishes:
 
 ### Adding or changing a case
 
-1. Edit the file named after the middle segment of the case id, `evals/cases/<tier>/<tool-or-family>.json`, or add that file. The fields are listed under [Test case format](#test-case-format). Keep the cases of a file sorted by id.
-2. Run `pnpm run test:unit`. `tests/unit/evals.cases.test.ts` checks that every case is valid, sits in the right file, and names only tools and categories that exist. A helper tool gets its first case: remove it from `HELPER_TOOLS_WITHOUT_CASES` in that test.
+1. Edit the file named after the middle segment of the case id, `evals/cases/<tier>/<tool-or-family>.json`, or add that file. The fields are listed under [Test case format](#test-case-format).
+2. Run `pnpm run test:unit`. `tests/unit/evals.cases.test.ts` checks that every case is valid, sits in the right file, and names only tools and categories that exist. If a pr case is the first to expect a helper tool, remove that tool from `HELPER_TOOLS_WITHOUT_CASES` in that test; the test fails until you do.
 3. Run the case: `pnpm run evals:mcp-agent -- --cases evals/cases/<tier> --id '^<case id>$'`.
-4. Say in the PR which cases you added or changed and why.
 
-To retire a case, delete it. Git history keeps it.
+To retire a case, delete it.
 
 ---
 
@@ -232,9 +231,9 @@ To retire a case, delete it. Git history keeps it.
 **Why:**
 - A case change is reviewed in the same PR as the code change it belongs to. With the cases in Langfuse, reviewers could not see them, and a case edit took effect on master and on every open PR at once
 - A branch runs its own cases, and reverting a commit restores the cases it had
-- The item validator runs on every case before any LLM spend, and a unit test checks the files without a Langfuse key
+- A unit test checks the files without a Langfuse key
 
-`--dataset <name>` still runs a hosted Langfuse dataset. It is for cases that cannot be public, such as cases derived from production traces. The datasets `mcp-server-evals-pr` and `mcp-server-evals-merge` hold the cases as they were when they moved to Git; nothing updates them.
+`--dataset <name>` still runs a hosted Langfuse dataset. The datasets `mcp-server-evals-pr` and `mcp-server-evals-merge` hold the cases as they were when they moved to Git; nothing updates them.
 
 **Trade-off:** a run from files is not a Langfuse dataset run, so Langfuse does not list a case's results across runs under a dataset. The case id is in each item's `metadata.caseId`.
 
@@ -376,7 +375,7 @@ Both entry points fail fast (before any test runs) listing every missing variabl
 Results are recorded in Langfuse, not to a local file. Each run:
 
 - **Reads the cases** of `evals/cases/pr` (`--cases evals/cases/merge` for the merge set, or `--dataset <name>` for a hosted dataset) and matches them against `--id`/`--category`.
-- **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, judgeModel, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, commit, branch, tier }`. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
+- **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, judgeModel, judgeProvider, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, runId }`, plus `commit`, `branch` and `tier` for a run from files. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
 - **Traces** every item as one trace. Its root output is the judge verdict (agent items) or the first-attempted-call comment (tool-call items) plus the agent's narration, thinking, and tool names; nested under it are an `agent` span (prompt in, final answer out), a generation carrying the run's tokens and cost, one span per tool call (arguments in, result out, `ERROR` when the call failed or was denied), and - agent items only - a generation for the judge call. See design decision 9.
 - **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` alone (`1`/`0`, comment names the captured call and the verdict).
 - **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped.
@@ -390,8 +389,7 @@ To read scores outside the UI, call `GET /api/public/v3/scores?name=<score>&fiel
 ### Test case format
 
 A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<family>/<slug>` (see
-"Two tiers: kind, id scheme, and expectedErrors" above). Write the fields in this key order, which is
-also what `evals:mcp-agent:export-dataset` writes for a hosted dataset:
+"Two tiers: kind, id scheme, and expectedErrors" above). Write the fields in this key order:
 
 ```json
 [
@@ -433,7 +431,7 @@ also what `evals:mcp-agent:export-dataset` writes for a hosted dataset:
 **Optional:**
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
 - `expectedArgs` - `kind: "tool-call"` only: a flat object; every key in it must deep-equal the same key of the captured call's arguments, keys not listed are ignored. Omit for a name-only check
-- `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Tool-call mode" above and the "Two tiers" section). Not accepted on `kind: "tool-call"`
+- `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Two tiers: kind, id scheme, and expectedErrors"). Not accepted on `kind: "tool-call"`
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
