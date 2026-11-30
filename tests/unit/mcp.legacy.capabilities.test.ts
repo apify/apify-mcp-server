@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { InitializeRequest, InitializeResult } from '@modelcontextprotocol/sdk/types.js';
-import { ErrorCode, GetPromptResultSchema, ListPromptsResultSchema } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
 
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
@@ -52,19 +52,17 @@ describe('LegacyMcpServer capabilities', () => {
         });
     });
 
-    // A raw request: the SDK client sends it although the server declared no prompts.
     it('answers prompts/list and prompts/get with method not found when the host has no prompts', async () => {
         await withServer(async (server) => {
+            // The v1 client sends prompt requests without checking the server's capabilities.
             const client = new Client({ name: 'test-client', version: '1.0.0' });
             const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
             await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
 
-            await expect(
-                client.request({ method: 'prompts/list', params: {} }, ListPromptsResultSchema),
-            ).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
-            await expect(
-                client.request({ method: 'prompts/get', params: { name: 'greet' } }, GetPromptResultSchema),
-            ).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
+            await expect(client.listPrompts()).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
+            await expect(client.getPrompt({ name: 'greet' })).rejects.toMatchObject({
+                code: ErrorCode.MethodNotFound,
+            });
             await client.close();
         });
     });
