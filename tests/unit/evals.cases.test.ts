@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readCaseFiles } from '../../evals/runner/case_files.js';
 import { defaults, HELPER_TOOLS, RAG_WEB_BROWSER } from '../../src/const.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
+import { CATEGORY_NAME_SET } from '../../src/tools/index.js';
 
 const CASES_DIR = path.resolve(import.meta.dirname, '../../evals/cases');
 const TIERS = ['pr', 'merge'];
@@ -39,7 +40,6 @@ const HELPER_TOOLS_WITHOUT_CASES: string[] = [
 
 // readCaseFiles() validates every case and rejects an id repeated within a tier.
 const casesByTier = Object.fromEntries(TIERS.map((tier) => [tier, readCaseFiles(path.join(CASES_DIR, tier))]));
-const expectedTools = new Set(casesByTier.pr.flatMap((testCase) => testCase.expectedTools ?? []));
 
 describe('the eval case files', () => {
     it.each(TIERS)('keep every %s case in the file named after the second segment of its id', (tier) => {
@@ -51,17 +51,27 @@ describe('the eval case files', () => {
         }
     });
 
-    // A renamed or removed tool would otherwise leave a case that can never pass.
-    it('expect only tools that exist', () => {
+    // A renamed or removed tool would otherwise leave a case that can never pass. The server
+    // drops a retired `tools` selector without an error, so the case would run without its tools.
+    it('reference only tools and categories that exist', () => {
         const toolNames = new Set<string>([
             ...Object.values(HELPER_TOOLS),
             // Not a default tool any more, but cases still accept it next to the default web tools.
             ...[RAG_WEB_BROWSER, ...defaults.actors].map(actorNameToToolName),
         ]);
-        expect([...expectedTools].filter((name) => !toolNames.has(name))).toEqual([]);
+        const cases = Object.values(casesByTier).flat();
+        const toolReferences = cases.flatMap((testCase) => [
+            ...(testCase.expectedTools ?? []),
+            ...(testCase.expectedErrors ?? []),
+            ...(testCase.failTools ?? []),
+        ]);
+        const selectors = cases.flatMap((testCase) => testCase.tools ?? []);
+        expect(toolReferences.filter((name) => !toolNames.has(name))).toEqual([]);
+        expect(selectors.filter((name) => !toolNames.has(name) && !CATEGORY_NAME_SET.has(name))).toEqual([]);
     });
 
     it('cover every helper tool, except the listed ones', () => {
+        const expectedTools = new Set(casesByTier.pr.flatMap((testCase) => testCase.expectedTools ?? []));
         const withoutCases = Object.values(HELPER_TOOLS).filter((name) => !expectedTools.has(name));
         expect(withoutCases.sort()).toEqual([...HELPER_TOOLS_WITHOUT_CASES].sort());
     });
