@@ -68,6 +68,7 @@ export const HELPER_TOOLS = {
     ACTOR_RUNS_GET_WIDGET: 'get-actor-run-widget',
     ACTOR_RUNS_LOG: 'get-actor-run-log',
     ACTOR_RUN_LIST_GET: 'get-actor-run-list',
+    ACTOR_TASK_CALL: 'call-actor-task',
     ACTOR_TASK_GET: 'get-actor-task',
     ACTOR_TASK_CREATE: 'create-actor-task',
     ACTOR_TASK_UPDATE: 'update-actor-task',
@@ -260,7 +261,6 @@ export const API_PUBLIC_BASE_URL = 'https://api.apify.com';
 export const API_PUBLIC_BASE_URL_STAGING = 'https://api-securitybyobscurity.apify.com';
 /** Staging MCP host; `getApifyAPIPublicBaseUrl` and `getConsoleBaseUrl` pick the staging origins when running on it. */
 export const STAGING_MCP_HOSTNAME = 'mcp-securitybyobscurity.apify.com';
-export const APIFY_FAVICON_URL = `${APIFY_STORE_URL}/favicon.ico`;
 export const APIFY_MCP_URL = 'https://mcp.apify.com';
 export const APIFY_DOCS_MCP_URL = 'https://docs.apify.com/integrations/mcp';
 

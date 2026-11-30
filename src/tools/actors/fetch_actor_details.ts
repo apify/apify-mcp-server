@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
     ConsoleLinkContext,
+    DatasetItemsSchema,
     HelperTool,
     InternalToolArgs,
     ToolDescriptionContext,
@@ -17,13 +18,15 @@ import {
     fetchActorDetails as fetchActorDetailsFromApi,
     resolveReadmeContent,
 } from '../../utils/actor_details.js';
+import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, getOwnServerRemedy, hasMcpInterface } from '../actor_tool_naming.js';
 import { actorDetailsOutputSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE, fixActorNameInput } from './actor_tools_factory.js';
+import { MAX_DATASET_ITEMS_SCHEMA_BYTES, reduceToFieldNamesAndTypes } from './actor_definition.js';
+import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import type { ServerInterfaceSection } from './server_interface_details.js';
 import { buildServerInterfaceDetails } from './server_interface_details.js';
 
@@ -51,7 +54,9 @@ export const actorDetailsOutputOptionsSchema = z.object({
     outputSchema: z
         .boolean()
         .optional()
-        .describe('Include inferred output schema from recent successful runs (field names mapped to their types).'),
+        .describe(
+            `Include the JSON Schema the Actor declares for items of its default dataset. Over ${MAX_DATASET_ITEMS_SCHEMA_BYTES} bytes it is reduced to field names and types, and left out when those are over the limit too.`,
+        ),
     serverInterface: z.union([z.boolean(), z.string()]).optional().describe(dedent`
             Server Actor HTTP API. true: every operation with its parameters and request body schema when they fit; otherwise an index with one entry per operation.
             "METHOD /path" (e.g. "GET /search"): that one operation in full.
@@ -201,6 +206,28 @@ function buildMcpServerNextStep(
 }
 
 /**
+ * The dataset schema an Actor declares, as `fetch-actor-details` returns it: in full up to
+ * `MAX_DATASET_ITEMS_SCHEMA_BYTES`, above that reduced to field names and types, and not at all when the reduced
+ * one is over the limit too. The schema is written by the Actor's creator, so without the limit one Actor can fill
+ * the caller's context. `note` says why the schema is absent or reduced; the schema itself is not repeated in it.
+ */
+function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
+    schema?: Record<string, unknown>;
+    note?: string;
+} {
+    if (!declared) return { note: 'The Actor declares no schema for items of its default dataset.' };
+    const declaredBytes = Buffer.byteLength(JSON.stringify(declared));
+    if (declaredBytes <= MAX_DATASET_ITEMS_SCHEMA_BYTES) return { schema: declared };
+    const tooLarge = `The JSON Schema the Actor declares for items of its default dataset has ${declaredBytes} bytes, over the ${MAX_DATASET_ITEMS_SCHEMA_BYTES}-byte limit.`;
+    const properties = reduceToFieldNamesAndTypes(declared.properties);
+    if (!properties) return { note: `${tooLarge} It was not returned.` };
+    return {
+        schema: { type: 'object', properties },
+        note: `${tooLarge} Field names and types only, without descriptions and examples.`,
+    };
+}
+
+/**
  * Build the structured response for actor details, plus the texts that carry what `structuredContent`
  * does not (notices and guidance). The data itself reaches text-only clients through the JSON mirror,
  * so it is not repeated as prose.
@@ -208,7 +235,6 @@ function buildMcpServerNextStep(
 export function buildActorDetailsTextResponse(options: {
     details: ActorDetailsResult;
     output: ResolvedOutputOptions;
-    actorOutputSchema?: Record<string, unknown> | null;
     serverInterface?: ServerInterfaceSection;
     linkContext?: ConsoleLinkContext;
     nextStep?: string;
@@ -216,20 +242,16 @@ export function buildActorDetailsTextResponse(options: {
     texts: string[];
     structuredContent: Record<string, unknown>;
 } {
-    const { details, output, actorOutputSchema, serverInterface, linkContext, nextStep } = options;
+    const { details, output, serverInterface, linkContext, nextStep } = options;
 
     const texts: string[] = [];
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
     const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
 
-    // An empty `outputSchema` alone does not say why, so the reason stays as text.
-    if (output.outputSchema && !(actorOutputSchema && Object.keys(actorOutputSchema).length > 0)) {
-        texts.push(dedent`
-            # Output Schema
-            No output schema available. The Actor may not have recent successful runs, or the output structure could not be determined.
-        `);
-    }
+    // A schema that is absent or reduced does not say why, so the reason stays as text.
+    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
+    if (outputSchema?.note) texts.push(`# Output schema\n${outputSchema.note}`);
 
     // Besides the operations, the text says how to call them and why a section is cut or absent.
     if (serverInterface?.text) texts.push(serverInterface.text);
@@ -243,7 +265,7 @@ export function buildActorDetailsTextResponse(options: {
         actorInfo: needsCard ? details.actorCardStructured : undefined,
         readme: resolvedReadme,
         inputSchema: output.inputSchema ? details.inputSchema : undefined,
-        outputSchema: output.outputSchema ? (actorOutputSchema ?? {}) : undefined,
+        outputSchema: outputSchema && (outputSchema.schema ?? {}),
         serverInterface: serverInterface?.serverInterface,
         ...(nextStep && { nextStep }),
     };
@@ -256,7 +278,7 @@ export function buildActorDetailsTextResponse(options: {
  * Returns the same text + structured response in both modes.
  */
 export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): Promise<ToolResponse> {
-    const { args, apifyToken, apifyClient, actorStore, paymentProvider, loadedToolNames, loadedActorIds } = toolArgs;
+    const { args, apifyToken, apifyClient, actorStore, loadedToolNames, loadedActorIds } = toolArgs;
     const parsed = fetchActorDetailsToolArgsSchema.parse(args);
     const actorName = fixActorNameInput(parsed.actor);
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
@@ -282,16 +304,8 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
         schema: details.webServerSchema,
         serverInterface: resolvedOutput.serverInterface,
         loadedToolNames,
-        hasPaymentProvider: paymentProvider !== undefined,
     });
     if ('error' in serverInterface) return respondUserError(serverInterface.error);
-
-    let actorOutputSchema: Record<string, unknown> | null | undefined;
-    if (resolvedOutput.outputSchema) {
-        actorOutputSchema = actorStore
-            ? await actorStore.getActorOutputSchemaAsTypeObject(actorName).catch(() => null)
-            : null;
-    }
 
     const nextStep = buildMcpServerNextStep(details, loadedToolNames, loadedActorIds);
 
@@ -300,7 +314,6 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     const { texts, structuredContent } = buildActorDetailsTextResponse({
         details,
         output: resolvedOutput,
-        actorOutputSchema,
         serverInterface,
         linkContext,
         nextStep,

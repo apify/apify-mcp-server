@@ -84,8 +84,6 @@ describe('fetchActorDetails()', () => {
     it('uses the picture URL proxied by the Actor store and skips the Store search', async () => {
         vi.mocked(searchActorsByKeywords).mockClear();
         const actorStore: ActorStore = {
-            getActorOutputSchema: vi.fn(),
-            getActorOutputSchemaAsTypeObject: vi.fn(),
             getProxiedPictureUrl: (url) => `https://proxy.example.com/${url}`,
         };
 
