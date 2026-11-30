@@ -22,6 +22,7 @@ import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
+import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, getOwnServerRemedy, hasMcpInterface } from '../actor_tool_naming.js';
 import { actorDetailsOutputSchema } from '../structured_output_schemas.js';
@@ -249,6 +250,16 @@ export function buildActorDetailsTextResponse(options: {
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
     const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
 
+    // `pricing.model: 'FREE'` alone reads as an Actor that costs nothing to run.
+    if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
+        texts.push(`Pricing model FREE: the Actor adds no fee of its own. ${FREE_ACTOR_TEXT}`);
+    }
+
+    // `readme` alone does not say whether it is the full README.
+    if (resolvedReadme !== undefined && resolvedReadme !== details.readme) {
+        texts.push('The `readme` field is a summary of the Actor README, not the full text.');
+    }
+
     // A schema that is absent or reduced does not say why, so the reason stays as text.
     const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
     if (outputSchema?.note) texts.push(`# Output schema\n${outputSchema.note}`);
@@ -284,9 +295,8 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
-    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). In that case
-    // `userTier` is only used to fill the placeholder `{ model: 'FREE', userTier }` in the structured card, where
-    // it's never read, so defaulting to 'FREE' is safe and saves a request.
+    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). The card then
+    // has no pricing, so `userTier` is never read: defaulting to 'FREE' is safe and saves a request.
     const userPlanTier = resolvedOutput.pricing
         ? (await getUserInfoCached(apifyToken, apifyClient)).userPlanTier
         : 'FREE';

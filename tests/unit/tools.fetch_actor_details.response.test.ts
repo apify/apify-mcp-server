@@ -94,6 +94,64 @@ describe('buildActorDetailsTextResponse()', () => {
             expect(texts).toEqual([]);
         });
     });
+
+    describe('with facts the mirror alone does not state', () => {
+        const noOutput = {
+            ...actorDetailsOutputDefaults,
+            description: false,
+            stats: false,
+            pricing: false,
+            rating: false,
+            metadata: false,
+            inputSchema: false,
+            readme: false,
+        };
+
+        // `pricing.model: 'FREE'` reads as "costs nothing"; the Actor card prose used to say otherwise.
+        it('says runs are charged for platform usage when the pricing model is FREE', () => {
+            const details = {
+                ...MOCK_DETAILS,
+                actorCardStructured: { ...MOCK_DETAILS.actorCardStructured, pricing: { model: 'FREE' } },
+            } as unknown as ActorDetailsResult;
+
+            const { texts } = buildActorDetailsTextResponse({ details, output: { ...noOutput, pricing: true } });
+
+            expect(texts).toEqual([
+                'Pricing model FREE: the Actor adds no fee of its own. Runs are charged for Apify platform usage.',
+            ]);
+        });
+
+        it('adds no pricing text for a paid model, which the mirror describes', () => {
+            const details = {
+                ...MOCK_DETAILS,
+                actorCardStructured: { ...MOCK_DETAILS.actorCardStructured, pricing: { model: 'PAY_PER_EVENT' } },
+            } as unknown as ActorDetailsResult;
+
+            const { texts } = buildActorDetailsTextResponse({ details, output: { ...noOutput, pricing: true } });
+
+            expect(texts).toEqual([]);
+        });
+
+        it('says the README is a summary when the summary is returned', () => {
+            const { texts, structuredContent } = buildActorDetailsTextResponse({
+                details: MOCK_DETAILS,
+                output: { ...noOutput, readme: true },
+            });
+
+            expect(structuredContent.readme).toBe(MOCK_DETAILS.readmeSummary);
+            expect(texts).toEqual(['The `readme` field is a summary of the Actor README, not the full text.']);
+        });
+
+        it('adds no README text when the full README is returned', () => {
+            const { texts, structuredContent } = buildActorDetailsTextResponse({
+                details: { ...MOCK_DETAILS, readmeSummary: undefined },
+                output: { ...noOutput, readme: true },
+            });
+
+            expect(structuredContent.readme).toBe(MOCK_DETAILS.readme);
+            expect(texts).toEqual([]);
+        });
+    });
 });
 
 describe('buildFetchActorDetailsResult()', () => {
