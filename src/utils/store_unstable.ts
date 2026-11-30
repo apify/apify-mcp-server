@@ -124,14 +124,21 @@ export function mapUnstableStoreItem(item: UnstableStoreItem): ActorStoreList {
     return mapped;
 }
 
+/** The client's default 8 retries back off for minutes before a Store outage (503) reaches the model. */
+const UNSTABLE_STORE_MAX_RETRIES = 2;
+
 /**
  * One page, sized by the endpoint: MCP sends no `limit` and does not page, so the `recommId` it returns is not used.
  */
 export async function searchActorsViaUnstableEndpoint(options: UnstableStoreSearchOptions): Promise<ActorStoreList[]> {
     const { apifyClient, ...query } = options;
+    // `call()` takes no retry option, so this request gets its own `maxRetries` over the shared client.
+    const httpClient: ApifyClient['httpClient'] = Object.create(apifyClient.httpClient, {
+        maxRetries: { value: UNSTABLE_STORE_MAX_RETRIES },
+    });
     // `httpClient.call()` retries 429, 5xx and network errors, as `/v2/store` does through `store().list()`,
     // and throws the API error with its status, like `store().list()`.
-    const response = await apifyClient.httpClient.call({
+    const response = await httpClient.call({
         url: buildUnstableStoreSearchUrl(apifyClient.baseUrl, query).toString(),
         method: 'GET',
     });
