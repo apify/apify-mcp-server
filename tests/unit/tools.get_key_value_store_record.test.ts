@@ -479,6 +479,7 @@ describe('get-key-value-store-record', () => {
                 keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
                 key: 'big.png',
                 contentType: 'image/png',
+                found: true,
             });
         });
     });
