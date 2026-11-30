@@ -304,9 +304,8 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
-    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). In that case
-    // `userTier` is only used to fill the placeholder `{ model: 'FREE', userTier }` in the structured card, where
-    // it's never read, so defaulting to 'FREE' is safe and saves a request.
+    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). Only the pricing
+    // section uses `userTier`, so defaulting to 'FREE' is safe and saves a request.
     const userPlanTier = resolvedOutput.pricing
         ? (await getUserInfoCached(apifyToken, apifyClient)).userPlanTier
         : 'FREE';

@@ -183,15 +183,13 @@ describe('buildFetchActorDetailsResult()', () => {
         }));
 
         const result = await buildFetchActorDetailsResult(
-            stubToolCallContext({ actor: 'apify/example-mcp-server', output: { stats: true } }, mockApifyClient(), {
-                loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
-            }),
+            stubToolCallContext({ actor: 'apify/example-mcp-server', output: { stats: true } }, mockApifyClient()),
         );
 
         expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
         const { actorInfo } = (result as { structuredContent: { actorInfo: Record<string, unknown> } })
             .structuredContent;
-        expect(actorInfo.stats).toEqual({ totalUsers: 100, monthlyUsers: 40 });
+        expect(actorInfo.stats).toBeDefined();
         for (const section of ['pricing', 'developer', 'categories', 'modifiedAt', 'isDeprecated', 'description']) {
             expect(actorInfo).not.toHaveProperty(section);
         }

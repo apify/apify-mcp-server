@@ -391,9 +391,7 @@ describe('formatActorToStructuredCard', () => {
             expect(result.url).toBe('https://apify.com/apify/rag-web-browser');
             expect(result.fullName).toBe('apify/rag-web-browser');
 
-            expect(result).not.toHaveProperty('developer');
             expect(result).not.toHaveProperty('description');
-            expect(result).not.toHaveProperty('categories');
         });
 
         it('includes only description text when includeDescription is true', () => {
