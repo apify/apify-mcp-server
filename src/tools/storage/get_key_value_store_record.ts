@@ -86,13 +86,17 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
         if ('error' in target) return respondUserError(target.error);
         const keyValueStoreId = target.storageId;
         const recordKey = normalizeRecordKey(parsed.recordKey);
-        const found = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
-            fetchRecordUnderCap(client, safeId, recordKey),
+        const found = await fetchStorageByIdOrName(
+            keyValueStoreId,
+            async (safeId) => fetchRecordUnderCap(client, safeId, recordKey),
+            { isIdOnly: target.isIdOnly },
         );
         if (!found) {
             // The read is undefined for both missing-store and missing-key; disambiguate.
-            const storeInfo = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
-                client.keyValueStore(safeId).get(),
+            const storeInfo = await fetchStorageByIdOrName(
+                keyValueStoreId,
+                async (safeId) => client.keyValueStore(safeId).get(),
+                { isIdOnly: target.isIdOnly },
             );
             const text = storeInfo
                 ? `Record '${recordKey}' not found in key-value store '${keyValueStoreId}'.`

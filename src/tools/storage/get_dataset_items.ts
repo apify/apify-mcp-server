@@ -122,16 +122,19 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         });
         if ('error' in target) return respondUserError(target.error);
         const datasetId = target.storageId;
-        const found = await fetchStorageByIdOrName(datasetId, async (safeId) =>
-            client.dataset(safeId).listItems({
-                clean: parsed.clean,
-                offset: parsed.offset,
-                limit: effectiveLimit,
-                fields,
-                omit,
-                desc: parsed.desc,
-                flatten,
-            }),
+        const found = await fetchStorageByIdOrName(
+            datasetId,
+            async (safeId) =>
+                client.dataset(safeId).listItems({
+                    clean: parsed.clean,
+                    offset: parsed.offset,
+                    limit: effectiveLimit,
+                    fields,
+                    omit,
+                    desc: parsed.desc,
+                    flatten,
+                }),
+            { isIdOnly: target.isIdOnly },
         );
         if (!found) {
             return respondUserError(storageNotFoundText('dataset', datasetId));

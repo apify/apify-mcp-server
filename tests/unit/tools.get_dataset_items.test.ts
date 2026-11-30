@@ -270,8 +270,7 @@ describe('get-dataset-items with a bare dataset name', () => {
 });
 
 describe('get-dataset-items with a runId', () => {
-    function stubRunClient(run: unknown) {
-        const listItems = vi.fn().mockResolvedValue({ items: MOCK_ITEMS, total: 1 });
+    function stubRunClient(run: unknown, listItems = vi.fn().mockResolvedValue({ items: MOCK_ITEMS, total: 1 })) {
         const dataset = vi.fn().mockReturnValue({ listItems });
         const runClient = vi.fn().mockReturnValue({ get: async () => run });
         return { client: mockApifyClient({ run: runClient, dataset }), dataset, runClient };
@@ -293,6 +292,19 @@ describe('get-dataset-items with a runId', () => {
         expect((result as { structuredContent: { datasetId: string } }).structuredContent.datasetId).toBe(
             'yDyna1VW4FXLtXdnS',
         );
+    });
+
+    // An ID-shaped value given by the caller is retried as their own dataset name on a miss; a run's is an ID.
+    it("reads the run's default dataset by ID only, never as a dataset name", async () => {
+        const notFound = Object.assign(new Error('Dataset was not found'), { statusCode: 404 });
+        const { client, dataset } = stubRunClient(
+            { id: 'GZXcXAOgwCrKn8vCn', defaultDatasetId: 'yDyna1VW4FXLtXdnS' },
+            vi.fn().mockRejectedValue(notFound),
+        );
+
+        await (getDatasetItems as HelperTool).call(stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn' }, client));
+
+        expect(dataset.mock.calls).toEqual([['yDyna1VW4FXLtXdnS']]);
     });
 
     it('returns a user error naming the run when it does not exist, without a dataset request', async () => {
