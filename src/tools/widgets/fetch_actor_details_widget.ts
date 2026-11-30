@@ -6,11 +6,12 @@ import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildActorDetailsForWidget, buildCardOptions, fetchActorDetails } from '../../utils/actor_details.js';
+import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunAnyActor } from '../actor_tool_naming.js';
-import { EMPTY_ACTOR_NAME_MESSAGE, fixActorNameInputAndLog } from '../actors/actor_tools_factory.js';
+import { EMPTY_ACTOR_NAME_MESSAGE } from '../actors/actor_tools_factory.js';
 import {
     actorDetailsOutputDefaults,
     buildActorNotFoundResponse,
@@ -73,12 +74,9 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { apifyToken, apifyClient, actorStore, mcpSessionId, loadedToolNames, loadedActorIds } = toolArgs;
+        const { apifyToken, apifyClient, actorStore, loadedToolNames, loadedActorIds } = toolArgs;
         const parsed = fetchActorDetailsWidgetArgsSchema.parse(toolArgs.args);
-        const actorName = fixActorNameInputAndLog(parsed.actor, {
-            mcpSessionId,
-            route: HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
-        });
+        const actorName = fixActorNameInput(parsed.actor);
         if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
         const { userPlanTier } = await getUserInfoCached(apifyToken, apifyClient);

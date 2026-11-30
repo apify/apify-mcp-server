@@ -60,7 +60,6 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(getKeyValueStoreRecordArgs) as ToolInputSchema,
     outputSchema: keyValueStoreRecordOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreRecordArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get key-value store record',
         readOnlyHint: true,
@@ -87,6 +86,11 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             return respondUserError(text);
         }
         const { result: record, safeId } = found;
+        if (!record.isOverLimit && record.isUnparsable) {
+            return respondUserError(
+                `Record '${recordKey}' is stored as ${record.contentType ?? 'an unknown type'}, but its body is not valid for that type, so its value cannot be returned.`,
+            );
+        }
         const store = client.keyValueStore(safeId);
         // Shared by the Console link and the public record link, so a name is read back once.
         let storeIdPromise: Promise<string> | undefined;

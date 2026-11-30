@@ -3,12 +3,12 @@ import { ZodError } from 'zod';
 
 import log from '@apify/log';
 
-import { SchemaTooLargeError } from '../errors.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, SchemaTooLargeError } from '../errors.js';
 import { isActorRunLimitError } from './apify_errors.js';
 
 /**
  * Safely extract HTTP status code from errors.
- * Checks both `statusCode` and `code` properties for compatibility.
+ * Checks the `statusCode`, `code` and `status` properties for compatibility.
  */
 export function getHttpStatusCode(error: unknown): number | undefined {
     if (typeof error !== 'object' || error === null) {
@@ -31,6 +31,14 @@ export function getHttpStatusCode(error: unknown): number | undefined {
         }
     }
 
+    // Check for status property (used by the Algolia client)
+    if ('status' in error) {
+        const { status } = error as { status?: unknown };
+        if (typeof status === 'number' && status >= 100 && status < 600) {
+            return status;
+        }
+    }
+
     return undefined;
 }
 
@@ -43,6 +51,17 @@ export function getHttpStatusCode(error: unknown): number | undefined {
  */
 export function sanitizeMezmoMessage(message: string): string {
     return message.replace(/\berror\b/gi, 'failure');
+}
+
+/**
+ * `sanitizeMezmoMessage` for every string inside a logged value. Mezmo also promotes on data values, so
+ * an info line that logs a tool input such as the search query "proxy error codes" would raise an alert.
+ */
+export function sanitizeMezmoValue(value: unknown): unknown {
+    if (typeof value === 'string') return sanitizeMezmoMessage(value);
+    if (Array.isArray(value)) return value.map(sanitizeMezmoValue);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeMezmoValue(item)]));
 }
 
 // Client faults surfaced by the MCP SDK's `onerror` — expected noise, not server bugs.
@@ -62,6 +81,8 @@ const MCP_CLIENT_FAULT_MESSAGES: ReadonlySet<string> = new Set([
     'Conflict: Only one SSE stream is allowed per session',
     // A client resumed with Last-Event-ID while its previous stream for that ID is still open (409).
     'Conflict: Stream already has an active connection',
+    // A client resumed with a Last-Event-ID the event store does not recognise (400).
+    'Invalid event ID format',
     'Not connected',
 ]);
 
@@ -161,7 +182,8 @@ export function toPlainError(error: unknown, causeDepth = 3): Error {
  */
 export function logHttpError<T extends object>(error: unknown, message: string, data?: T): void {
     const statusCode = getHttpStatusCode(error);
-    const rawErrorMessage = error instanceof Error ? error.message : String(error);
+    let rawErrorMessage = error instanceof Error ? error.message : String(error);
+    if (error instanceof InvalidRequestPathError) rawErrorMessage = INVALID_REQUEST_PATH_DETAIL;
     const softErrMessage = sanitizeMezmoMessage(rawErrorMessage);
 
     // User concurrent-run / quota limit — arrives wrapped as a 500 but is a user billing condition.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fixActorNameInput } from '../../src/tools/actors/actor_tools_factory.js';
+import { fixActorNameInput } from '../../src/utils/actor_name_normalization.js';
 
 describe('fixActorNameInput', () => {
     it('passes clean ids through unchanged', () => {
@@ -73,6 +73,10 @@ describe('fixActorNameInput', () => {
         expect(fixActorNameInput('https://apify.com/apify/rag-web-browser')).toBe(
             'https://apify.com/apify/rag-web-browser',
         );
+    });
+
+    it('trims whitespace before dropping the tool suffix', () => {
+        expect(fixActorNameInput('apify/rag-web-browser :tool')).toBe('apify/rag-web-browser');
     });
 
     it('drops the suffix from the first colon after the last slash', () => {

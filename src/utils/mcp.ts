@@ -26,11 +26,17 @@ export const APIFY_ACTOR_RUN_META_KEY = 'com.apify/ActorRun';
 export const APIFY_TRACE_ID_META_KEY = 'com.apify/traceId';
 
 /**
- * Identifier of a session in telemetry and Store search tracking. The session ID is the client's
- * credential on a hosted server, so it must not leave the process as-is.
+ * Hex chars kept from the session ID's sha256. Must match the session reference in the hosted
+ * server's logs (apify-mcp-server-internal), so one value finds a session everywhere.
+ */
+const SESSION_ID_HASH_LENGTH = 12;
+
+/**
+ * Identifier of a session in telemetry and Store search tracking: a truncated sha256 of the session ID.
+ * The session ID is the client's credential on a hosted server, so it must not leave the process as-is.
  */
 export function hashSessionId(sessionId: string): string {
-    return createHash('sha256').update(sessionId).digest('hex');
+    return createHash('sha256').update(sessionId).digest('hex').slice(0, SESSION_ID_HASH_LENGTH);
 }
 
 /**
@@ -214,16 +220,13 @@ export function respondServerError(
 }
 
 /**
- * Error response for framework paths (native-tool handling and the outer catch in `server.ts`, the
- * x402 path) that record telemetry on local vars and bypass `extractToolTelemetry`. Carries no
+ * Error response for framework paths (native-tool handling, the outer catch in `server.ts` and the
+ * 402 path) that record telemetry on local vars and bypass `extractToolTelemetry`. Carries no
  * `toolTelemetry` key, so nothing leaks onto the wire. Tool handlers must NOT use this — they return
  * a `respond*` error so telemetry is attached and then stripped by `extractToolTelemetry`.
  */
-export function respondErrorNoTelemetry(
-    texts: string | string[],
-    opts?: { structuredContent?: unknown },
-): ToolResponse {
-    return { ...respondOk(texts, opts), isError: true };
+export function respondErrorNoTelemetry(texts: string | string[]): ToolResponse {
+    return { ...respondOk(texts), isError: true };
 }
 
 /**
