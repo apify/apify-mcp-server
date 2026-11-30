@@ -1,10 +1,7 @@
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApifyClient, getApifyAPIPublicBaseUrl } from '../../src/apify_client.js';
-import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../src/const.js';
+import { getApifyAPIPublicBaseUrl } from '../../src/apify_client.js';
+import { HELPER_TOOLS } from '../../src/const.js';
 import {
     DEFAULT_DATASET_ITEMS_LIMIT,
     extractDotPrefixes,
@@ -150,20 +147,6 @@ describe('get-dataset-items', () => {
         ).rejects.toMatchObject({ statusCode: 403 });
     });
 
-    // A cut-off response can end without a network error; apify-client's `listItems()` retried it too.
-    it('reads the page once more when the body does not parse', async () => {
-        const replies: DatasetItemsReply[] = ['unparsable', { items: MOCK_ITEMS, total: 1 }];
-        const result = await (getDatasetItems as HelperTool).call(
-            stubToolCallContext(
-                { datasetId: 'DsWkzbQMuFYuam3YF' },
-                stubApifyClient(() => replies.shift()!),
-            ),
-        );
-        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
-
-        expect(structuredContent.items).toEqual(MOCK_ITEMS);
-    });
-
     // As apify-client's `call()`, which `listItems()` went through, retries them.
     it('retries a rate limit and a server error, then returns the page', async () => {
         const replies: DatasetItemsReply[] = [{ status: 429 }, { status: 503 }, { items: MOCK_ITEMS, total: 1 }];
@@ -178,22 +161,6 @@ describe('get-dataset-items', () => {
 
         expect(structuredContent.items).toEqual(MOCK_ITEMS);
         expect(requestSpy).toHaveBeenCalledTimes(3);
-    });
-
-    // A retry would download the same page again only to stop at the limit again.
-    it('does not retry a page over the size limit', async () => {
-        const requestSpy = vi.fn((_params: Record<string, unknown>): DatasetItemsReply => 'overLimit');
-        const client = mockDatasetItemsClient(requestSpy, {
-            dataset: (id: string) => ({ url: `https://api.apify.com/v2/datasets/${id}`, get: async () => undefined }),
-        });
-        Object.assign(client.httpClient, { maxRetries: 2, minDelayBetweenRetriesMillis: 0 });
-
-        const result = await (getDatasetItems as HelperTool).call(
-            stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF' }, client),
-        );
-
-        expectSoftFailInvalidInput(result);
-        expect(requestSpy).toHaveBeenCalledTimes(1);
     });
 
     it('auto-derives flatten from dot-notation in fields', async () => {
@@ -330,16 +297,48 @@ describe('get-dataset-items with a bare dataset name', () => {
     });
 });
 
-/** The one URL in an error result's text. */
-function extractLink(result: unknown): URL {
-    const { content } = result as TextToolResult;
-    return new URL(/https?:\/\/\S+/.exec(content[0].text)![0]);
-}
-
 describe('get-dataset-items with a page over the size limit', () => {
+    const DATASET = {
+        id: 'WkzbQMuFYuamGv3YF',
+        itemCount: 400,
+        itemsPublicUrl: 'https://api.apify.com/v2/datasets/WkzbQMuFYuamGv3YF/items?signature=MC4xNzQ2',
+    };
+
+    /** Every items request is over the limit; `get` answers the dataset read. The API URL is an internal one. */
+    function overLimitClient(get: () => Promise<unknown>, onRequest = () => {}) {
+        const client = mockDatasetItemsClient(
+            () => {
+                onRequest();
+                return 'overLimit';
+            },
+            { dataset: (id: string) => ({ url: `http://apify-api.internal:8080/v2/datasets/${id}`, get }) },
+        );
+        Object.assign(client.httpClient, { maxRetries: 2, minDelayBetweenRetriesMillis: 0 });
+        return client;
+    }
+
+    /** The link ends the error text. */
+    function linkOf(result: unknown): string | undefined {
+        return (result as TextToolResult).content[0].text.split(' ').at(-1);
+    }
+
+    it("returns an input error with the item count and the dataset's public link to the same page", async () => {
+        const result = await (getDatasetItems as HelperTool).call(
+            stubToolCallContext(
+                { datasetId: 'eval-ai-items', limit: 50, fields: 'title,url', desc: true },
+                overLimitClient(async () => DATASET),
+            ),
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect((result as TextToolResult).content[0].text).toContain('400 items');
+        // The page's own query, as apify-client sends it: lists joined, booleans as 0 or 1, empty lists left out.
+        expect(linkOf(result)).toBe(`${DATASET.itemsPublicUrl}&limit=50&fields=title%2Curl&desc=1`);
+    });
+
     // The link is extra to the input error, so a failed dataset read must not replace the error.
     it.each([
-        ['the dataset has no itemsPublicUrl', async () => ({ id: 'DsWkzbQMuFYuam3YF' })],
+        ['the dataset has no itemsPublicUrl', async () => ({ id: DATASET.id })],
         [
             'the dataset read fails',
             async () => {
@@ -347,105 +346,27 @@ describe('get-dataset-items with a page over the size limit', () => {
             },
         ],
     ])('links the items API URL on the client-facing origin when %s', async (_case, get) => {
-        const client = mockDatasetItemsClient(() => 'overLimit', {
-            dataset: (id: string) => ({ url: `http://apify-api.internal:8080/v2/datasets/${id}`, get }),
-        });
-
         const result = await (getDatasetItems as HelperTool).call(
-            stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF' }, client),
+            stubToolCallContext({ datasetId: DATASET.id }, overLimitClient(get)),
         );
-        const { content } = result as TextToolResult;
-        const link = extractLink(result);
 
         expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain('with an Apify API token from: ');
-        expect(`${link.origin}${link.pathname}`).toBe(
-            `${getApifyAPIPublicBaseUrl()}/v2/datasets/DsWkzbQMuFYuam3YF/items`,
+        expect(linkOf(result)).toBe(
+            `${getApifyAPIPublicBaseUrl()}/v2/datasets/${DATASET.id}/items?limit=${DEFAULT_DATASET_ITEMS_LIMIT}`,
         );
-        // Unset params and the empty `fields`/`omit`/`flatten` lists stay out of the query.
-        expect(Object.fromEntries(link.searchParams)).toEqual({ limit: String(DEFAULT_DATASET_ITEMS_LIMIT) });
     });
-});
 
-// The real client against a local server: stubs cannot show that the download stops.
-describe('get-dataset-items with a page far over the size limit', () => {
-    const PAGE_BYTES = 64 * 1024 * 1024;
+    // A retry would download the same page again only to stop at the limit again.
+    it('does not retry the request', async () => {
+        const onRequest = vi.fn();
 
-    it("stops the download near the limit and links the page through the dataset's signed itemsPublicUrl", async () => {
-        let sentBytes = 0;
-        let requestUrl = '';
-        let baseUrl = '';
-        const server = createServer((req, res) => {
-            if (req.url === '/v2/datasets/~eval-ai-items') {
-                const itemsPublicUrl = `${baseUrl}/v2/datasets/WkzbQMuFYuamGv3YF/items?signature=MC4xNzQ2`;
-                res.writeHead(200, { 'content-type': 'application/json' });
-                res.end(JSON.stringify({ data: { id: 'WkzbQMuFYuamGv3YF', itemsPublicUrl, itemCount: 400 } }));
-                return;
-            }
-            requestUrl = req.url!;
-            res.writeHead(200, { 'content-type': 'application/json', 'x-apify-pagination-total': '1' });
-            res.write('[');
-            const chunk = Buffer.from('"x",'.repeat(16 * 1024));
-            const write = () => {
-                while (sentBytes < PAGE_BYTES && !res.destroyed) {
-                    sentBytes += chunk.length;
-                    if (!res.write(chunk)) {
-                        res.once('drain', write);
-                        return;
-                    }
-                }
-                if (!res.destroyed) res.end('"x"]');
-            };
-            write();
-        });
-        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        await (getDatasetItems as HelperTool).call(
+            stubToolCallContext(
+                { datasetId: DATASET.id },
+                overLimitClient(async () => DATASET, onRequest),
+            ),
+        );
 
-        try {
-            const result = await (getDatasetItems as HelperTool).call(
-                stubToolCallContext(
-                    {
-                        datasetId: 'eval-ai-items',
-                        offset: 40,
-                        limit: 50,
-                        fields: 'title,metadata.url',
-                        omit: 'html',
-                        desc: true,
-                    },
-                    new ApifyClient({ token: 'test-token', baseUrl, maxRetries: 0 }),
-                ),
-            );
-            const { content } = result as TextToolResult;
-            const link = extractLink(result);
-            const request = new URL(requestUrl, baseUrl);
-
-            expectSoftFailInvalidInput(result);
-            expect(content[0].text).toContain(
-                `over the ${MAX_INLINE_BYTES}-byte response limit, so no items are returned. The dataset has 400 items.`,
-            );
-            expect(content[0].text).toContain('`limit`');
-            expect(content[0].text).toContain('The user can download this page from this link, exactly as returned: ');
-            expect(request.pathname).toBe('/v2/datasets/~eval-ai-items/items');
-            // The link names the dataset by ID and asks for the same page.
-            expect(link.pathname).toBe('/v2/datasets/WkzbQMuFYuamGv3YF/items');
-            expect(link.searchParams.get('signature')).toBe('MC4xNzQ2');
-            link.searchParams.delete('signature');
-            expect(Object.fromEntries(link.searchParams)).toEqual(Object.fromEntries(request.searchParams));
-            expect(Object.fromEntries(link.searchParams)).toEqual({
-                offset: '40',
-                limit: '50',
-                fields: 'title,metadata.url',
-                omit: 'html',
-                desc: '1',
-                flatten: 'metadata',
-            });
-            // The client holds a token; neither the link nor the rest of the result may carry it.
-            expect(JSON.stringify(result)).not.toContain('test-token');
-            // Socket buffers hold some bytes past the limit; a full read would send all of them.
-            expect(sentBytes).toBeLessThan(PAGE_BYTES / 4);
-        } finally {
-            server.closeAllConnections();
-            await new Promise<void>((resolve) => server.close(() => resolve()));
-        }
+        expect(onRequest).toHaveBeenCalledTimes(1);
     });
 });

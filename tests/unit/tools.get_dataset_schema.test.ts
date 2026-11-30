@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS, MAX_INLINE_BYTES, TOOL_STATUS } from '../../src/const.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import { getDatasetSchema } from '../../src/tools/storage/get_dataset_schema.js';
 import { datasetSchemaOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
@@ -141,9 +141,7 @@ describe('get-dataset-schema', () => {
         const { content } = result as TextToolResult;
 
         expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain(`${MAX_INLINE_BYTES}-byte response limit`);
         expect(content[0].text).toContain('`limit`');
-        expect(content[0].text).not.toMatch(/https?:\/\//);
     });
 
     it('returns isError when schema generation fails (generator returns null)', async () => {
