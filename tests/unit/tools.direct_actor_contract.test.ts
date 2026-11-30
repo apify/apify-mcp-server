@@ -63,6 +63,17 @@ const STARTED_RUN = {
     defaultKeyValueStoreId: 'store-id',
 };
 
+/** Nested deeper than structuredClone can copy (it throws a RangeError), though JSON carries it. */
+function buildDeepValue(depth = 4000): Record<string, unknown> {
+    const root: Record<string, unknown> = {};
+    let node = root;
+    for (let level = 0; level < depth; level++) {
+        node.child = {};
+        node = node.child as Record<string, unknown>;
+    }
+    return root;
+}
+
 beforeEach(() => {
     vi.mocked(getActorDefinitionCached).mockResolvedValue({
         definition: actorInfo.definition,
@@ -154,6 +165,20 @@ describe.each([
         expect(result.toolTelemetry?.validationInputChange).toBeUndefined();
     });
 
+    it('starts the run when the input is too deeply nested to copy for telemetry', async () => {
+        const start = vi.fn().mockResolvedValue(STARTED_RUN);
+        const input = { url: 'https://example.com', initialCookies: [buildDeepValue()] };
+        const result = await (tool as HelperTool).call(
+            stubToolCallContext(
+                { actor: ACTOR_FULL_NAME, input, ...options },
+                mockApifyClient({ actor: () => ({ start }) }),
+            ),
+        );
+        expect(result.isError).not.toBe(true);
+        expect(start).toHaveBeenCalledOnce();
+        expect(result.toolTelemetry?.validationInputChange).toBeUndefined();
+    });
+
     it('reports the unrestricted input schema for invalid input', async () => {
         const start = vi.fn();
         const result = await (tool as HelperTool).call(
@@ -212,6 +237,12 @@ describe('direct tool call', () => {
         const result = await prepareDirectToolCall({ url: 'https://example.com', respectRobotsTxtFile: 'true' });
         if (!('tool' in result)) throw new Error('Valid input failed validation');
         expect(result.validationInputChange).toBe('coerced');
+    });
+
+    it('passes validation when the input is too deeply nested to copy for telemetry', async () => {
+        const result = await prepareDirectToolCall({ url: 'https://example.com', extra: buildDeepValue() }, true);
+        if (!('tool' in result)) throw new Error('Valid input failed validation');
+        expect(result.validationInputChange).toBeUndefined();
     });
 
     it('ignores a change to the MCP-only waitSecs', async () => {

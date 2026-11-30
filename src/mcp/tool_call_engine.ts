@@ -39,7 +39,7 @@ import type {
     ValidationInputChange,
 } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { getValidationInputChange } from '../utils/ajv.js';
+import { getValidationInputChange, snapshotInput } from '../utils/ajv.js';
 import { logHttpError, sanitizeMezmoValue } from '../utils/logging.js';
 import { respondOk } from '../utils/mcp.js';
 import { getRequestOriginForClient, resolveStoreSearchTracking } from '../utils/mcp_clients.js';
@@ -373,7 +373,7 @@ export async function prepareToolCall(params: {
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
         // The MCP-only `waitSecs` is left out of the snapshot, so a change to it is not counted.
         const { waitSecs, ...actorInput } = toolArgs;
-        const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? structuredClone(actorInput) : undefined;
+        const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
             const errors = tool.ajvValidate.errors || [];
             const exampleCall =

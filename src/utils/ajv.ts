@@ -73,11 +73,24 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
 }
 
 /**
+ * A copy of an input taken before the check, for `getValidationInputChange`. `undefined` when the input is
+ * nested too deeply to copy: `structuredClone` throws a RangeError there, and telemetry must not block a call.
+ */
+export function snapshotInput<T>(input: T): T | undefined {
+    try {
+        return structuredClone(input);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * What a passing check changed in an input, comparing a snapshot taken before the check with the input
  * after it: `coerced` when a value changed JSON type (including scalar-to-array and back), `removed` when
- * a key was dropped from an object, at any depth. `undefined` when nothing changed.
+ * a key was dropped from an object, at any depth. `undefined` when nothing changed or there is no snapshot.
  */
 export function getValidationInputChange(before: unknown, after: unknown): ValidationInputChange | undefined {
+    if (before === undefined) return undefined;
     const { isCoerced, isRemoved } = findInputChanges(before, after);
     if (isCoerced && isRemoved) return 'coerced_and_removed';
     if (isCoerced) return 'coerced';
