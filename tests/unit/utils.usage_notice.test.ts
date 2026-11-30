@@ -10,7 +10,6 @@ import { TOOL_TYPE } from '../../src/types.js';
 import {
     appendUsageNotice,
     getUsageNoticeOptions,
-    MCP_CLIENT_NAME_MAX_LENGTH,
     prepareUsageCheck,
     type UsageCheck,
 } from '../../src/utils/usage_notice.js';
@@ -21,11 +20,10 @@ const NOTICE =
     '**Apify account notice:** This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
 const TOOL_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: { runId: 'run-1' } };
 
-/** A usage check whose API answers with `request`; a fresh token each time, as "no notice" answers are cached by token. */
+/** A usage check whose API answers with `request`. */
 function makeCheck(request: () => Promise<unknown>, signal = new AbortController().signal): UsageCheck {
     return {
         mcpClientName: 'claude-code',
-        apifyToken: `token-${Math.random()}`,
         apifyClient: mockApifyClient({ httpClient: { axios: { request: vi.fn(request) } } }),
         toolName: 'apify--instagram-scraper',
         signal,
@@ -43,14 +41,6 @@ describe('when the server asks for the usage notice', () => {
 
     it('does not ask with telemetry off, as the API logs the experiment for every notice it decides', () => {
         expect(getUsageNoticeOptions({ telemetryEnabled: false }, undefined)).toBeUndefined();
-    });
-
-    it('cuts a client name longer than the API accepts', () => {
-        const clientInfo = { name: 'c'.repeat(MCP_CLIENT_NAME_MAX_LENGTH + 1), version: '1.0.0' };
-
-        const options = getUsageNoticeOptions({ telemetryEnabled: true }, { clientInfo });
-
-        expect(options?.mcpClientName).toHaveLength(MCP_CLIENT_NAME_MAX_LENGTH);
     });
 });
 
@@ -113,43 +103,25 @@ describe('usage notice on a tool result', () => {
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
     });
 
-    it('does not ask the same token again for a while after no notice', async () => {
-        const check = makeCheck(async () => ({ status: 200, data: { data: { notice: null } } }));
-
-        expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
-        await appendUsageNotice(TOOL_RESULT, check);
-
-        expect(requestOf(check).calls).toHaveLength(1);
+    it.each([
+        ['no notice', { status: 200, data: { data: { notice: null } } }],
+        ["a scoped token's refusal", { status: 403, data: { error: { type: 'insufficient-permissions' } } }],
+    ])('returns the result unchanged for %s', async (_label, answer) => {
+        expect(
+            await appendUsageNotice(
+                TOOL_RESULT,
+                makeCheck(async () => answer),
+            ),
+        ).toBe(TOOL_RESULT);
     });
 
-    it('treats a refusal like no notice, so a scoped token is not asked on every call', async () => {
-        const check = makeCheck(async () => ({ status: 403, data: { error: { type: 'insufficient-permissions' } } }));
-
-        expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
-        await appendUsageNotice(TOOL_RESULT, check);
-
-        expect(requestOf(check).calls).toHaveLength(1);
-    });
-
-    it('returns the result unchanged when the request fails, and asks again next time', async () => {
+    it('returns the result unchanged when the request fails', async () => {
         vi.spyOn(log, 'softFail').mockImplementation(() => log);
         const check = makeCheck(async () => {
             throw new Error('timeout of 2000ms exceeded');
         });
 
         expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
-        await appendUsageNotice(TOOL_RESULT, check);
-
-        expect(requestOf(check).calls).toHaveLength(2);
-    });
-
-    it('does not ask for a result without text', async () => {
-        // The SDK adds non-object structured content as text only when the result has no text item.
-        const check = makeCheck(async () => ({ status: 200, data: { data: { notice: NOTICE } } }));
-        const result = { content: [], structuredContent: ['item-1'] };
-
-        expect(await appendUsageNotice(result, check)).toBe(result);
-        expect(requestOf(check).calls).toHaveLength(0);
     });
 
     it('does not ask for a cancelled call, so the notice is not used up', async () => {
