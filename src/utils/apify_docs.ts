@@ -12,6 +12,7 @@ import log from '@apify/log';
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS, DOCS_SOURCES } from '../const.js';
 import { docsVersionCache, searchApifyDocsCache } from '../state.js';
 import type { ApifyDocsSearchResult } from '../types.js';
+import { sanitizeMezmoMessage } from './logging.js';
 
 /**
  * Pool of Algolia search clients, keyed by app ID to handle multiple Algolia accounts.
@@ -64,7 +65,7 @@ function compareVersions(a: string, b: string): number {
  */
 async function resolveLatestDocsVersion(
     client: ReturnType<typeof algoliasearch>,
-    indexConfig: (typeof DOCS_SOURCES)[number],
+    indexConfig: Pick<(typeof DOCS_SOURCES)[number], 'id' | 'indexName'>,
 ): Promise<string | undefined> {
     const cachedVersion = docsVersionCache.get(indexConfig.id);
     if (cachedVersion) return cachedVersion;
@@ -90,7 +91,7 @@ async function resolveLatestDocsVersion(
         log.warning(`[Algolia] No released version found for "${indexConfig.id}"; searching all versions`);
     } catch (error) {
         log.warning(`[Algolia] Version lookup failed for "${indexConfig.id}"; searching all versions`, {
-            errMessage: error instanceof Error ? error.message : String(error),
+            errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
         });
     }
     return undefined;

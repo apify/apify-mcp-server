@@ -38,19 +38,14 @@ describe('searchDocsBySource()', () => {
     });
 
     describe('Crawlee release version', () => {
-        const DAY_MILLIS = 24 * 60 * 60 * 1000;
-
-        beforeEach(() => {
-            // A fresh module graph per test, so the version cache in state.ts starts empty.
-            vi.resetModules();
-        });
-
         afterEach(() => {
             vi.useRealTimers();
             vi.restoreAllMocks();
         });
 
         async function importDocsSearch() {
+            // A fresh module graph, so the version cache in state.ts starts empty.
+            vi.resetModules();
             const { default: log } = await import('@apify/log');
             const { searchDocsBySource: search } = await import('../../src/utils/apify_docs.js');
             return { search, warning: vi.spyOn(log, 'warning').mockImplementation(() => undefined) };
@@ -131,8 +126,9 @@ describe('searchDocsBySource()', () => {
         });
 
         it('resolves the release once per source for a day, then again', async () => {
+            const startedAt = new Date('2026-10-30T12:00:00Z').getTime();
             vi.useFakeTimers();
-            vi.setSystemTime(new Date('2026-10-30T12:00:00Z'));
+            vi.setSystemTime(startedAt);
             stubVersionFacet(['3.18']);
             const { search } = await importDocsSearch();
 
@@ -143,7 +139,7 @@ describe('searchDocsBySource()', () => {
             await search('crawlee-py', 'request queue');
             expect(getFacetQueries()).toHaveLength(2);
 
-            vi.setSystemTime(new Date('2026-10-30T12:00:00Z').getTime() + DAY_MILLIS + 1);
+            vi.setSystemTime(startedAt + 24 * 60 * 60 * 1000 + 1);
             await search('crawlee-js', 'proxy');
             expect(getFacetQueries()).toHaveLength(3);
         });
