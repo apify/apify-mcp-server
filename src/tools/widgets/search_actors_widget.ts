@@ -2,7 +2,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetConfig, getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { formatActorForWidget } from '../../utils/actor_card.js';
@@ -56,7 +56,7 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
     outputSchema: actorSearchWidgetOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(searchActorsWidgetArgsSchema)),
     _meta: {
-        ...getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS)?.meta,
+        ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
     },
     annotations: {
         title: 'Search Actors (widget)',
