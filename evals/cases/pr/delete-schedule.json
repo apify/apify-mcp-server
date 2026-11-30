@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/delete-schedule/remove",
+    "category": "delete-schedule",
+    "kind": "tool-call",
+    "query": "Delete my schedule eval-nightly-sum, I don't need it anymore.",
+    "expectedTools": [
+      "delete-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  }
+]

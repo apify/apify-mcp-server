@@ -471,10 +471,10 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 
 ## CI
 
-CI runs two Langfuse tiers:
+CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
-- `pr`: `mcp-server-evals-pr` tool-call items. It fails below 0.9, based on a 0.93 local floor.
-- `merge`: `mcp-server-evals-merge` agent items. It fails below 0.6, based on a 0.73 local floor; nine of 60 items fail consistently, and three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `pr`: the tool-call cases in `evals/cases/pr`. It fails below 0.9, based on a 0.93 local floor.
+- `merge`: the agent cases in `evals/cases/merge`. It fails below 0.6, based on a 0.73 local floor; nine of 60 items fail consistently, and three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 

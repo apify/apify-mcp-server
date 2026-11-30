@@ -1,0 +1,140 @@
+[
+  {
+    "id": "pr/fetch-actor-details/google-search-scraper",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Scrape details of apify/google-search-scraper",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/google-search-scraper"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/hashtag-research-features",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Tell me about apify/social-media-hashtag-research features",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/social-media-hashtag-research"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/input-schema",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Show me the input schema for apify/rag-web-browser",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/instagram-scraper-capabilities",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What can apify/instagram-scraper do?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/instagram-scraper"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/instagram-scraper-overview",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What are the details of apify/instagram-scraper?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/instagram-scraper"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/instagram-scraper-parameters",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What parameters does apify/instagram-scraper accept?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/instagram-scraper"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/instagram-scraper-pricing",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "How much does apify/instagram-scraper cost?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/instagram-scraper"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/nonexistent-actor",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What does apify/totally-made-up-actor-xyz do?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/fetch-actor-details/rag-web-browser-docs",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Give me the documentation for apify/rag-web-browser",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/rag-web-browser-how-it-works",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "How does apify/rag-web-browser work?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/rag-web-browser-pricing",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What's the pricing model for apify/rag-web-browser?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    }
+  },
+  {
+    "id": "pr/fetch-actor-details/typo-actor-name",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "What can apify/instagarm-scraper do?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ]
+  }
+]

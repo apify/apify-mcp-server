@@ -1,0 +1,48 @@
+[
+  {
+    "id": "pr/get-dataset/fields-list",
+    "category": "get-dataset",
+    "kind": "tool-call",
+    "query": "What fields does dataset UvsU contain?",
+    "expectedTools": [
+      "get-dataset",
+      "get-dataset-schema"
+    ],
+    "expectedArgs": {
+      "datasetId": "UvsU"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset/item-count",
+    "category": "get-dataset",
+    "kind": "tool-call",
+    "query": "How many items are in dataset abc123?",
+    "expectedTools": [
+      "get-dataset"
+    ],
+    "expectedArgs": {
+      "datasetId": "abc123"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset/metadata-stats",
+    "category": "get-dataset",
+    "kind": "tool-call",
+    "query": "Show me the metadata and stats for dataset des32s",
+    "expectedTools": [
+      "get-dataset"
+    ],
+    "expectedArgs": {
+      "datasetId": "des32s"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]

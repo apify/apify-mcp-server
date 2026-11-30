@@ -1,0 +1,28 @@
+[
+  {
+    "id": "pr/unpublish-actor-task/insta-daily",
+    "category": "unpublish-actor-task",
+    "kind": "tool-call",
+    "query": "Unpublish my task insta-daily",
+    "expectedTools": [
+      "unpublish-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/unpublish-actor-task/insta-daily-keep-display-settings",
+    "category": "unpublish-actor-task",
+    "kind": "tool-call",
+    "query": "Take my task insta-daily off its public page but keep its display settings",
+    "expectedTools": [
+      "unpublish-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  }
+]

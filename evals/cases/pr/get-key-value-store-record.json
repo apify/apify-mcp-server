@@ -1,0 +1,41 @@
+[
+  {
+    "id": "pr/get-key-value-store-record/data-json-record",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "Fetch the contents of key data.json from store UvsU",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "data.json",
+      "keyValueStoreId": "UvsU"
+    }
+  },
+  {
+    "id": "pr/get-key-value-store-record/input-record",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "Get record INPUT from key-value store abc123",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "INPUT",
+      "keyValueStoreId": "abc123"
+    }
+  },
+  {
+    "id": "pr/get-key-value-store-record/output-record",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "Read the value under key OUTPUT in key-value store des32s",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "OUTPUT",
+      "keyValueStoreId": "des32s"
+    }
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pr/get-key-value-store/details",
+    "category": "get-key-value-store",
+    "kind": "tool-call",
+    "query": "Get details about key-value store des32s",
+    "expectedTools": [
+      "get-key-value-store"
+    ],
+    "expectedArgs": {
+      "keyValueStoreId": "des32s"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-key-value-store/metadata",
+    "category": "get-key-value-store",
+    "kind": "tool-call",
+    "query": "Show me the metadata for key-value store abc123",
+    "expectedTools": [
+      "get-key-value-store"
+    ],
+    "expectedArgs": {
+      "keyValueStoreId": "abc123"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]
