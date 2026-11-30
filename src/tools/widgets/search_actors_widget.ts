@@ -85,8 +85,14 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
             // Honor the widget tool's declared outputSchema: widgetActors is required, so
             // emit an empty array rather than dropping the field.
             const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
-            const structuredContent = { actors: [], query: parsed.keywords, count: 0, widgetActors: [] };
-            return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
+            return respondOk(instructions, {
+                structuredContent: {
+                    actors: [],
+                    query: parsed.keywords,
+                    count: 0,
+                    widgetActors: [],
+                },
+            });
         }
 
         const { actorCardStructured } = buildSearchActorsResult(actors, userPlanTier);
@@ -99,7 +105,6 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         };
 
         const texts = [
-            JSON.stringify(structuredContent),
             dedent`
             # Search results:
             - **Search query:** ${parsed.keywords}
@@ -118,6 +123,8 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         if (callabilityCaveat) texts.push(callabilityCaveat);
 
         const widgetConfig = getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS);
+        // No JSON mirror of structuredContent here, unlike other tools: the Actor list is for the widget UI,
+        // and the model gets only this short pointer.
         return respondOk(texts, {
             structuredContent,
             // Response-level meta; only returned in apps mode (this handler is apps-only).
