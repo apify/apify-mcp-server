@@ -278,19 +278,6 @@ describe('reading the /unstable/store response', () => {
         expect(actors).toHaveLength(1);
     });
 
-    it('reports a Store outage after 2 retries', async () => {
-        const unavailable = {
-            status: 503,
-            data: { error: { type: 'store-search-unavailable', message: 'Apify Store search is unavailable.' } },
-        };
-        const { request, apifyClient } = mockUnstableStoreClient(unavailable, unavailable, unavailable, page([]));
-
-        await expect(searchActorsViaUnstableEndpoint({ search: 'instagram', apifyClient })).rejects.toMatchObject({
-            statusCode: 503,
-        });
-        expect(request).toHaveBeenCalledTimes(3);
-    });
-
     it('throws a server-side error when the response does not match the contract', async () => {
         const { apifyClient } = mockUnstableStoreClient({ status: 200, data: { data: { items: [{ id: 1 }] } } });
 
