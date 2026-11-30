@@ -338,7 +338,7 @@ describe('createStatelessServer() tools/call', () => {
             const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
             vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue({
                 content: [{ type: 'text', text: 'actor ok' }],
-            } as never);
+            });
             const options = { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } };
             const buildTools = () => [
                 makeActorTool({ inputSchema: { type: 'object', properties: { maxResults: { type: 'integer' } } } }),
