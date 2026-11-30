@@ -334,11 +334,6 @@ export function formatRunSummary(summary: RunSummary, passThreshold: number, ite
     return lines;
 }
 
-/** Langfuse UI address of an experiment that is not a dataset run; the SDK returns a URL only for those. */
-export function buildExperimentUrl(baseUrl: string, projectId: string, experimentId: string): string {
-    return `${baseUrl.replace(/\/+$/, '')}/project/${projectId}/experiments/results?baseline=${experimentId}`;
-}
-
 /**
  * The run's id and the command that deletes the schedules and tasks it created. The runner never deletes them
  * itself: family-specific cleanup does not belong in the runner every family shares.

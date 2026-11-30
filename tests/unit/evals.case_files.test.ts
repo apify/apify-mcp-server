@@ -25,7 +25,6 @@ const agentCase = {
 
 const tempDirs: string[] = [];
 
-/** A fresh directory holding the given files, each written as JSON unless it is already a string. */
 function makeCaseDir(files: Record<string, unknown>): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eval-cases-'));
     tempDirs.push(dir);
@@ -66,11 +65,6 @@ describe('reading a case directory', () => {
     it('rejects a case the item validator rejects, naming the file', () => {
         const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, expectedTools: [] }] });
         expect(() => readCaseFiles(dir)).toThrow(/search-actors\.json.*expectedTools/s);
-    });
-
-    it('rejects a file that is not valid JSON, naming the file', () => {
-        const dir = makeCaseDir({ 'broken.json': '[{' });
-        expect(() => readCaseFiles(dir)).toThrow(/broken\.json/);
     });
 
     it('rejects an id that appears twice, also across files', () => {

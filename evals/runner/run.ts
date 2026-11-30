@@ -44,7 +44,6 @@ import { initTracing, shutdownTracing } from '../langfuse/tracing.js';
 import { createRunId, validateRunId } from '../run_id.js';
 import { readCaseFiles } from './case_files.js';
 import {
-    buildExperimentUrl,
     buildRunSummary,
     createExperimentTask,
     EVALUATORS,
@@ -351,13 +350,12 @@ async function main() {
         });
 
         let experimentUrl = result.datasetRunUrl;
+        // The SDK computes the run-level scores, but stores them and returns a URL only for a dataset run.
         if (projectId) {
-            // The SDK computes the run-level scores but stores them only for a dataset run.
             for (const evaluation of result.runEvaluations) {
                 langfuse.score.create({ datasetRunId: result.experimentId, ...evaluation });
             }
-            // Non-empty: checked in parseCliArgs().
-            experimentUrl = buildExperimentUrl(process.env.LANGFUSE_BASE_URL as string, projectId, result.experimentId);
+            experimentUrl = `${process.env.LANGFUSE_BASE_URL}/project/${projectId}/experiments/results?baseline=${result.experimentId}`;
         }
 
         // Compact on purpose: Langfuse holds the full per-item view behind the run link.

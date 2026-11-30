@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JudgeClient } from '../../evals/judge/client.js';
 import {
-    buildExperimentUrl,
     buildRunSummary,
     createExperimentTask,
     EVALUATORS,
@@ -704,14 +703,6 @@ describe('formatRunSummary()', () => {
         expect(texts).toContain('❌ a (iteration 2): missed X');
         expect(texts).toContain('📊 1/2 trials passed (pass_rate 0.50, threshold 0.80)');
         expect(texts).toContain('📈 pass@2 1/1 items · pass^2 0/1 items');
-    });
-});
-
-describe('buildExperimentUrl()', () => {
-    it('addresses the experiment in its project, whether or not the base URL ends with a slash', () => {
-        const expected = 'https://langfuse.example/project/p1/experiments/results?baseline=e1';
-        expect(buildExperimentUrl('https://langfuse.example', 'p1', 'e1')).toBe(expected);
-        expect(buildExperimentUrl('https://langfuse.example/', 'p1', 'e1')).toBe(expected);
     });
 });
 
