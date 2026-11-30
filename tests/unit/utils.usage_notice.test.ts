@@ -39,7 +39,7 @@ describe('when the server asks for the usage notice', () => {
         expect(getUsageNoticeOptions({ telemetryEnabled: true }, undefined)).toEqual({ mcpClientName: '' });
     });
 
-    it('does not ask with telemetry off, as the API logs the experiment for every notice it decides', () => {
+    it('does not ask with telemetry off, as the API sends an analytics event for every notice it returns', () => {
         expect(getUsageNoticeOptions({ telemetryEnabled: false }, undefined)).toBeUndefined();
     });
 });

@@ -8,7 +8,7 @@ import { sanitizeMezmoMessage } from './logging.js';
 import { getToolFullName } from './tools.js';
 
 // Warns the agent when the account nears its monthly usage limit, so it tells the user while they can still upgrade
-// or raise the limit. The Apify API decides who gets the warning (an experiment) and returns its text.
+// or raise the limit. The Apify API decides whether to warn and returns the text.
 
 /** Returns the warning for this account, or null. A returned warning is used up, so it is asked after the tool call. */
 const USAGE_NOTICE_PATH = '/unstable/users/me/usage-notice';
@@ -38,8 +38,8 @@ export type UsageCheck = UsageNoticeOptions & {
 };
 
 /**
- * The usage notice options for one request. Undefined when telemetry is off: the API logs the experiment exposure and
- * an analytics event for every warning it decides.
+ * The usage notice options for one request. Undefined when telemetry is off: the API sends an analytics event for
+ * every warning it returns.
  */
 export function getUsageNoticeOptions(
     host: { telemetryEnabled: boolean },
