@@ -297,7 +297,7 @@ const SIGNED_ITEMS_URL = 'https://api.apify.com/v2/datasets/DsWkzbQMuFYuam3YF/it
 /** A client whose items page is over the limit, with `get` answering the dataset read. */
 function stubOverLimitClient(
     // apify-client types `itemsPublicUrl` as required; the API schema marks it optional.
-    get: () => Promise<(Pick<Dataset, 'id'> & Partial<Pick<Dataset, 'itemsPublicUrl'>>) | undefined>,
+    get: () => Promise<(Pick<Dataset, 'id'> & Partial<Pick<Dataset, 'itemsPublicUrl' | 'itemCount'>>) | undefined>,
     apiBaseUrl = 'https://api.apify.com/v2',
 ): InternalToolArgs['apifyClient'] {
     return mockDatasetItemsClient(() => 'overLimit', {
@@ -323,15 +323,20 @@ describe('get-dataset-items with a page over the size limit', () => {
                     omit: 'html',
                     desc: true,
                 },
-                stubOverLimitClient(async () => ({ id: 'DsWkzbQMuFYuam3YF', itemsPublicUrl: SIGNED_ITEMS_URL })),
+                stubOverLimitClient(async () => ({
+                    id: 'DsWkzbQMuFYuam3YF',
+                    itemsPublicUrl: SIGNED_ITEMS_URL,
+                    itemCount: 400,
+                })),
             ),
         );
         const { content } = result as TextToolResult;
         const link = extractLink(result);
 
         expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain('Lower `limit`, or use `fields` or `omit`');
-        expect(content[0].text).toContain('Download link for the user: ');
+        expect(content[0].text).toContain('so no items are returned. The dataset has 400 items.');
+        expect(content[0].text).toContain('A lower `limit` argument, or `fields` or `omit`, returns a smaller page.');
+        expect(content[0].text).toContain('The user can download this page from this link, exactly as returned: ');
         expect(`${link.origin}${link.pathname}`).toBe(SIGNED_ITEMS_URL.split('?')[0]);
         expect(Object.fromEntries(link.searchParams)).toEqual({
             signature: new URL(SIGNED_ITEMS_URL).searchParams.get('signature'),
@@ -369,7 +374,7 @@ describe('get-dataset-items with a page over the size limit', () => {
         const link = extractLink(result);
 
         expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain('may require an Apify API token');
+        expect(content[0].text).toContain('with an Apify API token from: ');
         expect(`${link.origin}${link.pathname}`).toBe(
             `${getApifyAPIPublicBaseUrl()}/v2/datasets/DsWkzbQMuFYuam3YF/items`,
         );
@@ -390,7 +395,7 @@ describe('get-dataset-items with a page over the size limit', () => {
         const { content } = result as TextToolResult;
 
         expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain('may require an Apify API token');
+        expect(content[0].text).toContain('with an Apify API token from: ');
         expect(extractLink(result).pathname).toBe('/v2/datasets/DsWkzbQMuFYuam3YF/items');
     });
 });
@@ -440,7 +445,7 @@ describe('get-dataset-items with a page far over the size limit', () => {
             expectSoftFailInvalidInput(result);
             const { content } = result as TextToolResult;
             expect(content[0].text).toContain(`${MAX_INLINE_BYTES}-byte response limit`);
-            expect(content[0].text).toContain('Lower `limit`, or use `fields` or `omit`');
+            expect(content[0].text).toContain('A lower `limit` argument, or `fields` or `omit`');
             expect(requestUrl).toMatch(/^\/v2\/datasets\/DsWkzbQMuFYuam3YF\/items\?/);
             expect(extractLink(result).searchParams.get('signature')).toBe('MC4xNzQ2');
             // The client holds a token; neither the link nor the rest of the result may carry it.
