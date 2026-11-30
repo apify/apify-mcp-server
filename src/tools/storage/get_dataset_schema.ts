@@ -85,7 +85,7 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
         }
         if (datasetResponse.isOverLimit) {
             return respondUserError(
-                `The sample from dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit. Lower \`limit\`. One item over the limit cannot be sampled.`,
+                `The sample from dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit. A lower \`limit\` can reduce the sample size. One item over the limit cannot be sampled.`,
             );
         }
 

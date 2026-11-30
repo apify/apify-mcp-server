@@ -43,19 +43,17 @@ export function extractDotPrefixes(fields: string[]): string[] {
 }
 
 /**
- * A download link for a page of dataset items, with the query the page was read with. The dataset's
- * `itemsPublicUrl` addresses it by ID and opens without a token whatever the query: under restricted access
- * it carries a signature of the ID only. The API may leave it out, and a failed read loses it: the link is
- * then the items API URL, which may need a token. apify-client's `createItemsPublicUrl` would address a name
- * as `~name`, which a link without a token cannot resolve, and signs only for a token with write access.
- * The query is written as apify-client's `applyQueryParamsToUrl` writes it, with empty lists left out.
- * `itemCount` is the dataset's size from the same read, absent when the read fails.
+ * The input error for a page over the limit, with the dataset's item count and a link to the page. The link
+ * is the dataset's `itemsPublicUrl`, which names the dataset by ID and opens without a token (signed under
+ * restricted access); apify-client's `createItemsPublicUrl` would keep a `~name` and needs write access to
+ * sign. Without it, when the read fails or the API leaves it out, the link is the items API URL.
  */
-async function fetchDatasetItemsDownloadLink(
+async function fetchOverLimitPageText(
     client: ApifyClient,
     safeId: string,
+    datasetId: string,
     params: DatasetClientListItemOptions,
-): Promise<{ url: string; isPublic: boolean; itemCount?: number }> {
+): Promise<string> {
     const datasetClient = client.dataset(safeId);
     let dataset: Partial<Pick<Dataset, 'itemsPublicUrl' | 'itemCount'>> | undefined;
     try {
@@ -63,13 +61,21 @@ async function fetchDatasetItemsDownloadLink(
     } catch (err) {
         logHttpError(err, `Failed to read dataset ${safeId} for its public items URL; falling back to API URL`);
     }
-    const itemsPublicUrl = dataset?.itemsPublicUrl;
-    const url = new URL(itemsPublicUrl ?? buildUrlOnOrigin(`${datasetClient.url}/items`, getApifyAPIPublicBaseUrl()));
+    const url = new URL(
+        dataset?.itemsPublicUrl ?? buildUrlOnOrigin(`${datasetClient.url}/items`, getApifyAPIPublicBaseUrl()),
+    );
     for (const [key, value] of Object.entries(params)) {
         if (value === undefined || (Array.isArray(value) && value.length === 0)) continue;
-        url.searchParams.set(key, Array.isArray(value) ? value.join(',') : String(value));
+        // apify-client serializes booleans as 0 or 1.
+        url.searchParams.set(key, String(typeof value === 'boolean' ? Number(value) : value));
     }
-    return { url: url.href, isPublic: itemsPublicUrl !== undefined, itemCount: dataset?.itemCount };
+    return (
+        `This page of dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit, so no items are returned.${dataset?.itemCount === undefined ? '' : ` The dataset has ${dataset.itemCount} items.`}\n` +
+        'A lower `limit` argument, or selecting fewer fields with `fields` or `omit`, can reduce the page size.\n' +
+        (dataset?.itemsPublicUrl
+            ? `The user can download this page from this link, exactly as returned: ${url.href}`
+            : `The user can download this page with an Apify API token from: ${url.href}`)
+    );
 }
 
 const getDatasetItemsArgs = z.object({
@@ -80,7 +86,7 @@ const getDatasetItemsArgs = z.object({
         .describe(
             'If true, returns only non-empty items and skips hidden fields (starting with #). Shortcut for skipHidden=true and skipEmpty=true.',
         ),
-    offset: z.number().optional().describe('Number of items to skip at the start. Default is 0.'),
+    offset: z.number().min(0).optional().describe('Number of items to skip at the start. Default is 0.'),
     limit: z
         .number()
         .int()
@@ -161,14 +167,7 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         }
         const { result: v, safeId } = found;
         if (v.isOverLimit) {
-            const link = await fetchDatasetItemsDownloadLink(client, safeId, params);
-            return respondUserError(
-                `This page of dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit, so no items are returned.${link.itemCount === undefined ? '' : ` The dataset has ${link.itemCount} items.`}\n` +
-                    'A lower `limit` argument, or `fields` or `omit`, returns a smaller page.\n' +
-                    (link.isPublic
-                        ? `The user can download this page from this link, exactly as returned: ${link.url}`
-                        : `The user can download this page with an Apify API token from: ${link.url}`),
-            );
+            return respondUserError(await fetchOverLimitPageText(client, safeId, datasetId, params));
         }
 
         const offset = parsed.offset ?? 0;

@@ -2,7 +2,7 @@ import { ApifyApiError, type DatasetClientListItemOptions } from 'apify-client';
 import { isAxiosError } from 'axios';
 
 import type { ApifyClient } from '../../apify_client.js';
-import { isMaxContentLengthAbort, sendApifyApiRequest } from '../../apify_client.js';
+import { isMaxContentLengthAbort, isRetryable, sendApifyApiRequest, sleepBeforeRetry } from '../../apify_client.js';
 import { HELPER_TOOLS, HTTP_NOT_FOUND } from '../../const.js';
 import { assertValidRecordKey, getResourceByIdOrName, isAmbiguousResourceId } from '../../utils/apify_resource_id.js';
 import { VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
@@ -288,15 +288,35 @@ function readUnparsableBodyContentType(error: unknown): { contentType?: string }
 }
 
 /**
- * Sends the request once more when the body could not be parsed: an interrupted response can end early
- * without an error. apify-client's `call()` retries that case, and `sendApifyApiRequest` skips `call()`.
+ * GETs `url` through `sendApifyApiRequest`, retrying what apify-client's `call()` retries, which
+ * `sendApifyApiRequest` skips: rate limits, server errors and network failures, with the client's `maxRetries`
+ * and backoff. A body over the limit is not retried, as it would stop at the limit again. An unparsable body is
+ * read once more at once: an interrupted response can end early without an error. A failed request resolves to
+ * `{ error }` for the caller to sort, a 404 to `undefined`, and another non-2xx status throws `ApifyApiError`.
  */
-async function sendWithParseRetry<T>(send: () => Promise<T>): Promise<T> {
-    try {
-        return await send();
-    } catch (error) {
-        if (!readUnparsableBodyContentType(error)) throw error;
-        return send();
+async function sendCappedGet(
+    client: ApifyClient,
+    url: string,
+    params: object,
+): Promise<{ response: Awaited<ReturnType<typeof sendApifyApiRequest>> } | { error: unknown } | undefined> {
+    const { httpClient } = client;
+    for (let attempt = 1; ; attempt++) {
+        let response: Awaited<ReturnType<typeof sendApifyApiRequest>>;
+        try {
+            response = await sendApifyApiRequest(client, { url, method: 'GET', params });
+        } catch (error) {
+            if (attempt === 1 && readUnparsableBodyContentType(error)) continue;
+            if (!(attempt <= httpClient.maxRetries && !isMaxContentLengthAbort(error) && isRetryable(error))) {
+                return { error };
+            }
+            await sleepBeforeRetry(httpClient, attempt);
+            continue;
+        }
+        if (response.status === HTTP_NOT_FOUND) return undefined;
+        if (response.status < 300) return { response };
+        const apiError = new ApifyApiError(response, attempt);
+        if (!(attempt <= httpClient.maxRetries && isRetryable(apiError))) throw apiError;
+        await sleepBeforeRetry(httpClient, attempt);
     }
 }
 
@@ -319,62 +339,44 @@ export async function fetchRecordUnderCap(
     safeId: string,
     recordKey: string,
 ): Promise<FetchedRecord | undefined> {
-    // Built outside the `try`: an invalid store name or key must surface as it is thrown.
     const url = `${client.keyValueStore(safeId).url}/records/${assertValidRecordKey(recordKey)}`;
-    let response: Awaited<ReturnType<typeof sendApifyApiRequest>>;
-    try {
-        response = await sendWithParseRetry(async () =>
-            sendApifyApiRequest(client, {
-                url,
-                method: 'GET',
-                // As `getRecord()` sends.
-                params: { attachment: 'true' },
-            }),
-        );
-    } catch (error) {
+    // The query `getRecord()` sends.
+    const sent = await sendCappedGet(client, url, { attachment: 'true' });
+    if (!sent) return undefined;
+    if ('error' in sent) {
         // Still unparsable on the second read: the record's writer chose its bytes and its Content-Type,
         // so a mismatch is not a server fault.
-        const unparsable = readUnparsableBodyContentType(error);
+        const unparsable = readUnparsableBodyContentType(sent.error);
         if (unparsable) return { isOverLimit: false, isUnparsable: true, ...unparsable };
-        if (!isMaxContentLengthAbort(error)) throw toPlainError(error);
-        const contentType = readAbortedResponseContentType(error);
+        if (!isMaxContentLengthAbort(sent.error)) throw toPlainError(sent.error);
+        const contentType = readAbortedResponseContentType(sent.error);
         return { isOverLimit: true, ...(contentType && { contentType }) };
     }
-    if (response.status === HTTP_NOT_FOUND) return undefined;
-    if (response.status >= 300) throw new ApifyApiError(response, 1);
-    const contentType = response.headers['content-type'];
-    return { isOverLimit: false, value: response.data, ...(typeof contentType === 'string' && { contentType }) };
+    const contentType = sent.response.headers['content-type'];
+    return { isOverLimit: false, value: sent.response.data, ...(typeof contentType === 'string' && { contentType }) };
 }
 
 /** A page of dataset items, or `isOverLimit` when the response body passed `MAX_INLINE_BYTES`. */
 export type FetchedDatasetItems = { isOverLimit: false; items: unknown[]; total: number } | { isOverLimit: true };
 
 /**
- * Reads one page of dataset items without holding more than `MAX_INLINE_BYTES` of it: `listItems()` buffers
- * a page of any size whole. It sends the query params `listItems()` sends, through `sendApifyApiRequest`: one
- * attempt, without apify-client's User-Agent, and an unparsable body is read once more. axios stops at the
- * limit whatever the status, so an error body over it also returns `isOverLimit`. `undefined` on a 404, as
- * `catchNotFound` reads one.
+ * Reads one page of dataset items, with the query `listItems()` sends, without holding more than
+ * `MAX_INLINE_BYTES` of it: `listItems()` buffers a page of any size whole. `undefined` on a 404.
  */
 export async function fetchDatasetItemsUnderCap(
     client: ApifyClient,
     safeId: string,
     params: DatasetClientListItemOptions,
 ): Promise<FetchedDatasetItems | undefined> {
-    // Built outside the `try`: an invalid dataset name must surface as it is thrown.
-    const url = `${client.dataset(safeId).url}/items`;
-    let response: Awaited<ReturnType<typeof sendApifyApiRequest>>;
-    try {
-        response = await sendWithParseRetry(async () => sendApifyApiRequest(client, { url, method: 'GET', params }));
-    } catch (error) {
-        if (isMaxContentLengthAbort(error)) return { isOverLimit: true };
-        throw toPlainError(error);
+    const sent = await sendCappedGet(client, `${client.dataset(safeId).url}/items`, params);
+    if (!sent) return undefined;
+    if ('error' in sent) {
+        if (isMaxContentLengthAbort(sent.error)) return { isOverLimit: true };
+        throw toPlainError(sent.error);
     }
-    if (response.status === HTTP_NOT_FOUND) return undefined;
-    if (response.status >= 300) throw new ApifyApiError(response, 1);
     return {
         isOverLimit: false,
-        items: response.data as unknown[],
-        total: Number(response.headers['x-apify-pagination-total']),
+        items: sent.response.data as unknown[],
+        total: Number(sent.response.headers['x-apify-pagination-total']),
     };
 }

@@ -83,10 +83,7 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
     the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read
     items through `fetchDatasetItemsUnderCap` the same way, not `listItems()`: a page over the limit is an
-    input error that says a lower `limit` (or `fields` or `omit`) returns a smaller page, with no partial page.
-    `get-dataset-items` adds the dataset's item count and a link to the page: the dataset's `itemsPublicUrl` (signed under restricted access)
-    with the page's query (one dataset read, on this path only), or the items API URL when the dataset has none
-    or the read fails.
+    input error, and `get-dataset-items` adds the item count and a link to download the page.
   - `tasks/` — Actor task create/get/update plus publish/unpublish of the task's public
     landing page (`task_helpers.ts` holds the shared task response shape and the publication call).
   - `schedules/` — schedule create/get/update/delete for Actors and tasks; `schedule_helpers.ts`

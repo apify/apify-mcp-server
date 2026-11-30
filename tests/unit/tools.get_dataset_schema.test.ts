@@ -142,7 +142,8 @@ describe('get-dataset-schema', () => {
 
         expectSoftFailInvalidInput(result);
         expect(content[0].text).toContain(`${MAX_INLINE_BYTES}-byte response limit`);
-        expect(content[0].text).toContain('Lower `limit`');
+        expect(content[0].text).toContain('`limit`');
+        expect(content[0].text).not.toMatch(/https?:\/\//);
     });
 
     it('returns isError when schema generation fails (generator returns null)', async () => {
