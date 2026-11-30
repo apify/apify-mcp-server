@@ -2,16 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.21.13 - **not yet released**
+## [0.23.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.0) (2026-11-24)
+
+### 🚀 Features
+
+- Add Claude and Cursor setup links, match claude ?client= tags ([#1789](https://github.com/apify/apify-mcp-server/pull/1789)) ([ce157ae](https://github.com/apify/apify-mcp-server/commit/ce157ae924fdccc067decb190a103e0059b5f8c8)) by [@jancurn](https://github.com/jancurn)
+- [**breaking**] Use the dataset schema an Actor declares as its output schema ([#1934](https://github.com/apify/apify-mcp-server/pull/1934)) ([7cab0fa](https://github.com/apify/apify-mcp-server/commit/7cab0fa6e4bf415395ffc05b404d51419ff1c8a6)) by [@jirispilka](https://github.com/jirispilka), closes [#1401](https://github.com/apify/apify-mcp-server/issues/1401)
+
+### 🐛 Bug Fixes
+
+- Run the eval agent with MCP tools only ([#1939](https://github.com/apify/apify-mcp-server/pull/1939)) ([4a66955](https://github.com/apify/apify-mcp-server/commit/4a66955cd9538b09a535ffa2ec033b4c27548345)) by [@jirispilka](https://github.com/jirispilka), closes [#33163](https://github.com/apify/apify-mcp-server/issues/33163)
+- Sanitize Actor names in telemetry and log output ([#1944](https://github.com/apify/apify-mcp-server/pull/1944)) ([3638c80](https://github.com/apify/apify-mcp-server/commit/3638c80f13444a18bea208dff2622592ffed7372)) by [@jirispilka](https://github.com/jirispilka), closes [#353](https://github.com/apify/apify-mcp-server/issues/353)
+
+
+## [0.22.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.22.0) (2026-11-20)
+
+### 🚀 Features
+
+- [**breaking**] Remove agentic payment mode (Skyfire, x402) ([#1940](https://github.com/apify/apify-mcp-server/pull/1940)) ([574808d](https://github.com/apify/apify-mcp-server/commit/574808d9e873e2825142e81a9d7bbbc8562a6e20)) by [@RobertCrupa](https://github.com/RobertCrupa)
 
 ### 🐛 Bug Fixes
 
 - Link missing-token messages to the Console create-token form ([#1916](https://github.com/apify/apify-mcp-server/pull/1916)) ([13f0549](https://github.com/apify/apify-mcp-server/commit/13f05497046fbf13c369c0d35fef4d847a394b89)) by [@protoss70](https://github.com/protoss70), closes [#181](https://github.com/apify/apify-mcp-server/issues/181)
 - Skip the search for an oldText longer than the file ([#1937](https://github.com/apify/apify-mcp-server/pull/1937)) ([b0afc34](https://github.com/apify/apify-mcp-server/commit/b0afc344a33bd91612c2585b9e10ecdf585fe087)) by [@jirispilka](https://github.com/jirispilka)
+- Use PNG icon from server.json instead of hardcoded favicon URL ([#1938](https://github.com/apify/apify-mcp-server/pull/1938)) ([27123db](https://github.com/apify/apify-mcp-server/commit/27123db2bdc4c6168e9b173177cbfe37566885c3)) by [@jancurn](https://github.com/jancurn)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.21.12](https://github.com/apify/apify-mcp-server/releases/tag/v0.21.12) (2026-11-17)
 
 ### 🐛 Bug Fixes

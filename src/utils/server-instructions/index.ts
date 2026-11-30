@@ -170,6 +170,7 @@ ${renderedBlocks.map((block, index) => (index > 0 && block.startsWith('###') ? `
     const hasTaskCreate = hasTool(HELPER_TOOLS.ACTOR_TASK_CREATE);
     const hasTaskUpdate = hasTool(HELPER_TOOLS.ACTOR_TASK_UPDATE);
     const hasTaskPublish = hasTool(HELPER_TOOLS.ACTOR_TASK_PUBLISH);
+    const hasTaskCall = hasTool(HELPER_TOOLS.ACTOR_TASK_CALL);
     const taskPrivacyLine =
         hasTaskCreate || hasTaskUpdate ? '- Creating or updating a task does not make it public.\n' : '';
     const taskPublishLines = hasTaskPublish
@@ -181,13 +182,14 @@ ${renderedBlocks.map((block, index) => (index > 0 && block.startsWith('###') ? `
         hasTaskCreate ||
         hasTaskUpdate ||
         hasTaskPublish ||
+        hasTaskCall ||
         hasTool(HELPER_TOOLS.ACTOR_TASK_GET) ||
         hasTool(HELPER_TOOLS.ACTOR_TASK_UNPUBLISH)
             ? `
 ## Actor tasks
 - An Actor task is a saved, reusable configuration of an Actor. It stores the Actor input and run options such as the build, memory, and timeout.
 - Tasks are useful for repeated or scheduled jobs, because the user does not have to configure the Actor again for every run.
-${taskPrivacyLine}${taskPublishLines}`
+${hasTaskCall ? `- \`${HELPER_TOOLS.ACTOR_TASK_CALL}\` runs a saved task with its stored input and run options; fields given in \`input\` or \`callOptions\` override only those fields.\n` : ''}${taskPrivacyLine}${taskPublishLines}`
             : '';
 
     const hasScheduleCreate = hasTool(HELPER_TOOLS.SCHEDULE_CREATE);
@@ -234,7 +236,7 @@ ${actorTasksSection}${schedulesSection}
 - Unnamed storages are deleted after the account's data-retention period; named storages are kept until deleted.
 
 ## Apify API resources
-- Any Apify API GET endpoint can be read as an MCP resource. Pass the full \`${apiBaseUrl}/v2/...\` URL to \`resources/read\`; the server injects the session's Apify token and returns the response body. Reads require an Apify token — a session without one (e.g. payment-only x402/Skyfire) fails with a JSON-RPC error.
+- Any Apify API GET endpoint can be read as an MCP resource. Pass the full \`${apiBaseUrl}/v2/...\` URL to \`resources/read\`; the server injects the session's Apify token and returns the response body. Reads require an Apify token — a session without one fails with a JSON-RPC error.
 - Actor and tool results return storage IDs, not resource URLs — build the URL from the ID (e.g. a \`datasetId\` becomes \`${apiBaseUrl}/v2/datasets/{datasetId}/items\`) and read it via \`resources/read\`.
 - Reads inline up to ~256 KB; a larger response is not downloaded — it returns a short notice with a download URL instead of the body, so page large datasets/lists with \`limit\` and \`offset\` to stay under the cap.
 - Examples: \`${apiBaseUrl}/v2/datasets/{datasetId}/items?clean=true&format=json&limit=100\`, \`${apiBaseUrl}/v2/key-value-stores/{storeId}/records/{recordKey}\`. \`resources/templates/list\` enumerates the common shapes with their paging parameters.
