@@ -217,13 +217,15 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
  * `blockingIds` counts as tracked, which covers hosted items written before the field existed.
  */
 export function formatGateBreakdown(summary: RunSummary, blockingIds: ReadonlySet<string>): string {
-    const formatGate = (label: string, isInGate: (id: string) => boolean) => {
-        const trials = summary.items.filter((item) => isInGate(item.id)).flatMap((item) => item.trials);
+    const formatGate = (label: string, isBlocking: boolean) => {
+        const trials = summary.items
+            .filter((item) => blockingIds.has(item.id) === isBlocking)
+            .flatMap((item) => item.trials);
         const passed = trials.filter((trial) => trial.passed).length;
         const rate = trials.length > 0 ? ` (${(passed / trials.length).toFixed(2)})` : '';
         return `${label} ${passed}/${trials.length}${rate}`;
     };
-    return `${formatGate('blocking', (id) => blockingIds.has(id))}, ${formatGate('tracked', (id) => !blockingIds.has(id))}`;
+    return `${formatGate('blocking', true)}, ${formatGate('tracked', false)}`;
 }
 
 /** The gate: `0` while the aggregate pass rate meets the threshold, `1` otherwise. */

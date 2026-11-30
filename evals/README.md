@@ -396,7 +396,9 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "query": "User prompt for agent",
     "reference": "What agent must do to pass",
     "maxTurns": 10,
-    "tools": ["actors", "docs"]
+    "tools": ["actors", "docs"],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-not-found",
@@ -404,7 +406,9 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "kind": "agent",
     "query": "What Actor does my task eval-video-digest run?",
     "reference": "PASS if get-actor-task reports the task does not exist and the agent says so.",
-    "expectedErrors": ["get-actor-task"]
+    "expectedErrors": ["get-actor-task"],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/input-schema",
@@ -412,7 +416,9 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "kind": "tool-call",
     "query": "Show me the input schema for apify/rag-web-browser",
     "expectedTools": ["fetch-actor-details"],
-    "expectedArgs": { "actor": "apify/rag-web-browser" }
+    "expectedArgs": { "actor": "apify/rag-web-browser" },
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]
 ```

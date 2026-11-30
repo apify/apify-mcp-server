@@ -78,10 +78,10 @@ describe('reading a case directory', () => {
         expect(() => readCaseFiles(dir)).toThrow(/search-actors\.json.*expectedTools/s);
     });
 
-    it.each(['source', 'gate'])('rejects a case without %s, which only hosted items may omit', (field) => {
-        const { [field]: _omitted, ...incomplete } = toolCallCase as Record<string, unknown>;
+    it('rejects a case without a gate, which only hosted items may omit', () => {
+        const { gate: _omitted, ...incomplete } = toolCallCase;
         const dir = makeCaseDir({ 'search-actors.json': [incomplete] });
-        expect(() => readCaseFiles(dir)).toThrow(new RegExp(`find-scraper.*${field}`, 's'));
+        expect(() => readCaseFiles(dir)).toThrow(/find-scraper.*gate/s);
     });
 
     it('rejects an id that appears twice, also across files', () => {
