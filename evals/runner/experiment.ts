@@ -12,6 +12,7 @@ import type { McpAgentItem } from '../langfuse/dataset.js';
 import { parseMcpAgentItem } from '../langfuse/dataset.js';
 import { buildAgentObservations, emitObservations } from '../langfuse/observations.js';
 import { buildRunSuffix } from '../run_id.js';
+import { restoreCaseId } from './case_files.js';
 import { resolveFirstToolMatch } from './tool_call_mode.js';
 
 /** One failed server tool call. `expected` is true when the item's `expectedErrors` names it. */
@@ -257,20 +258,6 @@ export function validatePassThreshold(value: number): void {
     }
 }
 
-/**
- * A run reads its cases from one place: `--cases` (a directory) or `--dataset` (a hosted dataset).
- * `--link-dataset` copies the case files into a dataset, so it has nothing to copy without `--cases`.
- */
-export function validateCaseSource(flags: { cases?: string; dataset?: string; linkDataset?: string }): void {
-    if (flags.cases !== undefined && flags.dataset !== undefined) {
-        throw new Error('--cases and --dataset cannot be combined: a run reads its cases from one of them');
-    }
-    if (flags.linkDataset !== undefined && flags.cases === undefined) {
-        throw new Error('--link-dataset needs --cases: it copies the case files into that dataset');
-    }
-    if (flags.linkDataset === '') throw new Error('--link-dataset needs a dataset name');
-}
-
 /** Langfuse batches items with `i += concurrency`, so 0 loops forever and NaN never starts. */
 export function validateConcurrency(value: number): void {
     if (!Number.isInteger(value) || value < 1) {
@@ -347,61 +334,9 @@ export function formatRunSummary(summary: RunSummary, passThreshold: number, ite
     return lines;
 }
 
-type GateCount = { passedTrials: number; requestedTrials: number };
-
-/** Passed and requested trials of the blocking and of the tracked cases. */
-export type GateBreakdown = { blocking: GateCount; tracked: GateCount };
-
-/**
- * Splits a run summary by the cases' `gate`. Report only: the exit code stays
- * `resolveExitCode()` over all cases. A case that is not in `blockingIds` counts as tracked,
- * which covers hosted items written before the field existed.
- */
-export function buildGateBreakdown(summary: RunSummary, blockingIds: ReadonlySet<string>): GateBreakdown {
-    const breakdown: GateBreakdown = {
-        blocking: { passedTrials: 0, requestedTrials: 0 },
-        tracked: { passedTrials: 0, requestedTrials: 0 },
-    };
-    for (const item of summary.items) {
-        const count = blockingIds.has(item.id) ? breakdown.blocking : breakdown.tracked;
-        count.requestedTrials += item.trials.length;
-        count.passedTrials += item.trials.filter((trial) => trial.passed).length;
-    }
-    return breakdown;
-}
-
-/** One line, shared by the console and the step summary. A gate without cases has no rate. */
-export function formatGateBreakdown(breakdown: GateBreakdown): string {
-    const formatCount = (label: string, { passedTrials, requestedTrials }: GateCount) =>
-        `${label} ${passedTrials}/${requestedTrials}` +
-        `${requestedTrials > 0 ? ` (${(passedTrials / requestedTrials).toFixed(2)})` : ''}`;
-    return `${formatCount('blocking', breakdown.blocking)}, ${formatCount('tracked', breakdown.tracked)}`;
-}
-
-/**
- * Langfuse UI address of an experiment that is not linked to a dataset. The SDK returns a URL
- * only for a dataset run.
- */
+/** Langfuse UI address of an experiment that is not a dataset run; the SDK returns a URL only for those. */
 export function buildExperimentUrl(baseUrl: string, projectId: string, experimentId: string): string {
     return `${baseUrl.replace(/\/+$/, '')}/project/${projectId}/experiments/results?baseline=${experimentId}`;
-}
-
-/** Markdown for the GitHub step summary: the pass rate, its split by gate, and the Langfuse link. */
-export function formatStepSummary(options: {
-    runName: string;
-    summary: RunSummary;
-    passThreshold: number;
-    gateBreakdown: GateBreakdown;
-    experimentUrl?: string;
-}): string {
-    const { runName, summary, passThreshold, gateBreakdown, experimentUrl } = options;
-    return (
-        `### MCP agent evals: ${runName}\n\n` +
-        `- Pass rate: ${summary.passedTrials}/${summary.requestedTrials} trials ` +
-        `(${summary.passRate.toFixed(2)}, threshold ${passThreshold.toFixed(2)})\n` +
-        `- By gate: ${formatGateBreakdown(gateBreakdown)}\n` +
-        `${experimentUrl ? `- Langfuse: ${experimentUrl}\n` : ''}`
-    );
 }
 
 /**
@@ -537,7 +472,7 @@ export function createExperimentTask(options: McpAgentTaskOptions) {
             : output.judgeResult.verdict === 'PASS' && output.toolErrors.every((error) => error.expected);
 
     return async (rawItem: unknown): Promise<McpAgentTaskOutput> => {
-        const item = parseMcpAgentItem(rawItem);
+        const item = parseMcpAgentItem(restoreCaseId(rawItem));
         const itemMcpToolsOnly = mcpToolsOnly || (item.metadata.mcpToolsOnly ?? false);
 
         let output: McpAgentTaskOutput;
