@@ -3,6 +3,7 @@ import type { ActorRun, Dataset, KeyValueClientListKeysResult } from 'apify-clie
 import log from '@apify/log';
 
 import type { ApifyClient } from '../../apify_client.js';
+import { REQUEST_ORIGIN, runWithRequestOrigin } from '../../apify_client.js';
 import {
     DATASET_SIZE_HINT_BYTES,
     HELPER_TOOLS,
@@ -25,6 +26,7 @@ import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
+import { shouldRestartWithApiOrigin } from './run_origin_fallback.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -919,8 +921,15 @@ export async function fetchActorRunData(params: {
     abortSignal?: AbortSignal;
     mcpSessionId?: string;
     onAbort?: (runId: string, client: ApifyClient) => Promise<void>;
+    /**
+     * Starts the run again. Passed by callers that started the run; it is called at most once, with the
+     * `API` request origin, when the run crashed on its origin (see `run_origin_fallback.ts`), and the run
+     * it returns replaces the failed one.
+     */
+    restartRun?: () => Promise<ActorRun>;
 }): Promise<{ error: ToolResponse } | { aborted: true } | { result: FetchActorRunResult }> {
-    const { runId, waitSecs, client, progressTracker, abortSignal, mcpSessionId, onAbort } = params;
+    const { runId, waitSecs, client, progressTracker, abortSignal, mcpSessionId, onAbort, restartRun } = params;
+    const waitStartedAtMillis = Date.now();
 
     const waitResult = await waitForRunWithProgress({
         client,
@@ -939,6 +948,22 @@ export async function fetchActorRunData(params: {
         };
     }
     const { run, actorName } = waitResult;
+
+    const shouldRestart =
+        restartRun !== undefined &&
+        run.status === 'FAILED' &&
+        (await shouldRestartWithApiOrigin({ client, run, abortSignal, mcpSessionId }));
+    if (restartRun && shouldRestart) {
+        const restartedRun = await runWithRequestOrigin(REQUEST_ORIGIN.API, restartRun);
+        const waitedSecs = Math.ceil((Date.now() - waitStartedAtMillis) / 1000);
+        return fetchActorRunData({
+            ...params,
+            runId: restartedRun.id,
+            // Both waits together stay within the wait the caller asked for.
+            waitSecs: waitSecs === undefined ? undefined : Math.max(0, waitSecs - waitedSecs),
+            restartRun: undefined,
+        });
+    }
 
     log.debug('Get Actor run', { runId, status: run.status, mcpSessionId, waitSecs });
 

@@ -17,6 +17,7 @@ import {
     redactCallActorArgs,
     resolveAndValidateActor,
 } from '../actors/call_actor.js';
+import { startRunWithFallbackOrigin } from '../actors/run_origin_fallback.js';
 import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 
 /**
@@ -118,7 +119,9 @@ export const callActorWidget: ToolEntry = Object.freeze({
             const { apifyClient } = toolArgs;
 
             const actorClient = apifyClient.actor(actorName);
-            const actorRun = await actorClient.start(input, callOptions);
+            const actorRun = await startRunWithFallbackOrigin(apifyClient, resolvedActorId, async () =>
+                actorClient.start(input, callOptions),
+            );
             log.debug('Started Actor run (widget)', {
                 actorName,
                 runId: actorRun.id,
