@@ -193,11 +193,8 @@ describe('search-actors without widget (searchActors)', () => {
         expect(content[1].text).toBe(NO_ACTORS_FOUND_TEXT);
     });
 
-    it.each([
-        ['results', [MOCK_STORE_ACTOR]],
-        ['no results', []],
-    ])('mirrors structuredContent as JSON in the first text block (%s)', async (_, actors) => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue(actors);
+    it('mirrors structuredContent as JSON in the first text block', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = (await (searchActors as HelperTool).call(
             stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient()),

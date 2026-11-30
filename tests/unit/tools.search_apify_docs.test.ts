@@ -27,7 +27,7 @@ describe('search-apify-docs query length', () => {
     });
 });
 
-describe('search-apify-docs', () => {
+describe('search-apify-docs result text', () => {
     it.each([
         ['results', [{ url: 'https://docs.apify.com/platform/actors', content: 'Actors are serverless programs.' }]],
         ['no results', []],
