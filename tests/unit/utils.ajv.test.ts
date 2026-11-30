@@ -177,7 +177,7 @@ describe('createAjv — Actor input schemas', () => {
     });
 });
 
-describe('getValidationInputChange — what a passing check changed', () => {
+describe('what a passing check changed in the input', () => {
     const validate = compileSchema({
         type: 'object',
         properties: {

@@ -98,13 +98,14 @@ export function getValidationInputChange(before: unknown, after: unknown): Valid
     return undefined;
 }
 
-function getJsonType(value: unknown): string {
+/** The JSON type of `value`, named as AJV names types. */
+export function getJsonTypeName(value: unknown): string {
     if (value === null) return 'null';
     return Array.isArray(value) ? 'array' : typeof value;
 }
 
 function findInputChanges(before: unknown, after: unknown): { isCoerced: boolean; isRemoved: boolean } {
-    if (getJsonType(before) !== getJsonType(after)) return { isCoerced: true, isRemoved: false };
+    if (getJsonTypeName(before) !== getJsonTypeName(after)) return { isCoerced: true, isRemoved: false };
     const changes = { isCoerced: false, isRemoved: false };
     if (typeof before !== 'object' || before === null) return changes;
     // Arrays walk by index: AJV never drops an item, so only nested values can change.

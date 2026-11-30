@@ -4,16 +4,11 @@ import log from '@apify/log';
 
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../../src/const.js';
 import * as telemetry from '../../src/telemetry.js';
-import type {
-    InternalToolArgs,
-    ToolCallTelemetryProperties,
-    ToolEntry,
-    ToolInputSchema,
-    ToolTelemetryContext,
-} from '../../src/types.js';
+import type { InternalToolArgs, ToolCallTelemetryProperties, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import { respondRaw } from '../../src/utils/mcp.js';
+import type { BlockingToolOutcome } from './helpers/mcp_server.js';
 import {
     getRequestHandler,
     getTaskStore,
@@ -73,26 +68,12 @@ describe('executeToolAndUpdateTask()', () => {
      * Hence the wait on either spy, so a missing guard fails on the store assertion instead of
      * timing out.
      */
-    async function runCancelledTask(
-        outcome?: { error: unknown },
-        toolTelemetry?: ToolTelemetryContext,
-    ): Promise<ToolCallTelemetryProperties> {
+    async function runCancelledTask(outcome?: BlockingToolOutcome): Promise<ToolCallTelemetryProperties> {
         const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         await withServer(
             async (server) => {
                 silenceLogs();
-                const { tool: blockingTool, started, release } = makeBlockingTool();
-                const tool = toolTelemetry
-                    ? ({
-                          ...blockingTool,
-                          call: async (toolArgs: InternalToolArgs) => ({
-                              ...(await (blockingTool as { call: (args: InternalToolArgs) => Promise<object> }).call(
-                                  toolArgs,
-                              )),
-                              toolTelemetry,
-                          }),
-                      } as ToolEntry)
-                    : blockingTool;
+                const { tool, started, release } = makeBlockingTool();
                 server.upsertTools([tool]);
                 const storeSpy = vi.spyOn(getTaskStore(server), 'storeTaskResult');
 
@@ -133,7 +114,7 @@ describe('executeToolAndUpdateTask()', () => {
 
     it('keeps the diagnostics the tool reported when it succeeds after the task was cancelled', async () => {
         // call-actor reports the change a passing input check made on its response.
-        const properties = await runCancelledTask(undefined, { validationInputChange: 'coerced' });
+        const properties = await runCancelledTask({ toolTelemetry: { validationInputChange: 'coerced' } });
 
         expect(properties.validation_input_change).toBe('coerced');
     });
