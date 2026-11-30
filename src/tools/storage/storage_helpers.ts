@@ -78,10 +78,19 @@ export function storageIdArgDescription(kind: keyof typeof STORAGE_ARG): string 
     return `${noun} ID, name (resolved against your own ${plural}), or full name as username~name.`;
 }
 
-/** The not-found error for a storage id argument, naming the forms it takes. */
-export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, idOrName: string): string {
+/**
+ * The not-found error for a storage id argument, naming the forms it takes. With `isIdOnly`, the ID is a run's
+ * default storage, not a value the caller gave as the argument, so the forms are left out.
+ */
+export function storageNotFoundText(
+    kind: keyof typeof STORAGE_ARG,
+    idOrName: string,
+    { isIdOnly = false }: { isIdOnly?: boolean } = {},
+): string {
     const { noun, arg, plural } = STORAGE_ARG[kind];
-    return `${noun} '${idOrName}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
+    const notFoundText = `${noun} '${idOrName}' not found.`;
+    if (isIdOnly) return notFoundText;
+    return `${notFoundText} The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
 }
 
 /**

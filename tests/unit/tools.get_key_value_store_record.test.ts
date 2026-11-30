@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { InvalidResponseBodyError } from 'apify-client';
+import { type ActorRun, InvalidResponseBodyError } from 'apify-client';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -707,7 +707,7 @@ describe('get-key-value-store-record with a record far over the size limit', () 
 });
 
 describe('get-key-value-store-record with a runId', () => {
-    function stubRunClient(run: unknown, record: unknown = MOCK_RECORD) {
+    function stubRunClient(run: Partial<ActorRun> | undefined, record: unknown = MOCK_RECORD) {
         const onRequest = vi.fn();
         const runClient = vi.fn().mockReturnValue({ get: async () => run });
         const client = mockApifyClient({

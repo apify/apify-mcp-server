@@ -100,7 +100,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             );
             const text = storeInfo
                 ? `Record '${recordKey}' not found in key-value store '${keyValueStoreId}'.`
-                : storageNotFoundText('keyValueStore', keyValueStoreId);
+                : storageNotFoundText('keyValueStore', keyValueStoreId, { isIdOnly: target.isIdOnly });
             return respondUserError(text);
         }
         const { result: record, safeId } = found;

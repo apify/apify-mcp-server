@@ -137,7 +137,7 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             { isIdOnly: target.isIdOnly },
         );
         if (!found) {
-            return respondUserError(storageNotFoundText('dataset', datasetId));
+            return respondUserError(storageNotFoundText('dataset', datasetId, { isIdOnly: target.isIdOnly }));
         }
         const { result: v, safeId } = found;
 
