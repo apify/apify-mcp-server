@@ -43,7 +43,7 @@ pnpm run evals:mcp-agent
 
 Run `pnpm run evals:mcp-agent --help` for all options. `--dataset` selects the dataset, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
-`--cases <dir>` runs the cases from the `*.json` files in a directory instead of a dataset; it cannot be combined with `--dataset`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
+`--cases <dir>` runs the cases from the `*.json` files in a directory; without it a run uses `evals/cases/pr`. `--dataset <name>` runs a Langfuse dataset instead and cannot be combined with `--cases`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
 
 ### Two datasets: kind, id scheme, and expectedErrors
 
