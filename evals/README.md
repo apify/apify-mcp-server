@@ -169,6 +169,8 @@ Scoring (`first_tool_match`, 1 or 0):
 - The tool name must be in `expectedTools`.
 - For optional `expectedArgs`, each listed key must match. Other keys are ignored.
 
+Two more scores say which half failed, without changing the gate: `tool_choice` (1 or 0, the tool name alone) and `tool_arguments` (1 or 0, written only when the tool matched and the case lists `expectedArgs`). The run summary prints both rates, for example `tool choice 123/125, arguments 43/45`.
+
 Denied calls remain ERROR spans in Langfuse; they do not affect tool-call scoring.
 
 ### Permission path, and running under root

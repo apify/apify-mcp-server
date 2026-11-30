@@ -28,6 +28,7 @@ describe('resolveFirstToolMatch()', () => {
             ),
         ).toEqual({
             isMatch: true,
+            isToolMatch: true,
             comment:
                 'search-actors({"keywords":"tiktok"}) — matched expectedTools ' +
                 '[search-actors] (1 ToolSearch capture skipped)',
@@ -43,6 +44,7 @@ describe('resolveFirstToolMatch()', () => {
             ),
         ).toEqual({
             isMatch: false,
+            isToolMatch: false,
             comment: 'WebFetch({"url":"https://example.com"}) — expected one of [apify--web-fetch]',
         });
     });
@@ -51,6 +53,7 @@ describe('resolveFirstToolMatch()', () => {
         const attempts: AttemptedToolCall[] = [{ toolName: 'ToolSearch', input: { query: 'select:WebFetch' } }];
         expect(resolveFirstToolMatch(attempts, ['apify--web-fetch'])).toEqual({
             isMatch: false,
+            isToolMatch: false,
             comment: 'no tool call attempted (1 ToolSearch capture skipped)',
         });
     });
@@ -62,7 +65,11 @@ describe('resolveFirstToolMatch()', () => {
                 input: { actor: 'apify/rag-web-browser', input: { query: 'x' }, timeout: 30 },
             },
         ];
-        expect(resolveFirstToolMatch(attempts, ['call-actor'], { input: { query: 'x' } }).isMatch).toBe(true);
+        expect(resolveFirstToolMatch(attempts, ['call-actor'], { input: { query: 'x' } })).toMatchObject({
+            isMatch: true,
+            isToolMatch: true,
+            isArgsMatch: true,
+        });
     });
 
     it('reports the first mismatched expected argument', () => {
@@ -71,6 +78,8 @@ describe('resolveFirstToolMatch()', () => {
         ];
         expect(resolveFirstToolMatch(attempts, ['fetch-actor-details'], { actor: 'apify/rag-web-browser' })).toEqual({
             isMatch: false,
+            isToolMatch: true,
+            isArgsMatch: false,
             comment:
                 'fetch-actor-details({"actor":"rag-web-browser"}) — tool name matched; ' +
                 'arg "actor" expected "apify/rag-web-browser", got "rag-web-browser"',

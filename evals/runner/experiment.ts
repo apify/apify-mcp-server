@@ -13,6 +13,7 @@ import { parseMcpAgentItem } from '../langfuse/dataset.js';
 import { buildAgentObservations, emitObservations } from '../langfuse/observations.js';
 import { buildRunSuffix } from '../run_id.js';
 import { restoreCaseId } from './case_files.js';
+import type { FirstToolMatch } from './tool_call_mode.js';
 import { resolveFirstToolMatch } from './tool_call_mode.js';
 
 /** One failed server tool call. `expected` is true when the item's `expectedErrors` names it. */
@@ -48,7 +49,7 @@ export type McpAgentTaskOutput =
           /** `--iterations` trial index (1-based). Always set by the runner; `1` on a default run. */
           iteration?: number;
           /** Whether the first attempted (non-`ToolSearch`) call matched, and why. */
-          firstToolMatch: { isMatch: boolean; comment: string };
+          firstToolMatch: FirstToolMatch;
       };
 
 /**
@@ -62,6 +63,8 @@ export const SCORE_NAMES = {
     TOTAL_TOKENS: 'total_tokens',
     TOOL_ERRORS: 'tool_errors',
     FIRST_TOOL_MATCH: 'first_tool_match',
+    TOOL_CHOICE: 'tool_choice',
+    TOOL_ARGUMENTS: 'tool_arguments',
 } as const;
 
 type McpAgentEvaluator = (params: { output: McpAgentTaskOutput }) => Promise<Evaluation | Evaluation[]>;
@@ -101,15 +104,28 @@ export const EVALUATORS: McpAgentEvaluator[] = [
               }
             : [],
     // Tool-call items only: nothing executes, so there is no judge and no tool_errors.
-    async ({ output }) =>
-        output.kind === 'tool-call'
-            ? {
-                  name: SCORE_NAMES.FIRST_TOOL_MATCH,
-                  value: output.firstToolMatch.isMatch ? 1 : 0,
-                  comment: output.firstToolMatch.comment,
-              }
-            : [],
+    // `first_tool_match` is the gate. The other two say which half failed: a wrong tool points at
+    // the tool description, wrong arguments at the parameter descriptions.
+    async ({ output }) => {
+        if (output.kind !== 'tool-call') return [];
+        const { isMatch, isToolMatch, isArgsMatch, comment } = output.firstToolMatch;
+        return [
+            { name: SCORE_NAMES.FIRST_TOOL_MATCH, value: isMatch ? 1 : 0, comment },
+            { name: SCORE_NAMES.TOOL_CHOICE, value: isToolMatch ? 1 : 0 },
+            ...(isArgsMatch === undefined ? [] : [{ name: SCORE_NAMES.TOOL_ARGUMENTS, value: isArgsMatch ? 1 : 0 }]),
+        ];
+    },
 ];
+
+/** `tool choice 123/125, arguments 43/45` over the tool-call items of a run; undefined when it has none. */
+export function formatToolCallRates(itemResults: ScoredItem[]): string | undefined {
+    const formatRate = (name: string) => {
+        const values = itemResults.map((result) => scoreValue(result, name)).filter((value) => value !== undefined);
+        return `${values.filter((value) => value === 1).length}/${values.length}`;
+    };
+    if (!itemResults.some((result) => result.output.kind === 'tool-call')) return undefined;
+    return `tool choice ${formatRate(SCORE_NAMES.TOOL_CHOICE)}, arguments ${formatRate(SCORE_NAMES.TOOL_ARGUMENTS)}`;
+}
 
 /** Minimal view of an ExperimentItemResult: what the run gate reads. */
 type ScoredItem = { output: McpAgentTaskOutput; evaluations: { name: string; value?: unknown }[] };
