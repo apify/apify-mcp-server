@@ -5,11 +5,11 @@ Tests Claude Code against Apify MCP tools. `tool-call` items check the first att
 ## The flow
 
 ```
-dataset -> experiment -> agent run -> scores
+case files -> experiment -> agent run -> scores
 ```
 
-1. **Dataset.** Cases live in `mcp-server-evals-pr` or `mcp-server-evals-merge`; a run reads the selected dataset and does not write to it.
-2. **Experiment.** Active items matching `--id` and `--category` run concurrently. `--iterations N` repeats each item in the same experiment.
+1. **Case files.** Cases are JSON files in `evals/cases/pr` and `evals/cases/merge`; a run reads one directory.
+2. **Experiment.** Cases matching `--id` and `--category` run concurrently. `--iterations N` repeats each item in the same experiment.
 3. **Agent.** Each item starts a fresh MCP server. Agent items receive an LLM judgment; tool-call items record the first denied call.
 4. **Scores.** Agent items gate on `mcp_agent_judge` and unexpected `tool_errors`; tool-call items gate on `first_tool_match`. The run reports `pass_rate`.
 
@@ -41,13 +41,13 @@ pnpm run build
 pnpm run evals:mcp-agent
 ```
 
-Run `pnpm run evals:mcp-agent --help` for all options. `--dataset` selects the dataset, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
+Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
 `--cases <dir>` runs the cases from the `*.json` files in a directory; without it a run uses `evals/cases/pr`. `--dataset <name>` runs a Langfuse dataset instead and cannot be combined with `--cases`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
 
-### Two datasets: kind, id scheme, and expectedErrors
+### Two tiers: kind, id scheme, and expectedErrors
 
-Each CI tier has a dataset: the default `mcp-server-evals-pr` holds `tool-call` items and `mcp-server-evals-merge` holds `agent` items. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
+Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`, and a case sits in the file named after the middle segment, for example `evals/cases/merge/tasks.json`.
 
 - `kind`: what the item asserts.
   - `"tool-call"`: only the first tool call the agent attempts, by name and optionally
@@ -58,7 +58,7 @@ Each CI tier has a dataset: the default `mcp-server-evals-pr` holds `tool-call` 
   without failing the zero-tool-error gate below. The gate exempts only the named tools; any
   other tool's failure still fails the item.
 
-The ID family is separate from the fine-grained `metadata.category` used by `--category`. Filter a family with `--id`, for example `--id '^merge/tasks/'`.
+The ID family is separate from the fine-grained `metadata.category` used by `--category`. Filter a family with `--id`, for example `--cases evals/cases/merge --id '^merge/tasks/'`.
 
 Agent items fail on any unexpected tool error, even with a passing judgment. `expectedErrors` exempts only its listed server tools; built-ins and injected `failTools` do not count.
 
@@ -212,27 +212,33 @@ teardown command when it finishes:
   (default `0.9`; pass `1.0` to require every trial) ✅
 - `1` = the pass rate falls short of the threshold, or setup failed ❌
 
-**Editing test cases:** edit the items in the Langfuse UI. The next run picks them up; there is nothing to commit
-in the dataset itself. Use `pnpm run evals:mcp-agent:export-dataset` for an optional local snapshot; exports are gitignored.
+### Adding or changing a case
+
+1. Edit the file named after the middle segment of the case id, `evals/cases/<tier>/<tool-or-family>.json`, or add that file. The fields are listed under [Test case format](#test-case-format). Keep the cases of a file sorted by id.
+2. Run `pnpm run test:unit`. `tests/unit/evals.cases.test.ts` checks that every case is valid, sits in the right file, and names only tools and categories that exist. A helper tool gets its first case: remove it from `HELPER_TOOLS_WITHOUT_CASES` in that test.
+3. Run the case: `pnpm run evals:mcp-agent -- --cases evals/cases/<tier> --id '^<case id>$'`.
+4. Say in the PR which cases you added or changed and why.
+
+To retire a case, delete it. Git history keeps it.
 
 ---
 
 ## Critical design decisions
 
-### 1. The Langfuse datasets are the source of truth
+### 1. The case files in Git are the source of truth
 
-**Decision:** A run reads its test cases from a Langfuse dataset and never writes to it. Langfuse is the only copy: `evals:mcp-agent:export-dataset` dumps the active items to `dataset_snapshot_<dataset>.json` for reading them outside the UI (it defaults to `mcp-server-evals-pr` too, and the file name carries the dataset name), but there is no importer and nothing reads the snapshot at runtime.
+**Decision:** The cases are JSON files in `evals/cases/`, and CI runs them from its checkout with `--cases`. A run is recorded in Langfuse as an experiment with traces and scores, but no run reads its cases from Langfuse.
 
 **Why:**
-- A UI edit takes effect on the next run. An earlier version synced a local file into the dataset first, which silently overwrote UI edits
-- `experiment.run` only records a comparable **dataset run** (with a shareable run URL) when given real dataset items
-- A snapshot is a second copy that no code reads and nothing keeps in sync automatically, so snapshots are gitignored
+- A case change is reviewed in the same PR as the code change it belongs to. With the cases in Langfuse, reviewers could not see them, and a case edit took effect on master and on every open PR at once
+- A branch runs its own cases, and reverting a commit restores the cases it had
+- The item validator runs on every case before any LLM spend, and a unit test checks the files without a Langfuse key
 
-Every active item is validated when the dataset is fetched, so a bad UI edit fails the run before any LLM spend. Archived items are skipped, which is how a case is retired.
+`--dataset <name>` still runs a hosted Langfuse dataset. It is for cases that cannot be public, such as cases derived from production traces. The datasets `mcp-server-evals-pr` and `mcp-server-evals-merge` hold the cases as they were when they moved to Git; nothing updates them.
 
-**Trade-off:** the dataset is mutable, so a run is only reproducible against the dataset as it was. Langfuse keeps item versions.
+**Trade-off:** a run from files is not a Langfuse dataset run, so Langfuse does not list a case's results across runs under a dataset. The case id is in each item's `metadata.caseId`.
 
-**Location:** `langfuse/dataset.ts`, `runner/run.ts`, `scripts/export_dataset.ts`
+**Location:** `runner/case_files.ts`, `runner/run.ts`, `tests/unit/evals.cases.test.ts`
 
 ### 2. MCP server process isolation per test
 
@@ -345,7 +351,7 @@ experiment-item-run     Langfuse SDK, holds the scores
 - `langfuse/dataset.ts` - Test case schema, dataset item mapping and validation, dataset fetch
 - `langfuse/observations.ts` - Builds and emits the item's span tree (agent, usage, tool calls)
 - `langfuse/tracing.ts` - OpenTelemetry span processor init/shutdown
-- `scripts/export_dataset.ts` - Snapshot CLI entry (`pnpm run evals:mcp-agent:export-dataset`)
+- `scripts/export_dataset.ts` - Writes a hosted dataset to a local file in the case-file shape (`pnpm run evals:mcp-agent:export-dataset`)
 - `scripts/fixtures.ts` - Task and schedule fixture CLI entry (`pnpm run evals:mcp-agent:fixtures`)
 - `scripts/sweep.ts` - The fixtures' delete rule; side-effect free, so a unit test can import it
 - `dataset_snapshot_<dataset>.json` - Local export of a dataset, not read at runtime and gitignored
@@ -369,8 +375,8 @@ Both entry points fail fast (before any test runs) listing every missing variabl
 
 Results are recorded in Langfuse, not to a local file. Each run:
 
-- **Reads the dataset** `mcp-server-evals-pr` (`--dataset mcp-server-evals-merge` for the merge set, or any other Langfuse dataset) and matches its active items against `--id`/`--category`. For a variant set of cases, clone the dataset in the UI and pass `--dataset`; a run stays recorded against the dataset it used.
-- **Runs an experiment** named `<git-branch>-<agent-model>-<timestamp>`, with metadata `{ agentModel, judgeModel, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold }`. With `--iterations N > 1`, each selected item appears N times in the same experiment, tagged `metadata.iteration` (1-based) - still one Langfuse **dataset run**, whose URL the console prints.
+- **Reads the cases** of `evals/cases/pr` (`--cases evals/cases/merge` for the merge set, or `--dataset <name>` for a hosted dataset) and matches them against `--id`/`--category`.
+- **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, judgeModel, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, commit, branch, tier }`. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
 - **Traces** every item as one trace. Its root output is the judge verdict (agent items) or the first-attempted-call comment (tool-call items) plus the agent's narration, thinking, and tool names; nested under it are an `agent` span (prompt in, final answer out), a generation carrying the run's tokens and cost, one span per tool call (arguments in, result out, `ERROR` when the call failed or was denied), and - agent items only - a generation for the judge call. See design decision 9.
 - **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` alone (`1`/`0`, comment names the captured call and the verdict).
 - **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped.
@@ -383,9 +389,9 @@ To read scores outside the UI, call `GET /api/public/v3/scores?name=<score>&fiel
 
 ### Test case format
 
-A test case is a dataset item: `input.query`, `expectedOutput`, and the rest in `metadata`. The id is
-`pr/<tool>/<slug>` or `merge/<family>/<slug>` (see "Two datasets: kind, id scheme, and expectedErrors"
-above). The snapshot holds the same fields flattened, one object per case, in this fixed key order:
+A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<family>/<slug>` (see
+"Two tiers: kind, id scheme, and expectedErrors" above). Write the fields in this key order, which is
+also what `evals:mcp-agent:export-dataset` writes for a hosted dataset:
 
 ```json
 [
@@ -422,12 +428,12 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 - `category` - For `--category` filtering (fine-grained, e.g. `create`, `get`, `search-actors` — not the same as the id's coarse family segment)
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
-- `reference` (`expectedOutput` in the dataset) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
+- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
 
 **Optional:**
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
 - `expectedArgs` - `kind: "tool-call"` only: a flat object; every key in it must deep-equal the same key of the captured call's arguments, keys not listed are ignored. Omit for a name-only check
-- `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Tool-call mode" above and the "Two datasets" section). Not accepted on `kind: "tool-call"`
+- `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Tool-call mode" above and the "Two tiers" section). Not accepted on `kind: "tool-call"`
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
@@ -533,10 +539,10 @@ operational limits explicitly.
    reasoning. A run that crashed before the tree was emitted leaves no spans — only the
    SDK's item-run root.
 3. **Confirm it is a regression** before touching a description — see
-   [Two datasets](#two-datasets-kind-id-scheme-and-expectederrors) for why a single failing
+   [Two tiers](#two-tiers-kind-id-scheme-and-expectederrors) for why a single failing
    run is not the signal.
 4. **Change one tool at a time.** Simultaneous edits are untraceable.
-5. **Iterate on a subset**, then re-run the full dataset — fixing one case often breaks
+5. **Iterate on a subset**, then re-run the full tier — fixing one case often breaks
    another.
 6. **Never let an LLM rewrite tool descriptions automatically.** Make the edit manually
    from your own reading of the failure; automated rewrites usually make it worse.
