@@ -13,7 +13,9 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-dataset/item-count",
@@ -28,7 +30,9 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-dataset/metadata-stats",
@@ -43,6 +47,8 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

@@ -7,6 +7,8 @@
     "expectedTools": [
       "apify--web-fetch"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

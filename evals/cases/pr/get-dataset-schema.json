@@ -12,7 +12,9 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-dataset-schema/generate-from-10-items",
@@ -28,7 +30,9 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-dataset-schema/infer-structure",
@@ -43,6 +47,8 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

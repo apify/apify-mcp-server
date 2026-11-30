@@ -9,7 +9,9 @@
     ],
     "expectedArgs": {
       "url": "https://docs.apify.com/platform/integrations/mcp"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-apify-docs/nonexistent-page",
@@ -21,6 +23,8 @@
     ],
     "expectedArgs": {
       "url": "https://docs.apify.com/nonexistent-page"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

@@ -8,7 +8,9 @@
     "maxTurns": 8,
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/storage/dataset-name-not-found",
@@ -24,7 +26,9 @@
     "maxTurns": 8,
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/storage/record-by-store-name",
@@ -35,6 +39,8 @@
     "maxTurns": 8,
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

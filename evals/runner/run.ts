@@ -48,6 +48,7 @@ import {
     createExperimentTask,
     EVALUATORS,
     expandIterations,
+    formatGateBreakdown,
     formatRunSummary,
     formatTeardownHint,
     resolveExitCode,
@@ -367,6 +368,11 @@ async function main() {
         for (const { stream, text } of formatRunSummary(summary, argv.passThreshold, iterations)) {
             (stream === 'error' ? console.error : console.log)(text);
         }
+        const gateBreakdown = formatGateBreakdown(
+            summary,
+            new Set(selected.filter((mcpAgentCase) => mcpAgentCase.gate === 'blocking').map(({ id }) => id)),
+        );
+        console.log(`🚦 ${gateBreakdown}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
         if (process.env.GITHUB_STEP_SUMMARY) {
             fs.appendFileSync(
@@ -374,6 +380,7 @@ async function main() {
                 `### MCP agent evals: ${runName}\n\n` +
                     `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
                     `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
+                    `${gateBreakdown}\n\n` +
                     `${experimentUrl ?? ''}\n`,
             );
         }

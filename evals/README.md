@@ -423,8 +423,11 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
 - `reference` (`expectedOutput` in the dataset) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
+- `source` - Where the case came from: `production` (a sanitised production trace), `bug` (a bug report or issue), `hand` (written by a person who can say why it is hard) or `synthetic` (generated). Required in a case file; optional on a dataset item
+- `gate` - `blocking` (a case a release must not break) or `tracked` (reported but tolerated, e.g. a known failure waiting for a fix). Required in a case file; a dataset item without it counts as tracked. The run prints the pass rate of each; the exit code still depends on the overall rate only
 
 **Optional:**
+- `sourceNote` - The issue link or the one-line reason behind `source`
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
 - `expectedArgs` - `kind: "tool-call"` only: a flat object; every key in it must deep-equal the same key of the captured call's arguments, keys not listed are ignored. Omit for a name-only check
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Tool-call mode" above and the "Two datasets" section). Not accepted on `kind: "tool-call"`

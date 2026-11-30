@@ -188,6 +188,17 @@ describe('parseMcpAgentItem()', () => {
     });
 });
 
+describe('the source and gate of a case', () => {
+    it.each([
+        ['source', { source: 'guess' }],
+        ['gate', { gate: 'required' }],
+    ])('rejects a %s outside its allowed values', (field, knob) => {
+        expect(() => parseMcpAgentItem({ ...item, metadata: { ...item.metadata, ...knob } })).toThrow(
+            new RegExp(field),
+        );
+    });
+});
+
 describe('toMcpAgentTestCase()', () => {
     it('flattens an item into a test case', () => {
         expect(toMcpAgentTestCase(item)).toEqual({
@@ -246,6 +257,20 @@ describe('toMcpAgentTestCase()', () => {
             expectedTools: ['search-actors'],
             expectedArgs: { actor: 'apify/rag-web-browser' },
         });
+    });
+
+    it('writes source, sourceNote and gate after the harness knobs', () => {
+        const metadata = { gate: 'blocking', sourceNote: 'reported by a user', source: 'bug', ...item.metadata };
+        expect(Object.keys(toMcpAgentTestCase({ ...item, metadata }))).toEqual([
+            'id',
+            'category',
+            'kind',
+            'query',
+            'reference',
+            'source',
+            'sourceNote',
+            'gate',
+        ]);
     });
 
     it('never exports a runner-injected iteration', () => {

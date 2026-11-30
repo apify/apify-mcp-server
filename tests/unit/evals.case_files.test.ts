@@ -13,6 +13,8 @@ const toolCallCase = {
     kind: 'tool-call',
     query: 'Find an Actor that scrapes Google Maps',
     expectedTools: ['search-actors'],
+    source: 'synthetic',
+    gate: 'tracked',
 };
 
 const agentCase = {
@@ -21,6 +23,9 @@ const agentCase = {
     kind: 'agent',
     query: 'Show me the items of my dataset eval-storage-products',
     reference: 'PASS if the agent lists the three items.',
+    source: 'bug',
+    sourceNote: 'https://github.com/apify/apify-mcp-server/issues/1628',
+    gate: 'blocking',
 };
 
 const tempDirs: string[] = [];
@@ -58,13 +63,25 @@ describe('reading a case directory', () => {
             id: agentCase.id,
             input: { query: agentCase.query },
             expectedOutput: agentCase.reference,
-            metadata: { category: 'get', kind: 'agent' },
+            metadata: {
+                category: 'get',
+                kind: 'agent',
+                source: 'bug',
+                sourceNote: agentCase.sourceNote,
+                gate: 'blocking',
+            },
         });
     });
 
     it('rejects a case the item validator rejects, naming the file', () => {
         const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, expectedTools: [] }] });
         expect(() => readCaseFiles(dir)).toThrow(/search-actors\.json.*expectedTools/s);
+    });
+
+    it.each(['source', 'gate'])('rejects a case without %s, which only hosted items may omit', (field) => {
+        const { [field]: _omitted, ...incomplete } = toolCallCase as Record<string, unknown>;
+        const dir = makeCaseDir({ 'search-actors.json': [incomplete] });
+        expect(() => readCaseFiles(dir)).toThrow(new RegExp(`find-scraper.*${field}`, 's'));
     });
 
     it('rejects an id that appears twice, also across files', () => {

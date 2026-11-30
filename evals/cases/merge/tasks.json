@@ -9,7 +9,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/chain-medium-1",
@@ -21,7 +23,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/create-collision",
@@ -36,7 +40,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/create-easy-1",
@@ -48,7 +54,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-easy-1",
@@ -59,7 +67,9 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-not-found",
@@ -73,7 +83,9 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/publish-discovery",
@@ -88,7 +100,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/publish-medium-1",
@@ -100,7 +114,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/update-easy-1",
@@ -112,7 +128,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/update-medium-1",
@@ -124,6 +142,8 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

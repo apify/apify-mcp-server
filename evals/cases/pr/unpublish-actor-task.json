@@ -10,7 +10,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/unpublish-actor-task/insta-daily-keep-display-settings",
@@ -23,6 +25,8 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

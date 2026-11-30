@@ -211,6 +211,21 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
     };
 }
 
+/**
+ * `blocking 12/12 (1.00), tracked 110/113 (0.97)`: the passed and requested trials per `gate`.
+ * Report only: the exit code stays `resolveExitCode()` over all cases. A case that is not in
+ * `blockingIds` counts as tracked, which covers hosted items written before the field existed.
+ */
+export function formatGateBreakdown(summary: RunSummary, blockingIds: ReadonlySet<string>): string {
+    const formatGate = (label: string, isInGate: (id: string) => boolean) => {
+        const trials = summary.items.filter((item) => isInGate(item.id)).flatMap((item) => item.trials);
+        const passed = trials.filter((trial) => trial.passed).length;
+        const rate = trials.length > 0 ? ` (${(passed / trials.length).toFixed(2)})` : '';
+        return `${label} ${passed}/${trials.length}${rate}`;
+    };
+    return `${formatGate('blocking', (id) => blockingIds.has(id))}, ${formatGate('tracked', (id) => !blockingIds.has(id))}`;
+}
+
 /** The gate: `0` while the aggregate pass rate meets the threshold, `1` otherwise. */
 export function resolveExitCode(summary: RunSummary, passThreshold: number): number {
     return summary.passRate >= passThreshold ? 0 : 1;
