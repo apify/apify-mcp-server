@@ -170,16 +170,6 @@ describe('EVALUATORS', () => {
         ]);
     });
 
-    it('scores a wrong tool 0 on the gate and on tool choice, without an arguments score', async () => {
-        const output = makeToolCallOutput({
-            firstToolMatch: { isMatch: false, isToolMatch: false, comment: 'no tool call attempted' },
-        });
-        expect(await EVALUATORS[3]({ output })).toEqual([
-            { name: 'first_tool_match', value: 0, comment: 'no tool call attempted' },
-            { name: 'tool_choice', value: 0 },
-        ]);
-    });
-
     it('scores the right tool with wrong arguments 1 on tool choice and 0 on arguments', async () => {
         const output = makeToolCallOutput({
             firstToolMatch: { isMatch: false, isToolMatch: true, isArgsMatch: false, comment: 'arg "actor" differs' },

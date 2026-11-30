@@ -117,7 +117,7 @@ export const EVALUATORS: McpAgentEvaluator[] = [
     },
 ];
 
-/** `tool choice 123/125, arguments 43/45` over the tool-call items of a run; undefined when it has none. */
+/** `tool choice 123/125, arguments 43/45` over the scored tool-call trials of a run; undefined when it has none. */
 export function formatToolCallRates(itemResults: ScoredItem[]): string | undefined {
     const formatRate = (name: string) => {
         const values = itemResults.map((result) => scoreValue(result, name)).filter((value) => value !== undefined);
