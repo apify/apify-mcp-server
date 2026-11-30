@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../../src/telemetry.js';
+import {
+    buildReportedProblemProperties,
+    trackReportedProblem,
+    trackToolCall,
+    trackUsageLimitHit,
+} from '../../src/telemetry.js';
 import type { ReportedProblemTelemetryProperties, ToolCallTelemetryProperties } from '../../src/types.js';
 
 // Mock the Segment Analytics client
@@ -317,5 +322,49 @@ describe('trackReportedProblem', () => {
         expect(callArgs.anonymousId).toBe('session-123');
         expect(callArgs).not.toHaveProperty('userId');
         expect(callArgs.event).toBe('MCP Reported Problem');
+    });
+});
+
+describe('trackUsageLimitHit', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('sends the MCP Usage Limit Hit event with the session context and the blocked tool only', () => {
+        const toolCall: ToolCallTelemetryProperties = {
+            app: 'mcp',
+            app_version: '0.5.6',
+            mcp_client_name: 'claude-code',
+            mcp_client_version: '1.0.0',
+            mcp_protocol_version: '2025-11-25',
+            mcp_client_capabilities: {},
+            mcp_session_id: 'session-123',
+            transport_type: 'http',
+            mcp_url_client: '',
+            tool_name: 'call-actor',
+            tool_status: 'SOFT_FAIL',
+            tool_exec_time_ms: 100,
+            actor_name: 'apify/instagram-scraper',
+            failure_category: 'USAGE_LIMIT',
+        };
+
+        trackUsageLimitHit('test-user-123', 'DEV', toolCall);
+
+        expect(mockTrack).toHaveBeenCalledWith({
+            userId: 'test-user-123',
+            event: 'MCP Usage Limit Hit',
+            properties: {
+                app: 'mcp',
+                app_version: '0.5.6',
+                mcp_client_name: 'claude-code',
+                mcp_client_version: '1.0.0',
+                mcp_protocol_version: '2025-11-25',
+                mcp_session_id: 'session-123',
+                transport_type: 'http',
+                mcp_url_client: '',
+                tool_name: 'call-actor',
+                actor_name: 'apify/instagram-scraper',
+            },
+        });
     });
 });
