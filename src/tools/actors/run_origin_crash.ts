@@ -1,7 +1,6 @@
 import type { ActorRun } from 'apify-client';
 
-import type { ApifyClient } from '../../apify_client.js';
-import { REQUEST_ORIGIN } from '../../apify_client.js';
+import { type ApifyClient, REQUEST_ORIGIN } from '../../apify_client.js';
 import { readLogTail } from '../../utils/log_tail.js';
 
 const LOG_TIMEOUT_MILLIS = 3000;

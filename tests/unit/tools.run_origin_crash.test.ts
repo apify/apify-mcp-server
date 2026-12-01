@@ -15,10 +15,10 @@ const ORIGIN_CRASH_LOG = [
 
 const OTHER_FAILURE_LOG = 'ApifyApiError: Insufficient permissions for the dataset.\n';
 
-const failedRun = (id: string, overrides: { origin?: string; statusMessage?: string } = {}) =>
+const failedRun = (id: string, overrides: { status?: string; origin?: string; statusMessage?: string } = {}) =>
     ({
         id,
-        status: 'FAILED',
+        status: overrides.status ?? 'FAILED',
         statusMessage: overrides.statusMessage,
         meta: { origin: overrides.origin ?? 'MCP' },
     }) as ActorRun;
@@ -69,8 +69,9 @@ describe('fetchOriginCrashSource', () => {
         expect(await fetchOriginCrashSource({ client: logServer.client, run, timeoutMillis: 50 })).toBeUndefined();
     });
 
-    // The SDK crashes before it sets a status message, and only on an origin this server sends.
-    it.each([{ statusMessage: 'Input is not valid' }, { origin: 'WEB' }])(
+    // Only a failed run is checked; the SDK crashes before it sets a status message, and only on an origin
+    // this server sends.
+    it.each([{ status: 'RUNNING' }, { statusMessage: 'Input is not valid' }, { origin: 'WEB' }])(
         'does not read the log of a run with %o',
         async (overrides) => {
             const id = logServer.serveLog(ORIGIN_CRASH_LOG);
