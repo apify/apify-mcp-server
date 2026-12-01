@@ -1,6 +1,8 @@
 import type { Options, ValidateFunction } from 'ajv';
 import Ajv from 'ajv';
 
+import { sanitizeMezmoMessage } from './logging.js';
+
 /**
  * Ajv with the server's validation policy. One instance per compile, never shared: Ajv caches every compiled
  * schema in a Map that is never evicted.
@@ -82,14 +84,16 @@ export function snapshotInput<T>(input: T): T | undefined {
 }
 
 /**
- * Fields whose type Ajv's coercion changed, e.g. `maxResults:string>number,startUrls[].url:number>string`: names
- * and types, never values. The platform does not coerce, so it rejects a call that passes here only by coercion.
+ * Fields whose type Ajv's coercion changed, e.g. `maxResults:string>number,startUrls[].*:number>string`: names
+ * and types, never values. Keys below the top level are `*`: they can be input data, such as the keys of a map.
+ * The platform does not coerce, so it rejects a call that passes here only by coercion.
  * A field Ajv removed is not listed: the platform rejecting it is no worse than a run that silently ignores it.
  * The catch covers nested arrays, where the walk overflows the stack at a depth `structuredClone` still copies.
  */
 export function formatCoercedFields(before: unknown, after: unknown): string {
     try {
-        return [...new Set(findCoercedFields(before, after, ''))].slice(0, 20).join(',').slice(0, 200);
+        const fields = [...new Set(findCoercedFields(before, after, ''))].slice(0, 20).join(',').slice(0, 200);
+        return sanitizeMezmoMessage(fields);
     } catch {
         return '';
     }
@@ -108,7 +112,7 @@ function findCoercedFields(before: unknown, after: unknown, path: string): strin
     }
     return Object.entries(after).flatMap(([key, value]) => {
         if (!Object.hasOwn(before, key)) return [];
-        const childPath = Array.isArray(after) ? `${path}[]` : [path, key].filter(Boolean).join('.');
+        const childPath = Array.isArray(after) ? `${path}[]` : path ? `${path}.*` : key;
         return findCoercedFields((before as Record<string, unknown>)[key], value, childPath);
     });
 }

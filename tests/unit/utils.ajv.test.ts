@@ -215,9 +215,7 @@ describe('fields coerced in input that passed validation', () => {
     });
 
     it('list a field inside an array of objects once, whatever the number of items', () => {
-        expect(validateAndFormat({ startUrls: [{ depth: '1' }, { depth: '2' }] })).toBe(
-            'startUrls[].depth:string>number',
-        );
+        expect(validateAndFormat({ startUrls: [{ depth: '1' }, { depth: '2' }] })).toBe('startUrls[].*:string>number');
     });
 
     it('are empty when validation only removed fields', () => {
