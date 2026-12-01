@@ -71,48 +71,33 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
     return createAjv().compile(fixZodSchemaRequired(schema));
 }
 
-/**
- * Ajv coerces in place, so `formatCoercedFields` needs a copy from before. `structuredClone` throws a RangeError
- * on deeply nested input, and a log line must not fail the call.
- */
-export function snapshotInput<T>(input: T): T | undefined {
-    try {
-        return structuredClone(input);
-    } catch {
-        return undefined;
+const MAX_SNAPSHOT_FIELDS = 50;
+
+/** Ajv mutates input in place. Keep the original top-level types so logging never needs to copy nested values. */
+export function snapshotInput(input: Record<string, unknown>): Map<string, string> | undefined {
+    const types = new Map<string, string>();
+    for (const key in input) {
+        if (!Object.hasOwn(input, key)) continue;
+        if (types.size === MAX_SNAPSHOT_FIELDS) return undefined;
+        types.set(key, getJsonTypeName(input[key]));
     }
+    return types;
 }
 
-/**
- * Fields whose type Ajv's coercion changed, e.g. `maxResults:string>number,startUrls[].*:number>string`: names
- * and types, never values. Keys below the top level are `*`: they can be input data, such as the keys of a map.
- * The platform does not coerce, so it rejects a call that passes here only by coercion.
- * A field Ajv removed is not listed: the platform rejecting it is no worse than a run that silently ignores it.
- * The catch covers nested arrays, where the walk overflows the stack at a depth `structuredClone` still copies.
- */
-export function formatCoercedFields(before: unknown, after: unknown): string {
-    try {
-        const fields = [...new Set(findCoercedFields(before, after, ''))].slice(0, 20).join(',').slice(0, 200);
-        return sanitizeMezmoMessage(fields);
-    } catch {
-        return '';
+export function formatCoercedFields(before: Map<string, string> | undefined, after: Record<string, unknown>): string {
+    if (!before) return '';
+    const fields: string[] = [];
+    for (const [key, originalType] of before) {
+        if (!Object.hasOwn(after, key)) continue;
+        const currentType = getJsonTypeName(after[key]);
+        if (currentType !== originalType) fields.push(`${key}:${originalType}>${currentType}`);
+        if (fields.length === 20) break;
     }
+    return sanitizeMezmoMessage(fields.join(',').slice(0, 200)).slice(0, 200);
 }
 
 /** The JSON type of `value`, named as AJV names types. */
 export function getJsonTypeName(value: unknown): string {
     if (value === null) return 'null';
     return Array.isArray(value) ? 'array' : typeof value;
-}
-
-function findCoercedFields(before: unknown, after: unknown, path: string): string[] {
-    if (before === undefined) return [];
-    if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) {
-        return before === after ? [] : [`${path}:${getJsonTypeName(before)}>${getJsonTypeName(after)}`];
-    }
-    return Object.entries(after).flatMap(([key, value]) => {
-        if (!Object.hasOwn(before, key)) return [];
-        const childPath = Array.isArray(after) ? `${path}[]` : path ? `${path}.*` : key;
-        return findCoercedFields((before as Record<string, unknown>)[key], value, childPath);
-    });
 }

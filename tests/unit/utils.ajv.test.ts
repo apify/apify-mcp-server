@@ -214,37 +214,18 @@ describe('fields coerced in input that passed validation', () => {
         );
     });
 
-    it('list a field inside an array of objects once, whatever the number of items', () => {
-        expect(validateAndFormat({ startUrls: [{ depth: '1' }, { depth: '2' }] })).toBe('startUrls[].*:string>number');
+    it('ignore nested coercions even in large arrays', () => {
+        const input = { maxResults: '5', startUrls: Array.from({ length: 100 }, () => ({ depth: '1' })) };
+        expect(validateAndFormat(input)).toBe('maxResults:string>number');
     });
 
     it('are empty when validation only removed fields', () => {
         expect(validateAndFormat({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe('');
     });
 
-    it('are empty when the input was too deeply nested to snapshot', () => {
-        const input: Record<string, unknown> = { maxResults: '5' };
-        let node = input;
-        for (let level = 0; level < 4000; level++) {
-            node.proxy = {};
-            node = node.proxy as Record<string, unknown>;
-        }
-        expect(snapshotInput(input)).toBeUndefined();
-        expect(validateAndFormat(input)).toBe('');
-    });
-
-    // A copy can succeed at a depth the comparison cannot walk, and a log line must not fail the call.
-    it('are empty when the input is too deeply nested to compare', () => {
-        function nest(depth: number): unknown[] {
-            const root: unknown[] = [];
-            let node = root;
-            for (let level = 0; level < depth; level++) {
-                const child: unknown[] = [];
-                node.push(child);
-                node = child;
-            }
-            return root;
-        }
-        expect(formatCoercedFields({ searchQueries: nest(100_000) }, { searchQueries: nest(100_000) })).toBe('');
+    it('report coercions for up to 50 top-level fields', () => {
+        const extraFields = Object.fromEntries(Array.from({ length: 49 }, (_, index) => [`field${index}`, true]));
+        expect(validateAndFormat({ maxResults: '5', ...extraFields })).toBe('maxResults:string>number');
+        expect(validateAndFormat({ maxResults: '5', ...extraFields, label: 'home' })).toBe('');
     });
 });
