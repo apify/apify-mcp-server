@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ApifyClientModule from '../../src/apify_client.js';
 import { TOOL_STATUS } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import * as telemetry from '../../src/telemetry.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { ActorsMcpServerOptions } from '../../src/types.js';
 import type * as ToolsLoaderModule from '../../src/utils/tools_loader.js';
@@ -38,14 +37,23 @@ vi.mock('../../src/apify_client.js', async (importOriginal) => {
     };
 });
 
+// Segment is the only outside service telemetry calls.
+const { trackSegment } = vi.hoisted(() => ({ trackSegment: vi.fn() }));
+vi.mock('@segment/analytics-node', () => ({
+    // Vitest constructs mocked classes, so this must be a regular function, not an arrow function.
+    Analytics: vi.fn().mockImplementation(function () {
+        return { track: trackSegment };
+    }),
+}));
+
 const ACTOR_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: { runId: 'run-1' } };
 const NOTICE =
     '**Apify account notice:** This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
 const NOTICE_RESPONSE = { status: 200, data: { data: { notice: NOTICE } } };
 
 function serverOptions(): Partial<ActorsMcpServerOptions> {
-    // A fresh token per test: "no notice" answers are cached by token. The notice is asked only with telemetry on.
-    return { token: `token-${Math.random()}`, telemetry: { enabled: true, env: 'DEV' } };
+    // The notice is asked only with telemetry on.
+    return { token: 'test-token', telemetry: { enabled: true, env: 'DEV' } };
 }
 
 async function loadActorTool(server: ActorsMcpServer) {
@@ -55,7 +63,7 @@ async function loadActorTool(server: ActorsMcpServer) {
 
 describe('usage notice on an Actor tool result', () => {
     beforeEach(() => {
-        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        trackSegment.mockClear();
         requestApi.mockReset();
         requestApi.mockResolvedValue(NOTICE_RESPONSE);
     });
@@ -163,10 +171,12 @@ describe('usage notice on an Actor tool result', () => {
             resolveTaskId(task.taskId);
 
             await vi.waitFor(() =>
-                expect(telemetry.trackToolCall).toHaveBeenCalledWith(
-                    'user-1',
-                    'DEV',
-                    expect.objectContaining({ tool_status: TOOL_STATUS.SUCCEEDED }),
+                expect(trackSegment).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        userId: 'user-1',
+                        event: 'MCP Tool Call',
+                        properties: expect.objectContaining({ tool_status: TOOL_STATUS.SUCCEEDED }),
+                    }),
                 ),
             );
             expect((await taskStore.getTask(task.taskId, 's1'))?.status).toBe('cancelled');

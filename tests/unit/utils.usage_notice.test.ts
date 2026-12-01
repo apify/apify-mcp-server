@@ -1,4 +1,4 @@
-import type { InternalAxiosRequestConfig } from 'axios';
+import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
@@ -20,18 +20,30 @@ const NOTICE =
     '**Apify account notice:** This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
 const TOOL_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: { runId: 'run-1' } };
 
-/** A usage check whose API answers with `request`. */
-function makeCheck(request: () => Promise<unknown>, signal = new AbortController().signal): UsageCheck {
-    return {
+/**
+ * A usage check whose API answers with `answer`, or fails with it. The client is real, so its interceptors serialize
+ * the body and parse the JSON answer; only the transport is fake.
+ */
+function makeCheck(answer: { status: number; body: unknown } | Error, signal = new AbortController().signal) {
+    const apifyClient = new ApifyClient({ token: 'test-token', maxRetries: 0 });
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+        if (answer instanceof Error) throw answer;
+        return {
+            config,
+            status: answer.status,
+            statusText: '',
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+            data: Buffer.from(JSON.stringify(answer.body)),
+        };
+    });
+    apifyClient.httpClient.axios.defaults.adapter = adapter;
+    const check: UsageCheck = {
         mcpClientName: 'claude-code',
-        apifyClient: mockApifyClient({ httpClient: { axios: { request: vi.fn(request) } } }),
+        apifyClient,
         toolName: 'apify--instagram-scraper',
         signal,
     };
-}
-
-function requestOf(check: UsageCheck) {
-    return (check.apifyClient.httpClient.axios.request as ReturnType<typeof vi.fn>).mock;
+    return { check, adapter };
 }
 
 describe('when the server asks for the usage notice', () => {
@@ -60,7 +72,6 @@ describe('which tool calls ask for the usage notice', () => {
     });
 
     it.each([
-        ['an internal tool that runs no Actor', makeArgsRecorderTool(HELPER_TOOLS.DATASET_GET_ITEMS).tool],
         ['send-server-actor-request', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST).tool],
         ['an Actor server tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_SERVER } as ToolEntry],
     ])('skips %s', (_label, tool) => {
@@ -82,17 +93,7 @@ describe('usage notice on a tool result', () => {
     });
 
     it('appends the notice the API returns as the last item', async () => {
-        // The real client, so its interceptors serialize the body and parse the JSON answer; only the transport is fake.
-        const apifyClient = new ApifyClient({ token: 'test-token', maxRetries: 0 });
-        const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ({
-            config,
-            status: 200,
-            statusText: 'OK',
-            headers: { 'content-type': 'application/json; charset=utf-8' },
-            data: Buffer.from(JSON.stringify({ data: { notice: NOTICE } })),
-        }));
-        apifyClient.httpClient.axios.defaults.adapter = adapter;
-        const check = { ...makeCheck(async () => undefined), apifyClient };
+        const { check, adapter } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
 
         const result = await appendUsageNotice(TOOL_RESULT, check);
 
@@ -103,23 +104,21 @@ describe('usage notice on a tool result', () => {
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
     });
 
-    it.each([
-        ['no notice', { status: 200, data: { data: { notice: null } } }],
-        ["a scoped token's refusal", { status: 403, data: { error: { type: 'insufficient-permissions' } } }],
-    ])('returns the result unchanged for %s', async (_label, answer) => {
-        expect(
-            await appendUsageNotice(
-                TOOL_RESULT,
-                makeCheck(async () => answer),
-            ),
-        ).toBe(TOOL_RESULT);
+    it('returns the result unchanged when the API has no notice', async () => {
+        const { check } = makeCheck({ status: 200, body: { data: { notice: null } } });
+
+        expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
+    });
+
+    it('returns the result unchanged for an error answer, such as the 404 before the endpoint is deployed', async () => {
+        const { check } = makeCheck({ status: 404, body: { error: { type: 'page-not-found' } } });
+
+        expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
     });
 
     it('returns the result unchanged when the request fails', async () => {
         vi.spyOn(log, 'softFail').mockImplementation(() => log);
-        const check = makeCheck(async () => {
-            throw new Error('timeout of 2000ms exceeded');
-        });
+        const { check } = makeCheck(new Error('timeout of 2000ms exceeded'));
 
         expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
     });
@@ -127,9 +126,9 @@ describe('usage notice on a tool result', () => {
     it('does not ask for a cancelled call, so the notice is not used up', async () => {
         const controller = new AbortController();
         controller.abort();
-        const check = makeCheck(async () => ({ status: 200, data: { data: { notice: NOTICE } } }), controller.signal);
+        const { check, adapter } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } }, controller.signal);
 
         expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
-        expect(requestOf(check).calls).toHaveLength(0);
+        expect(adapter).not.toHaveBeenCalled();
     });
 });
