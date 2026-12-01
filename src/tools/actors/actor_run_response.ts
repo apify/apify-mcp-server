@@ -2,7 +2,7 @@ import type { ActorRun, Dataset, KeyValueClientListKeysResult } from 'apify-clie
 
 import log from '@apify/log';
 
-import type { ApifyClient, REQUEST_ORIGIN } from '../../apify_client.js';
+import type { ApifyClient } from '../../apify_client.js';
 import {
     DATASET_SIZE_HINT_BYTES,
     HELPER_TOOLS,
@@ -25,7 +25,7 @@ import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
-import { buildOriginCrashTexts, fetchCrashOrigin } from './run_origin_crash.js';
+import { fetchOriginCrashSource } from './run_origin_crash.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -648,10 +648,10 @@ export function buildStatusSummaryNextStep(params: {
     datasetMetadataFetched?: boolean;
     /** Raw metadata `fields`: the hint needs the array indices that `dataset.fields` drops. */
     datasetFields?: string[];
-    /** The request origin the run crashed on, when the Actor's SDK rejected it (`fetchCrashOrigin`). */
-    crashOrigin?: REQUEST_ORIGIN;
+    /** Where the run was started, when the Actor's SDK rejected its origin (`fetchOriginCrashSource`). */
+    originCrashSource?: string;
 }): { summary: string; nextStep: string } {
-    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields, crashOrigin } = params;
+    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields, originCrashSource } = params;
     const { id: runId, status, statusMessage } = run;
     // The platform usually populates stats.runTimeSecs on terminal runs, but not always (e.g.
     // ABORTED before stats flushed). Fall back to `elapsedSecs(run)` so summaries don't render
@@ -689,11 +689,12 @@ export function buildStatusSummaryNextStep(params: {
                 datasetFields,
             );
         case 'FAILED':
-            if (crashOrigin) {
-                const originCrashTexts = buildOriginCrashTexts(crashOrigin);
+            if (originCrashSource) {
                 return {
-                    summary: `FAILED after ${runTimeSecs}s.${originCrashTexts.summary}`,
-                    nextStep: originCrashTexts.nextStep,
+                    summary: `FAILED after ${runTimeSecs}s. The Actor uses an old Apify SDK for Python that fails on runs started from ${originCrashSource}.`,
+                    nextStep:
+                        `This Actor cannot run from ${originCrashSource} until its developer updates it to Apify SDK for Python 4 or later. ` +
+                        'A similar Actor from Apify Store may do the job instead.',
                 };
             }
             return {
@@ -965,8 +966,8 @@ export async function fetchActorRunData(params: {
     const kvIds = buildStorageAliasIds(run.storageIds?.keyValueStores, run.defaultKeyValueStoreId ?? undefined);
 
     let defaultDatasetFields: string[] | undefined;
-    const [crashOrigin, datasets, keyValueStores] = await Promise.all([
-        fetchCrashOrigin({ client, run, abortSignal }),
+    const [originCrashSource, datasets, keyValueStores] = await Promise.all([
+        fetchOriginCrashSource(client, run, abortSignal),
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;
@@ -988,7 +989,7 @@ export async function fetchActorRunData(params: {
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
-        crashOrigin,
+        originCrashSource,
     });
 
     const defaultKv = keyValueStores?.default;

@@ -76,9 +76,8 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     `actor_tool_contract.ts` (Actor-specific presentation policies plus direct-tool input restrictions
     and defaults, shared by schema generation, the call engine's denied-input check and execution;
     generic calls skip direct-only restrictions and defaults),
-    `run_origin_crash.ts` (Apify SDK for Python 2.3.0 to 3.4.1 fails a run started with a request origin it does
-    not know; `fetchActorRunData` reads the end of a failed run's log and, on that crash, the response says the
-    Actor cannot be run from where the run was started), and
+    `run_origin_crash.ts` (finds, in a failed run's log, the startup crash of Apify SDK for Python 2.3.0 to
+    3.4.1 on this server's run origin), and
     `actor_run_response.ts` —
     the one canonical run shape `call-actor` and `get-actor-run` share across sync, task
     and wait-timeout modes: storage IDs plus a `summary` (past) / `nextStep` (one primary
