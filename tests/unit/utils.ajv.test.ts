@@ -220,7 +220,6 @@ describe('fields coerced in input that passed validation', () => {
         );
     });
 
-    // The platform accepts an undeclared field unless the schema forbids it, so a removal is not listed.
     it('are empty when validation only removed fields', () => {
         expect(validateAndFormat({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe('');
     });

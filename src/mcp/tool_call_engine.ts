@@ -362,8 +362,7 @@ export async function prepareToolCall(params: {
         });
         if (runInputRewrite) toolArgs = runInputRewrite.args;
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
-        // An Actor tool's input before Ajv coerces it in place. `waitSecs` is this server's own argument and
-        // never reaches the platform, so it is left out and a change to it is not counted.
+        // `waitSecs` never reaches the platform, so its coercion is not counted.
         const { waitSecs: _waitSecs, ...actorInput } = toolArgs;
         const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
@@ -399,7 +398,6 @@ export async function prepareToolCall(params: {
                 logFields: { argKeys },
             };
         }
-        // Counted in the logs: these calls would fail if the local check were removed.
         const coercedFields = formatCoercedFields(actorInputSnapshot, toolArgs);
         if (coercedFields) {
             log.info('Actor input coerced by validation', {

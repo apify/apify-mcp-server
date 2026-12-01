@@ -70,9 +70,8 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
 }
 
 /**
- * A copy of `input` taken before Ajv validates and coerces it in place, for `formatCoercedFields`. `undefined` when
- * the input is nested too deeply to copy: `structuredClone` throws a RangeError there, and a log line must not
- * fail a call.
+ * Ajv coerces in place, so `formatCoercedFields` needs a copy from before. `structuredClone` throws a RangeError
+ * on deeply nested input, and a log line must not fail the call.
  */
 export function snapshotInput<T>(input: T): T | undefined {
     try {
@@ -83,12 +82,10 @@ export function snapshotInput<T>(input: T): T | undefined {
 }
 
 /**
- * The fields whose value Ajv's type coercion changed, as comma-joined `path:from>to` entries such as
- * `maxResults:string>number,startUrls[].url:number>string`. Field names and types only, never values. `before`
- * is the `snapshotInput` copy and `after` the same input once it passed validation. Only keys present in both are
- * compared, so a field Ajv removed is not listed. The platform validates Actor input without coercion, so it
- * rejects a call that passes here only because of it. Empty when nothing was coerced, there is no snapshot, or the
- * input is nested too deeply to walk: a copy can succeed at a depth the recursive comparison overflows.
+ * Fields whose type Ajv's coercion changed, e.g. `maxResults:string>number,startUrls[].url:number>string`: names
+ * and types, never values. The platform does not coerce, so it rejects a call that passes here only by coercion.
+ * A field Ajv removed is not listed: the platform rejecting it is no worse than a run that silently ignores it.
+ * The catch covers nested arrays, where the walk overflows the stack at a depth `structuredClone` still copies.
  */
 export function formatCoercedFields(before: unknown, after: unknown): string {
     try {

@@ -462,7 +462,6 @@ export async function resolveAndValidateActor(params: {
             }),
         };
     }
-    // Counted in the logs: these calls would fail if the local check were removed.
     const coercedFields = formatCoercedFields(inputSnapshot, input);
     if (coercedFields) {
         log.info('Actor input coerced by validation', {
