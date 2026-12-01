@@ -967,7 +967,7 @@ export async function fetchActorRunData(params: {
 
     let defaultDatasetFields: string[] | undefined;
     const [originCrashSource, datasets, keyValueStores] = await Promise.all([
-        fetchOriginCrashSource(client, run, abortSignal),
+        fetchOriginCrashSource({ client, run, abortSignal }),
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;

@@ -1,8 +1,8 @@
 import type { ActorRun } from 'apify-client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildStatusSummaryNextStep } from '../../src/tools/actors/actor_run_response.js';
-import { fetchOriginCrashSource } from '../../src/tools/actors/run_origin_crash.js';
+import { buildStatusSummaryNextStep, fetchActorRunData } from '../../src/tools/actors/actor_run_response.js';
+import { fetchOriginCrashSource, isOriginCrashLog } from '../../src/tools/actors/run_origin_crash.js';
 import { type LogServer, startLogServer } from './helpers/log_server.js';
 
 /** The log lines Apify SDK for Python 2.3.0 to 3.4.1 leaves when it rejects the origin of its own run. */
@@ -13,20 +13,34 @@ const ORIGIN_CRASH_LOG = [
     '',
 ].join('\n');
 
-describe('fetchOriginCrashSource', () => {
-    let logServer: LogServer;
-    beforeAll(async () => {
-        logServer = await startLogServer();
-    });
-    afterAll(async () => logServer.close());
+const OTHER_FAILURE_LOG = 'ApifyApiError: Insufficient permissions for the dataset.\n';
 
-    const failedRun = (id: string, overrides: { origin?: string; statusMessage?: string } = {}) =>
-        ({
-            id,
-            status: 'FAILED',
-            statusMessage: overrides.statusMessage,
-            meta: { origin: overrides.origin ?? 'MCP' },
-        }) as ActorRun;
+const failedRun = (id: string, overrides: { origin?: string; statusMessage?: string } = {}) =>
+    ({
+        id,
+        status: 'FAILED',
+        statusMessage: overrides.statusMessage,
+        meta: { origin: overrides.origin ?? 'MCP' },
+    }) as ActorRun;
+
+let logServer: LogServer;
+beforeAll(async () => {
+    logServer = await startLogServer();
+});
+afterAll(async () => logServer.close());
+
+describe('isOriginCrashLog', () => {
+    it('is true for a log that holds the SDK rejecting the run origin', () => {
+        expect(isOriginCrashLog(ORIGIN_CRASH_LOG)).toBe(true);
+    });
+
+    it('is false for the log of another failure', () => {
+        expect(isOriginCrashLog(OTHER_FAILURE_LOG)).toBe(false);
+    });
+});
+
+describe('fetchOriginCrashSource', () => {
+    const fetchSource = async (run: ActorRun) => fetchOriginCrashSource({ client: logServer.client, run });
 
     it.each([
         ['MCP', 'the Apify MCP server'],
@@ -34,19 +48,25 @@ describe('fetchOriginCrashSource', () => {
     ])('names where a run that crashed on the %s origin was started', async (origin, source) => {
         const run = failedRun(logServer.serveLog(ORIGIN_CRASH_LOG), { origin });
 
-        expect(await fetchOriginCrashSource(logServer.client, run)).toBe(source);
+        expect(await fetchSource(run)).toBe(source);
     });
 
     it('is undefined for a run that failed for another reason', async () => {
-        const run = failedRun(logServer.serveLog('ApifyApiError: Insufficient permissions for the dataset.\n'));
+        const run = failedRun(logServer.serveLog(OTHER_FAILURE_LOG));
 
-        expect(await fetchOriginCrashSource(logServer.client, run)).toBeUndefined();
+        expect(await fetchSource(run)).toBeUndefined();
     });
 
     it('is undefined when the log cannot be read', async () => {
         const run = failedRun(logServer.serveResponses([{ status: 500, body: 'Internal error' }]));
 
-        expect(await fetchOriginCrashSource(logServer.client, run)).toBeUndefined();
+        expect(await fetchSource(run)).toBeUndefined();
+    });
+
+    it('gives up on a log that does not arrive in time', async () => {
+        const run = failedRun(logServer.serveResponses([{ isHanging: true }]));
+
+        expect(await fetchOriginCrashSource({ client: logServer.client, run, timeoutMillis: 50 })).toBeUndefined();
     });
 
     // The SDK crashes before it sets a status message, and only on an origin this server sends.
@@ -55,7 +75,7 @@ describe('fetchOriginCrashSource', () => {
         async (overrides) => {
             const id = logServer.serveLog(ORIGIN_CRASH_LOG);
 
-            expect(await fetchOriginCrashSource(logServer.client, failedRun(id, overrides))).toBeUndefined();
+            expect(await fetchSource(failedRun(id, overrides))).toBeUndefined();
             expect(logServer.requestCount(id)).toBe(0);
         },
     );
@@ -70,5 +90,18 @@ describe('the response for a run that crashed on its origin', () => {
         expect(summary).toContain('Apify AI');
         expect(nextStep).toContain('Apify AI');
         expect(nextStep).toContain('Apify SDK for Python 4');
+    });
+
+    it('reaches the response of a waited run', async () => {
+        const run = failedRun(logServer.serveLog(ORIGIN_CRASH_LOG));
+        const client = logServer.createClient({});
+        const runClient = client.run(run.id);
+        vi.spyOn(runClient, 'get').mockResolvedValue(run);
+        vi.spyOn(client, 'run').mockReturnValue(runClient);
+
+        const fetched = await fetchActorRunData({ runId: run.id, actorName: 'jdtpnjtp/amazon-reviews', client });
+
+        if (!('result' in fetched)) throw new Error('The run was not fetched');
+        expect(fetched.result.structuredContent.nextStep).toContain('Apify SDK for Python 4');
     });
 });

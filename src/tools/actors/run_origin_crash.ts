@@ -15,26 +15,31 @@ const ORIGIN_SOURCE_NAMES: Record<REQUEST_ORIGIN, string> = {
 const isServerOrigin = (origin?: string): origin is REQUEST_ORIGIN =>
     origin !== undefined && Object.hasOwn(ORIGIN_SOURCE_NAMES, origin);
 
+/** True when `logText` holds the SDK rejecting the origin of its own run. */
+export function isOriginCrashLog(logText: string): boolean {
+    // Pydantic prints the field path on one line and the rejected value on the next.
+    return /\bmeta\.origin\s*\n[^\n]*type=enum/.test(logText);
+}
+
 /**
  * Apify SDK for Python 2.3.0 to 3.4.1 fails at startup on a run origin it does not know and leaves only a
  * Pydantic error in the log. Returns where such a run was started; `undefined` for any other run, or when
- * the log cannot be read in time.
+ * the log cannot be read within `timeoutMillis`.
  */
-export async function fetchOriginCrashSource(
-    client: ApifyClient,
-    run: ActorRun,
-    abortSignal?: AbortSignal,
-): Promise<string | undefined> {
+export async function fetchOriginCrashSource(params: {
+    client: ApifyClient;
+    run: ActorRun;
+    abortSignal?: AbortSignal;
+    timeoutMillis?: number;
+}): Promise<string | undefined> {
+    const { client, run, abortSignal, timeoutMillis = LOG_TIMEOUT_MILLIS } = params;
     const origin = run.meta?.origin;
     if (run.status !== 'FAILED' || run.statusMessage || !isServerOrigin(origin)) return undefined;
 
-    const signals = [AbortSignal.timeout(LOG_TIMEOUT_MILLIS), ...(abortSignal ? [abortSignal] : [])];
+    const signals = [AbortSignal.timeout(timeoutMillis), ...(abortSignal ? [abortSignal] : [])];
     try {
         const logTail = await readLogTail(client, client.run(run.id).log().url, AbortSignal.any(signals));
-        // Pydantic prints the field path on one line and the rejected value on the next.
-        return logTail && /\bmeta\.origin\s*\n[^\n]*type=enum/.test(logTail.text)
-            ? ORIGIN_SOURCE_NAMES[origin]
-            : undefined;
+        return logTail && isOriginCrashLog(logTail.text) ? ORIGIN_SOURCE_NAMES[origin] : undefined;
     } catch {
         return undefined;
     }
