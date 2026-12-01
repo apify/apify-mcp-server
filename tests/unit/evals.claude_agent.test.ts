@@ -64,6 +64,10 @@ async function* fakeStream(messages: SDKMessage[]): AsyncGenerator<SDKMessage> {
     for (const message of messages) yield message;
 }
 
+function serverEnvOf(options: Options | undefined): Record<string, string> | undefined {
+    return (options?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
+}
+
 function baseOptions(overrides: Partial<Parameters<typeof runAgentConversation>[0]> = {}) {
     return {
         prompt: 'hello',
@@ -166,6 +170,31 @@ describe('runAgentConversation()', () => {
         });
         expect(serverEnv).not.toHaveProperty('LANGFUSE_SECRET_KEY');
         expect(serverEnv).not.toHaveProperty('OPENROUTER_API_KEY');
+    });
+
+    it('points the MCP server at a fault proxy with DEV telemetry, and closes the proxy after the run', async () => {
+        let proxyAnswer: Response | undefined;
+        mocks.query.mockImplementation(({ options }: { options: Options }) => {
+            capturedOptions = options;
+            return (async function* stream() {
+                proxyAnswer = await fetch(
+                    `${serverEnvOf(options)?.APIFY_API_BASE_URL}/v2/actors/apify~rag-web-browser/runs`,
+                    {
+                        method: 'POST',
+                    },
+                );
+                yield resultMessage();
+            })();
+        });
+        const fault = { method: 'POST', path: '^/v2/actors/[^/]+/runs$', status: 403, body: { error: {} } };
+
+        await runAgentConversation(baseOptions({ apiFaults: [fault] }));
+
+        const serverEnv = serverEnvOf(capturedOptions);
+        // Faked API answers must not reach production analytics.
+        expect(serverEnv?.TELEMETRY_ENV).toBe('DEV');
+        expect(proxyAnswer?.status).toBe(403);
+        await expect(fetch(`${serverEnv?.APIFY_API_BASE_URL}`)).rejects.toThrow();
     });
 
     it('denies and records tool-call attempts with the fixed turn limit', async () => {
