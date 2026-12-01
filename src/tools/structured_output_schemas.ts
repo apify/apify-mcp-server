@@ -875,6 +875,11 @@ export const actorRunOutputSchema = {
         },
         summary: { type: 'string', description: 'Past-tense summary of the run state' },
         nextStep: { type: 'string', description: 'One primary follow-up action with identifiers interpolated' },
+        usageNotice: {
+            type: 'string',
+            description:
+                'Present when the account is close to its monthly usage limit: what the user can do before runs get blocked. Pass it on to the user.',
+        },
     },
     required: ['runId', 'actorId', 'status', 'storages', 'summary', 'nextStep'],
 };

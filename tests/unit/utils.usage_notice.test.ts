@@ -42,6 +42,7 @@ function makeCheck(answer: { status: number; body: unknown } | Error, signal = n
         apifyClient,
         toolName: 'apify--instagram-scraper',
         signal,
+        hasRunOutput: true,
     };
     return { check, adapter };
 }
@@ -65,10 +66,11 @@ describe('which tool calls ask for the usage notice', () => {
     };
 
     it.each([
-        ['an Actor tool', makeActorTool()],
-        ['call-actor', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_CALL).tool],
-    ])('asks after %s', (_label, tool) => {
-        expect(prepareUsageCheck({ ...base, tool })).not.toBeNull();
+        ['an Actor tool', makeActorTool(), true],
+        ['call-actor', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_CALL).tool, true],
+        ['an Actor-MCP tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_MCP } as ToolEntry, false],
+    ])('asks after %s, with the notice in its run output: %s', (_label, tool, hasRunOutput) => {
+        expect(prepareUsageCheck({ ...base, tool })).toMatchObject({ hasRunOutput });
     });
 
     it.each([
@@ -92,16 +94,26 @@ describe('usage notice on a tool result', () => {
         vi.restoreAllMocks();
     });
 
-    it('appends the notice the API returns as the last item', async () => {
+    it('appends the notice the API returns as the last item and to the run output', async () => {
         const { check, adapter } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
 
         const result = await appendUsageNotice(TOOL_RESULT, check);
 
         expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
-        expect(result.structuredContent).toBe(TOOL_RESULT.structuredContent);
+        // Some clients show the model only the structured output.
+        expect(result.structuredContent).toEqual({ ...TOOL_RESULT.structuredContent, usageNotice: NOTICE });
         const [config] = adapter.mock.calls[0];
         expect(config).toMatchObject({ url: `${getApifyAPIBaseUrl()}/unstable/users/me/usage-notice`, method: 'post' });
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
+    });
+
+    it("leaves the structured output of a tool that doesn't return a run alone", async () => {
+        const { check } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
+
+        const result = await appendUsageNotice(TOOL_RESULT, { ...check, hasRunOutput: false });
+
+        expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
+        expect(result.structuredContent).toBe(TOOL_RESULT.structuredContent);
     });
 
     it('returns the result unchanged when the API has no notice', async () => {

@@ -72,7 +72,7 @@ describe('usage notice on an Actor tool result', () => {
         vi.restoreAllMocks();
     });
 
-    it('comes last in a 2026-07-28 stateless result, which keeps its structured content', async () => {
+    it('comes last in a 2026-07-28 stateless result and goes into its structured output', async () => {
         vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(ACTOR_RESULT as never);
 
         await withStatelessServer(async ({ server, call }) => {
@@ -82,7 +82,7 @@ describe('usage notice on an Actor tool result', () => {
 
             expect(response.result).toMatchObject({
                 content: [...ACTOR_RESULT.content, { type: 'text', text: NOTICE }],
-                structuredContent: ACTOR_RESULT.structuredContent,
+                structuredContent: { ...ACTOR_RESULT.structuredContent, usageNotice: NOTICE },
             });
         }, serverOptions());
     });

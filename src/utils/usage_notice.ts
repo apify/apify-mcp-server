@@ -35,6 +35,8 @@ export type UsageCheck = UsageNoticeOptions & {
     apifyClient: ApifyClient;
     toolName: string;
     signal: AbortSignal;
+    /** The tool's structured output is the Actor run, whose schema has a `usageNotice` field. */
+    hasRunOutput: boolean;
 };
 
 /**
@@ -63,10 +65,14 @@ export function prepareUsageCheck(params: {
     const { options, tool, apifyToken, apifyClient, signal } = params;
     if (!options || !apifyToken) return null;
     if (!ACTOR_RUNNING_TOOL_TYPES.has(tool.type) && !ACTOR_RUNNING_INTERNAL_TOOLS.has(tool.name)) return null;
-    return { ...options, apifyClient, toolName: getToolFullName(tool), signal };
+    const hasRunOutput = tool.type === TOOL_TYPE.ACTOR || tool.name === HELPER_TOOLS.ACTOR_CALL;
+    return { ...options, apifyClient, toolName: getToolFullName(tool), signal, hasRunOutput };
 }
 
-/** Asks the API for the warning and appends it as the last content item. Any failure returns the result unchanged. */
+/**
+ * Asks the API for the warning and appends it as the last content item, and to the run output as `usageNotice`. Any
+ * failure returns the result unchanged.
+ */
 export async function appendUsageNotice(
     result: Record<string, unknown>,
     check: UsageCheck | null,
@@ -85,7 +91,17 @@ export async function appendUsageNotice(
         // A refusal, such as a scoped token's 403, carries no warning either.
         if (response.status !== 200 || typeof notice !== 'string' || !notice) return result;
         const content = (result.content as unknown[] | undefined) ?? [];
-        return { ...result, content: [...content, { type: 'text', text: notice }] };
+        const withNotice: Record<string, unknown> = {
+            ...result,
+            content: [...content, { type: 'text', text: notice }],
+        };
+        // Some clients, Claude Code among them, show the model only the structured output when a tool returns one.
+        // An Actor-MCP tool's structured output follows the remote server's schema, so it gets the text item only.
+        const { structuredContent } = result;
+        if (check.hasRunOutput && typeof structuredContent === 'object' && structuredContent !== null) {
+            withNotice.structuredContent = { ...structuredContent, usageNotice: notice };
+        }
+        return withNotice;
     } catch (error) {
         log.softFail('Failed to get the usage notice', {
             errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
