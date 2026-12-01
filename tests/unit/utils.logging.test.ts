@@ -87,7 +87,7 @@ describe('logHttpError', () => {
         [
             'a usage-limit block',
             'Streamable HTTP error: Error POSTing to endpoint: {"error":{"type":"cannot-start-actor-runs",' +
-                '"message":"Cannot start new Actor runs. Underlying error: Monthly usage hard limit exceeded"}}',
+                `"message":"Cannot start new Actor runs. Underlying error: You've reached your monthly usage limit of $49.00"}}`,
         ],
     ])('soft-fails %s even though it arrives wrapped as a 500', (_label, message) => {
         const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);

@@ -29,6 +29,9 @@ vi.mock('../../src/tools/actors/actor_tools_factory.js', async () => {
 
 const { getActorsAsTools } = await import('../../src/tools/actors/actor_tools_factory.js');
 
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+
 describe('call_actor_common', () => {
     describe('buildCallActorDescription', () => {
         it('builds the description with public helper tools and waitSecs guidance', () => {
@@ -342,7 +345,7 @@ describe('call_actor_common', () => {
             const error = new ApifyApiError(
                 {
                     data: {
-                        error: { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' },
+                        error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE },
                     },
                     status: 403,
                 } as AxiosResponse,
@@ -356,9 +359,9 @@ describe('call_actor_common', () => {
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
             });
 
-            expect((response.content ?? []).map(textOf)).toEqual([
-                "Failed to call Actor 'apify/instagram-scraper': Monthly usage hard limit exceeded",
-            ]);
+            const allText = (response.content ?? []).map(textOf).join('\n');
+            expect(allText).toContain(USAGE_LIMIT_MESSAGE);
+            expect(allText).not.toContain('verify the Actor name');
             expect(response.toolTelemetry).toEqual(
                 expect.objectContaining({
                     toolStatus: TOOL_STATUS.SOFT_FAIL,
@@ -374,7 +377,7 @@ describe('call_actor_common', () => {
             ['a run-limit error', 'Cannot start new Actor runs (cannot-start-actor-runs).'],
             [
                 'a usage-limit block',
-                'Cannot start new Actor runs (cannot-start-actor-runs). Underlying error: Monthly usage hard limit exceeded',
+                `Cannot start new Actor runs (cannot-start-actor-runs). Underlying error: ${USAGE_LIMIT_MESSAGE}`,
             ],
         ])('reports cannot-start-actor-runs as failureDetail for %s without a type', (_label, message) => {
             // The Standby controller's wrapper reaches us as a plain Error; only its message names the type.

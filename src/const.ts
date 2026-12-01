@@ -284,7 +284,10 @@ export const TOOL_STATUS = {
     SOFT_FAIL: 'SOFT_FAIL',
 } as const;
 
-/** `USAGE_LIMIT` also counts unpaid invoices and missing plan features: the API reports them the same way. */
+/**
+ * `USAGE_LIMIT` also counts unpaid invoices and missing plan features when the API error keeps its type.
+ * Through Actor Standby only the monthly limit is detected.
+ */
 export const FAILURE_CATEGORY = {
     INVALID_INPUT: 'INVALID_INPUT',
     AUTH: 'AUTH',

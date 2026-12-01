@@ -19,9 +19,11 @@ import {
     getToolStatusFromError,
 } from '../../src/utils/tool_status.js';
 
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
 const USAGE_LIMIT_403 = new ApifyApiError(
     {
-        data: { error: { type: 'platform-feature-disabled', message: 'Monthly usage hard limit exceeded' } },
+        data: { error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE } },
         status: 403,
     } as AxiosResponse,
     1,
@@ -29,7 +31,7 @@ const USAGE_LIMIT_403 = new ApifyApiError(
 const USAGE_LIMIT_WRAPPED_500 = Object.assign(
     new Error(
         'Streamable HTTP error: Error POSTing to endpoint: {"error":{"type":"cannot-start-actor-runs",' +
-            '"message":"Cannot start new Actor runs. Underlying error: Monthly usage hard limit exceeded"}}',
+            `"message":"Cannot start new Actor runs. Underlying error: ${USAGE_LIMIT_MESSAGE}"}}`,
     ),
     { statusCode: 500 },
 );
