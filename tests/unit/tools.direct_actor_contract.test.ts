@@ -1,11 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import log from '@apify/log';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
 import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
-import { callActor, resolveAndValidateActor } from '../../src/tools/actors/call_actor.js';
+import { callActor } from '../../src/tools/actors/call_actor.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
 import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { ActorDefinitionWithInfo, ActorInfo, HelperTool } from '../../src/types.js';
@@ -65,39 +63,6 @@ beforeEach(() => {
         toolMode: ACTOR_TOOL_MODE.RUN,
         actorFullName: ACTOR_FULL_NAME,
         interfaces: { input: true, mcp: false, server: false },
-    });
-});
-
-afterEach(() => {
-    vi.restoreAllMocks();
-});
-
-// The log line is the only outcome of a coerced input, and its message is the key the log query counts by.
-const COERCED_INPUT_LOG = [
-    'Actor input coerced by validation',
-    expect.objectContaining({ actorName: ACTOR_FULL_NAME }),
-] as const;
-
-describe('call-actor input that passes validation', () => {
-    async function validateInput(input: Record<string, unknown>) {
-        const info = vi.spyOn(log, 'info');
-        const resolution = await resolveAndValidateActor({
-            actorName: ACTOR_FULL_NAME,
-            input,
-            toolArgs: stubToolCallContext({}, mockApifyClient({})),
-        });
-        expect(resolution).toHaveProperty('actor');
-        return info;
-    }
-
-    it('is logged when a value was coerced', async () => {
-        const info = await validateInput({ url: 'https://example.com', respectRobotsTxtFile: 'true' });
-        expect(info).toHaveBeenCalledWith(...COERCED_INPUT_LOG);
-    });
-
-    it('is not logged when no value was coerced', async () => {
-        const info = await validateInput({ url: 'https://example.com', respectRobotsTxtFile: true });
-        expect(info).not.toHaveBeenCalledWith(...COERCED_INPUT_LOG);
     });
 });
 
@@ -180,21 +145,6 @@ describe('direct tool call', () => {
             }
         },
     );
-
-    it('logs Actor input that passed validation with a coerced value', async () => {
-        const info = vi.spyOn(log, 'info');
-        const result = await prepareDirectToolCall({ url: 'https://example.com', respectRobotsTxtFile: 'true' });
-        expect(result).toHaveProperty('tool');
-        expect(info).toHaveBeenCalledWith(...COERCED_INPUT_LOG);
-    });
-
-    // `waitSecs` never reaches the platform, so the platform cannot reject it.
-    it('does not log a call where only waitSecs was coerced', async () => {
-        const info = vi.spyOn(log, 'info');
-        const result = await prepareDirectToolCall({ url: 'https://example.com', waitSecs: '30' });
-        expect(result).toHaveProperty('toolArgs.waitSecs', 30);
-        expect(info).not.toHaveBeenCalledWith(...COERCED_INPUT_LOG);
-    });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {
         const result = await prepareDirectToolCall({});

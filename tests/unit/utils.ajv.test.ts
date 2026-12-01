@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { compileSchema, createAjv, fixZodSchemaRequired, hasCoercedValue, snapshotInput } from '../../src/utils/ajv.js';
+import {
+    compileSchema,
+    createAjv,
+    fixZodSchemaRequired,
+    formatCoercedValues,
+    snapshotInput,
+} from '../../src/utils/ajv.js';
 
 describe('compileSchema', () => {
     it('validates declared properties normally', () => {
@@ -177,7 +183,7 @@ describe('createAjv — Actor input schemas', () => {
     });
 });
 
-describe('coercion detection on input that passed validation', () => {
+describe('values coerced in input that passed validation', () => {
     const validate = compileSchema({
         type: 'object',
         properties: {
@@ -187,41 +193,39 @@ describe('coercion detection on input that passed validation', () => {
                 type: 'array',
                 items: { type: 'object', properties: { depth: { type: 'integer' } }, additionalProperties: false },
             },
-            proxy: { type: 'object', properties: { useApifyProxy: { type: 'boolean' } } },
+            proxy: { type: 'object' },
         },
         additionalProperties: false,
     });
 
-    function isCoercedByValidation(input: Record<string, unknown>): boolean {
+    function validateAndFormat(input: Record<string, unknown>): string {
         const snapshot = snapshotInput(input);
         expect(validate(input)).toBe(true);
-        return hasCoercedValue(snapshot, input);
+        return formatCoercedValues(snapshot, input);
     }
 
-    it('is false for input that validation left unchanged', () => {
-        expect(isCoercedByValidation({ maxResults: 5, searchQueries: ['apify'] })).toBe(false);
+    it('are empty for input that validation left unchanged', () => {
+        expect(validateAndFormat({ maxResults: 5, searchQueries: ['apify'] })).toBe('');
     });
 
-    it('is true for a numeric string turned into a number', () => {
-        expect(isCoercedByValidation({ maxResults: '5' })).toBe(true);
-    });
-
-    it('is true for a scalar wrapped into an array', () => {
-        expect(isCoercedByValidation({ searchQueries: 'apify' })).toBe(true);
-    });
-
-    it('is true for a value coerced inside an array of objects', () => {
-        expect(isCoercedByValidation({ startUrls: [{ depth: '2' }] })).toBe(true);
-    });
-
-    // The platform accepts an undeclared field unless the schema forbids it, so a removal is not counted.
-    it('is false when validation only removed fields', () => {
-        expect(isCoercedByValidation({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe(
-            false,
+    it('list each field with its type before and after', () => {
+        expect(validateAndFormat({ maxResults: '5', searchQueries: 'apify' })).toBe(
+            'maxResults:string>number,searchQueries:string>array',
         );
     });
 
-    it('is false when the input was too deeply nested to snapshot', () => {
+    it('list a field inside an array of objects once, whatever the number of items', () => {
+        expect(validateAndFormat({ startUrls: [{ depth: '1' }, { depth: '2' }] })).toBe(
+            'startUrls[].depth:string>number',
+        );
+    });
+
+    // The platform accepts an undeclared field unless the schema forbids it, so a removal is not listed.
+    it('are empty when validation only removed fields', () => {
+        expect(validateAndFormat({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe('');
+    });
+
+    it('are empty when the input was too deeply nested to snapshot', () => {
         const input: Record<string, unknown> = { maxResults: '5' };
         let node = input;
         for (let level = 0; level < 4000; level++) {
@@ -229,6 +233,6 @@ describe('coercion detection on input that passed validation', () => {
             node = node.proxy as Record<string, unknown>;
         }
         expect(snapshotInput(input)).toBeUndefined();
-        expect(isCoercedByValidation(input)).toBe(false);
+        expect(validateAndFormat(input)).toBe('');
     });
 });
