@@ -22,7 +22,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -432,6 +432,7 @@ export async function resolveAndValidateActor(params: {
         };
     }
 
+    const inputSnapshot = snapshotInput(input);
     if (!actor.ajvValidate(input)) {
         const { errors } = actor.ajvValidate;
         const ajvDetails = extractAjvErrorDetails(errors ?? null);
@@ -460,6 +461,14 @@ export async function resolveAndValidateActor(params: {
                 ajvErrorDetails: ajvDetails,
             }),
         };
+    }
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
+        log.info('Actor input coerced by validation', {
+            actorName,
+            coercedFields,
+            mcpSessionId: toolArgs.mcpSessionId,
+        });
     }
 
     return { actor };
