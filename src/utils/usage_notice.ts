@@ -99,7 +99,15 @@ export async function appendUsageNotice(
         // An Actor-MCP tool's structured output follows the remote server's schema, so it gets the text item only.
         const { structuredContent } = result;
         if (check.hasRunOutput && typeof structuredContent === 'object' && structuredContent !== null) {
-            withNotice.structuredContent = { ...structuredContent, usageNotice: notice };
+            const { nextStep } = structuredContent as { nextStep?: unknown };
+            withNotice.structuredContent = {
+                ...structuredContent,
+                usageNotice: notice,
+                // Agents follow nextStep: without this line, weaker models went on to the dataset and dropped the notice.
+                ...(typeof nextStep === 'string' && {
+                    nextStep: `Tell the user what usageNotice says in your answer. ${nextStep}`,
+                }),
+            };
         }
         return withNotice;
     } catch (error) {

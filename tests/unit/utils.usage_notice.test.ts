@@ -18,7 +18,8 @@ import { mockApifyClient } from './helpers/tool_context.js';
 
 const NOTICE =
     '**Apify account notice:** This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
-const TOOL_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: { runId: 'run-1' } };
+const RUN_OUTPUT = { runId: 'run-1', nextStep: 'Use get-dataset-items with datasetId=ds-1 to fetch items.' };
+const TOOL_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: RUN_OUTPUT };
 
 /**
  * A usage check whose API answers with `answer`, or fails with it. The client is real, so its interceptors serialize
@@ -100,8 +101,11 @@ describe('usage notice on a tool result', () => {
         const result = await appendUsageNotice(TOOL_RESULT, check);
 
         expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
-        // Some clients show the model only the structured output.
-        expect(result.structuredContent).toEqual({ ...TOOL_RESULT.structuredContent, usageNotice: NOTICE });
+        // Some clients show the model only the structured output, and agents follow its nextStep.
+        expect(result.structuredContent).toMatchObject({ runId: RUN_OUTPUT.runId, usageNotice: NOTICE });
+        const { nextStep } = result.structuredContent as { nextStep: string };
+        expect(nextStep).toContain('usageNotice');
+        expect(nextStep).toContain(RUN_OUTPUT.nextStep);
         const [config] = adapter.mock.calls[0];
         expect(config).toMatchObject({ url: `${getApifyAPIBaseUrl()}/unstable/users/me/usage-notice`, method: 'post' });
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
