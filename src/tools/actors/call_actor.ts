@@ -14,13 +14,7 @@ import {
 } from '../../const.js';
 import { ACTOR_LOAD_ERROR_KIND, ActorLoadError } from '../../errors.js';
 import { maskLoggedInputs, pickLoggedValues, REDACTION_PLACEHOLDER } from '../../resources/api_resources.js';
-import type {
-    InternalToolArgs,
-    ToolDescriptionContext,
-    ToolEntry,
-    ToolInputSchema,
-    ValidationInputChange,
-} from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ACTOR_TOOL_MODE, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { getActorToolResolutionCached } from '../../utils/actor.js';
 import {
@@ -28,7 +22,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema, getValidationInputChange, snapshotInput } from '../../utils/ajv.js';
+import { compileSchema, hasCoercedValue, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -397,7 +391,7 @@ export async function resolveAndValidateActor(params: {
     actorName: string;
     input: Record<string, unknown>;
     toolArgs: InternalToolArgs;
-}): Promise<{ error: ToolResponse } | { actor: ToolEntry; validationInputChange: ValidationInputChange | undefined }> {
+}): Promise<{ error: ToolResponse } | { actor: ToolEntry }> {
     const { actorName, input, toolArgs } = params;
     const { apifyClient, loadedToolNames } = toolArgs;
 
@@ -468,17 +462,12 @@ export async function resolveAndValidateActor(params: {
             }),
         };
     }
+    // Counted in the logs: these calls would fail if the local check were removed.
+    if (hasCoercedValue(inputSnapshot, input)) {
+        log.info('Actor input coerced by validation', { actorName, mcpSessionId: toolArgs.mcpSessionId });
+    }
 
-    return { actor, validationInputChange: getValidationInputChange(inputSnapshot, input) };
-}
-
-/** Adds what the passing input check changed to the telemetry of a response built after it. */
-export function withValidationInputChange(
-    response: ToolResponse,
-    validationInputChange: ValidationInputChange | undefined,
-): ToolResponse {
-    if (!validationInputChange) return response;
-    return { ...response, toolTelemetry: { ...response.toolTelemetry, validationInputChange } };
+    return { actor };
 }
 
 /**
@@ -537,7 +526,6 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
 
     let resolvedActorId: string | undefined;
     let resolvedInputSchema: ToolInputSchema | undefined;
-    let validationInputChange: ValidationInputChange | undefined;
     try {
         const resolution = await resolveAndValidateActor({
             actorName,
@@ -550,11 +538,10 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
 
         resolvedActorId = extractActorId(resolution.actor);
         resolvedInputSchema = resolution.actor.inputSchema;
-        validationInputChange = resolution.validationInputChange;
         const { apifyClient } = toolArgs;
         const abortSignal = toolArgs.signal;
 
-        if (abortSignal?.aborted) return withValidationInputChange(respondAborted(), validationInputChange);
+        if (abortSignal?.aborted) return respondAborted();
 
         const actorRun = await apifyClient.actor(actorName).start(input, callOptions);
         log.debug('Started Actor run', {
@@ -567,7 +554,7 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
         // Abort can arrive while start() was in flight — abort the newly created run.
         if (abortSignal?.aborted) {
             await abortRunOnSignal(actorRun.id, apifyClient);
-            return withValidationInputChange(respondAborted(), validationInputChange);
+            return respondAborted();
         }
 
         const linkContext = await getConsoleLinkContext(toolArgs.apifyToken, apifyClient);
@@ -575,7 +562,7 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
         // waitSecs:0 means "fire and forget" — start() already returned the full run, skip re-fetch.
         if (waitSecs === 0) {
             const response = buildStartRunResponse({ actorName, actorRun, linkContext });
-            return { ...response, toolTelemetry: { actorId: resolvedActorId, validationInputChange } };
+            return { ...response, toolTelemetry: { actorId: resolvedActorId } };
         }
 
         const fetchResult = await fetchActorRunData({
@@ -589,15 +576,15 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
             onAbort: abortRunOnSignal,
         });
 
-        if ('aborted' in fetchResult) return withValidationInputChange(respondAborted(), validationInputChange);
-        if ('error' in fetchResult) return withValidationInputChange(fetchResult.error, validationInputChange);
+        if ('aborted' in fetchResult) return respondAborted();
+        if ('error' in fetchResult) return fetchResult.error;
 
         return {
             ...buildGetActorRunResponse({ ...fetchResult.result, linkContext }),
-            toolTelemetry: { actorId: resolvedActorId, validationInputChange },
+            toolTelemetry: { actorId: resolvedActorId },
         };
     } catch (error) {
-        const response = buildCallActorErrorResponse({
+        return buildCallActorErrorResponse({
             actorName,
             error,
             actorId: resolvedActorId,
@@ -605,7 +592,6 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
             loadedToolNames: toolArgs.loadedToolNames,
             inputSchema: resolvedInputSchema,
         });
-        return withValidationInputChange(response, validationInputChange);
     }
 }
 

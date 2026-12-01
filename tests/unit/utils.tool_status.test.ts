@@ -338,16 +338,6 @@ describe('extractToolTelemetry', () => {
         expect(toolStatus).toBe(TOOL_STATUS.SUCCEEDED);
         expect(callDiagnostics).toEqual({});
     });
-
-    it('maps the Actor input change to validation_input_change', () => {
-        const { callDiagnostics } = extractToolTelemetry(
-            { content: 'ok', toolTelemetry: { validationInputChange: 'coerced' } },
-            undefined,
-            undefined,
-        );
-
-        expect(callDiagnostics.validation_input_change).toBe('coerced');
-    });
 });
 
 describe('applyToolTelemetry', () => {

@@ -16,13 +16,7 @@ import { APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED } from '../../../src/cons
 import { ActorsMcpServer } from '../../../src/mcp/server.js';
 import { createStatelessServer } from '../../../src/mcp/stateless_server.js';
 import { RESOURCE_MIME_TYPE } from '../../../src/resources/widgets.js';
-import type {
-    ActorsMcpServerOptions,
-    InternalToolArgs,
-    ToolEntry,
-    ToolInputSchema,
-    ToolTelemetryContext,
-} from '../../../src/types.js';
+import type { ActorsMcpServerOptions, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../../src/types.js';
 import { TOOL_TYPE } from '../../../src/types.js';
 import { compileSchema } from '../../../src/utils/ajv.js';
 import { respondRaw } from '../../../src/utils/mcp.js';
@@ -244,22 +238,15 @@ export function makePermissionApprovalError(): ApifyApiError {
     );
 }
 
-/** A minimal ACTOR tool, empty input schema by default; tests spy on `actorExecutor` to see what dispatch passes. */
-export function makeActorTool(
-    options: { name?: string; actorFullName?: string; actorId?: string; inputSchema?: Record<string, unknown> } = {},
-): ToolEntry {
-    const {
-        name = 'test-actor-tool',
-        actorFullName = 'test/actor',
-        actorId = 'test/actor',
-        inputSchema = { type: 'object', properties: {} },
-    } = options;
+/** A minimal ACTOR tool with an empty input schema; tests spy on `actorExecutor` to read what dispatch passes it. */
+export function makeActorTool(options: { name?: string; actorFullName?: string; actorId?: string } = {}): ToolEntry {
+    const { name = 'test-actor-tool', actorFullName = 'test/actor', actorId = 'test/actor' } = options;
     return {
         type: TOOL_TYPE.ACTOR,
         name,
         description: 'actor',
-        inputSchema: inputSchema as ToolInputSchema,
-        ajvValidate: compileSchema(inputSchema),
+        inputSchema: { type: 'object', properties: {} } as ToolInputSchema,
+        ajvValidate: compileSchema({ type: 'object', properties: {} }),
         actorId,
         actorFullName,
     } as ToolEntry;
@@ -287,9 +274,6 @@ export function makeThrowingTool(
     };
 }
 
-/** How a released `makeBlockingTool` call ends: it throws `error`, or succeeds with `toolTelemetry` on its result. */
-export type BlockingToolOutcome = { error: unknown } | { toolTelemetry: ToolTelemetryContext };
-
 /**
  * A task-capable tool that parks inside `call()` until the test releases it. The park is the only
  * way to reach the cancel-during-execution guards: every other synthetic tool here settles before
@@ -299,15 +283,15 @@ export function makeBlockingTool(): {
     tool: ToolEntry;
     /** Resolves once the server has entered `call()`, so the task is provably past `working`. */
     started: Promise<void>;
-    /** Releases the parked call with `outcome`; without one it returns a plain success result. */
-    release: (outcome?: BlockingToolOutcome) => void;
+    /** Releases the parked call: throws `error` when given one, otherwise returns a success result. */
+    release: (outcome?: { error: unknown }) => void;
 } {
     let markStarted!: () => void;
     const started = new Promise<void>((resolve) => {
         markStarted = resolve;
     });
-    let release!: (outcome?: BlockingToolOutcome) => void;
-    const released = new Promise<BlockingToolOutcome | undefined>((resolve) => {
+    let release!: (outcome?: { error: unknown }) => void;
+    const released = new Promise<{ error: unknown } | undefined>((resolve) => {
         release = resolve;
     });
     const tool: ToolEntry = {
@@ -320,8 +304,8 @@ export function makeBlockingTool(): {
         call: async () => {
             markStarted();
             const outcome = await released;
-            if (outcome && 'error' in outcome) throw outcome.error;
-            return { ...respondRaw({ content: [{ type: 'text', text: 'ok' }] }), ...outcome };
+            if (outcome) throw outcome.error;
+            return respondRaw({ content: [{ type: 'text', text: 'ok' }] });
         },
     };
     return { tool, started, release };

@@ -36,10 +36,9 @@ import type {
     ToolEntry,
     ToolStatus,
     ToolTelemetryContext,
-    ValidationInputChange,
 } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { getJsonTypeName, getValidationInputChange, snapshotInput } from '../utils/ajv.js';
+import { hasCoercedValue, snapshotInput } from '../utils/ajv.js';
 import { logHttpError, sanitizeMezmoValue } from '../utils/logging.js';
 import { respondOk } from '../utils/mcp.js';
 import { getRequestOriginForClient, resolveStoreSearchTracking } from '../utils/mcp_clients.js';
@@ -79,6 +78,12 @@ function resolveJsonPointer(root: unknown, path: string, isSchema: boolean): unk
         const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
         return properties?.[segment] ?? items;
     }, root);
+}
+
+/** The JSON type of `value`, named as AJV names types. */
+function getJsonTypeName(value: unknown): string {
+    if (value === null) return 'null';
+    return Array.isArray(value) ? 'array' : typeof value;
 }
 
 /**
@@ -154,8 +159,6 @@ export type PreparedCall = {
     decodedArgs: Record<string, unknown>;
     /** Set when a pre-0.21 tool name or run input was accepted; added to the tool result. */
     compatibilityNote?: string;
-    // What the passing input check changed in an Actor tool's input; the shell adds it to telemetry.
-    validationInputChange: ValidationInputChange | undefined;
 };
 
 /** Result of the synchronous dispatch tail, including the exact wire payload. */
@@ -365,7 +368,8 @@ export async function prepareToolCall(params: {
         });
         if (runInputRewrite) toolArgs = runInputRewrite.args;
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
-        // The MCP-only `waitSecs` is left out of the snapshot, so a change to it is not counted.
+        // An Actor tool's input before Ajv coerces it in place. `waitSecs` is this server's own argument and
+        // never reaches the platform, so it is left out and a change to it is not counted.
         const { waitSecs, ...actorInput } = toolArgs;
         const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
@@ -401,6 +405,10 @@ export async function prepareToolCall(params: {
                 logFields: { argKeys },
             };
         }
+        // Counted in the logs: these calls would fail if the local check were removed.
+        if (hasCoercedValue(actorInputSnapshot, toolArgs)) {
+            log.info('Actor input coerced by validation', { actorName, mcpSessionId: params.mcpSessionId });
+        }
 
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
         if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
@@ -431,7 +439,6 @@ export async function prepareToolCall(params: {
             standbyRejection,
             decodedArgs,
             compatibilityNote: compatibilityNote || undefined,
-            validationInputChange: getValidationInputChange(actorInputSnapshot, toolArgs),
         };
     } catch (error) {
         // Keep protocol errors as JSON-RPC errors; classify other failures with actor context.

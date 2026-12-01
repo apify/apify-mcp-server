@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import log from '@apify/log';
 
 import { HELPER_TOOLS } from '../../src/const.js';
 import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
-import { callActor } from '../../src/tools/actors/call_actor.js';
+import { callActor, resolveAndValidateActor } from '../../src/tools/actors/call_actor.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
 import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { ActorDefinitionWithInfo, ActorInfo, HelperTool } from '../../src/types.js';
@@ -54,26 +56,6 @@ const actorInfo: ActorInfo = {
 
 Object.assign(actorInfo.definition.input!, { additionalProperties: false });
 
-const STARTED_RUN = {
-    id: 'run-id',
-    actId: 'wcc-id',
-    status: 'RUNNING',
-    startedAt: new Date(),
-    defaultDatasetId: 'dataset-id',
-    defaultKeyValueStoreId: 'store-id',
-};
-
-/** Nested deeper than structuredClone can copy (it throws a RangeError), though JSON carries it. */
-function buildDeepValue(depth = 4000): Record<string, unknown> {
-    const root: Record<string, unknown> = {};
-    let node = root;
-    for (let level = 0; level < depth; level++) {
-        node.child = {};
-        node = node.child as Record<string, unknown>;
-    }
-    return root;
-}
-
 beforeEach(() => {
     vi.mocked(getActorDefinitionCached).mockResolvedValue({
         definition: actorInfo.definition,
@@ -83,6 +65,39 @@ beforeEach(() => {
         toolMode: ACTOR_TOOL_MODE.RUN,
         actorFullName: ACTOR_FULL_NAME,
         interfaces: { input: true, mcp: false, server: false },
+    });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+// The log line is the only outcome of a coerced input, and its message is the key the log query counts by.
+const COERCED_INPUT_LOG = [
+    'Actor input coerced by validation',
+    expect.objectContaining({ actorName: ACTOR_FULL_NAME }),
+] as const;
+
+describe('call-actor input that passes validation', () => {
+    async function validateInput(input: Record<string, unknown>) {
+        const info = vi.spyOn(log, 'info');
+        const resolution = await resolveAndValidateActor({
+            actorName: ACTOR_FULL_NAME,
+            input,
+            toolArgs: stubToolCallContext({}, mockApifyClient({})),
+        });
+        expect(resolution).toHaveProperty('actor');
+        return info;
+    }
+
+    it('is logged when a value was coerced', async () => {
+        const info = await validateInput({ url: 'https://example.com', respectRobotsTxtFile: 'true' });
+        expect(info).toHaveBeenCalledWith(...COERCED_INPUT_LOG);
+    });
+
+    it('is not logged when no value was coerced', async () => {
+        const info = await validateInput({ url: 'https://example.com', respectRobotsTxtFile: true });
+        expect(info).not.toHaveBeenCalledWith(...COERCED_INPUT_LOG);
     });
 });
 
@@ -110,73 +125,6 @@ describe.each([
         expect(start.mock.calls[0]?.[0]).not.toHaveProperty('respectRobotsTxtFile');
         expect(start.mock.calls[0]?.[0]).toHaveProperty('pageFunction');
         expect(start.mock.calls[0]?.[0]).toHaveProperty('initialCookies');
-        expect(result.toolTelemetry?.validationInputChange).toBeUndefined();
-    });
-
-    it('records how a passing check changed the input and starts the run with the checked input', async () => {
-        const start = vi.fn().mockResolvedValue(STARTED_RUN);
-        const result = await (tool as HelperTool).call(
-            stubToolCallContext(
-                {
-                    actor: ACTOR_FULL_NAME,
-                    input: { url: 'https://example.com', respectRobotsTxtFile: 'true', crawlerType: 'cheerio' },
-                    ...options,
-                },
-                mockApifyClient({ actor: () => ({ start }) }),
-            ),
-        );
-        expect(result.toolTelemetry?.validationInputChange).toBe('coerced_and_removed');
-        expect(start.mock.calls[0]?.[0]).toEqual({ url: 'https://example.com', respectRobotsTxtFile: true });
-    });
-
-    it('keeps the input change when the platform rejects the run', async () => {
-        const start = vi.fn().mockRejectedValue(
-            Object.assign(new Error('Input is not valid: Field input.url must be a valid URL'), {
-                statusCode: 400,
-            }),
-        );
-        const result = await (tool as HelperTool).call(
-            stubToolCallContext(
-                { actor: ACTOR_FULL_NAME, input: { url: 'example', respectRobotsTxtFile: 'true' }, ...options },
-                mockApifyClient({ actor: () => ({ start }) }),
-            ),
-        );
-        expect(result.isError).toBe(true);
-        expect(result.toolTelemetry).toMatchObject({
-            failureHttpStatus: 400,
-            failureDetail: expect.stringContaining('Input is not valid'),
-            validationInputChange: 'coerced',
-        });
-    });
-
-    // AJV drops `crawlerType` before `respectRobotsTxtFile` fails; that partial change is not a passing check's.
-    it('records no input change when the check fails after AJV changed part of the input', async () => {
-        const result = await (tool as HelperTool).call(
-            stubToolCallContext(
-                {
-                    actor: ACTOR_FULL_NAME,
-                    input: { url: 'https://example.com', crawlerType: 'cheerio', respectRobotsTxtFile: 'yes' },
-                    ...options,
-                },
-                mockApifyClient({ actor: () => ({ start: vi.fn() }) }),
-            ),
-        );
-        expect(result.isError).toBe(true);
-        expect(result.toolTelemetry?.validationInputChange).toBeUndefined();
-    });
-
-    it('starts the run when the input is too deeply nested to copy for telemetry', async () => {
-        const start = vi.fn().mockResolvedValue(STARTED_RUN);
-        const input = { url: 'https://example.com', initialCookies: [buildDeepValue()] };
-        const result = await (tool as HelperTool).call(
-            stubToolCallContext(
-                { actor: ACTOR_FULL_NAME, input, ...options },
-                mockApifyClient({ actor: () => ({ start }) }),
-            ),
-        );
-        expect(result.isError).not.toBe(true);
-        expect(start).toHaveBeenCalledOnce();
-        expect(result.toolTelemetry?.validationInputChange).toBeUndefined();
     });
 
     it('reports the unrestricted input schema for invalid input', async () => {
@@ -233,40 +181,19 @@ describe('direct tool call', () => {
         },
     );
 
-    it('records how a passing check changed the Actor input', async () => {
+    it('logs Actor input that passed validation with a coerced value', async () => {
+        const info = vi.spyOn(log, 'info');
         const result = await prepareDirectToolCall({ url: 'https://example.com', respectRobotsTxtFile: 'true' });
-        if (!('tool' in result)) throw new Error('Valid input failed validation');
-        expect(result.validationInputChange).toBe('coerced');
+        expect(result).toHaveProperty('tool');
+        expect(info).toHaveBeenCalledWith(...COERCED_INPUT_LOG);
     });
 
-    it('passes validation when the input is too deeply nested to copy for telemetry', async () => {
-        const result = await prepareDirectToolCall({ url: 'https://example.com', extra: buildDeepValue() }, true);
-        if (!('tool' in result)) throw new Error('Valid input failed validation');
-        expect(result.validationInputChange).toBeUndefined();
-    });
-
-    it('ignores a change to the MCP-only waitSecs', async () => {
+    // `waitSecs` never reaches the platform, so the platform cannot reject it.
+    it('does not log a call where only waitSecs was coerced', async () => {
+        const info = vi.spyOn(log, 'info');
         const result = await prepareDirectToolCall({ url: 'https://example.com', waitSecs: '30' });
-        if (!('tool' in result)) throw new Error('Valid input failed validation');
-        expect(result.toolArgs.waitSecs).toBe(30);
-        expect(result.validationInputChange).toBeUndefined();
-    });
-
-    it("ignores a change to call-actor's own arguments", async () => {
-        const result = await prepareToolCall({
-            tools: new Map([[HELPER_TOOLS.ACTOR_CALL, callActor]]),
-            apifyToken: 'test-token',
-            name: HELPER_TOOLS.ACTOR_CALL,
-            args: { actor: ACTOR_FULL_NAME, input: { url: 'https://example.com' }, callOptions: { memory: '1024' } },
-            meta: undefined,
-            isTaskRequest: false,
-            mcpSessionId: 'test-session',
-            telemetryData: null,
-            clientContext: undefined,
-        });
-        if (!('tool' in result)) throw new Error('Valid input failed validation');
-        expect(result.toolArgs.callOptions).toEqual({ memory: 1024 });
-        expect(result.validationInputChange).toBeUndefined();
+        expect(result).toHaveProperty('toolArgs.waitSecs', 30);
+        expect(info).not.toHaveBeenCalledWith(...COERCED_INPUT_LOG);
     });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {

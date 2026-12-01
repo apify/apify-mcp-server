@@ -1,8 +1,6 @@
 import type { Options, ValidateFunction } from 'ajv';
 import Ajv from 'ajv';
 
-import type { ValidationInputChange } from '../types.js';
-
 /**
  * Ajv with the server's validation policy. One instance per compile, never shared: Ajv caches every compiled
  * schema in a Map that is never evicted.
@@ -73,8 +71,9 @@ export function compileSchema(schema: Record<string, unknown>): ValidateFunction
 }
 
 /**
- * A copy of an input taken before the check, for `getValidationInputChange`. `undefined` when the input is
- * nested too deeply to copy: `structuredClone` throws a RangeError there, and telemetry must not block a call.
+ * A copy of `input` taken before Ajv validates and coerces it in place, for `hasCoercedValue`. `undefined` when
+ * the input is nested too deeply to copy: `structuredClone` throws a RangeError there, and a log line must not
+ * fail a call.
  */
 export function snapshotInput<T>(input: T): T | undefined {
     try {
@@ -85,39 +84,18 @@ export function snapshotInput<T>(input: T): T | undefined {
 }
 
 /**
- * What a passing check changed in an input, comparing a snapshot taken before the check with the input
- * after it: `coerced` when a value changed JSON type (including scalar-to-array and back), `removed` when
- * a key was dropped from an object, at any depth. `undefined` when nothing changed or there is no snapshot.
+ * Whether Ajv's type coercion changed a value: `"50"` became `50`, or `"cafe"` became `["cafe"]`. `before` is the
+ * `snapshotInput` copy and `after` the same input once it passed validation. Only keys present in both are
+ * compared, so a field Ajv removed does not count. The platform validates Actor input without coercion, so it
+ * rejects a call that passes here only because of it. `false` when there is no snapshot.
  */
-export function getValidationInputChange(before: unknown, after: unknown): ValidationInputChange | undefined {
-    if (before === undefined) return undefined;
-    const { isCoerced, isRemoved } = findInputChanges(before, after);
-    if (isCoerced && isRemoved) return 'coerced_and_removed';
-    if (isCoerced) return 'coerced';
-    if (isRemoved) return 'removed';
-    return undefined;
-}
-
-/** The JSON type of `value`, named as AJV names types. */
-export function getJsonTypeName(value: unknown): string {
-    if (value === null) return 'null';
-    return Array.isArray(value) ? 'array' : typeof value;
-}
-
-function findInputChanges(before: unknown, after: unknown): { isCoerced: boolean; isRemoved: boolean } {
-    if (getJsonTypeName(before) !== getJsonTypeName(after)) return { isCoerced: true, isRemoved: false };
-    const changes = { isCoerced: false, isRemoved: false };
-    if (typeof before !== 'object' || before === null) return changes;
-    // Arrays walk by index: AJV never drops an item, so only nested values can change.
-    const afterRecord = after as Record<string, unknown>;
-    for (const [key, value] of Object.entries(before)) {
-        if (!Object.hasOwn(afterRecord, key)) {
-            changes.isRemoved = true;
-            continue;
-        }
-        const nested = findInputChanges(value, afterRecord[key]);
-        changes.isCoerced ||= nested.isCoerced;
-        changes.isRemoved ||= nested.isRemoved;
+export function hasCoercedValue(before: unknown, after: unknown): boolean {
+    if (before === undefined) return false;
+    if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) {
+        return before !== after;
     }
-    return changes;
+    return Object.entries(after).some(
+        ([key, value]) =>
+            Object.hasOwn(before, key) && hasCoercedValue((before as Record<string, unknown>)[key], value),
+    );
 }

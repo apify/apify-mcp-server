@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { compileSchema, createAjv, fixZodSchemaRequired, getValidationInputChange } from '../../src/utils/ajv.js';
+import { compileSchema, createAjv, fixZodSchemaRequired, hasCoercedValue, snapshotInput } from '../../src/utils/ajv.js';
 
 describe('compileSchema', () => {
     it('validates declared properties normally', () => {
@@ -177,7 +177,7 @@ describe('createAjv — Actor input schemas', () => {
     });
 });
 
-describe('what a passing check changed in the input', () => {
+describe('coercion detection on input that passed validation', () => {
     const validate = compileSchema({
         type: 'object',
         properties: {
@@ -185,42 +185,50 @@ describe('what a passing check changed in the input', () => {
             searchQueries: { type: 'array', items: { type: 'string' } },
             startUrls: {
                 type: 'array',
-                items: { type: 'object', properties: { url: { type: 'string' } }, additionalProperties: false },
+                items: { type: 'object', properties: { depth: { type: 'integer' } }, additionalProperties: false },
             },
-            proxy: {
-                type: 'object',
-                properties: { useApifyProxy: { type: 'boolean' } },
-                additionalProperties: false,
-            },
+            proxy: { type: 'object', properties: { useApifyProxy: { type: 'boolean' } } },
         },
         additionalProperties: false,
     });
 
-    function validateAndCompare(input: Record<string, unknown>) {
-        const snapshot = structuredClone(input);
+    function isCoercedByValidation(input: Record<string, unknown>): boolean {
+        const snapshot = snapshotInput(input);
         expect(validate(input)).toBe(true);
-        return getValidationInputChange(snapshot, input);
+        return hasCoercedValue(snapshot, input);
     }
 
-    it('reports nothing for an input the check left unchanged', () => {
-        expect(validateAndCompare({ maxResults: 5, searchQueries: ['apify'] })).toBeUndefined();
+    it('is false for input that validation left unchanged', () => {
+        expect(isCoercedByValidation({ maxResults: 5, searchQueries: ['apify'] })).toBe(false);
     });
 
-    it('reports a numeric string turned into a number as coerced', () => {
-        expect(validateAndCompare({ maxResults: '5' })).toBe('coerced');
+    it('is true for a numeric string turned into a number', () => {
+        expect(isCoercedByValidation({ maxResults: '5' })).toBe(true);
     });
 
-    it('reports a scalar wrapped into an array as coerced, not removed', () => {
-        expect(validateAndCompare({ searchQueries: 'apify' })).toBe('coerced');
+    it('is true for a scalar wrapped into an array', () => {
+        expect(isCoercedByValidation({ searchQueries: 'apify' })).toBe(true);
     });
 
-    it('reports a key dropped from an object inside an array as removed', () => {
-        expect(validateAndCompare({ startUrls: [{ url: 'https://apify.com', label: 'home' }] })).toBe('removed');
+    it('is true for a value coerced inside an array of objects', () => {
+        expect(isCoercedByValidation({ startUrls: [{ depth: '2' }] })).toBe(true);
     });
 
-    it('reports a coercion and a removal in the same nested object as coerced_and_removed', () => {
-        expect(validateAndCompare({ proxy: { useApifyProxy: 'true', groups: ['RESIDENTIAL'] } })).toBe(
-            'coerced_and_removed',
+    // The platform accepts an undeclared field unless the schema forbids it, so a removal is not counted.
+    it('is false when validation only removed fields', () => {
+        expect(isCoercedByValidation({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe(
+            false,
         );
+    });
+
+    it('is false when the input was too deeply nested to snapshot', () => {
+        const input: Record<string, unknown> = { maxResults: '5' };
+        let node = input;
+        for (let level = 0; level < 4000; level++) {
+            node.proxy = {};
+            node = node.proxy as Record<string, unknown>;
+        }
+        expect(snapshotInput(input)).toBeUndefined();
+        expect(isCoercedByValidation(input)).toBe(false);
     });
 });
