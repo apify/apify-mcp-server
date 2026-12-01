@@ -38,7 +38,7 @@ import type {
     ToolTelemetryContext,
 } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { formatCoercedValues, getJsonTypeName, snapshotInput } from '../utils/ajv.js';
+import { formatCoercedFields, getJsonTypeName, snapshotInput } from '../utils/ajv.js';
 import { logHttpError, sanitizeMezmoValue } from '../utils/logging.js';
 import { respondOk } from '../utils/mcp.js';
 import { getRequestOriginForClient, resolveStoreSearchTracking } from '../utils/mcp_clients.js';
@@ -364,7 +364,7 @@ export async function prepareToolCall(params: {
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
         // An Actor tool's input before Ajv coerces it in place. `waitSecs` is this server's own argument and
         // never reaches the platform, so it is left out and a change to it is not counted.
-        const { waitSecs, ...actorInput } = toolArgs;
+        const { waitSecs: _waitSecs, ...actorInput } = toolArgs;
         const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
             const errors = tool.ajvValidate.errors || [];
@@ -400,11 +400,11 @@ export async function prepareToolCall(params: {
             };
         }
         // Counted in the logs: these calls would fail if the local check were removed.
-        const coercedValues = formatCoercedValues(actorInputSnapshot, toolArgs);
-        if (coercedValues) {
+        const coercedFields = formatCoercedFields(actorInputSnapshot, toolArgs);
+        if (coercedFields) {
             log.info('Actor input coerced by validation', {
                 actorName,
-                coercedValues,
+                coercedFields,
                 mcpSessionId: params.mcpSessionId,
             });
         }

@@ -60,18 +60,17 @@ export function fixZodSchemaRequired(schema: Record<string, unknown>): Record<st
  * Compiles a JSON schema with AJV, automatically cleaning the $schema property
  * and fixing the required array.
  *
- * **Unknown properties are silently stripped** by the AJV `removeAdditional: true` option
- * (set in `createAjv`). MCP / LLM clients regularly send extra top-level keys
- * (client metadata, duplicated hints, transport leftovers) that would otherwise cause validation
- * failures. Stripping them is safer than allowing them through with `additionalProperties: true`,
- * because no downstream code should rely on undeclared properties.
+ * **Unknown properties are silently stripped where the schema sets `additionalProperties: false`**,
+ * by the AJV `removeAdditional: true` option (set in `createAjv`); a schema that omits the keyword keeps
+ * them. MCP / LLM clients regularly send extra top-level keys (client metadata, duplicated hints,
+ * transport leftovers) that would otherwise fail validation against such a schema.
  */
 export function compileSchema(schema: Record<string, unknown>): ValidateFunction {
     return createAjv().compile(fixZodSchemaRequired(schema));
 }
 
 /**
- * A copy of `input` taken before Ajv validates and coerces it in place, for `formatCoercedValues`. `undefined` when
+ * A copy of `input` taken before Ajv validates and coerces it in place, for `formatCoercedFields`. `undefined` when
  * the input is nested too deeply to copy: `structuredClone` throws a RangeError there, and a log line must not
  * fail a call.
  */
@@ -84,14 +83,19 @@ export function snapshotInput<T>(input: T): T | undefined {
 }
 
 /**
- * The values Ajv's type coercion changed, as comma-joined `path:from>to` entries such as
+ * The fields whose value Ajv's type coercion changed, as comma-joined `path:from>to` entries such as
  * `maxResults:string>number,startUrls[].url:number>string`. Field names and types only, never values. `before`
  * is the `snapshotInput` copy and `after` the same input once it passed validation. Only keys present in both are
  * compared, so a field Ajv removed is not listed. The platform validates Actor input without coercion, so it
- * rejects a call that passes here only because of it. Empty when nothing was coerced or there is no snapshot.
+ * rejects a call that passes here only because of it. Empty when nothing was coerced, there is no snapshot, or the
+ * input is nested too deeply to walk: a copy can succeed at a depth the recursive comparison overflows.
  */
-export function formatCoercedValues(before: unknown, after: unknown): string {
-    return [...new Set(findCoercedValues(before, after, ''))].slice(0, 20).join(',').slice(0, 200);
+export function formatCoercedFields(before: unknown, after: unknown): string {
+    try {
+        return [...new Set(findCoercedFields(before, after, ''))].slice(0, 20).join(',').slice(0, 200);
+    } catch {
+        return '';
+    }
 }
 
 /** The JSON type of `value`, named as AJV names types. */
@@ -100,7 +104,7 @@ export function getJsonTypeName(value: unknown): string {
     return Array.isArray(value) ? 'array' : typeof value;
 }
 
-function findCoercedValues(before: unknown, after: unknown, path: string): string[] {
+function findCoercedFields(before: unknown, after: unknown, path: string): string[] {
     if (before === undefined) return [];
     if (typeof before !== 'object' || before === null || typeof after !== 'object' || after === null) {
         return before === after ? [] : [`${path}:${getJsonTypeName(before)}>${getJsonTypeName(after)}`];
@@ -108,6 +112,6 @@ function findCoercedValues(before: unknown, after: unknown, path: string): strin
     return Object.entries(after).flatMap(([key, value]) => {
         if (!Object.hasOwn(before, key)) return [];
         const childPath = Array.isArray(after) ? `${path}[]` : [path, key].filter(Boolean).join('.');
-        return findCoercedValues((before as Record<string, unknown>)[key], value, childPath);
+        return findCoercedFields((before as Record<string, unknown>)[key], value, childPath);
     });
 }

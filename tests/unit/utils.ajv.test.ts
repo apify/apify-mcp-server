@@ -4,7 +4,7 @@ import {
     compileSchema,
     createAjv,
     fixZodSchemaRequired,
-    formatCoercedValues,
+    formatCoercedFields,
     snapshotInput,
 } from '../../src/utils/ajv.js';
 
@@ -183,7 +183,7 @@ describe('createAjv — Actor input schemas', () => {
     });
 });
 
-describe('values coerced in input that passed validation', () => {
+describe('fields coerced in input that passed validation', () => {
     const validate = compileSchema({
         type: 'object',
         properties: {
@@ -201,7 +201,7 @@ describe('values coerced in input that passed validation', () => {
     function validateAndFormat(input: Record<string, unknown>): string {
         const snapshot = snapshotInput(input);
         expect(validate(input)).toBe(true);
-        return formatCoercedValues(snapshot, input);
+        return formatCoercedFields(snapshot, input);
     }
 
     it('are empty for input that validation left unchanged', () => {
@@ -234,5 +234,20 @@ describe('values coerced in input that passed validation', () => {
         }
         expect(snapshotInput(input)).toBeUndefined();
         expect(validateAndFormat(input)).toBe('');
+    });
+
+    // A copy can succeed at a depth the comparison cannot walk, and a log line must not fail the call.
+    it('are empty when the input is too deeply nested to compare', () => {
+        function nest(depth: number): unknown[] {
+            const root: unknown[] = [];
+            let node = root;
+            for (let level = 0; level < depth; level++) {
+                const child: unknown[] = [];
+                node.push(child);
+                node = child;
+            }
+            return root;
+        }
+        expect(formatCoercedFields({ searchQueries: nest(100_000) }, { searchQueries: nest(100_000) })).toBe('');
     });
 });

@@ -22,7 +22,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema, formatCoercedValues, snapshotInput } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -463,11 +463,11 @@ export async function resolveAndValidateActor(params: {
         };
     }
     // Counted in the logs: these calls would fail if the local check were removed.
-    const coercedValues = formatCoercedValues(inputSnapshot, input);
-    if (coercedValues) {
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
         log.info('Actor input coerced by validation', {
             actorName,
-            coercedValues,
+            coercedFields,
             mcpSessionId: toolArgs.mcpSessionId,
         });
     }
