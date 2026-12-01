@@ -3,7 +3,6 @@ import type { ActorRun, Dataset, KeyValueClientListKeysResult } from 'apify-clie
 import log from '@apify/log';
 
 import type { ApifyClient } from '../../apify_client.js';
-import { REQUEST_ORIGIN, runWithRequestOrigin } from '../../apify_client.js';
 import {
     DATASET_SIZE_HINT_BYTES,
     HELPER_TOOLS,
@@ -26,7 +25,7 @@ import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
-import { shouldRestartWithApiOrigin } from './run_origin_fallback.js';
+import { buildOriginCrashSummary, ORIGIN_CRASH_NEXT_STEP, runCrashedOnOrigin } from './run_origin_crash.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -649,8 +648,10 @@ export function buildStatusSummaryNextStep(params: {
     datasetMetadataFetched?: boolean;
     /** Raw metadata `fields`: the hint needs the array indices that `dataset.fields` drops. */
     datasetFields?: string[];
+    /** True when the run failed because the Actor's SDK rejects this server's request origin. */
+    isOriginCrash?: boolean;
 }): { summary: string; nextStep: string } {
-    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields } = params;
+    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields, isOriginCrash } = params;
     const { id: runId, status, statusMessage } = run;
     // The platform usually populates stats.runTimeSecs on terminal runs, but not always (e.g.
     // ABORTED before stats flushed). Fall back to `elapsedSecs(run)` so summaries don't render
@@ -688,6 +689,12 @@ export function buildStatusSummaryNextStep(params: {
                 datasetFields,
             );
         case 'FAILED':
+            if (isOriginCrash) {
+                return {
+                    summary: `FAILED after ${runTimeSecs}s.${buildOriginCrashSummary(run)}`,
+                    nextStep: ORIGIN_CRASH_NEXT_STEP,
+                };
+            }
             return {
                 summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
                 nextStep:
@@ -921,15 +928,8 @@ export async function fetchActorRunData(params: {
     abortSignal?: AbortSignal;
     mcpSessionId?: string;
     onAbort?: (runId: string, client: ApifyClient) => Promise<void>;
-    /**
-     * Starts the run again. Passed by callers that started the run; it is called at most once, with the
-     * `API` request origin, when the run crashed on its origin (see `run_origin_fallback.ts`), and the run
-     * it returns replaces the failed one.
-     */
-    restartRun?: () => Promise<ActorRun>;
 }): Promise<{ error: ToolResponse } | { aborted: true } | { result: FetchActorRunResult }> {
-    const { runId, waitSecs, client, progressTracker, abortSignal, mcpSessionId, onAbort, restartRun } = params;
-    const waitStartedAtMillis = Date.now();
+    const { runId, waitSecs, client, progressTracker, abortSignal, mcpSessionId, onAbort } = params;
 
     const waitResult = await waitForRunWithProgress({
         client,
@@ -949,22 +949,6 @@ export async function fetchActorRunData(params: {
     }
     const { run, actorName } = waitResult;
 
-    const shouldRestart =
-        restartRun !== undefined &&
-        run.status === 'FAILED' &&
-        (await shouldRestartWithApiOrigin({ client, run, abortSignal, mcpSessionId }));
-    if (restartRun && shouldRestart) {
-        const restartedRun = await runWithRequestOrigin(REQUEST_ORIGIN.API, restartRun);
-        const waitedSecs = Math.ceil((Date.now() - waitStartedAtMillis) / 1000);
-        return fetchActorRunData({
-            ...params,
-            runId: restartedRun.id,
-            // Both waits together stay within the wait the caller asked for.
-            waitSecs: waitSecs === undefined ? undefined : Math.max(0, waitSecs - waitedSecs),
-            restartRun: undefined,
-        });
-    }
-
     log.debug('Get Actor run', { runId, status: run.status, mcpSessionId, waitSecs });
 
     // Enrich every storage — default and aliases from `run.storageIds` — with fetched metadata.
@@ -980,7 +964,8 @@ export async function fetchActorRunData(params: {
     const kvIds = buildStorageAliasIds(run.storageIds?.keyValueStores, run.defaultKeyValueStoreId ?? undefined);
 
     let defaultDatasetFields: string[] | undefined;
-    const [datasets, keyValueStores] = await Promise.all([
+    const [isOriginCrash, datasets, keyValueStores] = await Promise.all([
+        runCrashedOnOrigin({ client, run, abortSignal }),
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;
@@ -1002,6 +987,7 @@ export async function fetchActorRunData(params: {
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
+        isOriginCrash,
     });
 
     const defaultKv = keyValueStores?.default;

@@ -15,7 +15,6 @@ import {
     WAIT_SECS_MAX,
 } from './actor_run_response.js';
 import { buildDirectActorRunInput } from './actor_tool_contract.js';
-import { startRunWithFallbackOrigin } from './run_origin_fallback.js';
 
 // AJV coerces a numeric string on a validated schema; a schema that skips AJV gets the same here.
 const waitSecsSchema = z
@@ -53,13 +52,11 @@ export const actorExecutor: ActorExecutor = {
             return null;
         }
 
-        const startRun = async () =>
-            apifyClient
-                .actor(actorFullName)
-                .start(buildDirectActorRunInput(actorFullName, actorInput), params.callOptions);
         let actorRun;
         try {
-            actorRun = await startRunWithFallbackOrigin(apifyClient, params.actorId, startRun);
+            actorRun = await apifyClient
+                .actor(actorFullName)
+                .start(buildDirectActorRunInput(actorFullName, actorInput), params.callOptions);
         } catch (error) {
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;
@@ -100,7 +97,6 @@ export const actorExecutor: ActorExecutor = {
             abortSignal,
             mcpSessionId,
             onAbort: abortRunOnSignal,
-            restartRun: startRun,
         });
 
         if ('aborted' in fetchResult) {

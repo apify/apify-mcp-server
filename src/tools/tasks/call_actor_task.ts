@@ -17,7 +17,6 @@ import {
     callOptionsSchema,
     redactCallActorArgs,
 } from '../actors/call_actor.js';
-import { startRunWithFallbackOrigin } from '../actors/run_origin_fallback.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
 import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName } from './task_helpers.js';
@@ -92,10 +91,9 @@ export const callActorTask: ToolEntry = Object.freeze({
 
         if (abortSignal?.aborted) return respondAborted();
 
-        const startRun = async () => client.task(task.id).start(parsed.input, parsed.callOptions);
         let actorRun: ActorRun;
         try {
-            actorRun = await startRunWithFallbackOrigin(client, task.actId, startRun);
+            actorRun = await client.task(task.id).start(parsed.input, parsed.callOptions);
         } catch (error) {
             // The memory limit comes back as a 402, which the shared handler reads as a payment error
             // and drops call-actor's callOptions.memory hint. Other start errors read fine there.
@@ -137,7 +135,6 @@ export const callActorTask: ToolEntry = Object.freeze({
             abortSignal,
             mcpSessionId: toolArgs.mcpSessionId,
             onAbort: abortRunOnSignal,
-            restartRun: startRun,
         });
 
         if ('aborted' in fetchResult) return respondAborted();

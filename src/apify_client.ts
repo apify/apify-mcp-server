@@ -36,8 +36,6 @@ export const REQUEST_ORIGIN_HEADER = 'X-Apify-Request-Origin';
 export const REQUEST_ORIGIN = {
     MCP: 'MCP',
     APIFY_AI: 'APIFY_AI',
-    /** What a plain API call gets. Sent only for runs of Actors that crash on the two above, see `run_origin_fallback.ts`. */
-    API: 'API',
 } as const;
 export type REQUEST_ORIGIN = (typeof REQUEST_ORIGIN)[keyof typeof REQUEST_ORIGIN];
 
@@ -133,22 +131,6 @@ export function runWithForwardedApiHeaders<T>(headers: Record<string, string>, f
     return forwardedHeadersStorage.run(headers, fn);
 }
 
-const requestOriginStorage = new AsyncLocalStorage<REQUEST_ORIGIN>();
-
-/**
- * Runs `fn` so that every Apify API request made from it sends `requestOrigin` instead of its client's own.
- * Used to start a run with the `API` origin, see `tools/actors/run_origin_fallback.ts`.
- */
-export function runWithRequestOrigin<T>(requestOrigin: REQUEST_ORIGIN, fn: () => T): T {
-    return requestOriginStorage.run(requestOrigin, fn);
-}
-
-/** The origin header of the `runWithRequestOrigin` call the request is made in. */
-function getRequestOriginOverrideHeader(): Record<string, string> | undefined {
-    const requestOrigin = requestOriginStorage.getStore();
-    return requestOrigin && { [REQUEST_ORIGIN_HEADER]: requestOrigin };
-}
-
 /** The headers of the `runWithForwardedApiHeaders` call the request is made in, when it goes to the API origin. */
 function getForwardedApiHeaders(
     config: InterceptedRequestConfig,
@@ -227,12 +209,7 @@ export class ApifyClient extends _ApifyClient {
                         ...config,
                         httpAgent: sharedAgent,
                         httpsAgent: sharedAgent,
-                        headers: {
-                            ...config.headers,
-                            ...getForwardedApiHeaders(config, baseUrl),
-                            ...staticHeaders,
-                            ...getRequestOriginOverrideHeader(),
-                        },
+                        headers: { ...config.headers, ...getForwardedApiHeaders(config, baseUrl), ...staticHeaders },
                     };
                 },
             ],

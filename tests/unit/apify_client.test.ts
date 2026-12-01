@@ -6,7 +6,6 @@ import {
     getApifyAPIPublicBaseUrl,
     REQUEST_ORIGIN,
     runWithForwardedApiHeaders,
-    runWithRequestOrigin,
 } from '../../src/apify_client.js';
 import { STAGING_MCP_HOSTNAME } from '../../src/const.js';
 
@@ -56,13 +55,6 @@ describe('ApifyClient', () => {
     it('sends the given request origin', () => {
         const headers = buildStaticHeaders({ token: 'test-token', requestOrigin: REQUEST_ORIGIN.APIFY_AI });
         expect(headers['X-Apify-Request-Origin']).toBe('APIFY_AI');
-    });
-
-    // A run of an Actor that crashes on the session's origin is started with `API`.
-    it('sends the origin of runWithRequestOrigin instead of its own inside that call', () => {
-        const options = { token: 'test-token', requestOrigin: REQUEST_ORIGIN.APIFY_AI };
-        const inside = runWithRequestOrigin(REQUEST_ORIGIN.API, () => buildStaticHeaders(options));
-        expect(inside['X-Apify-Request-Origin']).toBe('API');
     });
 
     it('sends forwarded headers only inside runWithForwardedApiHeaders', () => {

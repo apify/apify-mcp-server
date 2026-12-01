@@ -56,7 +56,6 @@ import {
     fetchActorRunData,
 } from './actor_run_response.js';
 import { EMPTY_ACTOR_NAME_MESSAGE, getActorsAsTools } from './actor_tools_factory.js';
-import { startRunWithFallbackOrigin } from './run_origin_fallback.js';
 
 // ---------------------------------------------------------------------------
 // Shared call-actor description building blocks
@@ -539,8 +538,7 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
 
         if (abortSignal?.aborted) return respondAborted();
 
-        const startRun = async () => apifyClient.actor(actorName).start(input, callOptions);
-        const actorRun = await startRunWithFallbackOrigin(apifyClient, resolvedActorId, startRun);
+        const actorRun = await apifyClient.actor(actorName).start(input, callOptions);
         log.debug('Started Actor run', {
             actorName,
             runId: actorRun.id,
@@ -571,7 +569,6 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
             abortSignal,
             mcpSessionId: toolArgs.mcpSessionId,
             onAbort: abortRunOnSignal,
-            restartRun: startRun,
         });
 
         if ('aborted' in fetchResult) return respondAborted();
