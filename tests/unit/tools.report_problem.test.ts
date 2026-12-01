@@ -26,10 +26,11 @@ describe('reportProblem', () => {
             const result = await (reportProblem as HelperTool).call(
                 stubToolCallContext({ message: 'The search-actors results were unclear.' }, mockApifyClient()),
             );
-            const { content, isError } = result as TextToolResult;
+            const { content, isError, structuredContent } = result as TextToolResult;
 
             expect(isError).toBe(false);
-            expect(content[0].text).toContain('Problem reported');
+            expect(JSON.parse(content[0].text)).toEqual(structuredContent);
+            expect(content[1].text).toContain('Problem reported');
         });
 
         it('returns structuredContent conforming to the declared outputSchema', async () => {
