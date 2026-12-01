@@ -13,13 +13,7 @@ import {
 import { searchAgentSafeActors } from '../../src/utils/actor_search.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
-import {
-    mockApifyClient,
-    mockUserInfo,
-    only,
-    stubToolCallContext,
-    type TextToolResult,
-} from './helpers/tool_context.js';
+import { mockApifyClient, mockUserInfo, only, stubToolCallContext } from './helpers/tool_context.js';
 import { MOCK_STORE_ACTOR, NO_ACTORS_FOUND_TEXT, SEARCH_KEYWORDS } from './tools.search_actors.fixtures.js';
 
 /**
@@ -91,6 +85,7 @@ describe('search-actors without widget (searchActors)', () => {
         expect(structuredContent.instructions).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
 
         expect(content).toHaveLength(2);
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect((result as { _meta?: unknown })._meta).toBeUndefined();
 
         const { text } = content[1];
@@ -191,16 +186,6 @@ describe('search-actors without widget (searchActors)', () => {
 
         expect(content).toHaveLength(2);
         expect(content[1].text).toBe(NO_ACTORS_FOUND_TEXT);
-    });
-
-    it('mirrors structuredContent as JSON in the first text block', async () => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
-
-        const result = (await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient()),
-        )) as TextToolResult;
-
-        expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
     });
 
     it('describes an empty page at a later offset without saying the results ended', async () => {

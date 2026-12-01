@@ -74,6 +74,7 @@ describe('search-actors-widget response', () => {
         const { text } = content[0];
         expect(text).toContain('An interactive widget has been rendered');
         expect(text).toContain('do NOT print or summarize the Actor list');
+        expect(JSON.stringify(content)).not.toContain(MOCK_STORE_ACTOR.name);
 
         expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
         expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
@@ -113,18 +114,6 @@ describe('search-actors-widget response', () => {
         expect(content).toHaveLength(1);
         expect(content[0].text).toBe(NO_ACTORS_FOUND_TEXT);
         expect(_meta).toBeUndefined();
-    });
-
-    // The list is for the widget UI; mirroring it would put every Actor twice into the model's context.
-    it('keeps the Actor list out of the text content', async () => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
-
-        const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient()),
-        );
-        const text = JSON.stringify((result as { content: unknown }).content);
-
-        expect(text).not.toContain(MOCK_STORE_ACTOR.name);
     });
 
     it('describes an empty page at a later offset without saying the results ended', async () => {

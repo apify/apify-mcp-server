@@ -90,18 +90,23 @@ describe('buildKvsKeysSummaryNextStep()', () => {
     });
 });
 
-describe('buildStorageResponse()', () => {
+describe('storage response content', () => {
     it('mirrors the whole structuredContent as the first text block, before the narrative and Console link', () => {
         const result = buildStorageResponse({
             structuredContent: { datasetId: 'ds-1', itemCount: 3 },
             summary: 'Dataset has 3 items.',
-            nextStep: 'Use get-dataset-items with datasetId=ds-1.',
+            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
             apifyConsoleUrl: 'https://console.apify.com/storage/datasets/ds-1',
         }) as TextToolResult;
 
         expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
-        expect(result.structuredContent).toMatchObject({ summary: 'Dataset has 3 items.' });
-        expect(result.content[1].text).toBe('Dataset has 3 items.\nUse get-dataset-items with datasetId=ds-1.');
+        expect(result.structuredContent).toMatchObject({
+            summary: 'Dataset has 3 items.',
+            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
+        });
+        expect(result.content[1].text).toBe(
+            `Dataset has 3 items.\nUse ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
+        );
         expect(result.content[2].text).toContain('https://console.apify.com/storage/datasets/ds-1');
     });
 

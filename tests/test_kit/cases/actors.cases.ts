@@ -249,6 +249,7 @@ export const actorsCases: Case[] = [
                 arguments: { keywords: ACTOR_NORMAL_MODE, limit: 5 },
             });
             const content = result.content as { text: string }[];
+            expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
             expect(content.some((item) => item.text.includes(ACTOR_NORMAL_MODE))).toBe(true);
         }),
     },
