@@ -707,11 +707,11 @@ describe('get-key-value-store-record with a record far over the size limit', () 
 });
 
 describe('get-key-value-store-record with a runId', () => {
-    function stubRunClient(run: Partial<ActorRun> | undefined, record: unknown = MOCK_RECORD) {
+    function stubRunClient(run: Partial<ActorRun> | undefined) {
         const onRequest = vi.fn();
         const runClient = vi.fn().mockReturnValue({ get: async () => run });
         const client = mockApifyClient({
-            ...stubApifyClient({ record, store: MOCK_STORE, onRequest }),
+            ...stubApifyClient({ record: MOCK_RECORD, store: MOCK_STORE, onRequest }),
             run: runClient,
         });
         return { client, onRequest, runClient };
@@ -740,19 +740,25 @@ describe('get-key-value-store-record with a runId', () => {
     });
 
     // An ID-shaped value given by the caller is retried as their own store name on a miss; a run's is an ID.
-    it("reads a missing record from the run's default store by ID only, never as a store name", async () => {
-        const { client, onRequest } = stubRunClient(
-            { id: 'GZXcXAOgwCrKn8vCn', defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L' },
-            null,
+    it("reads the run's missing default store by ID only and leaves the keyValueStoreId forms out of the error", async () => {
+        const storeClient = stubApifyClient({});
+        const keyValueStore = vi.fn((id: string) => storeClient.keyValueStore(id));
+        const client = mockApifyClient({
+            ...storeClient,
+            keyValueStore,
+            run: () => ({
+                get: async () => ({ id: 'GZXcXAOgwCrKn8vCn', defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L' }),
+            }),
+        });
+
+        const result = await (getKeyValueStoreRecord as HelperTool).call(
+            stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn', recordKey: 'INPUT' }, client),
         );
 
-        await (getKeyValueStoreRecord as HelperTool).call(
-            stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn', recordKey: 'MISSING' }, client),
-        );
-
-        expect(onRequest.mock.calls.map(([config]) => config.url)).toEqual([
-            'https://api.apify.com/v2/key-value-stores/rj4lbrrZhIXa4Dq5L/records/MISSING',
-        ]);
+        expect(keyValueStore).not.toHaveBeenCalledWith('~rj4lbrrZhIXa4Dq5L');
+        const { text } = (result as TextToolResult).content[0];
+        expect(text).toContain('rj4lbrrZhIXa4Dq5L');
+        expect(text).not.toContain('keyValueStoreId');
     });
 
     it('returns a user error naming the run when it does not exist, without a store request', async () => {
