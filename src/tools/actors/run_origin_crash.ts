@@ -25,7 +25,8 @@ const ORIGIN_SOURCE_NAMES: Record<string, string> = {
 
 export const ORIGIN_CRASH_NEXT_STEP =
     'This Actor cannot be run here until its developer updates it to Apify SDK for Python 4 or later. ' +
-    'Another run started here fails the same way. The Actor still runs from Apify Console and the Apify API.';
+    'Another run started here fails the same way. The Actor still runs from Apify Console and the Apify API. ' +
+    'A similar Actor from Apify Store may do the job here instead.';
 
 /** The sentence of the run summary that gives the cause of an origin crash. */
 export function buildOriginCrashSummary(run: ActorRun): string {
