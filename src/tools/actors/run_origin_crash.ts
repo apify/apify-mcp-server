@@ -1,5 +1,7 @@
 import type { ActorRun } from 'apify-client';
 
+import log from '@apify/log';
+
 import { type ApifyClient, REQUEST_ORIGIN } from '../../apify_client.js';
 import { readLogTail } from '../../utils/log_tail.js';
 
@@ -39,7 +41,11 @@ export async function fetchOriginCrashSource(params: {
     try {
         const logTail = await readLogTail(client, client.run(run.id).log().url, AbortSignal.any(signals));
         return logTail && isOriginCrashLog(logTail.text) ? ORIGIN_SOURCE_NAMES[origin] : undefined;
-    } catch {
+    } catch (error) {
+        log.debug('Could not read the log of a failed run', {
+            runId: run.id,
+            errMessage: error instanceof Error ? error.message : String(error),
+        });
         return undefined;
     }
 }
