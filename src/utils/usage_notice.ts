@@ -15,15 +15,22 @@ import { getToolFullName } from './tools.js';
 /** API endpoint that returns the warning, or null. A returned warning is used up, so it's asked after the tool call. */
 const USAGE_NOTICE_PATH = '/unstable/users/me/usage-notice';
 
-/** Tool types whose every call runs an Actor. */
-const ACTOR_RUNNING_TOOL_TYPES = new Set<string>([TOOL_TYPE.ACTOR, TOOL_TYPE.ACTOR_MCP]);
+/** Tool types whose every call uses an Actor run, which counts toward the monthly usage. */
+const ACTOR_RUNNING_TOOL_TYPES = new Set<string>([TOOL_TYPE.ACTOR, TOOL_TYPE.ACTOR_MCP, TOOL_TYPE.ACTOR_SERVER]);
 
-/** Internal tools that run an Actor. */
+/** Internal tools that use an Actor run. */
 const ACTOR_RUNNING_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_CALL,
     HELPER_TOOLS.ACTOR_CALL_WIDGET,
     HELPER_TOOLS.ACTOR_MCP_TOOL_CALL,
+    HELPER_TOOLS.ACTOR_SERVER_REQUEST,
 ]);
+
+/** Tool types whose output schema has a `usageNotice` field. */
+const NOTICE_FIELD_TOOL_TYPES = new Set<string>([TOOL_TYPE.ACTOR, TOOL_TYPE.ACTOR_SERVER]);
+
+/** Internal tools whose output schema has a `usageNotice` field. */
+const NOTICE_FIELD_INTERNAL_TOOLS = new Set<string>([HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_SERVER_REQUEST]);
 
 /** How long a finished tool call waits for the warning; after that it returns without one. */
 const USAGE_NOTICE_TIMEOUT_MS = 2_000;
@@ -37,8 +44,8 @@ export type UsageCheck = UsageNoticeOptions & {
     apifyClient: ApifyClient;
     toolName: string;
     signal: AbortSignal;
-    /** The tool's structured output is the Actor run, whose schema has a `usageNotice` field. */
-    hasRunOutput: boolean;
+    /** The tool's output schema has a `usageNotice` field. */
+    hasUsageNoticeField: boolean;
 };
 
 /**
@@ -54,8 +61,8 @@ export function getUsageNoticeOptions(
 }
 
 /**
- * The usage check for a tool call that runs an Actor: `call-actor`, an Actor tool or an Actor-MCP tool. Null when there
- * are no options (telemetry off), no token, or another tool, Actor server tools and `send-server-actor-request` included.
+ * The usage check for a tool call that uses an Actor run: `call-actor`, an Actor tool, an Actor-MCP tool, an Actor
+ * server tool or `send-server-actor-request`. Null when there are no options (telemetry off), no token, or another tool.
  */
 export function prepareUsageCheck(params: {
     options: UsageNoticeOptions | undefined;
@@ -67,13 +74,13 @@ export function prepareUsageCheck(params: {
     const { options, tool, apifyToken, apifyClient, signal } = params;
     if (!options || !apifyToken) return null;
     if (!ACTOR_RUNNING_TOOL_TYPES.has(tool.type) && !ACTOR_RUNNING_INTERNAL_TOOLS.has(tool.name)) return null;
-    const hasRunOutput = tool.type === TOOL_TYPE.ACTOR || tool.name === HELPER_TOOLS.ACTOR_CALL;
-    return { ...options, apifyClient, toolName: getToolFullName(tool), signal, hasRunOutput };
+    const hasUsageNoticeField = NOTICE_FIELD_TOOL_TYPES.has(tool.type) || NOTICE_FIELD_INTERNAL_TOOLS.has(tool.name);
+    return { ...options, apifyClient, toolName: getToolFullName(tool), signal, hasUsageNoticeField };
 }
 
 /**
- * Asks the API for the warning and appends it as the last content item, and to the run output as `usageNotice`. Any
- * failure returns the result unchanged.
+ * Asks the API for the warning and appends it as the last content item, and to the structured output as `usageNotice`.
+ * Any failure returns the result unchanged.
  */
 export async function appendUsageNotice(
     result: Record<string, unknown>,
@@ -100,15 +107,14 @@ export async function appendUsageNotice(
         // Some clients, Claude Code among them, show the model only the structured output when a tool returns one.
         // An Actor-MCP tool's structured output follows the remote server's schema, so it gets the text item only.
         const { structuredContent } = result;
-        if (check.hasRunOutput && typeof structuredContent === 'object' && structuredContent !== null) {
+        if (check.hasUsageNoticeField && typeof structuredContent === 'object' && structuredContent !== null) {
             const { nextStep } = structuredContent as { nextStep?: unknown };
+            // Agents follow nextStep: without this line, weaker models went on to the dataset and dropped the notice.
+            const tellUser = 'Tell the user what usageNotice says in your answer.';
             withNotice.structuredContent = {
                 ...structuredContent,
                 usageNotice: notice,
-                // Agents follow nextStep: without this line, weaker models went on to the dataset and dropped the notice.
-                ...(typeof nextStep === 'string' && {
-                    nextStep: `Tell the user what usageNotice says in your answer. ${nextStep}`,
-                }),
+                nextStep: typeof nextStep === 'string' ? `${tellUser} ${nextStep}` : tellUser,
             };
         }
         return withNotice;

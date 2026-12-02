@@ -43,7 +43,7 @@ function makeCheck(answer: { status: number; body: unknown } | Error, signal = n
         apifyClient,
         toolName: 'apify--instagram-scraper',
         signal,
-        hasRunOutput: true,
+        hasUsageNoticeField: true,
     };
     return { check, adapter };
 }
@@ -69,15 +69,17 @@ describe('which tool calls ask for the usage notice', () => {
     it.each([
         ['an Actor tool', makeActorTool(), true],
         ['call-actor', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_CALL).tool, true],
+        ['an Actor server tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_SERVER } as ToolEntry, true],
+        ['send-server-actor-request', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST).tool, true],
+        // Its structured output follows the remote MCP server's schema.
         ['an Actor-MCP tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_MCP } as ToolEntry, false],
-    ])('asks after %s, with the notice in its run output: %s', (_label, tool, hasRunOutput) => {
-        expect(prepareUsageCheck({ ...base, tool })).toMatchObject({ hasRunOutput });
+    ])('asks after %s, with the notice in its structured output: %s', (_label, tool, hasUsageNoticeField) => {
+        expect(prepareUsageCheck({ ...base, tool })).toMatchObject({ hasUsageNoticeField });
     });
 
-    it.each([
-        ['send-server-actor-request', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST).tool],
-        ['an Actor server tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_SERVER } as ToolEntry],
-    ])('skips %s', (_label, tool) => {
+    it('skips a tool that uses no Actor run', () => {
+        const { tool } = makeArgsRecorderTool(HELPER_TOOLS.DATASET_GET_ITEMS);
+
         expect(prepareUsageCheck({ ...base, tool })).toBeNull();
     });
 
@@ -111,10 +113,22 @@ describe('usage notice on a tool result', () => {
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
     });
 
-    it("leaves the structured output of a tool that doesn't return a run alone", async () => {
+    it('points nextStep at the notice when the output has no nextStep of its own', async () => {
+        const { check } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
+        const serverResponse = { ...TOOL_RESULT, structuredContent: { status: 200, summary: 'HTTP 200 OK' } };
+
+        const result = await appendUsageNotice(serverResponse, check);
+
+        expect(result.structuredContent).toMatchObject({
+            usageNotice: NOTICE,
+            nextStep: expect.stringContaining('usageNotice'),
+        });
+    });
+
+    it('leaves the structured output of a tool without a usageNotice field alone', async () => {
         const { check } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
 
-        const result = await appendUsageNotice(TOOL_RESULT, { ...check, hasRunOutput: false });
+        const result = await appendUsageNotice(TOOL_RESULT, { ...check, hasUsageNoticeField: false });
 
         expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
         expect(result.structuredContent).toBe(TOOL_RESULT.structuredContent);
