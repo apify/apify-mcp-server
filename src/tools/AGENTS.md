@@ -86,7 +86,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.
     `get-key-value-store-record` reads a record through `fetchRecordUnderCap` (`sendApifyApiRequest`), not
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
-    the tool returns a link, whatever the content type.
+    the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read
+    items through `fetchDatasetItemsUnderCap` the same way, not `listItems()`: a page over the limit is an
+    input error, and `get-dataset-items` adds the item count and a link to download the page.
   - `tasks/` — Actor task create/get/update, run (`call-actor-task`, the `call-actor` run response for a
     saved task), plus publish/unpublish of the task's public landing page (`task_helpers.ts` holds the
     shared task response shape and the publication call).
