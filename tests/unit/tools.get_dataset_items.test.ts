@@ -78,20 +78,13 @@ describe('get-dataset-items', () => {
         const result = await (getDatasetItems as HelperTool).call(
             stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF' }, stubApifyClient()),
         );
-        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
-
-        expect(structuredContent.datasetId).toBe('DsWkzbQMuFYuam3YF');
-        expect(structuredContent.itemCount).toBe(MOCK_ITEMS.length);
-    });
-
-    it('encodes the data payload (without summary/nextStep) into the JSON content text', async () => {
-        const result = await (getDatasetItems as HelperTool).call(
-            stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF' }, stubApifyClient()),
-        );
         const { content, structuredContent } = result as TextToolResult;
 
-        const { summary, nextStep, ...data } = structuredContent as Record<string, unknown>;
-        expect(JSON.parse(content[0].text)).toEqual(data);
+        expect(structuredContent).toMatchObject({
+            datasetId: 'DsWkzbQMuFYuam3YF',
+            itemCount: MOCK_ITEMS.length,
+        });
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
     });
 
     it('defaults `limit` to 20 when caller omits it', async () => {
@@ -250,16 +243,12 @@ describe('get-dataset-items', () => {
         expect(structuredContent.nextStep).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
     });
 
-    it('content[0] mirrors the structuredContent data and does not echo the desc input param', async () => {
+    it('does not echo the desc input parameter in structuredContent', async () => {
         const result = await (getDatasetItems as HelperTool).call(
-            stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF' }, stubApifyClient()),
+            stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF', desc: true }, stubApifyClient()),
         );
-        const { content, structuredContent } = result as TextToolResult & {
-            structuredContent: Record<string, unknown>;
-        };
+        const { structuredContent } = result as TextToolResult;
 
-        const { summary, nextStep, ...data } = structuredContent;
-        expect(JSON.parse(content[0].text)).toEqual(data);
         expect(structuredContent).not.toHaveProperty('desc');
     });
 });

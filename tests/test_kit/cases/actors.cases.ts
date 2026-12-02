@@ -249,6 +249,7 @@ export const actorsCases: Case[] = [
                 arguments: { keywords: ACTOR_NORMAL_MODE, limit: 5 },
             });
             const content = result.content as { text: string }[];
+            expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
             expect(content.some((item) => item.text.includes(ACTOR_NORMAL_MODE))).toBe(true);
         }),
     },
@@ -263,8 +264,8 @@ export const actorsCases: Case[] = [
                 arguments: { keywords: 'rental', limit: MAX_LIMIT_WITH_INPUT_SCHEMA },
             });
             const content = result.content as { text: string }[];
-            expect(content.length).toBe(1);
-            const outputText = content[0].text;
+            expect(content.length).toBe(2);
+            const outputText = content[1].text;
             expect(outputText).toContain('This Actor');
             expect(outputText).not.toContain('This Actor is rental');
         }),
@@ -408,6 +409,55 @@ export const actorsCases: Case[] = [
 
             // This should validate successfully - structured output must match schema
             validateStructuredOutputForTool(result, 'fetch-actor-details', 'default');
+        }),
+    },
+    {
+        name: 'returns the dataset schema the Actor declares for fetch-actor-details with output={ outputSchema: true }',
+        isDeploymentTest: true,
+        run: withClient({ tools: ['actors'] }, async (client) => {
+            const result = await client.callTool({
+                name: 'fetch-actor-details',
+                arguments: { actor: ACTOR_SERVER_ACTOR_TEST, output: { outputSchema: true } },
+            });
+
+            validateStructuredOutputForTool(result, 'fetch-actor-details', 'default');
+            const { outputSchema } = result.structuredContent as {
+                outputSchema: { properties: Record<string, { type?: unknown; description?: string }> };
+            };
+            // The declaration in full: the field keeps the description its creator wrote, in both channels.
+            expect(outputSchema.properties.sum.description).toEqual(expect.any(String));
+            const text = (result.content as { text: string }[]).map((item) => item.text).join('\n');
+            expect(text).toContain('# Output schema');
+            expect(text).toContain(JSON.stringify(outputSchema.properties.sum.description));
+        }),
+    },
+    {
+        name: 'advertises the declared dataset fields of a direct Actor tool as names and types only',
+        isDeploymentTest: false,
+        run: withClient({ tools: [ACTOR_NORMAL_MODE] }, async (client) => {
+            const { tools } = await client.listTools();
+            const tool = tools.find((item) => item.name === NORMAL_MODE_TOOL_NAME);
+
+            if (!tool) throw new Error(`Tool for ${ACTOR_NORMAL_MODE} is not listed`);
+
+            const { itemsSchema } = (
+                tool.outputSchema as unknown as {
+                    properties: {
+                        storages: {
+                            properties: {
+                                datasets: {
+                                    properties: {
+                                        default: {
+                                            properties: { itemsSchema: { properties: Record<string, unknown> } };
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                    };
+                }
+            ).properties.storages.properties.datasets.properties.default.properties;
+            expect(itemsSchema.properties.sum).toEqual({ type: 'integer' });
         }),
     },
     {

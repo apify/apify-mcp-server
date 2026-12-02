@@ -1,11 +1,12 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { ApifyApiError } from 'apify-client';
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
 import log, { LoggerJson } from '@apify/log';
 
-import { SchemaTooLargeError } from '../../src/errors.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, SchemaTooLargeError } from '../../src/errors.js';
 import { MAX_UNTRUSTED_SCHEMA_BYTES } from '../../src/tools/actor_input_schema.js';
 import {
     isMcpClientFaultMessage,
@@ -81,15 +82,49 @@ describe('sanitizeMezmoMessage', () => {
 describe('logHttpError', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('soft-fails the run-limit condition even though it arrives wrapped as a 500', () => {
+    it.each([
+        ['the run-limit condition', 'Streamable HTTP error: cannot-start-actor-runs'],
+        [
+            'a usage-limit block',
+            'Streamable HTTP error: Error POSTing to endpoint: {"error":{"type":"cannot-start-actor-runs",' +
+                `"message":"Cannot start new Actor runs. Underlying error: You've reached your monthly usage limit of $49.00"}}`,
+        ],
+    ])('soft-fails %s even though it arrives wrapped as a 500', (_label, message) => {
         const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
         const exception = vi.spyOn(log, 'exception').mockImplementation(() => log);
-        const error = Object.assign(new Error('Streamable HTTP error: cannot-start-actor-runs'), { statusCode: 500 });
+        const error = Object.assign(new Error(message), { statusCode: 500 });
 
         logHttpError(error, 'Failed to load tools from MCP server');
 
         expect(exception).not.toHaveBeenCalled();
         expect(softFail).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the HTTP status of a usage-limit block in the log', () => {
+        const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
+        const error = new ApifyApiError(
+            {
+                data: { error: { type: 'platform-feature-disabled', message: 'blocked' } },
+                status: 403,
+            } as AxiosResponse,
+            1,
+        );
+
+        logHttpError(error, 'Failed to call Actor');
+
+        expect(softFail).toHaveBeenCalledWith('Failed to call Actor', expect.objectContaining({ statusCode: 403 }));
+    });
+
+    // The message of this error quotes the identifier the caller sent, which can be a pasted secret.
+    it('logs a fixed message for an invalid identifier or request path', () => {
+        const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
+
+        logHttpError(new InvalidRequestPathError('Invalid Actor ID or name "Bearer secret-value"'), 'Failed to fetch');
+
+        expect(softFail).toHaveBeenCalledWith('Failed to fetch', {
+            errMessage: INVALID_REQUEST_PATH_DETAIL,
+            statusCode: 400,
+        });
     });
 
     it('soft-fails an oversized input schema (SchemaTooLargeError), not a server error', () => {
