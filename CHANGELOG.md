@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.23.1 - **not yet released**
+
+### 🚀 Features
+
+- Add call-actor-task tool ([#1865](https://github.com/apify/apify-mcp-server/pull/1865)) ([2faf8e3](https://github.com/apify/apify-mcp-server/commit/2faf8e3fa93c021252dbff1f8c58fe5dd761cebf)) by [@jirispilka](https://github.com/jirispilka), closes [#1860](https://github.com/apify/apify-mcp-server/issues/1860), [#1861](https://github.com/apify/apify-mcp-server/issues/1861)
+
+### 🐛 Bug Fixes
+
+- Pass usage-limit errors through without misleading hints ([#1955](https://github.com/apify/apify-mcp-server/pull/1955)) ([6f8ef97](https://github.com/apify/apify-mcp-server/commit/6f8ef971d63db7c56f4585de0acd1f4ba8b39bcc)) by [@Janjiran](https://github.com/Janjiran)
+- Limit the bytes the dataset tools read per call ([#1930](https://github.com/apify/apify-mcp-server/pull/1930)) ([a85a26f](https://github.com/apify/apify-mcp-server/commit/a85a26f047cac3c78f4734ac0d6fa6fb4e1ade90)) by [@RobertCrupa](https://github.com/RobertCrupa)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.23.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.0) (2026-11-24)
 
 ### 🚀 Features
