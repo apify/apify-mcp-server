@@ -17,7 +17,7 @@ const isServerOrigin = (origin?: string): origin is REQUEST_ORIGIN =>
     origin !== undefined && Object.hasOwn(RUN_ORIGIN_LABELS, origin);
 
 /** True when `logText` holds the SDK rejecting the origin of its own run. */
-export function hasRunOriginValidationError(logText: string): boolean {
+function hasRunOriginValidationError(logText: string): boolean {
     // Pydantic prints the field path on one line and the rejected value on the next.
     return /\bmeta\.origin\s*\n[^\n]*type=enum/.test(logText);
 }
