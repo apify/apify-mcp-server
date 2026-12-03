@@ -229,6 +229,16 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
     return tools;
 }
 
+const MAX_LOGGED_CLIENT_TEXT_LENGTH = 100;
+
+/**
+ * Caps text the MCP client sent, for logs. The hosted server loads tools before the SDK validates the
+ * initialize request, so a field typed as a string can hold any JSON value.
+ */
+function capClientText(text: string | undefined): string | undefined {
+    return typeof text === 'string' ? text.slice(0, MAX_LOGGED_CLIENT_TEXT_LENGTH) : undefined;
+}
+
 export async function getMCPServersAsTools(
     actorsInfo: ActorInfo[],
     apifyClient: Pick<ApifyClient, 'token' | 'requestOrigin'>,
@@ -242,9 +252,9 @@ export async function getMCPServersAsTools(
     }
     const logContext: McpServerToolsLogContext = {
         mcpSessionId,
-        mcpClientName: clientContext?.clientInfo?.name,
-        mcpClientVersion: clientContext?.clientInfo?.version,
-        mcpProtocolVersion: clientContext?.protocolVersion,
+        mcpClientName: capClientText(clientContext?.clientInfo?.name),
+        mcpClientVersion: capClientText(clientContext?.clientInfo?.version),
+        mcpProtocolVersion: capClientText(clientContext?.protocolVersion),
     };
 
     const actorToolPromises = actorsInfo.map(async (actorInfo) => {
@@ -274,13 +284,13 @@ export async function getMCPServersAsTools(
                 // `connectMCPClient` logs the failure.
                 return [];
             }
-            return await getMCPServerTools(
+            return await getMCPServerTools({
                 actorId,
                 client,
-                mcpServerUrl,
-                actorInfo.definition.actorFullName,
+                serverUrl: mcpServerUrl,
+                actorFullName: actorInfo.definition.actorFullName,
                 logContext,
-            );
+            });
         } catch (error) {
             logHttpError(error, 'Failed to load tools from MCP server', {
                 actorFullName: actorInfo.definition.actorFullName,

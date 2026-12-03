@@ -183,12 +183,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const tools = await getMCPServerTools(
-            'actor-id',
+        const tools = await getMCPServerTools({
+            actorId: 'actor-id',
             client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'longusername1/my-mcp-server',
-        );
+            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
+            actorFullName: 'longusername1/my-mcp-server',
+        });
 
         expect(tools.map(({ name }) => name)).toEqual([
             'longusername1--my-mcp-server--add',
@@ -210,12 +210,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const tools = await getMCPServerTools(
-            'actor-id',
+        const tools = await getMCPServerTools({
+            actorId: 'actor-id',
             client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'longusername1/my-mcp-server',
-        );
+            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
+            actorFullName: 'longusername1/my-mcp-server',
+        });
 
         expect(tools.map(({ name }) => name)).toEqual([
             'longuser--my-mcp-server--add-34ee',
@@ -230,12 +230,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const [tool] = await getMCPServerTools(
-            'Iei3c51WbI7eKwgSg',
+        const [tool] = await getMCPServerTools({
+            actorId: 'Iei3c51WbI7eKwgSg',
             client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'apify/example-mcp-server',
-        );
+            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
+            actorFullName: 'apify/example-mcp-server',
+        });
 
         expect(extractActorName(tool)).toBe('apify/example-mcp-server');
         expect(extractActorId(tool)).toBe('Iei3c51WbI7eKwgSg');
@@ -254,12 +254,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const [tool] = await getMCPServerTools(
-            'Iei3c51WbI7eKwgSg',
+        const [tool] = await getMCPServerTools({
+            actorId: 'Iei3c51WbI7eKwgSg',
             client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'apify/example-mcp-server',
-        );
+            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
+            actorFullName: 'apify/example-mcp-server',
+        });
 
         // `$async` is left out at compile, so the served schema does not carry it to the client either.
         expect(tool.inputSchema).toEqual({ type: 'object', required: ['a'] });
@@ -267,13 +267,13 @@ describe('getMCPServerTools()', () => {
     });
 });
 
-describe('getMCPServerTools() load log', () => {
+describe('logging a tool list load', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
-    /** Reading the schema advances the clock, standing in for its compile time. */
+    /** `compileUntrustedSchema` reads each schema once, so reading it stands in for the compile time. */
     function buildToolWithBuildTime(name: string, buildMillis: number) {
         return {
             name,
@@ -295,13 +295,13 @@ describe('getMCPServerTools() load log', () => {
             },
         } as unknown as Client;
 
-        await getMCPServerTools(
-            'Iei3c51WbI7eKwgSg',
+        await getMCPServerTools({
+            actorId: 'Iei3c51WbI7eKwgSg',
             client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'apify/example-mcp-server',
-            { mcpSessionId: 'session-1', mcpClientName: 'claude-code' },
-        );
+            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
+            actorFullName: 'apify/example-mcp-server',
+            logContext: { mcpSessionId: 'session-1', mcpClientName: 'claude-code' },
+        });
 
         expect(info).toHaveBeenCalledWith('Loaded tools from MCP server', {
             actorFullName: 'apify/example-mcp-server',

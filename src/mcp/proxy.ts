@@ -61,13 +61,14 @@ export type McpServerToolsLogContext = {
  * Lists an MCP server Actor's tools and logs the load.
  * `listToolsMillis` includes other work that held the event loop meanwhile.
  */
-export async function getMCPServerTools(
-    actorID: string,
-    client: Client,
-    serverUrl: string,
-    actorFullName: string,
-    logContext: McpServerToolsLogContext = {},
-): Promise<ToolEntry[]> {
+export async function getMCPServerTools(params: {
+    actorId: string;
+    client: Client;
+    serverUrl: string;
+    actorFullName: string;
+    logContext?: McpServerToolsLogContext;
+}): Promise<ToolEntry[]> {
+    const { actorId, client, serverUrl, actorFullName, logContext } = params;
     const listStartedAt = performance.now();
     const { tools } = await client.listTools();
     const buildStartedAt = performance.now();
@@ -84,7 +85,7 @@ export async function getMCPServerTools(
         const compiled = compileUntrustedSchema(tool.inputSchema, { actorName: actorFullName, toolName: tool.name });
         const toolEntry: ActorMcpTool = {
             type: TOOL_TYPE.ACTOR_MCP,
-            actorId: actorID,
+            actorId,
             actorFullName,
             serverUrl,
             originToolName: tool.name,
@@ -103,11 +104,12 @@ export async function getMCPServerTools(
     });
 
     // Third-party names can hold the word "error", which makes Mezmo raise the line to error level.
+    // The cast is needed because `sanitizeMezmoValue` returns `unknown`.
     log.info(
         'Loaded tools from MCP server',
         sanitizeMezmoValue({
             actorFullName,
-            actorId: actorID,
+            actorId,
             ...logContext,
             toolCount: tools.length,
             listToolsMillis: Math.round(buildStartedAt - listStartedAt),
