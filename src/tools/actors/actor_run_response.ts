@@ -11,7 +11,6 @@ import {
     RAG_WEB_BROWSER,
     TIP_MESSAGE_LIMIT,
 } from '../../const.js';
-import { isApifyApiUri } from '../../resources/api_resources.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext } from '../../types.js';
 import {
@@ -281,35 +280,17 @@ async function buildStorageEntriesFromIds<T>(
 }
 
 /**
- * The run's `output` object: when the Actor definition declares outputs (its `output`, not the dataset `fields`
- * this server calls the output schema), the platform fills it with links to the run's results under those names,
- * already while the run is `RUNNING`. A link to the run's default dataset or key-value store carries a signature
- * when the storage is restricted, so it opens without a token. The field is not on the apify-client `ActorRun`
- * type, so it is read defensively. Undefined when the run has none.
+ * Links to the run's results, keyed by the names in the Actor definition's `output` (not the dataset `fields`).
+ * Not on the apify-client `ActorRun` type. The platform returns `{}` for an output definition without properties.
  */
 function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
     const { output } = run as ActorRun & { output?: unknown };
     return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
 }
 
-/** Captures the storage type and ID from an Apify API storage path; IDs are alphanumeric or `username~name`. */
-const OUTPUT_STORAGE_PATH_RE = /^\/v2\/(datasets|key-value-stores)\/([\w.~-]+)(?:\/|$)/;
-
-const OUTPUT_STORAGE_LABELS: Record<string, string> = { datasets: 'dataset', 'key-value-stores': 'key-value store' };
-
-/**
- * Summary suffix naming each output and the storage its link points to, without the URL
- * (` Outputs: crawlResults (dataset T121f6tdFLerKVgWl), screenshots (key-value store pdbmb6aMSF9DAVwiY).`).
- * An output that is not an Apify API storage link is named alone. Empty when the run has no `output`.
- */
+/** Names only: the links themselves are in `output`. */
 function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
-    if (!output) return '';
-    const parts = Object.entries(output).map(([name, value]) => {
-        if (typeof value !== 'string' || !isApifyApiUri(value)) return name;
-        const match = OUTPUT_STORAGE_PATH_RE.exec(new URL(value).pathname);
-        return match ? `${name} (${OUTPUT_STORAGE_LABELS[match[1]]} ${match[2]})` : name;
-    });
-    return ` Outputs: ${parts.join(', ')}.`;
+    return output ? ` Output links: ${Object.keys(output).join(', ')}.` : '';
 }
 
 function errMessage(error: unknown): string {

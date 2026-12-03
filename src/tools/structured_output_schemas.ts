@@ -852,9 +852,8 @@ export const actorRunOutputSchema = {
         output: {
             type: 'object' as const,
             description:
-                "Links to the run's results under the names the Actor defines for its outputs, as the Apify API returns them. " +
-                "Links to the run's default dataset and key-value store open without a token. " +
-                'Absent when the Actor defines no outputs, and in abort responses.',
+                "Links to the run's results, keyed by the names the Actor gives its outputs. Links to the default dataset " +
+                'and key-value store open without a token. Absent when the Actor defines no outputs, and in abort responses.',
         },
         tip: {
             type: 'object' as const,
