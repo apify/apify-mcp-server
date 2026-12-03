@@ -30,8 +30,10 @@ const waitSecsSchema = z
  * The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
  * No pointer to call-actor's memory option: call-actor skips the direct tool's input safeguards (actor_tool_contract.ts).
  */
-function respondMemoryLimitExceeded(error: Error, params: ActorExecutionParams): ActorExecutionResult {
-    const { actorFullName, actorId, mcpSessionId } = params;
+function respondMemoryLimitExceeded(
+    error: Error,
+    { actorFullName, actorId, mcpSessionId }: Pick<ActorExecutionParams, 'actorFullName' | 'actorId' | 'mcpSessionId'>,
+): ActorExecutionResult {
     logHttpError(error, 'Failed to call Actor', {
         actorName: actorFullName,
         mcpSessionId,
