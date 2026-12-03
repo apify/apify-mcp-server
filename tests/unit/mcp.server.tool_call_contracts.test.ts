@@ -382,7 +382,10 @@ describe('CallToolRequestSchema handler', () => {
                 );
 
             for (const limit of [0, -1, 1.5]) {
-                await expect(callWithLimit(limit)).resolves.toMatchObject({ isError: true });
+                await expect(callWithLimit(limit)).resolves.toMatchObject({
+                    isError: true,
+                    content: [{ text: expect.stringContaining(`Invalid arguments for tool "${name}"`) }],
+                });
             }
             expect(listSpy).not.toHaveBeenCalled();
 
