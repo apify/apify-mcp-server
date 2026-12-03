@@ -312,6 +312,17 @@ describe('reading the /unstable/store response', () => {
         expect(actors).toHaveLength(1);
     });
 
+    it('skips an item that does not match the contract and returns the rest', async () => {
+        const { apifyClient } = mockUnstableStoreClient({
+            status: 200,
+            data: { data: { items: [{ id: 'broken', name: 'no-pricing' }, UNSTABLE_STORE_ITEM] } },
+        });
+
+        expect(await searchActorsViaUnstableEndpoint({ search: 'instagram', apifyClient })).toEqual([
+            mapUnstableStoreItem(UNSTABLE_STORE_ITEM),
+        ]);
+    });
+
     it('throws a server-side error when the response does not match the contract', async () => {
         const { apifyClient } = mockUnstableStoreClient({ status: 200, data: { data: { items: [{ id: 1 }] } } });
 

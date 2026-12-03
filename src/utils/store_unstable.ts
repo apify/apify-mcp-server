@@ -48,7 +48,7 @@ const isKnownStoreField = (key: string): key is keyof typeof knownStoreFieldSche
 
 const BASE_STORE_FIELDS: ReadonlySet<string> = new Set(Object.keys(unstableStoreItemSchema.shape));
 
-const unstableStorePageSchema = z.object({ data: z.object({ items: z.array(unstableStoreItemSchema) }) });
+const unstableStorePageSchema = z.object({ data: z.object({ items: z.array(z.unknown()) }) });
 
 export type UnstableStoreItem = z.infer<typeof unstableStoreItemSchema>;
 
@@ -125,6 +125,12 @@ export function mapUnstableStoreItem(item: UnstableStoreItem): ActorStoreList {
     return mapped;
 }
 
+/** A server-side contract break, so it must not read as a client error. */
+function unexpectedResponseError(issues?: z.core.$ZodIssue[]): Error {
+    log.error('Store search: GET /unstable/store returned an unexpected response', { issues });
+    return new Error('Store search failed: the store returned an unexpected response.');
+}
+
 /**
  * One page, sized by the endpoint: MCP sends no `limit` and does not page, so the `recommId` it returns is not used.
  */
@@ -138,10 +144,22 @@ export async function searchActorsViaUnstableEndpoint(options: UnstableStoreSear
     });
 
     const parsed = unstableStorePageSchema.safeParse(response.data);
-    if (!parsed.success) {
-        // A server-side contract break, so it must not read as a client error.
-        log.error('Store search: GET /unstable/store returned an unexpected response', { issues: parsed.error.issues });
-        throw new Error('Store search failed: the store returned an unexpected response.');
+    if (!parsed.success) throw unexpectedResponseError(parsed.error.issues);
+
+    const { items } = parsed.data.data;
+    const actors: ActorStoreList[] = [];
+    for (const item of items) {
+        const parsedItem = unstableStoreItemSchema.safeParse(item);
+        if (parsedItem.success) {
+            actors.push(mapUnstableStoreItem(parsedItem.data));
+        } else {
+            log.warning('Store search: skipped an /unstable/store item that does not match the contract', {
+                id: (item as { id?: unknown } | null)?.id,
+                issues: parsedItem.error.issues,
+            });
+        }
     }
-    return parsed.data.data.items.map(mapUnstableStoreItem);
+    // Every item failing is a contract break, not an empty result.
+    if (items.length > 0 && actors.length === 0) throw unexpectedResponseError();
+    return actors;
 }
