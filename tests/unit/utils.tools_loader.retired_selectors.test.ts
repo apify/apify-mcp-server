@@ -6,9 +6,18 @@ import { HELPER_TOOLS } from '../../src/const.js';
 import { ActorsMcpServer } from '../../src/index.js';
 import type * as ToolsIndexModule from '../../src/tools/index.js';
 import { SERVER_MODE } from '../../src/types.js';
-import { getActors, toolNamesToInput } from '../../src/utils/tools_loader.js';
+import { getActors, getToolsForServerMode, toolNamesToInput } from '../../src/utils/tools_loader.js';
 
-const RETIRED_SELECTORS = ['add-actor', 'experimental', 'preview', 'get-actor-log', 'source'] as const;
+const RETIRED_SELECTORS = [
+    'add-actor',
+    'experimental',
+    'preview',
+    'get-actor-log',
+    'source',
+    'docs',
+    'search-apify-docs',
+    'fetch-apify-docs',
+] as const;
 
 vi.mock('../../src/tools/index.js', async (importOriginal) => {
     const actual = await importOriginal<typeof ToolsIndexModule>();
@@ -21,6 +30,21 @@ const apifyClient = new ApifyClient({ token: 'test-token' });
 
 beforeEach(() => {
     getActorsAsToolsMock.mockClear();
+});
+
+describe('withdrawn docs tools', () => {
+    const DOCS_TOOL_NAMES = [HELPER_TOOLS.DOCS_SEARCH, HELPER_TOOLS.DOCS_FETCH];
+
+    it.for([
+        { label: 'default session', input: {} },
+        { label: 'docs category', input: { tools: ['docs'] } },
+        { label: 'docs tools by name', input: { tools: [...DOCS_TOOL_NAMES] } },
+    ])('serves no docs tool for $label', ({ input }) => {
+        for (const mode of [SERVER_MODE.DEFAULT, SERVER_MODE.APPS]) {
+            const names = getToolsForServerMode(input, [], mode).map((tool) => tool.name);
+            for (const name of DOCS_TOOL_NAMES) expect(names).not.toContain(name);
+        }
+    });
 });
 
 describe('getActors()', () => {
