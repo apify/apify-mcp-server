@@ -1,9 +1,11 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import type { ActorRun } from 'apify-client';
+import { type ActorRun, ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { FAILURE_CATEGORY, RESOURCE_ID_OR_NAME_MAX_LENGTH, TOOL_STATUS } from '../../src/const.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError } from '../../src/errors.js';
 import { buildToolCallErrorResult, TOOL_CALL_ERROR_KIND } from '../../src/mcp/tool_call_error_mapper.js';
 import { buildStartRunResponse } from '../../src/tools/actors/actor_run_response.js';
 import {
@@ -16,6 +18,23 @@ import {
     formatZodIssues,
     getToolStatusFromError,
 } from '../../src/utils/tool_status.js';
+
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+const USAGE_LIMIT_403 = new ApifyApiError(
+    {
+        data: { error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE } },
+        status: 403,
+    } as AxiosResponse,
+    1,
+);
+const USAGE_LIMIT_WRAPPED_500 = Object.assign(
+    new Error(
+        'Streamable HTTP error: Error POSTing to endpoint: {"error":{"type":"cannot-start-actor-runs",' +
+            `"message":"Cannot start new Actor runs. Underlying error: ${USAGE_LIMIT_MESSAGE}"}}`,
+    ),
+    { statusCode: 500 },
+);
 
 describe('getToolStatusFromError', () => {
     it('returns aborted when isAborted is true', () => {
@@ -50,6 +69,10 @@ describe('getToolStatusFromError', () => {
     it('classifies the concurrent-run limit as soft_fail even when wrapped as a 5xx', () => {
         const error = Object.assign(new Error('Streamable HTTP error: cannot-start-actor-runs'), { statusCode: 500 });
         expect(getToolStatusFromError(error, false)).toBe(TOOL_STATUS.SOFT_FAIL);
+    });
+
+    it('classifies a usage-limit block as soft_fail even when wrapped as a 5xx', () => {
+        expect(getToolStatusFromError(USAGE_LIMIT_WRAPPED_500, false)).toBe(TOOL_STATUS.SOFT_FAIL);
     });
 
     it('classifies unknown errors without status code as failed', () => {
@@ -98,6 +121,13 @@ describe('classifyFailureCategory', () => {
         const error = Object.assign(new Error('Streamable HTTP error: cannot-start-actor-runs'), { statusCode: 500 });
         expect(classifyFailureCategory(error)).toBe(FAILURE_CATEGORY.INVALID_INPUT);
     });
+
+    it.each([
+        ['a direct 403', USAGE_LIMIT_403],
+        ['a Standby run start wrapped as a 5xx', USAGE_LIMIT_WRAPPED_500],
+    ])('classifies a usage-limit block arriving as %s as USAGE_LIMIT', (_label, error) => {
+        expect(classifyFailureCategory(error)).toBe(FAILURE_CATEGORY.USAGE_LIMIT);
+    });
 });
 
 describe('buildExecutionDiagnostics', () => {
@@ -116,6 +146,19 @@ describe('buildExecutionDiagnostics', () => {
         expect(toolStatus).toBe(TOOL_STATUS.FAILED);
         expect(callDiagnostics.failure_http_status).toBe(500);
         expect(callDiagnostics.failure_detail).toBe('server exploded');
+    });
+
+    // The message of this error quotes the identifier the caller sent, which can be a pasted secret.
+    it('records a fixed failure_detail for an invalid identifier or request path', () => {
+        const { callDiagnostics } = buildExecutionDiagnostics({
+            error: new InvalidRequestPathError('Invalid Actor ID or name "Bearer secret-value"'),
+            isAborted: false,
+            actorName: undefined,
+            actorId: undefined,
+        });
+
+        expect(callDiagnostics.failure_detail).toBe(INVALID_REQUEST_PATH_DETAIL);
+        expect(callDiagnostics.failure_http_status).toBe(400);
     });
 
     it('omits failure_http_status when the error carries no HTTP status', () => {

@@ -80,9 +80,14 @@ Claude Code opens the Apify sign-in page the first time it uses the server. To i
 <details>
 <summary><b>ChatGPT</b></summary>
 
-1. Open [ChatGPT Plugins](https://chatgpt.com/plugins), select **+**, then **Add custom MCP server**.
-2. Name it `Apify`, enter `https://mcp.apify.com` as the server URL, and choose **OAuth** authentication.
-3. Review the risk warning, select **I understand and want to continue**, then **Create as a plugin**.
+1. Open [ChatGPT Plugins](https://chatgpt.com/plugins), select **Add** in the top-right corner, then **Add custom MCP server**.
+2. Fill in the form:
+    - **Icon**: upload the [Apify icon](https://mcp.apify.com/images/apify-icon.png).
+    - **Name**: `Apify`
+    - **Description**: `Extract data from any website with thousands of scrapers, crawlers, and automations on Apify Store`
+    - **Connection**: **Server URL**, the URL with your settings from the [configurator](https://mcp.apify.com), for example with [`?tools=`](#choose-which-tools-load). Without custom settings, use `https://mcp.apify.com`.
+    - **Authentication**: **OAuth**
+3. Check **I understand and want to continue**, then select **Create as a plugin**.
 4. Sign in with Apify, review the tools, and install the plugin. No API token is needed.
 5. Start a new conversation, type `@`, and select **Apify**.
 
@@ -95,7 +100,7 @@ The ChatGPT desktop app uses local MCP configuration shared with Codex instead: 
 <details>
 <summary><b>Cursor</b></summary>
 
-Use the one-click install link from the [configurator](https://mcp.apify.com), or let the [Apify CLI](https://docs.apify.com/cli) write the configuration, including your API token:
+[Add Apify to Cursor](https://cursor.com/install-mcp?name=apify&config=eyJ0eXBlIjoiaHR0cCIsInVybCI6Imh0dHBzOi8vbWNwLmFwaWZ5LmNvbS8%2FY2xpZW50PWN1cnNvciJ9), or let the [Apify CLI](https://docs.apify.com/cli) write the configuration, including your API token:
 
 ```bash
 apify mcp install cursor
@@ -126,7 +131,9 @@ Use the one-click install link from the [configurator](https://mcp.apify.com), r
 <details>
 <summary><b>Claude</b></summary>
 
-Apify is available as a Claude connector. Open **Settings** > **Connectors**, find **Apify** in the connector directory, and connect it. You can also select **Add custom connector**, name it `Apify`, and enter `https://mcp.apify.com` as the remote MCP server URL. Sign in with Apify when prompted. The same connector works on Claude.ai and in Claude Desktop. See the [Claude guide](https://docs.apify.com/integrations/claude-desktop).
+[Add Apify to Claude](https://claude.ai/new?modal=add-custom-connector&connectorName=Apify&connectorUrl=https%3A%2F%2Fmcp.apify.com%2F%3Fclient%3Dclaude#customize/connectors): the link opens the custom connector dialog with the name and URL filled in. Sign in with Apify when prompted.
+
+To set it up by hand, open **Settings** > **Connectors**, select **Add custom connector**, name it `Apify`, and enter `https://mcp.apify.com` as the remote MCP server URL. The same connector works on Claude.ai and in Claude Desktop. See the [Claude guide](https://docs.apify.com/integrations/claude-desktop).
 
 </details>
 
@@ -182,7 +189,6 @@ The hosted remote MCP server with OAuth is the recommended option. Use the local
 | :--- | :--- | :--- |
 | Transport | Streamable HTTP | stdio |
 | Authentication | OAuth or Bearer token | `APIFY_TOKEN` environment variable or Apify CLI login |
-| Output schemas inferred for Actor results | Yes | No |
 | Tool selection | `tools` URL parameter | `--tools` flag or `TOOLS` environment variable |
 | Updates | Always the latest server | The npm version you install |
 
@@ -203,6 +209,18 @@ You can also expose a specific Actor as its own tool, for example `apify/instagr
 
 **Actors that run their own MCP server.** Some Actors are MCP servers themselves. `fetch-actor-mcp-tool-list` lists their tools, and `call-actor-mcp-tool` calls one. When such an Actor is loaded as a tool source and has no API schema, its tools are exposed under names in the form `username--actor-name--tool-name`; an Actor with an API schema, such as `apify/web-search`, gets its server tool instead, and `call-actor-mcp-tool` reaches its MCP tools. Apify Store also lists MCP-related Actors from independent creators; those are separate products with their own READMEs and pricing.
 
+### Actor output schemas
+
+The server tells the agent what an Actor returns before the Actor runs. The output schema is the `fields` definition of the [dataset schema](https://docs.apify.com/platform/storage/dataset-schema) the Actor declares for its default dataset. The server does not derive a schema from the results of past runs, so an Actor that declares no `fields` has no output schema. This works the same on the hosted and the local server.
+
+- `fetch-actor-details` returns the declared schema as JSON Schema, with field descriptions and examples, when called with `output: { "outputSchema": true }`. It is left out by default.
+- An Actor tool that starts a run, such as `apify--instagram-scraper`, lists the declared field names and types in its `outputSchema`, under `storages.datasets.default.itemsSchema`. Descriptions and examples are left out to keep `tools/list` small.
+- The result of an Actor tool call does not repeat the schema. It returns the dataset ID and, when the platform reports them, `fields`, the list of fields the run produced, for use with `get-dataset-items`.
+
+`fetch-actor-details` returns a declared schema of up to 64 KB in full. For a larger one it returns the field names and types only, and says so. If those are over 64 KB as well, it returns no schema, and the Actor tool lists none in its `outputSchema`.
+
+For an Actor with [multiple datasets](https://docs.apify.com/platform/storage/dataset-schema/multiple-datasets), the output schema describes the default dataset only.
+
 ## 🛠️ Tools, resources, and prompts
 
 Any [Actor](https://apify.com/store) can be a tool, and agents discover new ones as they work. By default, the server loads the `actors` and `docs` categories, two Actor tools ([Web Search](https://apify.com/apify/web-search) and [Web Fetch](https://apify.com/apify/web-fetch)), and `report-problem`. Everything else is opt-in by category or by tool name.
@@ -214,7 +232,7 @@ Besides Actor tools, the server provides helper tools for the Apify platform:
 - **Actors:** search Apify Store, list the Actors in your account, view their details, call tools on Actors that run MCP servers, send requests to Server Actors, and delete your own Actors.
 - **Documentation:** search the Apify and Crawlee docs and fetch pages as context.
 - **Runs and storage:** list runs, inspect them, read their logs, and read datasets and key-value stores.
-- **Tasks and schedules:** manage saved Actor tasks and their public landing pages, and schedules that run Actors and tasks automatically.
+- **Tasks and schedules:** manage and run saved Actor tasks and their public landing pages, and schedules that run Actors and tasks automatically.
 - **Builds and versions:** build Actors, read build logs, and create, read, change, copy, and delete versions from files.
 - **Apify API:** search the API reference, inspect an operation, and send requests to read or change data.
 
@@ -223,13 +241,13 @@ Besides Actor tools, the server provides helper tools for the Apify platform:
 Legend for the **Enabled by default** column:
 
 - ✅ In the default tool set.
-- ⚡ Added automatically when `call-actor`, an Actor tool, or `get-actor-run` is loaded, which is true in the default configuration.
+- ⚡ Added automatically when `call-actor`, `call-actor-task`, an Actor tool, or `get-actor-run` is loaded, which is true in the default configuration.
 - ✅¹ Served by default only when telemetry is on and the client name doesn't contain `claude`, `anthropic`, or `local-agent-mode`. Select it explicitly with `tools=report-problem` or `tools=dev` to serve it to any client; telemetry still has to be on.
 
 | Tool name | Category | Description | Enabled by default |
 | :--- | :--- | :--- | :---: |
 | `search-actors` | actors | Search for Actors in Apify Store. | ✅ |
-| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The output schema is opt-in. | ✅ |
+| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. | ✅ |
 | `call-actor` | actors | Run an Actor and return its run status and storage IDs. Use `fetch-actor-details` first to get the input schema. | ✅ |
 | `fetch-actor-mcp-tool-list` | actors | List the tools of an Actor that runs an MCP server, with their schemas, annotations, and metadata. | ✅ |
 | `call-actor-mcp-tool` | actors | Call one tool on an Actor's MCP server and return its result. | ✅ |
@@ -257,6 +275,7 @@ Legend for the **Enabled by default** column:
 | `create-actor-task` | tasks | Create a saved Actor task (a named, reusable Actor configuration). | |
 | `get-actor-task` | tasks | Get a saved Actor task, its publication state, and its public display configuration. | |
 | `update-actor-task` | tasks | Update a task's input, run options, or public display configuration. | |
+| `call-actor-task` | tasks | Run a saved Actor task, optionally overriding input fields and run options. | |
 | `publish-actor-task` | tasks | Publish a task on its public landing page. | |
 | `unpublish-actor-task` | tasks | Unpublish a task from its public landing page. | |
 | `create-schedule` | schedules | Create a schedule that runs Actors or tasks on a cron expression. | |

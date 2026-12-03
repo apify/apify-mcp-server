@@ -15,6 +15,7 @@ import {
     getApifyErrorType,
     isActorRunLimitError,
     isCannotPublishTaskError,
+    isUsageLimitError,
 } from './apify_errors.js';
 import { wrapJsonText } from './encode_text.js';
 import { getHttpStatusCode } from './logging.js';
@@ -220,16 +221,13 @@ export function respondServerError(
 }
 
 /**
- * Error response for framework paths (native-tool handling and the outer catch in `server.ts`, the
- * x402 path) that record telemetry on local vars and bypass `extractToolTelemetry`. Carries no
+ * Error response for framework paths (native-tool handling, the outer catch in `server.ts` and the
+ * 402 path) that record telemetry on local vars and bypass `extractToolTelemetry`. Carries no
  * `toolTelemetry` key, so nothing leaks onto the wire. Tool handlers must NOT use this — they return
  * a `respond*` error so telemetry is attached and then stripped by `extractToolTelemetry`.
  */
-export function respondErrorNoTelemetry(
-    texts: string | string[],
-    opts?: { structuredContent?: unknown },
-): ToolResponse {
-    return { ...respondOk(texts, opts), isError: true };
+export function respondErrorNoTelemetry(texts: string | string[]): ToolResponse {
+    return { ...respondOk(texts), isError: true };
 }
 
 /**
@@ -325,6 +323,10 @@ export function getToolCallErrorUserText(toolName: string, error: unknown): stri
     }
     if (isActorRunLimitError(error)) {
         return `Error calling tool "${toolName}": ${msg}. ${ACTOR_RUN_LIMIT_MESSAGE}`;
+    }
+    // No 403 access hint: the API message says why.
+    if (isUsageLimitError(error)) {
+        return `Error calling tool "${toolName}": ${msg}.`;
     }
     if (isCannotPublishTaskError(error)) {
         return (

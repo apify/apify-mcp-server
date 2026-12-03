@@ -64,7 +64,7 @@ jobs:
                 # `docs/` and the icon copy still need an explicit cp.
                 run: |
                     pnpm --filter=@apify/actors-mcp-server deploy --prod --node-linker=hoisted mcpb
-                    cp -r docs mcpb/docs
+                    cp -R docs mcpb/docs
                     cp docs/apify-logo-claude-desktop.png mcpb/icon.png
                 # `pnpm dlx` instead of `npx` because devEngines.packageManager is
                 # pinned to pnpm with onFail: error — npx invokes npm, which is rejected
@@ -131,6 +131,7 @@ jobs:
         name: Bump dependency in apify-mcp-server-internal
         needs: [ release_metadata, publish_to_npm ]
         runs-on: ubuntu-latest
+        environment: npm
         env:
             GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
         steps:
@@ -185,7 +186,8 @@ jobs:
                     message: "chore: bump @apify/actors-mcp-server to ${{ needs.release_metadata.outputs.version_number }}"
                     github-token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
                     repository: apify/apify-mcp-server-internal
-                    branch: "release/${{ needs.release_metadata.outputs.tag_name }}"
+                    # Not `release/**`: the internal repo deploys every push to such a branch to staging.
+                    branch: "chore/bump-actors-mcp-server-${{ needs.release_metadata.outputs.tag_name }}"
                     create-branch: 'true'
 
             -   name: Create pull request
@@ -193,7 +195,7 @@ jobs:
                 run: |
                     gh pr create \
                       --repo apify/apify-mcp-server-internal \
-                      --head "release/${{ needs.release_metadata.outputs.tag_name }}" \
+                      --head "chore/bump-actors-mcp-server-${{ needs.release_metadata.outputs.tag_name }}" \
                       --title "chore: bump @apify/actors-mcp-server to ${{ needs.release_metadata.outputs.version_number }}" \
                       --body "$BODY" \
                       --reviewer "${{ github.actor }}"
