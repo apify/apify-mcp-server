@@ -3,7 +3,6 @@ import { z } from 'zod';
 import log from '@apify/log';
 
 import { ALLOWED_DOC_DOMAINS, HELPER_TOOLS } from '../../const.js';
-import { fetchApifyDocsCache } from '../../state.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -54,10 +53,7 @@ export function isAllowedDocsUrl(url: string): boolean {
 /** Redirects followed for one docs page; old versioned Crawlee URLs take two. */
 export const MAX_DOCS_REDIRECTS = 5;
 
-/**
- * Largest docs page returned; the largest page in the docs sitemaps is about 290 kB. Each page is
- * cached, so memory use is bounded by this limit times the cache size.
- */
+/** Largest docs page returned; the largest page in the docs sitemaps is about 290 kB. */
 export const MAX_DOCS_PAGE_BYTES = 1024 * 1024;
 
 /** How long one docs page may take, redirects and body included; MCP clients stop waiting for a tool call after 60 seconds. */
@@ -163,50 +159,44 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
             );
         }
 
-        // Cache by URL without fragment to avoid fetching the same page multiple times
-        const urlWithoutFragment = url.split('#')[0];
-        let markdown = fetchApifyDocsCache.get(urlWithoutFragment);
-
-        if (!markdown) {
-            const mdUrl = buildMarkdownUrl(urlWithoutFragment);
-            try {
-                const signal = AbortSignal.timeout(DOCS_FETCH_TIMEOUT_MS);
-                const response = await fetchDocsPage(mdUrl, signal);
-                if (!response) {
-                    return respondUserError(
-                        buildFetchErrorMessage(url, 'It redirects outside the Apify and Crawlee documentation.'),
-                    );
-                }
-                if (!response.ok) {
-                    const error = Object.assign(new Error(`HTTP ${response.status} ${response.statusText}`), {
-                        statusCode: response.status,
-                    });
-                    logHttpError(error, 'Failed to fetch the documentation page', {
-                        url: mdUrl,
-                        statusText: response.statusText,
-                    });
-                    return respondServerError(
-                        buildFetchErrorMessage(url, `HTTP Status: ${response.status} ${response.statusText}.`),
-                        { error },
-                    );
-                }
-                const page = await readDocsPage(response);
-                if (page === undefined) {
-                    log.softFail('[fetch-apify-docs] Page over the size limit', { url: mdUrl });
-                    return respondUserError(
-                        buildFetchErrorMessage(url, `The page is larger than ${MAX_DOCS_PAGE_BYTES} bytes.`),
-                    );
-                }
-                markdown = page;
-                fetchApifyDocsCache.set(urlWithoutFragment, markdown);
-            } catch (error) {
-                logHttpError(error, 'Failed to fetch the documentation page', { url: mdUrl });
-                // A thrown fetch (network/DNS, no statusCode) is a server failure, so classify it FAILED + INTERNAL_ERROR.
+        const mdUrl = buildMarkdownUrl(url);
+        let markdown: string;
+        try {
+            const signal = AbortSignal.timeout(DOCS_FETCH_TIMEOUT_MS);
+            const response = await fetchDocsPage(mdUrl, signal);
+            if (!response) {
+                return respondUserError(
+                    buildFetchErrorMessage(url, 'It redirects outside the Apify and Crawlee documentation.'),
+                );
+            }
+            if (!response.ok) {
+                const error = Object.assign(new Error(`HTTP ${response.status} ${response.statusText}`), {
+                    statusCode: response.status,
+                });
+                logHttpError(error, 'Failed to fetch the documentation page', {
+                    url: mdUrl,
+                    statusText: response.statusText,
+                });
                 return respondServerError(
-                    buildFetchErrorMessage(url, `Error: ${error instanceof Error ? error.message : String(error)}.`),
+                    buildFetchErrorMessage(url, `HTTP Status: ${response.status} ${response.statusText}.`),
                     { error },
                 );
             }
+            const page = await readDocsPage(response);
+            if (page === undefined) {
+                log.softFail('[fetch-apify-docs] Page over the size limit', { url: mdUrl });
+                return respondUserError(
+                    buildFetchErrorMessage(url, `The page is larger than ${MAX_DOCS_PAGE_BYTES} bytes.`),
+                );
+            }
+            markdown = page;
+        } catch (error) {
+            logHttpError(error, 'Failed to fetch the documentation page', { url: mdUrl });
+            // A thrown fetch (network/DNS, no statusCode) is a server failure, so classify it FAILED + INTERNAL_ERROR.
+            return respondServerError(
+                buildFetchErrorMessage(url, `Error: ${error instanceof Error ? error.message : String(error)}.`),
+                { error },
+            );
         }
 
         return respondOk(`Fetched content from ${url}:\n\n${markdown}`, {
