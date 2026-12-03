@@ -312,7 +312,6 @@ export async function getActorsAsTools(
     options?: {
         mcpSessionId?: string;
         isDirectTool?: boolean;
-        /** Identifies the MCP client in the logs of an MCP server Actor's tool load. */
         clientContext?: McpClientContext;
     },
 ): Promise<ActorsAsToolsResult> {

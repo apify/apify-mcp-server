@@ -50,7 +50,6 @@ export function getProxyMCPServerToolName(actorFullName: string, toolName: strin
     return `${cappedName.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
 }
 
-/** Fields that tie an MCP server Actor's tool load to the request that caused it. */
 export type McpServerToolsLogContext = {
     mcpSessionId?: string;
     mcpClientName?: string;
@@ -59,10 +58,8 @@ export type McpServerToolsLogContext = {
 };
 
 /**
- * Lists the tools of an MCP server Actor and builds a tool entry for each.
- * Logs each load. Building compiles every input schema synchronously, so it blocks the event loop while it runs.
- * `listToolsMillis` is wall time until the list is back and this load resumes: the network wait plus any other
- * synchronous work that held the event loop meanwhile.
+ * Lists an MCP server Actor's tools and logs the load.
+ * `listToolsMillis` includes other work that held the event loop meanwhile.
  */
 export async function getMCPServerTools(
     actorID: string,
@@ -99,15 +96,13 @@ export async function getMCPServerTools(
         };
         const toolBuildMillis = performance.now() - toolStartedAt;
         if (toolBuildMillis > slowestToolBuildMillis) {
-            // The served name is capped in length, unlike the name the MCP server sent.
             slowestToolName = toolEntry.name;
             slowestToolBuildMillis = toolBuildMillis;
         }
         return toolEntry;
     });
 
-    // Actor, tool and client names are third-party text: one holding the word "error" would make Mezmo raise
-    // this line to error level. The sanitizer returns `unknown`, the logger takes an object.
+    // Third-party names can hold the word "error", which makes Mezmo raise the line to error level.
     log.info(
         'Loaded tools from MCP server',
         sanitizeMezmoValue({

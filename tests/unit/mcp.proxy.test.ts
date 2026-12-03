@@ -273,7 +273,7 @@ describe('getMCPServerTools() load log', () => {
         vi.restoreAllMocks();
     });
 
-    /** A tool whose schema takes `buildMillis` to read, standing in for a schema that takes that long to compile. */
+    /** Reading the schema advances the clock, standing in for its compile time. */
     function buildToolWithBuildTime(name: string, buildMillis: number) {
         return {
             name,
@@ -316,7 +316,6 @@ describe('getMCPServerTools() load log', () => {
         });
     });
 
-    // Mezmo raises a line holding the word "error" to error level.
     it('replaces the word "error" in third-party names', async () => {
         vi.useFakeTimers({ toFake: ['performance'] });
         const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);

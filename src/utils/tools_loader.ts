@@ -132,7 +132,7 @@ export function resolveActorsToLoad(input: Input): string[] {
 
 /**
  * Fetch Actor tool entries for all Actor names in `input`.
- * `clientContext` only identifies the MCP client in the logs.
+ * `clientContext` is used only in logs.
  */
 export async function getActors(
     input: Input,
