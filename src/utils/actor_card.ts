@@ -342,13 +342,15 @@ export type WidgetActor = {
  */
 export function formatActorForWidget(actor: Actor | ActorStoreList, userTier: PricingTier): WidgetActor {
     const fullName = `${actor.username}/${actor.name}`;
+    const extraFields = getExtraFields(actor);
     return {
         id: actor.id,
         name: actor.name,
         username: actor.username,
         fullName,
         title: actor.title || actor.name,
-        description: actor.description || 'No description available',
+        // Same as the structured card: no fallback text next to a description in an unknown shape.
+        description: extraFields && 'description' in extraFields ? '' : actor.description || 'No description available',
         pictureUrl: actor.pictureUrl || '',
         stats: {
             actorReviewRating:
