@@ -1,6 +1,92 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { buildMarkdownUrl, isAllowedDocsUrl } from '../../src/tools/docs/fetch_apify_docs.js';
+import {
+    buildMarkdownUrl,
+    fetchApifyDocs,
+    isAllowedDocsUrl,
+    MAX_DOCS_REDIRECTS,
+} from '../../src/tools/docs/fetch_apify_docs.js';
+import type { HelperTool } from '../../src/types.js';
+import { expectSoftFailInvalidInput, mockApifyClient, stubToolCallContext, textOf } from './helpers/tool_context.js';
+
+type DocsRoute = { status: number; location?: string; body?: string };
+
+/**
+ * Stands in for the network: answers each URL from `routes` and records every URL requested.
+ * Like the real `fetch`, it follows redirects itself unless called with `redirect: 'manual'`,
+ * and gives up after 20 of them. It stops answering after 100 requests, so a caller that
+ * never stops fails fast.
+ */
+function stubFetch(routes: Record<string, DocsRoute>): string[] {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+        let url = String(input);
+        for (let redirectCount = 0; ; redirectCount++) {
+            if (requestedUrls.length === 100) throw new Error('Too many requests');
+            requestedUrls.push(url);
+            const { status, location, body } = routes[url] ?? { status: 404 };
+            const response = new Response(body ?? null, { status, headers: location ? { location } : {} });
+            if (!location || init?.redirect === 'manual') return response;
+            if (redirectCount === 20) throw new TypeError('fetch failed');
+            url = new URL(location, url).href;
+        }
+    });
+    return requestedUrls;
+}
+
+async function callFetchApifyDocs(url: string) {
+    const result = await (fetchApifyDocs as HelperTool).call(stubToolCallContext({ url }, mockApifyClient()));
+    return { result, text: (result.content ?? []).map(textOf).join('\n') };
+}
+
+describe('fetch-apify-docs redirects', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('follows a redirect to another docs page', async () => {
+        const requestedUrls = stubFetch({
+            'https://docs.apify.com/platform/actors/running.md': {
+                status: 301,
+                location: 'https://docs.apify.com/actors/running.md',
+            },
+            'https://docs.apify.com/actors/running.md': { status: 200, body: '# Running Actors' },
+        });
+
+        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/platform/actors/running');
+
+        expect(result.isError).toBeFalsy();
+        expect(text).toContain('# Running Actors');
+        expect(requestedUrls).toEqual([
+            'https://docs.apify.com/platform/actors/running.md',
+            'https://docs.apify.com/actors/running.md',
+        ]);
+    });
+
+    it('refuses a redirect that leaves the docs hosts, without requesting its target', async () => {
+        const requestedUrls = stubFetch({
+            'https://docs.apify.com/platform/moved.md': { status: 301, location: '//example.com/moved.md' },
+            'https://example.com/moved.md': { status: 200, body: 'example page' },
+        });
+
+        const { result } = await callFetchApifyDocs('https://docs.apify.com/platform/moved');
+
+        expectSoftFailInvalidInput(result);
+        expect(requestedUrls).toEqual(['https://docs.apify.com/platform/moved.md']);
+    });
+
+    it('gives up on a redirect loop', async () => {
+        const requestedUrls = stubFetch({
+            'https://crawlee.dev/docs/a.md': { status: 302, location: '/docs/b.md' },
+            'https://crawlee.dev/docs/b.md': { status: 302, location: '/docs/a.md' },
+        });
+
+        const { result } = await callFetchApifyDocs('https://crawlee.dev/docs/a');
+
+        expect(result.isError).toBe(true);
+        expect(requestedUrls).toHaveLength(MAX_DOCS_REDIRECTS + 1);
+    });
+});
 
 describe('buildMarkdownUrl', () => {
     it.each([
@@ -47,6 +133,7 @@ describe('isAllowedDocsUrl', () => {
         'https://crawlee.dev.evil.com/',
         'https://evil.com/docs.apify.com',
         'http://docs.apify.com/',
+        'https://docs.apify.com:8443/platform',
         'ftp://docs.apify.com/',
         // eslint-disable-next-line no-script-url
         'javascript:alert(1)',

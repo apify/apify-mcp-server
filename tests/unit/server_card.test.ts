@@ -49,6 +49,8 @@ const EXPECTED_TOOL_NAMES = [
     'fetch-actor-mcp-tool-list',
     'call-actor-mcp-tool',
     'send-server-actor-request',
+    'search-apify-docs',
+    'fetch-apify-docs',
 ];
 
 describe('getServerCard()', () => {

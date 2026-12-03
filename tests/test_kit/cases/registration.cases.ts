@@ -27,8 +27,8 @@ import type { Case } from '../types.js';
 
 const TWO_TEST_ACTORS = ['apify/python-example', 'apify/rag-web-browser'];
 const SINGLE_NORMAL_MODE_ACTOR = [ACTOR_NORMAL_MODE];
-const BUILDS_CATEGORY = ['builds'] as ToolCategory[];
-const BUILDS_RUNS_STORAGE_CATEGORIES = ['builds', 'runs', 'storage'] as ToolCategory[];
+const DOCS_CATEGORY = ['docs'] as ToolCategory[];
+const DOCS_RUNS_STORAGE_CATEGORIES = ['docs', 'runs', 'storage'] as ToolCategory[];
 
 // Claude-connector `?tools=` allowlist (ai-team#214/#229), the exact listed URL. No call-actor.
 // abort-actor-run is named because the loader injects it with any Actor tool anyway; the listed URL
@@ -60,11 +60,10 @@ const CLAUDE_CONNECTOR_TOOLS = [
     'apify/web-fetch',
     'report-problem',
 ];
-// Served tool names differ from CLAUDE_CONNECTOR_TOOLS's Actor selectors — map them here. The
-// withdrawn docs tools are still in the listed URL but are not served.
-const CLAUDE_CONNECTOR_EXPECTED_TOOL_NAMES = CLAUDE_CONNECTOR_TOOLS.filter(
-    (selector) => !(RETIRED_SELECTORS as readonly string[]).includes(selector),
-).map((selector) => (selector.includes('/') ? actorNameToToolName(selector) : selector));
+// Served tool names differ from CLAUDE_CONNECTOR_TOOLS's Actor selectors — map them here.
+const CLAUDE_CONNECTOR_EXPECTED_TOOL_NAMES = CLAUDE_CONNECTOR_TOOLS.map((selector) =>
+    selector.includes('/') ? actorNameToToolName(selector) : selector,
+);
 // telemetry: true is explicit — the deployed target defaults it off, unlike this package's own default.
 // clientName: real Claude handshake name — exercises the blocklist bypass (client= URL tag doesn't gate it).
 // client: the listed URL's attribution tag.
@@ -78,13 +77,13 @@ const CLAUDE_CONNECTOR_CLIENT_OPTIONS: SuiteClientOptions = {
 /** Tool/Actor selection, categories, env loading, auto-inject, server mode. */
 export const registrationCases: Case[] = [
     {
-        name: 'matches spec default: actors,apify/web-search,apify/web-fetch when no params provided',
+        name: 'matches spec default: actors,docs,apify/web-search,apify/web-fetch when no params provided',
         isDeploymentTest: true,
         run: withClient({ telemetry: { enabled: false } }, async (client) => {
             const tools = await client.listTools();
             const names = getToolNames(tools);
 
-            // Equivalent to tools=actors,apify/web-search,apify/web-fetch (no widgets outside apps).
+            // Equivalent to tools=actors,docs,apify/web-search,apify/web-fetch (no widgets outside apps).
             const expectedActorsTools = [
                 'fetch-actor-details',
                 'search-actors',
@@ -93,11 +92,13 @@ export const registrationCases: Case[] = [
                 'call-actor-mcp-tool',
                 'send-server-actor-request',
             ];
+            const expectedDocsTools = ['search-apify-docs', 'fetch-apify-docs'];
             const expectedActors = [actorNameToToolName('apify/web-search'), actorNameToToolName('apify/web-fetch')];
-            const expectedTotal = expectedActorsTools.concat(expectedActors);
+            const expectedTotal = expectedActorsTools.concat(expectedDocsTools, expectedActors);
             expect(names).toHaveLength(expectedTotal.length + AUTO_INJECTED_TOOL_NAMES.length);
 
             expectToolNamesToContain(names, expectedActorsTools);
+            expectToolNamesToContain(names, expectedDocsTools);
             expectToolNamesToContain(names, expectedActors);
             expectToolNamesToContain(names, AUTO_INJECTED_TOOL_NAMES);
         }),
@@ -107,7 +108,7 @@ export const registrationCases: Case[] = [
         isDeploymentTest: true,
         run: withClient({ telemetry: { enabled: true } }, async (client) => {
             const names = getToolNames(await client.listTools());
-            expect(names).toHaveLength(9 + AUTO_INJECTED_TOOL_NAMES.length);
+            expect(names).toHaveLength(11 + AUTO_INJECTED_TOOL_NAMES.length);
             expect(names).toContain('report-problem');
         }),
     },
@@ -277,11 +278,12 @@ export const registrationCases: Case[] = [
     {
         name: 'should treat selectors with slashes as Actor names',
         isDeploymentTest: false,
-        run: withClient({ tools: ['builds', ACTOR_NORMAL_MODE] }, async (client) => {
+        run: withClient({ tools: ['docs', ACTOR_NORMAL_MODE] }, async (client) => {
             const names = getToolNames(await client.listTools());
 
-            // Should include builds category
-            expect(names).toContain('get-actor-build');
+            // Should include docs category
+            expect(names).toContain('search-apify-docs');
+            expect(names).toContain('fetch-apify-docs');
 
             // Should include actor (if it exists/is valid)
             expect(names).toContain(actorNameToToolName(ACTOR_NORMAL_MODE));
@@ -290,10 +292,10 @@ export const registrationCases: Case[] = [
     {
         name: 'should merge actors param into tools selectors (backward compatibility)',
         isDeploymentTest: false,
-        run: withClient({ tools: BUILDS_CATEGORY, actors: SINGLE_NORMAL_MODE_ACTOR }, async (client) => {
+        run: withClient({ tools: DOCS_CATEGORY, actors: SINGLE_NORMAL_MODE_ACTOR }, async (client) => {
             const names = getToolNames(await client.listTools());
-            const buildsToolNames = getExpectedToolNamesByCategories(BUILDS_CATEGORY);
-            const expected = [...buildsToolNames, actorNameToToolName(SINGLE_NORMAL_MODE_ACTOR[0])];
+            const docsToolNames = getExpectedToolNamesByCategories(DOCS_CATEGORY);
+            const expected = [...docsToolNames, actorNameToToolName(SINGLE_NORMAL_MODE_ACTOR[0])];
             // Actor tool triggers auto-injection of storage/abort helpers.
             expect(names).toHaveLength(expected.length + AUTO_INJECTED_TOOL_NAMES.length);
 
@@ -306,10 +308,11 @@ export const registrationCases: Case[] = [
         // category + specific tools must not widen to whole sibling category.
         name: 'should handle mixed categories and specific tools in tools param',
         isDeploymentTest: true,
-        run: withClient({ tools: ['builds', 'fetch-actor-details', 'call-actor'] }, async (client) => {
+        run: withClient({ tools: ['docs', 'fetch-actor-details', 'call-actor'] }, async (client) => {
             const names = getToolNames(await client.listTools());
 
-            expect(names).toContain('get-actor-build'); // from builds category
+            expect(names).toContain('search-apify-docs'); // from docs category
+            expect(names).toContain('fetch-apify-docs'); // from docs category
             expect(names).toContain('fetch-actor-details'); // specific tool
             expect(names).toContain('call-actor'); // specific tool
 
@@ -318,19 +321,19 @@ export const registrationCases: Case[] = [
         }),
     },
     {
-        name: 'loads builds while dropping retired selectors',
+        name: 'loads docs while dropping retired selectors',
         isDeploymentTest: false,
-        run: withClient({ tools: ['builds', ...RETIRED_SELECTORS] }, async (client) => {
+        run: withClient({ tools: ['docs', ...RETIRED_SELECTORS] }, async (client) => {
             const names = getToolNames(await client.listTools());
-            expect(names).toEqual(getExpectedToolNamesByCategories(BUILDS_CATEGORY));
+            expect(names).toEqual(['search-apify-docs', 'fetch-apify-docs']);
         }),
     },
     {
-        name: 'should load only builds tools',
+        name: 'should load only docs tools',
         isDeploymentTest: false,
-        run: withClient({ tools: BUILDS_CATEGORY, actors: [] }, async (client) => {
+        run: withClient({ tools: DOCS_CATEGORY, actors: [] }, async (client) => {
             const names = getToolNames(await client.listTools());
-            const expected = getExpectedToolNamesByCategories(BUILDS_CATEGORY);
+            const expected = getExpectedToolNamesByCategories(DOCS_CATEGORY);
             expect(names.length).toEqual(expected.length);
             expectToolNamesToContain(names, expected);
         }),
@@ -384,11 +387,11 @@ export const registrationCases: Case[] = [
     {
         name: 'should handle multiple tool category keys input correctly',
         isDeploymentTest: false,
-        run: withClient({ tools: BUILDS_RUNS_STORAGE_CATEGORIES }, async (client) => {
+        run: withClient({ tools: DOCS_RUNS_STORAGE_CATEGORIES }, async (client) => {
             const loadedTools = await client.listTools();
             const toolNames = getToolNames(loadedTools);
 
-            const expectedToolNames = getExpectedToolNamesByCategories(BUILDS_RUNS_STORAGE_CATEGORIES);
+            const expectedToolNames = getExpectedToolNamesByCategories(DOCS_RUNS_STORAGE_CATEGORIES);
             expect(toolNames).toHaveLength(expectedToolNames.length);
             const containsExpectedTools = toolNames.every((name) => expectedToolNames.includes(name));
             expect(containsExpectedTools).toBe(true);
@@ -418,11 +421,12 @@ export const registrationCases: Case[] = [
         isDeploymentTest: false,
         skipIf: skipUnlessStdio,
         run: async (ctx) => {
-            // TOOLS=builds via stdio; builds avoids auto-inject noise.
-            const client = await ctx.createClientFn({ tools: ['builds'], useEnv: true });
+            // TOOLS=docs via stdio; docs avoids auto-inject noise.
+            const client = await ctx.createClientFn({ tools: ['docs'], useEnv: true });
             try {
                 const toolNames = getToolNames(await client.listTools());
-                expect(toolNames).toContain('get-actor-build');
+                expect(toolNames).toContain('search-apify-docs');
+                expect(toolNames).toContain('fetch-apify-docs');
                 expect(toolNames).not.toContain('call-actor');
                 expect(toolNames).not.toContain('get-actor-run');
             } finally {
@@ -453,7 +457,7 @@ export const registrationCases: Case[] = [
     {
         name: 'should not auto-inject storage and abort tools when no actor-touching tools are present',
         isDeploymentTest: false,
-        run: withClient({ tools: ['builds'] }, async (client) => {
+        run: withClient({ tools: ['docs'] }, async (client) => {
             const names = getToolNames(await client.listTools());
             for (const name of AUTO_INJECTED_TOOL_NAMES) expect(names).not.toContain(name);
             expect(names).not.toContain('get-actor-run');
@@ -540,18 +544,19 @@ export const registrationCases: Case[] = [
         }),
     },
     {
-        name: 'should not include get-actor-run when only builds tools are selected',
+        name: 'should not include get-actor-run when only docs tools are selected',
         isDeploymentTest: false,
-        run: withClient({ serverMode: 'apps', tools: ['builds'] }, async (client) => {
+        run: withClient({ serverMode: 'apps', tools: ['docs'] }, async (client) => {
             const tools = await client.listTools();
             const toolNames = getToolNames(tools);
 
             // No actor tools selected — get-actor-run and its widget must not appear
             expect(toolNames).not.toContain('get-actor-run');
             expect(toolNames).not.toContain('get-actor-run-widget');
-            // Builds tools should be present
-            expect(toolNames).toContain('get-actor-build');
-            // call-actor should NOT be present since only 'builds' was selected
+            // Docs tools should be present
+            expect(toolNames).toContain('search-apify-docs');
+            expect(toolNames).toContain('fetch-apify-docs');
+            // call-actor should NOT be present since only 'docs' was selected
             expect(toolNames).not.toContain('call-actor');
         }),
     },

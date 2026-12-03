@@ -70,17 +70,18 @@ describe('loadToolsFromInput explicit-empty semantics', () => {
         expect(tools).toHaveLength(0);
     });
 
-    it('does not pair widgets whose base tool was not selected (apps mode, tools: ["builds"])', async () => {
+    it('does not pair widgets whose base tool was not selected (apps mode, tools: ["docs"])', async () => {
         const tools = await loadToolsFromInput(
             {
-                tools: ['builds'],
+                tools: ['docs'],
             },
             apifyClient,
             'apps',
         );
 
         const toolNames = tools.map((tool) => tool.name);
-        expect(toolNames).toContain(HELPER_TOOLS.ACTOR_BUILD_GET);
+        expect(toolNames).toContain(HELPER_TOOLS.DOCS_SEARCH);
+        expect(toolNames).toContain(HELPER_TOOLS.DOCS_FETCH);
         // get-actor-run is not requested and not triggered by call-actor, so no widgets appear
         expect(toolNames).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET);
         expect(toolNames).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
@@ -147,7 +148,7 @@ describe('storage tool auto-injection', () => {
     });
 
     it('does not auto-inject storage or abort tools when no actor-touching tools are present', async () => {
-        const tools = await loadToolsFromInput({ tools: ['builds'] }, apifyClient);
+        const tools = await loadToolsFromInput({ tools: ['docs'] }, apifyClient);
         const toolNames = tools.map((t) => t.name);
 
         expect(toolNames).not.toContain(HELPER_TOOLS.ACTOR_CALL);
@@ -249,14 +250,14 @@ describe('selectors that match no category or tool', () => {
 
     describe.each(MODES)('in %s mode', (mode) => {
         it.each(OBJECT_KEY_SELECTORS)('adds no internal tools for %s', (selector) => {
-            const expected = getToolsForServerMode({ tools: ['builds'] }, [], mode).map((t) => t.name);
-            const toolNames = getToolsForServerMode({ tools: ['builds', selector] }, [], mode).map((t) => t.name);
+            const expected = getToolsForServerMode({ tools: ['docs'] }, [], mode).map((t) => t.name);
+            const toolNames = getToolsForServerMode({ tools: ['docs', selector] }, [], mode).map((t) => t.name);
             expect(toolNames).toEqual(expected);
         });
 
         it.each(OBJECT_KEY_SELECTORS)('resolves %s to the same tool names as another unknown selector', (selector) => {
-            const expected = resolveToolNamesFromInput({ tools: ['builds', 'my-scraper'] }, mode);
-            expect(resolveToolNamesFromInput({ tools: ['builds', selector] }, mode)).toEqual(expected);
+            const expected = resolveToolNamesFromInput({ tools: ['docs', 'my-scraper'] }, mode);
+            expect(resolveToolNamesFromInput({ tools: ['docs', selector] }, mode)).toEqual(expected);
         });
     });
 });

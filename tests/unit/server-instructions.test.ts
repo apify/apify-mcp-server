@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HELPER_TOOLS, RAG_WEB_BROWSER, RETIRED_SELECTOR_NAMES, WEB_FETCH } from '../../src/const.js';
+import { HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH } from '../../src/const.js';
 import { parseInputParamsFromUrl } from '../../src/mcp/utils.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import { ALL_TOOLS_PRESENT, SERVER_MODE } from '../../src/types.js';
@@ -442,11 +442,8 @@ describe('getServerInstructions()', () => {
 describe('Claude-connector tool surface (no call-actor)', () => {
     const listedUrl = `https://mcp.apify.com/?tools=${CLAUDE_CONNECTOR_TOOLS.join(',')}&client=claude`;
 
-    // Internal-tool subset of the fixture: Actor selectors (contain '/') resolve only with pre-fetched Actor tools,
-    // and retired names (the withdrawn docs tools) are dropped from the URL before selection.
-    const expectedInternalToolNames = CLAUDE_CONNECTOR_TOOLS.filter(
-        (tool) => !tool.includes('/') && !RETIRED_SELECTOR_NAMES.has(tool),
-    );
+    // Internal-tool subset of the fixture: Actor selectors (contain '/') resolve only with pre-fetched Actor tools.
+    const expectedInternalToolNames = CLAUDE_CONNECTOR_TOOLS.filter((tool) => !tool.includes('/'));
 
     const resolveToolNames = (url: string) =>
         getToolsForServerMode(parseInputParamsFromUrl(url), [], SERVER_MODE.APPS).map((tool) => tool.name);
