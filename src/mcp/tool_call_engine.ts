@@ -136,9 +136,10 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
 export type InvalidToolCall = {
     message: string;
     /**
-     * Set when the arguments fail the tool's input checks on a call that is not task-augmented. The MCP spec
-     * (2025-11-25, SEP-1303) classifies input-validation errors as tool execution errors, so the model can correct
-     * its arguments. A task-augmented call keeps the protocol error: the SDK accepts only a `CreateTaskResult` there.
+     * Set when the arguments fail the tool's input checks on a call that is not task-augmented. Both served MCP
+     * revisions (2025-11-25 since SEP-1303, and 2026-07-28) classify input-validation errors as tool execution errors,
+     * so the model can correct its arguments. A task-augmented call keeps the protocol error: the SDK accepts only a
+     * `CreateTaskResult` there.
      */
     isToolExecutionError?: boolean;
     toolStatus: ToolStatus;
