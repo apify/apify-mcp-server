@@ -1,3 +1,4 @@
+import type { InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
@@ -9,7 +10,6 @@ import {
     formatActorToStructuredCard,
 } from '../../src/utils/actor_card.js';
 import {
-    buildUnstableStoreSearchUrl,
     mapUnstableStoreItem,
     searchActorsViaUnstableEndpoint,
     type UnstableStoreItem,
@@ -92,16 +92,34 @@ const UNSTABLE_STORE_ITEM: UnstableStoreItem = {
     inputSchema: INPUT_SCHEMA,
 };
 
-/** A real apify-client, so its retries run, whose axios instance answers with the given responses in order. */
-const mockUnstableStoreClient = (...responses: { status: number; data: unknown }[]) => {
-    const apifyClient = new ApifyClient({ token: 'test-token', minDelayBetweenRetriesMillis: 1 });
-    const request = vi.spyOn(apifyClient.httpClient.axios, 'request');
-    for (const response of responses) request.mockResolvedValueOnce(response);
-    return { request, apifyClient };
+type StubResponse = { status: number; data: unknown };
+
+/**
+ * Requests of `apifyClient` stop at a stub adapter answering with `responses` in order, after the real interceptor
+ * chain, so the client's URL check runs. `sent` lists the dispatched configs.
+ */
+const stubAdapter = (apifyClient: ApifyClient, ...responses: StubResponse[]) => {
+    const sent: InternalAxiosRequestConfig[] = [];
+    apifyClient.httpClient.axios.defaults.adapter = async (config) => {
+        sent.push(config);
+        const { status, data } = responses[sent.length - 1];
+        return {
+            status,
+            statusText: '',
+            headers: { 'content-type': 'application/json' },
+            config,
+            data: Buffer.from(JSON.stringify(data)),
+        };
+    };
+    const requestedUrl = (call = 0) => new URL(apifyClient.httpClient.axios.getUri(sent[call]));
+    return { sent, requestedUrl };
 };
 
-const requestedUrl = (request: { mock: { calls: unknown[][] } }, call = 0) =>
-    new URL((request.mock.calls[call][0] as { url: string }).url);
+/** A real apify-client, so its retries and request interceptors run. */
+const mockUnstableStoreClient = (...responses: StubResponse[]) => {
+    const apifyClient = new ApifyClient({ token: 'test-token', minDelayBetweenRetriesMillis: 1 });
+    return { apifyClient, ...stubAdapter(apifyClient, ...responses) };
+};
 
 describe('the Actor card renders an /unstable/store item exactly like the /v2/store item', () => {
     // Both paths feed the same card builder, so the mapping is the only place they can diverge.
@@ -196,17 +214,22 @@ describe('free-form /unstable/store items', () => {
 });
 
 describe('the /unstable/store request', () => {
-    const API_BASE_URL = 'https://api.apify.com/v2';
+    const EMPTY_PAGE = { status: 200, data: { data: { items: [] } } };
 
     // The endpoint decides how many Actors it returns, so MCP sends no `limit` and no paging.
-    it('includes the input schemas and current pricing and sends the tracking, without limit or paging', () => {
-        const url = buildUnstableStoreSearchUrl(API_BASE_URL, {
+    it('sends the query in params, with the input schemas, current pricing and tracking, without limit or paging', async () => {
+        const { apifyClient, sent } = mockUnstableStoreClient(EMPTY_PAGE);
+
+        await searchActorsViaUnstableEndpoint({
             search: 'instagram',
+            apifyClient,
             tracking: { useCase: 'compare prices', traceId: 'trace-1' },
         });
 
-        expect(url.pathname).toBe('/unstable/store');
-        expect(Object.fromEntries(url.searchParams)).toEqual({
+        // `ApifyClient` rejects a URL holding a query outside `sendApifyApiRequest`.
+        expect(new URL(sent[0].url!).pathname).toBe('/unstable/store');
+        expect(sent[0].url).not.toContain('?');
+        expect(sent[0].params).toEqual({
             search: 'instagram',
             include: 'inputSchema,currentPricingInfo',
             _useCase: 'compare prices',
@@ -214,22 +237,22 @@ describe('the /unstable/store request', () => {
         });
     });
 
-    it('browses without a search when the keywords are empty', () => {
-        const url = buildUnstableStoreSearchUrl(API_BASE_URL, { search: '' });
+    it('browses without a search when the keywords are empty', async () => {
+        const { apifyClient, sent } = mockUnstableStoreClient(EMPTY_PAGE);
 
-        expect(url.searchParams.has('search')).toBe(false);
+        await searchActorsViaUnstableEndpoint({ search: '', apifyClient });
+
+        expect(sent[0].params).not.toHaveProperty('search');
     });
 
     // `/v2/store` goes to the client's `baseUrl`, which an explicit option sets over the env default.
     it("goes to the client's API host, like /v2/store", async () => {
         const apifyClient = new ApifyClient({ token: 'test-token', baseUrl: 'https://api.staging.example/proxy' });
-        const request = vi
-            .spyOn(apifyClient.httpClient.axios, 'request')
-            .mockResolvedValueOnce({ status: 200, data: { data: { items: [], count: 0, limit: 5 } } });
+        const { requestedUrl } = stubAdapter(apifyClient, EMPTY_PAGE);
 
         await searchActorsViaUnstableEndpoint({ search: 'instagram', apifyClient });
 
-        const url = requestedUrl(request);
+        const url = requestedUrl();
         expect(`${url.origin}${url.pathname}`).toBe('https://api.staging.example/proxy/unstable/store');
     });
 });
@@ -301,7 +324,7 @@ describe('searchAgentSafeActors data source', () => {
         vi.resetModules();
         // The flag is read once, when the module loads.
         const { searchAgentSafeActors: searchWithFlag } = await import('../../src/utils/actor_search.js');
-        const { request, apifyClient } = mockUnstableStoreClient({
+        const { requestedUrl, apifyClient } = mockUnstableStoreClient({
             status: 200,
             data: { data: { items: [UNSTABLE_STORE_ITEM], count: 1, limit: 5, recommId: 'recomm-1' } },
         });
@@ -316,9 +339,9 @@ describe('searchAgentSafeActors data source', () => {
         });
 
         expect(store).not.toHaveBeenCalled();
-        expect(requestedUrl(request).searchParams.has('limit')).toBe(false);
-        expect(requestedUrl(request).searchParams.has('offset')).toBe(false);
-        expect(requestedUrl(request).searchParams.get('_useCase')).toBe('compare prices');
+        expect(requestedUrl().searchParams.has('limit')).toBe(false);
+        expect(requestedUrl().searchParams.has('offset')).toBe(false);
+        expect(requestedUrl().searchParams.get('_useCase')).toBe('compare prices');
         expect(actors).toHaveLength(1);
     });
 });

@@ -64,18 +64,24 @@ export type UnstableStoreSearchOptions = {
     tracking?: ApifyClient['storeSearchTracking'];
 };
 
-/** `apiBaseUrl` is the client's `baseUrl` (`<origin>/v2`), so the request goes where `/v2/store` goes. */
-export function buildUnstableStoreSearchUrl(
+/**
+ * `apiBaseUrl` is the client's `baseUrl` (`<origin>/v2`), so the request goes where `/v2/store` goes. The query goes in
+ * `params`: `ApifyClient` rejects a URL with a query outside `sendApifyApiRequest`.
+ */
+export function buildUnstableStoreSearchRequest(
     apiBaseUrl: string,
     options: Omit<UnstableStoreSearchOptions, 'apifyClient'>,
-): URL {
-    const url = new URL(apiBaseUrl.replace(/\/v2$/, '/unstable/store'));
-    if (options.search) url.searchParams.set('search', options.search);
-    // Core reads Mongo only for what `include` asks for; without `currentPricingInfo` PPE Actors come without prices.
-    url.searchParams.set('include', 'inputSchema,currentPricingInfo');
-    if (options.tracking?.useCase) url.searchParams.set('_useCase', options.tracking.useCase);
-    if (options.tracking?.traceId) url.searchParams.set('_traceId', options.tracking.traceId);
-    return url;
+): { url: string; params: Record<string, string> } {
+    return {
+        url: apiBaseUrl.replace(/\/v2$/, '/unstable/store'),
+        params: {
+            ...(options.search && { search: options.search }),
+            // Core reads Mongo only for what `include` asks for; without `currentPricingInfo` PPE Actors come without prices.
+            include: 'inputSchema,currentPricingInfo',
+            ...(options.tracking?.useCase && { _useCase: options.tracking.useCase }),
+            ...(options.tracking?.traceId && { _traceId: options.tracking.traceId }),
+        },
+    };
 }
 
 /** `null`, a blank string, `[]` or `{}`: the card would show the label with nothing after it. */
@@ -132,7 +138,7 @@ export async function searchActorsViaUnstableEndpoint(options: UnstableStoreSear
     // `httpClient.call()` retries 429, 5xx and network errors, as `/v2/store` does through `store().list()`,
     // and throws the API error with its status, like `store().list()`.
     const response = await apifyClient.httpClient.call({
-        url: buildUnstableStoreSearchUrl(apifyClient.baseUrl, query).toString(),
+        ...buildUnstableStoreSearchRequest(apifyClient.baseUrl, query),
         method: 'GET',
     });
 
