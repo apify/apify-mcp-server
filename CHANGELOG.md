@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.23.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.2) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+- Stop serving the docs tools ([#1985](https://github.com/apify/apify-mcp-server/pull/1985)) ([4c3476d](https://github.com/apify/apify-mcp-server/commit/4c3476db2befdf17c11cbdfbc20b2ff8890edbff)) by [@jirispilka](https://github.com/jirispilka)
+
+
 ## [0.23.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.1) (2026-12-02)
 
 ### 🚀 Features
