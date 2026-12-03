@@ -160,10 +160,21 @@ describe('free-form /unstable/store items', () => {
     });
 
     it('shows a known field in a shape the card does not know as it comes, instead of rejecting the page', () => {
-        const mapped = mapUnstableStoreItem({ ...UNSTABLE_STORE_ITEM, stats: { users: { total: 5 } } });
+        const mapped = mapUnstableStoreItem({ ...UNSTABLE_STORE_ITEM, stats: { totalUsers: '145k' } });
 
         expect(formatActorToActorCard(mapped)).not.toContain('total users');
-        expect(formatActorToActorCard(mapped)).toContain('- **Stats:** {"users":{"total":5}}');
+        expect(formatActorToActorCard(mapped)).toContain('- **Stats:** {"totalUsers":"145k"}');
+    });
+
+    it('keeps the stats and rating lines when core adds a key to them', () => {
+        const mapped = mapUnstableStoreItem({
+            ...UNSTABLE_STORE_ITEM,
+            stats: { ...UNSTABLE_STORE_ITEM.stats, totalRuns: 9_000_000 },
+            rating: { ...UNSTABLE_STORE_ITEM.rating, histogram: [1, 2, 3, 4, 5] },
+        });
+
+        expect(mapped.extraFields).toBeUndefined();
+        expect(formatActorToActorCard(mapped)).toBe(formatActorToActorCard(mapUnstableStoreItem(UNSTABLE_STORE_ITEM)));
     });
 
     it('puts a multi-line value on one card line, so it cannot open its own markdown section', () => {

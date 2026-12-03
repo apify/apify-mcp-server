@@ -31,13 +31,8 @@ const knownStoreFieldSchemas = {
     description: z.string(),
     pictureUrl: z.string(),
     modifiedAt: z.iso.datetime(),
-    stats: z.strictObject({
-        totalUsers: z.number().optional(),
-        totalUsers30Days: z.number().optional(),
-        // Accepted so `stats` still parses; the card has no line for it.
-        bookmarkCount: z.number().optional(),
-    }),
-    rating: z.strictObject({ average: z.number().optional(), reviewCount: z.number().optional() }),
+    stats: z.object({ totalUsers: z.number().optional(), totalUsers30Days: z.number().optional() }),
+    rating: z.object({ average: z.number().optional(), reviewCount: z.number().optional() }),
     categories: z.array(z.string()),
     inputSchema: z.object({
         type: z.literal('object'),
