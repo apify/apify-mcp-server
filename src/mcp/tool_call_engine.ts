@@ -130,8 +130,8 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
 }
 
 /**
- * A pre-dispatch failure. The shell returns `message` as a tool result with `isError: true` when
- * `isToolExecutionError` is set, and as an InvalidParams protocol error otherwise.
+ * A pre-dispatch failure. The shell returns `message` as a tool result with `isError: true`, plus the report-problem
+ * sentence like any failed result, when `isToolExecutionError` is set, and as an InvalidParams protocol error otherwise.
  */
 export type InvalidToolCall = {
     message: string;

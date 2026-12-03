@@ -463,7 +463,12 @@ export class LegacyMcpServer {
                         ...prepared.logFields,
                     });
                     if (prepared.isToolExecutionError) {
-                        const result = { content: [{ type: 'text' as const, text: prepared.message }], isError: true };
+                        const result = withReportProblemNudge({
+                            result: { content: [{ type: 'text' as const, text: prepared.message }], isError: true },
+                            tools: this.host.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        });
                         toolResult = result;
                         return result;
                     }

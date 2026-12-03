@@ -29,6 +29,7 @@ import { TOOL_STATUS } from '../const.js';
 import type { createPromptService } from '../prompts/prompt_service.js';
 import type { createResourceService } from '../resources/resource_service.js';
 import { getServerInfo } from '../server_card.js';
+import { withReportProblemNudge } from '../tools/dev/report_problem.js';
 import type {
     ActorsMcpServerOptions,
     ActorStore,
@@ -252,7 +253,12 @@ class StatelessMcpServer {
                         ...prepared.logFields,
                     });
                     if (prepared.isToolExecutionError) {
-                        const result = { content: [{ type: 'text', text: prepared.message }], isError: true };
+                        const result = withReportProblemNudge({
+                            result: { content: [{ type: 'text', text: prepared.message }], isError: true },
+                            tools: snapshot.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        });
                         toolResult = result;
                         return this.projectResult(result, outputSchema);
                     }

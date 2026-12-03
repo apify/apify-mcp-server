@@ -325,6 +325,21 @@ describe('CallToolRequestSchema handler', () => {
             });
         });
 
+        it('appends the input-error report-problem sentence when report-problem is served', async () => {
+            await withServer(async (server) => {
+                silenceLogs();
+                const { tool } = makeStrictSchemaTool();
+                // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
+                server.upsertTools([tool, { ...reportProblem }]);
+                const result = await getRequestHandler(server, 'tools/call')(
+                    { method: 'tools/call', params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } } },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+                const texts = (result.content as { text: string }[]).map((c) => c.text);
+                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
+            });
+        });
+
         it('keeps an InvalidParams protocol error for a task-augmented call', async () => {
             // The SDK accepts only a CreateTaskResult for a task-augmented call.
             await withServer(async (server) => {
