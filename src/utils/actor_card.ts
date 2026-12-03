@@ -96,7 +96,7 @@ type ExtractedActorData = {
     pictureUrl?: string;
     description: string;
     pricingInfo: PricingInfo | null;
-    /** Only on Actor API objects, which carry `defaultRunOptions`; Store listings do not. */
+    /** Only when the caller resolved the run memory from the Actor and its build; Store listings have neither. */
     defaultMemory?: {
         memoryMbytes: number;
         startCharge?: ActorStartCharge;
@@ -123,7 +123,11 @@ type ExtractedActorData = {
  * Extracts all actor data into a normalized intermediate form.
  * Both formatActorToActorCard and formatActorToStructuredCard consume this.
  */
-function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptions): ExtractedActorData {
+function extractActorData(
+    actor: Actor | ActorStoreList,
+    options: ActorCardOptions,
+    defaultRunMemoryMbytes?: number,
+): ExtractedActorData {
     const actorFullName = `${actor.username}/${actor.name}`;
     const actorUrl = buildConsoleActorUrl(options.linkContext, actor.id) ?? `${APIFY_STORE_URL}/${actorFullName}`;
 
@@ -139,11 +143,10 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
         isDeprecated: false,
     };
 
-    const defaultMemoryMbytes = 'defaultRunOptions' in actor ? actor.defaultRunOptions?.memoryMbytes : undefined;
-    if (options.includePricing && defaultMemoryMbytes) {
+    if (options.includePricing && defaultRunMemoryMbytes) {
         data.defaultMemory = {
-            memoryMbytes: defaultMemoryMbytes,
-            startCharge: getActorStartCharge(data.pricingInfo, defaultMemoryMbytes, options.userTier ?? 'FREE'),
+            memoryMbytes: defaultRunMemoryMbytes,
+            startCharge: getActorStartCharge(data.pricingInfo, defaultRunMemoryMbytes, options.userTier ?? 'FREE'),
         };
     }
 
@@ -205,12 +208,14 @@ function formatDefaultMemoryLine({
 /**
  * Formats Actor details into a markdown Actor card.
  * Used in both default (text-only) and OpenAI (widget) modes as the LLM-facing text content.
+ * `defaultRunMemoryMbytes` comes from `getDefaultRunMemoryMbytes`; without it the card shows no run memory.
  */
 export function formatActorToActorCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): string {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
     const markdownLines = [
@@ -271,8 +276,9 @@ export function formatActorToActorCard(
 export function formatActorToStructuredCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): StructuredActorCard {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
     const pricing = options.simplifyPricingForUserTier

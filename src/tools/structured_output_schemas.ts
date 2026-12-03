@@ -186,12 +186,13 @@ export const actorInfoSchema = {
         pricing: pricingSchema,
         defaultMemoryMbytes: {
             type: 'number',
-            description: 'Memory in megabytes a run gets when none is set; returned by fetch-actor-details only',
+            description:
+                'Memory in megabytes the platform gives a run started without one; absent when the Actor computes it from the input. Returned by fetch-actor-details only',
         },
         startCostAtDefaultMemoryUsd: {
             type: 'number',
             description:
-                "Price in USD of the Actor Start events one run is charged at the default memory, for the user's tier",
+                "Price in USD of the Actor Start events one run is charged at the default memory, for the user's tier. Returned by fetch-actor-details only",
         },
         stats: statsSchema,
         rating: {

@@ -215,7 +215,7 @@ export function getCurrentPricingInfo(pricingInfos: PricingInfo[], now: Date): P
     return validPricingInfos[0] ?? null;
 }
 
-/** The platform event charged at every run start, once per GB of run memory and at least once. */
+/** The platform event charged at every run start, once per started GB of run memory. */
 const ACTOR_START_EVENT_NAME = 'apify-actor-start';
 const ACTOR_START_EVENT_MEMORY_MBYTES = 1024;
 
@@ -243,7 +243,7 @@ export function getActorStartCharge(
     if (typeof event.eventPriceUsd === 'number') priceUsd = event.eventPriceUsd;
     else if (hasTiers(tieredPrices)) priceUsd = resolveTier(tieredPrices, userTier).value.tieredEventPriceUsd;
     if (priceUsd === undefined) return undefined;
-    const eventCount = Math.max(1, Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES));
+    const eventCount = Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES);
     return { eventTitle: event.eventTitle, eventCount, totalPriceUsd: priceUsd * eventCount };
 }
 
