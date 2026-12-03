@@ -66,7 +66,7 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyToken, apifyClient, paymentProvider, loadedToolNames, loadedActorIds } = toolArgs;
+        const { args, apifyToken, apifyClient, loadedToolNames, loadedActorIds } = toolArgs;
         const parsed = searchActorsWidgetArgsSchema.parse(args);
         // Actor search and user-info fetch are independent; run in parallel to avoid a
         // sequential round-trip on cache miss.
@@ -76,7 +76,6 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
                 apifyClient,
                 limit: parsed.limit,
                 offset: parsed.offset,
-                paymentProvider,
                 useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
@@ -124,6 +123,8 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         if (callabilityCaveat) texts.push(callabilityCaveat);
 
         const widgetConfig = getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS);
+        // No JSON mirror of structuredContent here: the Actor list is for the widget UI, and the model gets
+        // only this short pointer.
         return respondOk(texts, {
             structuredContent,
             // Response-level meta; only returned in apps mode (this handler is apps-only).

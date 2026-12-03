@@ -10,6 +10,7 @@ import {
     TOOL_STATUS,
 } from '../../src/const.js';
 import { ActorLoadError } from '../../src/errors.js';
+import { REDACTION_PLACEHOLDER } from '../../src/resources/api_resources.js';
 import {
     buildCallActorDescription,
     buildCallActorErrorResponse,
@@ -27,6 +28,9 @@ vi.mock('../../src/tools/actors/actor_tools_factory.js', async () => {
 });
 
 const { getActorsAsTools } = await import('../../src/tools/actors/actor_tools_factory.js');
+
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
 
 describe('call_actor_common', () => {
     describe('buildCallActorDescription', () => {
@@ -173,13 +177,13 @@ describe('call_actor_common', () => {
             );
         });
 
-        it('forwards the standby payment error message verbatim as a user error', () => {
-            const error = ActorLoadError.standbyPaymentNotSupported('apify/rag-web-browser');
+        it('forwards the server-Actor-without-MCP error message verbatim as a user error', () => {
+            const error = ActorLoadError.serverActorWithoutMcpNotSupported('apify/web-fetch');
 
             const response = buildCallActorErrorResponse({
-                actorName: 'apify/rag-web-browser',
+                actorName: 'apify/web-fetch',
                 error,
-                actorId: 'actor-standby-payment',
+                actorId: 'actor-server-without-mcp',
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
             });
 
@@ -190,12 +194,12 @@ describe('call_actor_common', () => {
                     toolStatus: TOOL_STATUS.SOFT_FAIL,
                     failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
                     failureDetail: error.kind,
-                    actorId: 'actor-standby-payment',
+                    actorId: 'actor-server-without-mcp',
                 }),
             );
         });
 
-        // Only the two standby kinds take the user-error branch. LOAD_FAILED masks a backend fault,
+        // Only the server-Actor-without-MCP kind takes the user-error branch. LOAD_FAILED masks a backend fault,
         // so it must stay on the generic server-error path and keep its INTERNAL_ERROR telemetry.
         it('keeps a LOAD_FAILED Actor load failure on the generic server-error path', () => {
             const error = ActorLoadError.loadFailed('apify/rag-web-browser');
@@ -337,9 +341,47 @@ describe('call_actor_common', () => {
             );
         });
 
-        it('reports cannot-start-actor-runs as failureDetail for a run-limit error without a type', () => {
+        it('passes a usage-limit block through as a USAGE_LIMIT soft fail, without the "verify the Actor name" hint', () => {
+            const error = new ApifyApiError(
+                {
+                    data: {
+                        error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE },
+                    },
+                    status: 403,
+                } as AxiosResponse,
+                1,
+            );
+
+            const response = buildCallActorErrorResponse({
+                actorName: 'apify/instagram-scraper',
+                error,
+                actorId: 'actor-999',
+                loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
+            });
+
+            const allText = (response.content ?? []).map(textOf).join('\n');
+            expect(allText).toContain(USAGE_LIMIT_MESSAGE);
+            expect(allText).not.toContain('verify the Actor name');
+            expect(response.toolTelemetry).toEqual(
+                expect.objectContaining({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.USAGE_LIMIT,
+                    failureHttpStatus: 403,
+                    failureDetail: 'platform-feature-disabled',
+                    actorId: 'actor-999',
+                }),
+            );
+        });
+
+        it.each([
+            ['a run-limit error', 'Cannot start new Actor runs (cannot-start-actor-runs).'],
+            [
+                'a usage-limit block',
+                `Cannot start new Actor runs (cannot-start-actor-runs). Underlying error: ${USAGE_LIMIT_MESSAGE}`,
+            ],
+        ])('reports cannot-start-actor-runs as failureDetail for %s without a type', (_label, message) => {
             // The Standby controller's wrapper reaches us as a plain Error; only its message names the type.
-            const error = new Error('Cannot start new Actor runs (cannot-start-actor-runs).');
+            const error = new Error(message);
 
             const response = buildCallActorErrorResponse({
                 actorName: 'apify/instagram-scraper',
@@ -483,6 +525,22 @@ describe('call_actor_common', () => {
                 failureHttpStatus: 404,
                 failureDetail: "Actor 'apify/missing' was not found",
             });
+        });
+
+        // The name is whatever the caller sent, so one that is not an Actor ID or name can be a pasted secret.
+        it('redacts a name that is not an Actor ID or name in the not-found telemetry detail', async () => {
+            vi.mocked(getActorsAsTools).mockResolvedValue({ tools: [], errors: [] });
+
+            const resolution = await resolveAndValidateActor({
+                actorName: '--header "Authorization: Bearer secret-value"',
+                input: { query: 'x' },
+                toolArgs: stubToolArgs,
+            });
+
+            const { error } = resolution as { error: TextToolResult & { toolTelemetry?: unknown } };
+            expect(error.toolTelemetry).toEqual(
+                expect.objectContaining({ failureDetail: `Actor '${REDACTION_PLACEHOLDER}' was not found` }),
+            );
         });
 
         // Result text has no `hasTool`, so tools.mode_contract.test.ts cannot see it: it renders

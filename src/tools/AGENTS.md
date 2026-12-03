@@ -38,7 +38,12 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     can call in the publisher's schema; `webServerOperations` caches each operation with its required inputs, which
     the send tool lists after a 400/404/405/422, and `webServerCommaJoinedQueryParameters` the query parameters a
     list fills comma-joined, `explode: false`, per operation, looked up by the path as sent; absent when none
-    need joining; a list fills any other as a repeated parameter, and an empty list nothing),
+    need joining; a list fills any other as a repeated parameter, and an empty list nothing; an Actor's output
+    schema is the `fields` it declares for its default dataset, `getDeclaredDatasetItemsSchema`, never inferred
+    from runs: `fetch-actor-details` returns it on `output.outputSchema`, in full up to
+    `MAX_DATASET_ITEMS_SCHEMA_BYTES`, reduced to field names and types above that, and not at all when those are over
+    the limit too, and a direct Actor tool advertises its field names and types, `reduceToFieldNamesAndTypes`, as
+    `itemsSchema` in its `outputSchema`, which a run result does not repeat),
     `server_interface_schema.ts` (the operations a Server Actor's `webServerSchema` documents, in the
     `get-apify-api-details` shape through the API tools' `dereference`; no prose),
     `server_interface_details.ts` (the server-interface section of `fetch-actor-details`: the
@@ -70,7 +75,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     and replaces the not-runnable guidance),
     `actor_tool_contract.ts` (Actor-specific presentation policies plus direct-tool input restrictions
     and defaults, shared by schema generation, the call engine's denied-input check and execution;
-    generic calls skip direct-only restrictions and defaults), and
+    generic calls skip direct-only restrictions and defaults),
+    `python_sdk_run_origin_error.ts` (finds, in a failed run's log, the startup crash of Apify SDK for Python 2.3.0 to
+    3.4.1 on this server's run origin), and
     `actor_run_response.ts` —
     the one canonical run shape `call-actor` and `get-actor-run` share across sync, task
     and wait-timeout modes: storage IDs plus a `summary` (past) / `nextStep` (one primary
@@ -81,9 +88,12 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.
     `get-key-value-store-record` reads a record through `fetchRecordUnderCap` (`sendApifyApiRequest`), not
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
-    the tool returns a link, whatever the content type.
-  - `tasks/` — Actor task create/get/update plus publish/unpublish of the task's public
-    landing page (`task_helpers.ts` holds the shared task response shape and the publication call).
+    the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read
+    items through `fetchDatasetItemsUnderCap` the same way, not `listItems()`: a page over the limit is an
+    input error, and `get-dataset-items` adds the item count and a link to download the page.
+  - `tasks/` — Actor task create/get/update, run (`call-actor-task`, the `call-actor` run response for a
+    saved task), plus publish/unpublish of the task's public landing page (`task_helpers.ts` holds the
+    shared task response shape and the publication call).
   - `schedules/` — schedule create/get/update/delete for Actors and tasks; `schedule_helpers.ts`
     converts the flat action shape to the API shape and back, and reuses `getTaskByIdOrName` from
     `tasks/task_helpers.ts`.
@@ -129,7 +139,7 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     The one capped request (`sendApifyApiRequest`) and the detection of a body over `MAX_INLINE_BYTES`
     (`isMaxContentLengthAbort`) are in `../apify_client.ts`. The origin check (`isApifyApiUri`),
     the binary token mask (`maskSessionToken`), the secret redaction (`redactJsonSecrets`) and
-    `REDACTED` are the API resource's own, imported from `../resources/api_resources.ts`
+    `REDACTION_PLACEHOLDER` are the API resource's own, imported from `../resources/api_resources.ts`
     ([`../resources/AGENTS.md`](../resources/AGENTS.md#api-resources-api_resourcests)).
     A request failure is thrown as `toPlainError` (`../utils/logging.ts`), without the axios config.
     The details and call tools log their arguments through `redactApiCallArgs` (`redactArgs`): an
@@ -157,10 +167,12 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   It runs before AJV validation, so it must accept any shape, must not mutate the arguments, and must
   be an allowlist: the logged copy keeps the undeclared keys AJV strips only from the tool's copy.
   Actor input counts as a secret: `call-actor`, its widget, the task and schedule tools and `call-actor-mcp-tool`
-  log only its key names, each value as `REDACTED`, through `pickLoggedValues` and `maskLoggedInputs` in
+  log only its key names, each value as `REDACTION_PLACEHOLDER`, through `pickLoggedValues` and `maskLoggedInputs` in
   `../resources/api_resources.ts`.
   A direct Actor tool or a proxied Actor MCP tool has no `redactArgs`: `prepareToolCallContext`
-  (`../payments/helpers.ts`) logs its argument names only, each value as `REDACTED`.
+  (`../mcp/tool_call_context.ts`) logs its argument names only, each value as `REDACTION_PLACEHOLDER`.
+  For every other tool, `prepareToolCallContext` then overwrites a string `actor` in the logged copy, whatever
+  `redactArgs` returned, with `REDACTION_PLACEHOLDER` unless `isValidResourceId` accepts it.
 - Descriptions, result text, annotations and the tool set follow [TOOL_GUIDELINES.md](../../TOOL_GUIDELINES.md); the gating mechanics below implement its "name only what the session has" rule.
 
 **Storage tool description skeleton** (`storage/`, all 8 tools): lead sentence stating what the tool
@@ -189,10 +201,11 @@ gate: `InternalToolArgs.loadedToolNames`. A `nextStep` that names a sibling tool
 `resolveSiblingNextStep` in `storage/storage_helpers.ts`. Name a tool there only through that gate,
 or when it is the calling tool itself (the "call it again with the
 next offset" pagination hint); otherwise leave the cross-tool guidance to the gated description.
-An `AUTO_INJECTED_TOOLS` member is no exception — the injection is conditional on `call-actor`, an
-Actor tool, or `get-actor-run` being loaded, so a session that loaded only `abort-actor-run` gets
-none of them. The task and schedule tools name no tool, enforced by
-`tests/unit/tools.actor_task_crud.test.ts` and `tests/unit/tools.schedule_crud.test.ts`; result text
+An `AUTO_INJECTED_TOOLS` member is no exception — the injection is conditional on `call-actor`,
+`call-actor-task`, an Actor tool, or `get-actor-run` being loaded, so a session that loaded only
+`abort-actor-run` gets none of them. The task and schedule tools name no tool, enforced by
+`tests/unit/tools.actor_task_crud.test.ts` and `tests/unit/tools.schedule_crud.test.ts`, except that
+`call-actor-task` names the run tools it auto-injects, as `call-actor` does; result text
 elsewhere predates the gate, and `suggestTool` is the pattern to fix it with. Grep
 `HELPER_TOOLS` outside `buildDescription` for the current set rather than trusting a list here.
 
