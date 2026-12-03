@@ -61,10 +61,20 @@ jobs:
             changelog_commitish: ${{ steps.commit.outputs.commit_long_sha }}
 
         steps:
+            # The release GitHub App may bypass the org rule that requires pull requests on master,
+            # so the release commit is made with its token instead of the service account's.
+            -   name: Create release GitHub App token
+                id: app-token
+                uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+                with:
+                    app-id: '3056922' # The release GitHub App, as in apify-proxy
+                    private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+                    permission-contents: write
+
             -   name: Checkout repository
                 uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
                 with:
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
 
             # No Node/pnpm setup needed here — we only edit JSON files with jq,
             # which is preinstalled on GitHub-hosted runners.
@@ -95,4 +105,4 @@ jobs:
                 uses: apify/actions/signed-commit@v1.0.0
                 with:
                     message: "chore(release): Update changelog, package.json, manifest.json and server.json versions [skip ci]"
-                    github-token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    github-token: ${{ steps.app-token.outputs.token }}

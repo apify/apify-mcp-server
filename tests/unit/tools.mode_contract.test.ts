@@ -83,12 +83,6 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             expect(toolNames(appsCategories.actors)).toEqual(expected);
         });
 
-        it('has correct tools in docs category (both modes)', () => {
-            const expected = [HELPER_TOOLS.DOCS_SEARCH, HELPER_TOOLS.DOCS_FETCH];
-            expect(toolNames(defaultCategories.docs)).toEqual(expected);
-            expect(toolNames(appsCategories.docs)).toEqual(expected);
-        });
-
         it('has correct tools in runs category (both modes)', () => {
             const expected = [
                 HELPER_TOOLS.ACTOR_RUNS_GET,
@@ -120,6 +114,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
                 HELPER_TOOLS.ACTOR_TASK_CREATE,
                 HELPER_TOOLS.ACTOR_TASK_GET,
                 HELPER_TOOLS.ACTOR_TASK_UPDATE,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
                 HELPER_TOOLS.ACTOR_TASK_PUBLISH,
                 HELPER_TOOLS.ACTOR_TASK_UNPUBLISH,
             ];
@@ -357,10 +352,9 @@ describe('apps-mode widget pairing in getToolsForServerMode', () => {
         return getToolsForServerMode(input, [], mode).map((t) => t.name);
     }
 
-    it('tools: ["docs"] in apps mode includes no widget tools', () => {
-        const names = namesFor({ tools: ['docs'] }, SERVER_MODE.APPS);
-        expect(names).toContain(HELPER_TOOLS.DOCS_SEARCH);
-        expect(names).toContain(HELPER_TOOLS.DOCS_FETCH);
+    it('tools: ["builds"] in apps mode includes no widget tools', () => {
+        const names = namesFor({ tools: ['builds'] }, SERVER_MODE.APPS);
+        expect(names).toContain(HELPER_TOOLS.ACTOR_BUILD_GET);
         expect(names).not.toContain(HELPER_TOOLS.STORE_SEARCH_WIDGET);
         expect(names).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
     });
@@ -455,7 +449,7 @@ describe('apps-mode widget pairing in getToolsForServerMode', () => {
 
 describe('taskSupport contract across tool categories', () => {
     for (const mode of SERVER_MODES) {
-        it(`declares taskSupport only on call-actor in ${mode} mode, with an allowed value`, () => {
+        it(`declares taskSupport only on call-actor and call-actor-task in ${mode} mode, with an allowed value`, () => {
             const categories = getCategoryTools(mode);
             const toolsWithTaskSupport: { name: string; value: unknown }[] = [];
 
@@ -467,10 +461,13 @@ describe('taskSupport contract across tool categories', () => {
                 }
             }
 
-            // Only call-actor is expected to declare taskSupport among static internal tools.
+            // Only the run tools call-actor and call-actor-task declare taskSupport among static internal tools.
             // (Dynamically-created Actor tools from actor_tools_factory also declare it, but those
             // are not returned by getCategoryTools.)
-            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([HELPER_TOOLS.ACTOR_CALL]);
+            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
+            ]);
 
             for (const { value } of toolsWithTaskSupport) {
                 expect(ALLOWED_TASK_TOOL_EXECUTION_MODES).toContain(value);
@@ -550,7 +547,6 @@ describe('tool descriptions never name a tool absent from the session', () => {
 
     const sessions: { label: string; input: Input; actorTools: ToolEntry[] }[] = [
         { label: 'default (no selectors)', input: {}, actorTools: [actorToolStub] },
-        { label: "tools: ['docs']", input: { tools: ['docs'] }, actorTools: [] },
         { label: "tools: ['runs']", input: { tools: ['runs'] }, actorTools: [] },
         { label: "tools: ['storage']", input: { tools: ['storage'] }, actorTools: [] },
         { label: "tools: ['actors']", input: { tools: ['actors'] }, actorTools: [] },
@@ -574,13 +570,8 @@ describe('tool descriptions never name a tool absent from the session', () => {
             actorTools: [],
         },
         {
-            label: "tools: ['search-actors', 'fetch-apify-docs']",
-            input: { tools: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.DOCS_FETCH] },
-            actorTools: [],
-        },
-        {
-            label: "tools: ['docs', 'get-key-value-store-keys']",
-            input: { tools: ['docs', HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET] },
+            label: "tools: ['builds', 'get-key-value-store-keys']",
+            input: { tools: ['builds', HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET] },
             actorTools: [],
         },
         // Dedicated Actor tools with and without discovery tools and each other.

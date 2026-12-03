@@ -75,7 +75,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     and replaces the not-runnable guidance),
     `actor_tool_contract.ts` (Actor-specific presentation policies plus direct-tool input restrictions
     and defaults, shared by schema generation, the call engine's denied-input check and execution;
-    generic calls skip direct-only restrictions and defaults), and
+    generic calls skip direct-only restrictions and defaults),
+    `python_sdk_run_origin_error.ts` (finds, in a failed run's log, the startup crash of Apify SDK for Python 2.3.0 to
+    3.4.1 on this server's run origin), and
     `actor_run_response.ts` —
     the one canonical run shape `call-actor` and `get-actor-run` share across sync, task
     and wait-timeout modes: storage IDs plus a `summary` (past) / `nextStep` (one primary
@@ -86,9 +88,12 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.
     `get-key-value-store-record` reads a record through `fetchRecordUnderCap` (`sendApifyApiRequest`), not
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
-    the tool returns a link, whatever the content type.
-  - `tasks/` — Actor task create/get/update plus publish/unpublish of the task's public
-    landing page (`task_helpers.ts` holds the shared task response shape and the publication call).
+    the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read
+    items through `fetchDatasetItemsUnderCap` the same way, not `listItems()`: a page over the limit is an
+    input error, and `get-dataset-items` adds the item count and a link to download the page.
+  - `tasks/` — Actor task create/get/update, run (`call-actor-task`, the `call-actor` run response for a
+    saved task), plus publish/unpublish of the task's public landing page (`task_helpers.ts` holds the
+    shared task response shape and the publication call).
   - `schedules/` — schedule create/get/update/delete for Actors and tasks; `schedule_helpers.ts`
     converts the flat action shape to the API shape and back, and reuses `getTaskByIdOrName` from
     `tasks/task_helpers.ts`.
@@ -140,7 +145,7 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     The details and call tools log their arguments through `redactApiCallArgs` (`redactArgs`): an
     allowlist of path, method, query, and body, with the body and the `token`, `signature`, and
     `webhooks` query values redacted, and a query written into the path cut to `?[REDACTED]`.
-  - `docs/` — search and fetch Apify docs.
+  - `docs/` — search and fetch Apify docs. Not registered in any category and not served; selectors for them are retired.
   - `dev/` — the `report-problem` tool for reporting a problem with a tool or Actor.
   - `widgets/` — the `*-widget` tool variants (apps mode only).
   - `searchActorsBaseArgsSchema` has an optional `useCase` (Store search context). `withoutUseCaseField` in `utils/tools_loader.ts` removes it from the served schema; `ActorsMcpServer.composeToolsForClient` applies that for clients `isStoreUseCaseServable` does not allow. The call passes it to `searchAgentSafeActors`, which sanitizes it.
@@ -196,10 +201,11 @@ gate: `InternalToolArgs.loadedToolNames`. A `nextStep` that names a sibling tool
 `resolveSiblingNextStep` in `storage/storage_helpers.ts`. Name a tool there only through that gate,
 or when it is the calling tool itself (the "call it again with the
 next offset" pagination hint); otherwise leave the cross-tool guidance to the gated description.
-An `AUTO_INJECTED_TOOLS` member is no exception — the injection is conditional on `call-actor`, an
-Actor tool, or `get-actor-run` being loaded, so a session that loaded only `abort-actor-run` gets
-none of them. The task and schedule tools name no tool, enforced by
-`tests/unit/tools.actor_task_crud.test.ts` and `tests/unit/tools.schedule_crud.test.ts`; result text
+An `AUTO_INJECTED_TOOLS` member is no exception — the injection is conditional on `call-actor`,
+`call-actor-task`, an Actor tool, or `get-actor-run` being loaded, so a session that loaded only
+`abort-actor-run` gets none of them. The task and schedule tools name no tool, enforced by
+`tests/unit/tools.actor_task_crud.test.ts` and `tests/unit/tools.schedule_crud.test.ts`, except that
+`call-actor-task` names the run tools it auto-injects, as `call-actor` does; result text
 elsewhere predates the gate, and `suggestTool` is the pattern to fix it with. Grep
 `HELPER_TOOLS` outside `buildDescription` for the current set rather than trusting a list here.
 

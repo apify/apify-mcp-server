@@ -34,8 +34,6 @@ import { getActorBuild } from './builds/get_actor_build.js';
 import { getActorBuildList } from './builds/get_actor_build_list.js';
 import { getActorBuildLog } from './builds/get_actor_build_log.js';
 import { reportProblem } from './dev/report_problem.js';
-import { fetchApifyDocs } from './docs/fetch_apify_docs.js';
-import { searchApifyDocs } from './docs/search_apify_docs.js';
 import { abortActorRun } from './runs/abort_actor_run.js';
 import { getActorRun } from './runs/get_actor_run.js';
 import { getActorRunList } from './runs/get_actor_run_list.js';
@@ -52,6 +50,7 @@ import { getKeyValueStore } from './storage/get_key_value_store.js';
 import { getKeyValueStoreKeys } from './storage/get_key_value_store_keys.js';
 import { getKeyValueStoreList } from './storage/get_key_value_store_list.js';
 import { getKeyValueStoreRecord } from './storage/get_key_value_store_record.js';
+import { callActorTask } from './tasks/call_actor_task.js';
 import { createActorTask } from './tasks/create_actor_task.js';
 import { getActorTask } from './tasks/get_actor_task.js';
 import { publishActorTask } from './tasks/publish_actor_task.js';
@@ -77,7 +76,6 @@ export const toolCategories = {
         callActorMcpTool,
         sendServerActorRequest,
     ],
-    docs: [searchApifyDocs, fetchApifyDocs],
     runs: [getActorRun, getActorRunList, getActorRunLog, abortActorRun],
     storage: [
         getDataset,
@@ -89,7 +87,7 @@ export const toolCategories = {
         getDatasetList,
         getKeyValueStoreList,
     ],
-    tasks: [createActorTask, getActorTask, updateActorTask, publishActorTask, unpublishActorTask],
+    tasks: [createActorTask, getActorTask, updateActorTask, callActorTask, publishActorTask, unpublishActorTask],
     schedules: [createSchedule, getSchedule, updateSchedule, deleteSchedule],
     builds: [getActorBuild, getActorBuildLog, getActorBuildList, buildActor],
     versions: [getActorVersion, createActor, updateActorVersion, createActorVersion, deleteActorVersion],
@@ -113,7 +111,7 @@ export function getCategoryTools(_mode: SERVER_MODE = SERVER_MODE.DEFAULT): Tool
     return Object.fromEntries(CATEGORY_NAMES.map((name) => [name, [...toolCategories[name]]])) as ToolCategoryMap;
 }
 
-export const toolCategoriesEnabledByDefault: (typeof CATEGORY_NAMES)[number][] = ['actors', 'docs'];
+export const toolCategoriesEnabledByDefault: (typeof CATEGORY_NAMES)[number][] = ['actors'];
 
 /** Every widget, paired or not — for direct `?tools=` selection and internal-name classification in tools_loader.ts. */
 export const ALL_WIDGET_TOOLS: readonly ToolEntry[] = [

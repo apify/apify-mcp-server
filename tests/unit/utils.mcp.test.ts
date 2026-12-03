@@ -272,6 +272,22 @@ describe('getToolCallErrorUserText()', () => {
         expect(text).toContain(ACTOR_RUN_LIMIT_MESSAGE);
     });
 
+    it('passes a usage-limit block through without the 403 hint', () => {
+        const message =
+            "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+        const error = new ApifyApiError(
+            { data: { error: { type: 'platform-feature-disabled', message } }, status: 403 } as never,
+            1,
+        );
+        const accessHint = getHttpErrorHint(403);
+        expect(accessHint).toBeDefined();
+
+        const text = getToolCallErrorUserText('apify/instagram-scraper', error);
+
+        expect(text).toContain(message);
+        expect(text).not.toContain(accessHint);
+    });
+
     it('sources the 401 hint from getHttpErrorHint', () => {
         const error = Object.assign(new Error('Unauthorized'), { statusCode: 401 });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
