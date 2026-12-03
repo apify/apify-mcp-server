@@ -28,6 +28,7 @@ const ACTOR_FULL_NAME = 'apify/test-actor';
 
 type Spies = {
     startInput?: unknown;
+    startOptions?: unknown;
     waitForFinishOpts?: unknown;
 };
 
@@ -69,8 +70,9 @@ function buildStub(): { client: ActorExecutionParams['apifyClient']; spies: Spie
     let currentRun: ActorRun = startedRun;
     const client = mockApifyClient({
         actor: (_id: string) => ({
-            start: async (input: unknown) => {
+            start: async (input: unknown, options?: unknown) => {
                 spies.startInput = input;
+                spies.startOptions = options;
                 return startedRun;
             },
             get: async () => ({ id: 'actor-id-1', username: 'apify', name: 'test-actor' }),
@@ -186,6 +188,12 @@ describe('actorExecutor', () => {
             );
             await actorExecutor.executeActorTool(params);
             expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
+        });
+
+        it('starts the run without run options, so the platform picks the memory', async () => {
+            const { params, spies } = buildParams({ query: 'foo' });
+            await actorExecutor.executeActorTool(params);
+            expect(spies.startOptions).toBeUndefined();
         });
     });
 
