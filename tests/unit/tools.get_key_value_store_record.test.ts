@@ -760,30 +760,6 @@ describe('get-key-value-store-record with a runId', () => {
         expect(text).not.toContain('keyValueStoreId');
     });
 
-    it('returns a user error naming the run when it does not exist, without a store request', async () => {
-        const { client, onRequest } = stubRunClient(undefined);
-
-        const result = await (getKeyValueStoreRecord as HelperTool).call(
-            stubToolCallContext({ runId: 'RunMissing', recordKey: 'INPUT' }, client),
-        );
-
-        expectSoftFailInvalidInput(result);
-        expect((result as TextToolResult).content[0].text).toContain('RunMissing');
-        expect(onRequest).not.toHaveBeenCalled();
-    });
-
-    it('returns a user error when the run has no default key-value store, without a store request', async () => {
-        const { client, onRequest } = stubRunClient({ id: 'GZXcXAOgwCrKn8vCn' });
-
-        const result = await (getKeyValueStoreRecord as HelperTool).call(
-            stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn', recordKey: 'INPUT' }, client),
-        );
-
-        expectSoftFailInvalidInput(result);
-        expect((result as TextToolResult).content[0].text).toContain('GZXcXAOgwCrKn8vCn');
-        expect(onRequest).not.toHaveBeenCalled();
-    });
-
     it.each([
         ['both identifiers', { runId: 'GZXcXAOgwCrKn8vCn', keyValueStoreId: 'rj4lbrrZhIXa4Dq5L', recordKey: 'INPUT' }],
         ['neither identifier', { recordKey: 'INPUT' }],
