@@ -25,6 +25,7 @@ import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
+import { fetchRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -647,8 +648,17 @@ export function buildStatusSummaryNextStep(params: {
     datasetMetadataFetched?: boolean;
     /** Raw metadata `fields`: the hint needs the array indices that `dataset.fields` drops. */
     datasetFields?: string[];
+    /** Where the run was started, when the Actor's SDK rejected its origin (`fetchRejectedRunOriginLabel`). */
+    rejectedRunOriginLabel?: string;
 }): { summary: string; nextStep: string } {
-    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields } = params;
+    const {
+        run,
+        dataset,
+        keyValueStore,
+        datasetMetadataFetched = true,
+        datasetFields,
+        rejectedRunOriginLabel,
+    } = params;
     const { id: runId, status, statusMessage } = run;
     // The platform usually populates stats.runTimeSecs on terminal runs, but not always (e.g.
     // ABORTED before stats flushed). Fall back to `elapsedSecs(run)` so summaries don't render
@@ -686,6 +696,14 @@ export function buildStatusSummaryNextStep(params: {
                 datasetFields,
             );
         case 'FAILED':
+            if (rejectedRunOriginLabel) {
+                return {
+                    summary: `FAILED after ${runTimeSecs}s. The Actor uses an old Apify SDK for Python that fails on runs started from ${rejectedRunOriginLabel}.`,
+                    nextStep:
+                        `This Actor cannot run from ${rejectedRunOriginLabel} until its developer updates it to Apify SDK for Python 4 or later. ` +
+                        'A similar Actor from Apify Store may do the job instead.',
+                };
+            }
             return {
                 summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
                 nextStep:
@@ -955,7 +973,8 @@ export async function fetchActorRunData(params: {
     const kvIds = buildStorageAliasIds(run.storageIds?.keyValueStores, run.defaultKeyValueStoreId ?? undefined);
 
     let defaultDatasetFields: string[] | undefined;
-    const [datasets, keyValueStores] = await Promise.all([
+    const [rejectedRunOriginLabel, datasets, keyValueStores] = await Promise.all([
+        fetchRejectedRunOriginLabel({ client, run, abortSignal }),
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;
@@ -977,6 +996,7 @@ export async function fetchActorRunData(params: {
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
+        rejectedRunOriginLabel,
     });
 
     const defaultKv = keyValueStores?.default;

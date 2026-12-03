@@ -517,6 +517,21 @@ export type ReportedProblemTelemetryProperties = Pick<
     related_tools?: string[];
 };
 
+/** Properties of the `MCP Usage Limit Hit` event: the session context and the tool the usage limit blocked. */
+export type UsageLimitHitTelemetryProperties = Pick<
+    ToolCallTelemetryProperties,
+    | 'app'
+    | 'app_version'
+    | 'mcp_client_name'
+    | 'mcp_client_version'
+    | 'mcp_protocol_version'
+    | 'mcp_session_id'
+    | 'transport_type'
+    | 'mcp_url_client'
+    | 'tool_name'
+    | 'actor_name'
+>;
+
 export type AjvErrorDetails = Pick<
     ToolCallTelemetryProperties,
     | 'validation_keyword'
