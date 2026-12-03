@@ -169,8 +169,8 @@ describe('free-form /unstable/store items', () => {
     it('keeps the stats and rating lines when core adds a key to them', () => {
         const mapped = mapUnstableStoreItem({
             ...UNSTABLE_STORE_ITEM,
-            stats: { ...UNSTABLE_STORE_ITEM.stats, totalRuns: 9_000_000 },
-            rating: { ...UNSTABLE_STORE_ITEM.rating, histogram: [1, 2, 3, 4, 5] },
+            stats: { totalUsers: 145_000, totalUsers30Days: 12_400, totalRuns: 9_000_000 },
+            rating: { average: 4.37, reviewCount: 213, histogram: [1, 2, 3, 4, 5] },
         });
 
         expect(mapped.extraFields).toBeUndefined();
