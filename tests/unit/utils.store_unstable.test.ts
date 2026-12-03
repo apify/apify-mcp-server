@@ -213,14 +213,8 @@ describe('free-form /unstable/store items', () => {
         expect(structured.extraFields).toEqual({ description: { short: 'Scrape posts.' } });
     });
 
-    // An empty value would show as a label with nothing after it.
-    it.each([
-        { kind: 'null', value: null },
-        { kind: 'a blank string', value: '   ' },
-        { kind: 'an empty array', value: [] },
-        { kind: 'an empty object', value: {} },
-    ])('leaves out a field holding $kind', ({ value }) => {
-        expect(mapUnstableStoreItem({ ...UNSTABLE_STORE_ITEM, badge: value })).not.toHaveProperty('extraFields');
+    it('leaves out a field holding null', () => {
+        expect(mapUnstableStoreItem({ ...UNSTABLE_STORE_ITEM, badge: null })).not.toHaveProperty('extraFields');
     });
 });
 

@@ -79,19 +79,13 @@ export function buildUnstableStoreSearchRequest(
     };
 }
 
-/** `null`, a blank string, `[]` or `{}`: the card would show the label with nothing after it. */
-const isEmptyStoreValue = (value: unknown) =>
-    value === undefined ||
-    value === null ||
-    (typeof value === 'string' && value.trim() === '') ||
-    (typeof value === 'object' && Object.keys(value).length === 0);
-
-/** A field the endpoint omits or leaves empty stays absent, as on `/v2/store`, so the card renders both the same. */
+/** A field the endpoint omits or sends as `null` stays absent, as on `/v2/store`, so the card renders both the same. */
 export function mapUnstableStoreItem(item: UnstableStoreItem): ActorStoreList {
     const known: KnownStoreFields = {};
     const extraFields: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(item)) {
-        if (BASE_STORE_FIELDS.has(key) || isEmptyStoreValue(value)) continue;
+        // Core owns empty values; only `null` is absent, so it never prints as "null".
+        if (BASE_STORE_FIELDS.has(key) || value === null || value === undefined) continue;
         const parsed = isKnownStoreField(key) ? knownStoreFieldSchemas[key].safeParse(value) : undefined;
         if (parsed?.success) {
             Object.assign(known, { [key]: parsed.data });
