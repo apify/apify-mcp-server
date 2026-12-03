@@ -121,7 +121,7 @@ Returns list of Actor cards with the following info:
 - **Developed by:** Username linked to profile, marked (Apify) or (community)
 - **Categories:** Formatted or "Uncategorized"
 - **Last modified:** Date (if available)
-- **Input fields:** Inline list of input field names and types (e.g. \`url: string, maxResults?: number\`); \`?\` marks optional fields, \`... (+N more)\` marks a truncated list`;
+${IS_UNSTABLE_STORE_SEARCH_ENABLED ? '- **Other Store data:** Further lines as `**Label:** value`, when available\n' : ''}- **Input fields:** Inline list of input field names and types (e.g. \`url: string, maxResults?: number\`); \`?\` marks optional fields, \`... (+N more)\` marks a truncated list`;
 }
 
 export type SearchActorsResult = {
