@@ -68,6 +68,7 @@ export const HELPER_TOOLS = {
     ACTOR_RUNS_GET_WIDGET: 'get-actor-run-widget',
     ACTOR_RUNS_LOG: 'get-actor-run-log',
     ACTOR_RUN_LIST_GET: 'get-actor-run-list',
+    ACTOR_TASK_CALL: 'call-actor-task',
     ACTOR_TASK_GET: 'get-actor-task',
     ACTOR_TASK_CREATE: 'create-actor-task',
     ACTOR_TASK_UPDATE: 'update-actor-task',
@@ -284,10 +285,15 @@ export const TOOL_STATUS = {
     SOFT_FAIL: 'SOFT_FAIL',
 } as const;
 
+/**
+ * `USAGE_LIMIT` also counts unpaid invoices and missing plan features when the API error keeps its type.
+ * Through Actor Standby only the monthly limit is detected.
+ */
 export const FAILURE_CATEGORY = {
     INVALID_INPUT: 'INVALID_INPUT',
     AUTH: 'AUTH',
     PERMISSION_APPROVAL_REQUIRED: 'PERMISSION_APPROVAL_REQUIRED',
+    USAGE_LIMIT: 'USAGE_LIMIT',
     INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 
@@ -298,6 +304,8 @@ export const APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS = 'cannot-start-actor-runs
 export const APIFY_ERROR_TYPE_CONCURRENT_RUNS_LIMIT_EXCEEDED = 'concurrent-runs-limit-exceeded';
 export const APIFY_ERROR_TYPE_CANNOT_PUBLISH_ACTOR_TASK = 'cannot-publish-actor-task';
 export const APIFY_ERROR_TYPE_INVALID_INPUT = 'invalid-input';
+export const APIFY_ERROR_TYPE_PLATFORM_FEATURE_DISABLED = 'platform-feature-disabled';
+export const APIFY_ERROR_TYPE_ACTOR_DISABLED = 'actor-disabled';
 export const APIFY_ERROR_TYPE_ACTOR_NAME_NOT_UNIQUE = 'actor-name-not-unique';
 export const APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS = 'version-already-exists';
 export const APIFY_ERROR_TYPE_TOO_FEW_VERSIONS = 'too-few-versions';

@@ -4,7 +4,7 @@ import { DOCS_SOURCES, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
-import { searchDocsBySourceCached } from '../../utils/apify_docs.js';
+import { searchDocsBySource } from '../../utils/apify_docs.js';
 import { respondOk } from '../../utils/mcp.js';
 import { searchApifyDocsToolOutputSchema } from '../structured_output_schemas.js';
 
@@ -96,7 +96,7 @@ export const searchApifyDocs: ToolEntry = Object.freeze({
         const parsed = searchApifyDocsToolArgsSchema.parse(args);
 
         const query = parsed.query.trim();
-        const resultsRaw = await searchDocsBySourceCached(parsed.docSource, query);
+        const resultsRaw = await searchDocsBySource(parsed.docSource, query);
 
         const results = resultsRaw.slice(parsed.offset, parsed.offset + parsed.limit);
 
@@ -110,7 +110,7 @@ You can also try using more specific or alternative keywords related to your sea
                 count: 0,
                 instructions,
             };
-            return respondOk(instructions, { structuredContent });
+            return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
         }
 
         const instructions = `You can use the Apify docs fetch tool to retrieve the full content of a document by its URL. ${PLATFORM_DOCS_PREFERENCE}`;
@@ -136,6 +136,6 @@ ${results
             instructions,
         };
         // We put the instructions at the end so that they are more likely to be acknowledged by the LLM
-        return respondOk([textResult, instructions], { structuredContent });
+        return respondOk([JSON.stringify(structuredContent), textResult, instructions], { structuredContent });
     },
 } as const);

@@ -2,8 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.22.1 - **not yet released**
+## [0.23.3](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.3) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+- Serve the docs tools again with checked redirects ([#1990](https://github.com/apify/apify-mcp-server/pull/1990)) ([135cf35](https://github.com/apify/apify-mcp-server/commit/135cf35753eba9da7eef42079eec64589daf514c)) by [@MQ37](https://github.com/MQ37)
+- Limit docs page size and fetch time ([#1992](https://github.com/apify/apify-mcp-server/pull/1992)) ([73b5ccf](https://github.com/apify/apify-mcp-server/commit/73b5ccf49a2474d4dee55f3a54b5183168882c6e)) by [@jirispilka](https://github.com/jirispilka)
+- Stop caching docs pages and docs search results ([#1993](https://github.com/apify/apify-mcp-server/pull/1993)) ([a3ef615](https://github.com/apify/apify-mcp-server/commit/a3ef615bd4d5d6b27af355f40ea600e9a213da2a)) by [@MQ37](https://github.com/MQ37)
+
+
+## [0.23.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.2) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+- Stop serving the docs tools ([#1985](https://github.com/apify/apify-mcp-server/pull/1985)) ([4c3476d](https://github.com/apify/apify-mcp-server/commit/4c3476db2befdf17c11cbdfbc20b2ff8890edbff)) by [@jirispilka](https://github.com/jirispilka)
+
+
+## [0.23.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.1) (2026-12-02)
+
+### 🚀 Features
+
+- Add call-actor-task tool ([#1865](https://github.com/apify/apify-mcp-server/pull/1865)) ([2faf8e3](https://github.com/apify/apify-mcp-server/commit/2faf8e3fa93c021252dbff1f8c58fe5dd761cebf)) by [@jirispilka](https://github.com/jirispilka), closes [#1860](https://github.com/apify/apify-mcp-server/issues/1860), [#1861](https://github.com/apify/apify-mcp-server/issues/1861)
+
+### 🐛 Bug Fixes
+
+- Pass usage-limit errors through without misleading hints ([#1955](https://github.com/apify/apify-mcp-server/pull/1955)) ([6f8ef97](https://github.com/apify/apify-mcp-server/commit/6f8ef971d63db7c56f4585de0acd1f4ba8b39bcc)) by [@Janjiran](https://github.com/Janjiran)
+- Limit the bytes the dataset tools read per call ([#1930](https://github.com/apify/apify-mcp-server/pull/1930)) ([a85a26f](https://github.com/apify/apify-mcp-server/commit/a85a26f047cac3c78f4734ac0d6fa6fb4e1ade90)) by [@RobertCrupa](https://github.com/RobertCrupa)
+- Explain runs that fail on an old Python SDK ([#1969](https://github.com/apify/apify-mcp-server/pull/1969)) ([dbc6cef](https://github.com/apify/apify-mcp-server/commit/dbc6cefcca743f47e02191aa75c5dc6aa0563dac)) by [@vojtechj-apify](https://github.com/vojtechj-apify), closes [#1968](https://github.com/apify/apify-mcp-server/issues/1968)
+
+
+## [0.23.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.0) (2026-11-24)
 
 ### 🚀 Features
 
@@ -13,9 +41,9 @@ All notable changes to this project will be documented in this file.
 ### 🐛 Bug Fixes
 
 - Run the eval agent with MCP tools only ([#1939](https://github.com/apify/apify-mcp-server/pull/1939)) ([4a66955](https://github.com/apify/apify-mcp-server/commit/4a66955cd9538b09a535ffa2ec033b4c27548345)) by [@jirispilka](https://github.com/jirispilka), closes [#33163](https://github.com/apify/apify-mcp-server/issues/33163)
+- Sanitize Actor names in telemetry and log output ([#1944](https://github.com/apify/apify-mcp-server/pull/1944)) ([3638c80](https://github.com/apify/apify-mcp-server/commit/3638c80f13444a18bea208dff2622592ffed7372)) by [@jirispilka](https://github.com/jirispilka), closes [#353](https://github.com/apify/apify-mcp-server/issues/353)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.22.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.22.0) (2026-11-20)
 
 ### 🚀 Features

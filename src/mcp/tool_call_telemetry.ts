@@ -1,8 +1,13 @@
 import log from '@apify/log';
 
 import { ApifyClient } from '../apify_client.js';
-import { HELPER_TOOLS, TOOL_STATUS } from '../const.js';
-import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../telemetry.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../const.js';
+import {
+    buildReportedProblemProperties,
+    trackReportedProblem,
+    trackToolCall,
+    trackUsageLimitHit,
+} from '../telemetry.js';
 import type {
     CallDiagnostics,
     PlatformUrls,
@@ -137,6 +142,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
                 params.telemetryEnv,
                 buildReportedProblemProperties(finalizedTelemetryData, params.args),
             );
+        }
+
+        if (finalizedTelemetryData.failure_category === FAILURE_CATEGORY.USAGE_LIMIT) {
+            trackUsageLimitHit(params.userId, params.telemetryEnv, finalizedTelemetryData);
         }
     }
 }

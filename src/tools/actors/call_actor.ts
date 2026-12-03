@@ -22,7 +22,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -30,6 +30,7 @@ import {
     isActorRunLimitError,
     isMemoryQuotaError,
     isPermissionApprovalError,
+    isUsageLimitError,
 } from '../../utils/apify_errors.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
@@ -144,7 +145,7 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
             : []),
     ].join('\n');
     const sections: string[] = [
-        'Call any Actor from the Apify Store.',
+        "Start a batch run of an Actor with an input. Results go to the run's dataset.",
         workflowSection,
         `An MCP server Actor with no input schema is not run here${hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL) ? `; ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} calls its MCP tools` : ''}.`,
         ...(hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST) ? [buildCallActorServerActorSection(ctx)] : []),
@@ -238,6 +239,14 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         mcpSessionId,
         failureCategory: classifyFailureCategory(error),
     });
+
+    if (isUsageLimitError(error)) {
+        return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
+            error,
+            detail: getApifyErrorType(error) ?? APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+            actorId,
+        });
+    }
 
     if (isMemoryQuotaError(error)) {
         // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
@@ -432,6 +441,7 @@ export async function resolveAndValidateActor(params: {
         };
     }
 
+    const inputSnapshot = snapshotInput(input);
     if (!actor.ajvValidate(input)) {
         const { errors } = actor.ajvValidate;
         const ajvDetails = extractAjvErrorDetails(errors ?? null);
@@ -460,6 +470,14 @@ export async function resolveAndValidateActor(params: {
                 ajvErrorDetails: ajvDetails,
             }),
         };
+    }
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
+        log.info('Actor input coerced by validation', {
+            actorName,
+            coercedFields,
+            mcpSessionId: toolArgs.mcpSessionId,
+        });
     }
 
     return { actor };

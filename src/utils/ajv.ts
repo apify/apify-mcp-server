@@ -1,6 +1,8 @@
 import type { Options, ValidateFunction } from 'ajv';
 import Ajv from 'ajv';
 
+import { sanitizeMezmoMessage } from './logging.js';
+
 /**
  * Ajv with the server's validation policy. One instance per compile, never shared: Ajv caches every compiled
  * schema in a Map that is never evicted.
@@ -60,12 +62,42 @@ export function fixZodSchemaRequired(schema: Record<string, unknown>): Record<st
  * Compiles a JSON schema with AJV, automatically cleaning the $schema property
  * and fixing the required array.
  *
- * **Unknown properties are silently stripped** by the AJV `removeAdditional: true` option
- * (set in `createAjv`). MCP / LLM clients regularly send extra top-level keys
- * (client metadata, duplicated hints, transport leftovers) that would otherwise cause validation
- * failures. Stripping them is safer than allowing them through with `additionalProperties: true`,
- * because no downstream code should rely on undeclared properties.
+ * **Unknown properties are silently stripped where the schema sets `additionalProperties: false`**,
+ * by the AJV `removeAdditional: true` option (set in `createAjv`); a schema that omits the keyword keeps
+ * them. MCP / LLM clients regularly send extra top-level keys (client metadata, duplicated hints,
+ * transport leftovers) that would otherwise fail validation against such a schema.
  */
 export function compileSchema(schema: Record<string, unknown>): ValidateFunction {
     return createAjv().compile(fixZodSchemaRequired(schema));
+}
+
+const MAX_SNAPSHOT_FIELDS = 50;
+
+/** Ajv mutates input in place. Keep the original top-level types so logging never needs to copy nested values. */
+export function snapshotInput(input: Record<string, unknown>): Map<string, string> | undefined {
+    const types = new Map<string, string>();
+    for (const key in input) {
+        if (!Object.hasOwn(input, key)) continue;
+        if (types.size === MAX_SNAPSHOT_FIELDS) return undefined;
+        types.set(key, getJsonTypeName(input[key]));
+    }
+    return types;
+}
+
+export function formatCoercedFields(before: Map<string, string> | undefined, after: Record<string, unknown>): string {
+    if (!before) return '';
+    const fields: string[] = [];
+    for (const [key, originalType] of before) {
+        if (!Object.hasOwn(after, key)) continue;
+        const currentType = getJsonTypeName(after[key]);
+        if (currentType !== originalType) fields.push(`${key}:${originalType}>${currentType}`);
+        if (fields.length === 20) break;
+    }
+    return sanitizeMezmoMessage(fields.join(',').slice(0, 200)).slice(0, 200);
+}
+
+/** The JSON type of `value`, named as AJV names types. */
+export function getJsonTypeName(value: unknown): string {
+    if (value === null) return 'null';
+    return Array.isArray(value) ? 'array' : typeof value;
 }
