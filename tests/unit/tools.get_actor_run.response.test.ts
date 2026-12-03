@@ -7,7 +7,8 @@ import {
     buildStartRunResponse,
     buildStartRunWidgetResponse,
     buildStatusSummaryNextStep,
-    collapseArrayIndices,
+    collapseArrayPaths,
+    fieldsProjectionHint,
     type RunDataset,
     type RunKeyValueStore,
     type RunResponse,
@@ -28,8 +29,8 @@ vi.mock('../../src/utils/userid_cache.js', () => ({
  * Default mode `get-actor-run` returns: runId, actorId, status, storages, summary, nextStep
  * — with no inlined dataset items or KV record bodies, except RAG Web Browser's reserved `TIP` key.
  * Tests cover shape invariants and the branching status templates (SUCCEEDED, TIMED-OUT).
- * Pure-template states (READY, RUNNING, TIMING-OUT, ABORTING, FAILED, ABORTED) are intentionally
- * not asserted here — see the comment above `describe('buildStatusTemplate', ...)` below.
+ * Pure-template states are asserted only where a rule applies (FAILED and ABORTED only for their
+ * nextStep) — see the comment above `describe('buildStatusTemplate', ...)` below.
  */
 
 const ACTOR = { username: 'apify', name: 'rag-web-browser' };
@@ -129,6 +130,40 @@ describe('get-actor-run default response', () => {
             usageUsd: { ACTOR_COMPUTE_UNITS: 0.0001 },
         });
     });
+
+    it.each([
+        [
+            'SUCCEEDED',
+            { defaultDatasetId: undefined },
+            'Inspect statusMessage and stats in this response. If the user wants another attempt, adjust the input before retrying.',
+        ],
+        [
+            'FAILED',
+            { exitCode: 1 },
+            'Diagnose using statusMessage and exitCode in this response. If the user wants another attempt, fix the cause before retrying.',
+        ],
+        [
+            'ABORTED',
+            {},
+            "Items written before the abort, if any, remain in the run's default dataset (datasetId=dataset-xyz). Retry only if the user wants another run.",
+        ],
+    ])(
+        'returns a nextStep that leaves a retry to the user for %s without dataset items',
+        async (status, overrides, nextStep) => {
+            const run = mockSucceededRun({ status, ...overrides });
+            const result = await (getActorRun as HelperTool).call(
+                stubToolCallContext(
+                    { runId: 'run-1', waitSecs: 0 },
+                    stubClient({ run, dataset: mockDataset({ itemCount: 0 }) }),
+                ),
+            );
+
+            const { structuredContent, content } = result as TextToolResult & { structuredContent: RunResponse };
+            expect(structuredContent.nextStep).toBe(nextStep);
+            expect(content[1].text).toContain(nextStep);
+            expect(content[1].text).toContain('the user wants');
+        },
+    );
 
     it('surfaces dataset inflatedBytes from stats in structuredContent', async () => {
         // The single-dataset GET does not return `inflatedBytes` (only the dataset-list endpoint does);
@@ -426,12 +461,12 @@ describe('get-actor-run default response', () => {
         expect(structuredContent.storages.datasets?.default.itemCount).toBeUndefined();
         expect(structuredContent.storages.datasets?.default.fields).toBeUndefined();
 
-        // nextStep points at get-dataset-items, not the "no output / re-run" branch.
+        // nextStep points at get-dataset-items, not the "no output" branch.
         expect(structuredContent.nextStep).toContain('get-dataset-items');
         expect(structuredContent.nextStep).toContain('datasetId=dataset-xyz');
-        // Narrative (content[1]) avoids the "re-run" branch wording.
+        // Narrative (content[1]) avoids the "no output" branch wording.
         expect(content[1].text).not.toContain('No dataset items and no key-value records were found');
-        expect(content[1].text).not.toMatch(/re-run/i);
+        expect(content[1].text).not.toContain('No dataset items found');
     });
 
     it('degrades gracefully when KV listKeys fails: keeps dataset, omits KV', async () => {
@@ -809,6 +844,37 @@ describe('get-actor-run default response', () => {
         expect(content[1].text).toContain(`Use a different Actor.\n\`\`\`\n${ACTOR_TIP_CAVEAT}`);
     });
 
+    it.each([
+        {
+            loaded: 'call-actor-widget',
+            context: { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET] },
+        },
+        {
+            loaded: "the recommended Actor's own tool",
+            context: { loadedToolNames: [HELPER_TOOLS.ACTOR_RUNS_GET], loadedActorIds: ['shu8hvrXbJbY3Eb9W'] },
+        },
+    ])('omits the callability caveat when $loaded is loaded', async ({ context }) => {
+        const { client } = makeKvStoreClient({
+            displayedKeys: [{ key: 'TIP' }],
+            tipRecordValue: {
+                message: 'Use a different Actor.',
+                level: 'info',
+                recommendedActorId: 'shu8hvrXbJbY3Eb9W',
+            },
+        });
+
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, makeRunClient(client), context),
+        );
+        const { content, structuredContent } = result as {
+            content: { type: string; text: string }[];
+            structuredContent: RunResponse;
+        };
+
+        expect(structuredContent.tip).not.toHaveProperty('caveat');
+        expect(content[1].text).not.toContain(ACTOR_TIP_CAVEAT);
+    });
+
     it('renders the tip in a fenced code block in the text response', async () => {
         const { client } = makeKvStoreClient({
             displayedKeys: [{ key: 'TIP' }],
@@ -1081,26 +1147,29 @@ function makeRun(status: string, statusMessage?: string, runTimeSecs = 10) {
 }
 
 const datasetWithItems: RunDataset = { id: 'ds-1', itemCount: 47, fields: ['metadata.url', 'markdown'] };
+const DATASET_FIELDS = ['metadata/url', 'markdown'];
 const datasetEmpty: RunDataset = { id: 'ds-1', itemCount: 0, fields: [] };
 const kvWithRecords: RunKeyValueStore = { id: 'kv-1', keys: ['result-a', 'result-b'], keyCount: 2 };
 
 /**
  * Tests below cover real branching in buildSucceededSummaryNextStep / buildTimedOutSummaryNextStep
  * (3 branches each) and the dataset-vs-KV priority + truncation-labelling rules. Pure template
- * re-statements (READY/RUNNING/TIMING-OUT/ABORTING/FAILED/ABORTED) are deliberately not tested
- * here — they would just spell-check the format string and would change in lockstep with any
- * wording tweak. Default-mode integration coverage exercises the dispatch path.
+ * re-statements (READY/RUNNING/TIMING-OUT/ABORTING) are deliberately not tested here — they would
+ * just spell-check the format string and would change in lockstep with any wording tweak. FAILED
+ * and ABORTED are pinned because their nextStep must not ask for a new run (#1559). Default-mode
+ * integration coverage exercises the dispatch path.
  */
 describe('buildStatusTemplate', () => {
     it('SUCCEEDED with dataset items routes to dataset-items nextStep', () => {
         const t = buildStatusSummaryNextStep({
             run: makeRun('SUCCEEDED'),
             dataset: datasetWithItems,
+            datasetFields: DATASET_FIELDS,
         });
         expect(t.summary).toContain('47 items; 2 fields available');
         expect(t.nextStep).toContain('get-dataset-items');
         expect(t.nextStep).toContain('datasetId=ds-1');
-        expect(t.nextStep).toContain('metadata.url, markdown');
+        expect(t.nextStep).toContain('Each listed field path works in fields="..."');
     });
 
     it('SUCCEEDED dataset nextStep uses DEFAULT_DATASET_ITEMS_LIMIT as example limit', () => {
@@ -1137,7 +1206,7 @@ describe('buildStatusTemplate', () => {
         const dataset: RunDataset = { id: 'ds-1', itemCount: 5, fields: [] };
         const t = buildStatusSummaryNextStep({ run: makeRun('SUCCEEDED'), dataset });
         expect(t.nextStep).toContain('get-dataset-items');
-        expect(t.nextStep).not.toContain('Available fields');
+        expect(t.nextStep).not.toContain('fields="..."');
         expect(t.nextStep).not.toContain('—');
     });
 
@@ -1163,7 +1232,31 @@ describe('buildStatusTemplate', () => {
         const t = buildStatusSummaryNextStep({ run: makeRun('SUCCEEDED') });
         expect(t.summary).toContain('No dataset items found');
         expect(t.summary).not.toContain('Key-value store');
-        expect(t.nextStep).toContain('re-run');
+        expect(t.nextStep).toBe(
+            'Inspect statusMessage and stats in this response. If the user wants another attempt, adjust the input before retrying.',
+        );
+    });
+
+    it.each([
+        [
+            'FAILED',
+            'Diagnose using statusMessage and exitCode in this response. If the user wants another attempt, fix the cause before retrying.',
+        ],
+        [
+            'ABORTED',
+            "Items written before the abort, if any, remain in the run's default dataset (datasetId=ds-1). Retry only if the user wants another run.",
+        ],
+    ])('%s nextStep leaves a retry to the user and names no tool', (status, expected) => {
+        const t = buildStatusSummaryNextStep({ run: makeRun(status), dataset: datasetWithItems });
+        expect(t.nextStep).toBe(expected);
+        expect(t.nextStep).toContain('the user wants');
+    });
+
+    it('ABORTED nextStep without a dataset gives no datasetId', () => {
+        const t = buildStatusSummaryNextStep({ run: makeRun('ABORTED') });
+        expect(t.nextStep).toBe(
+            "Items written before the abort, if any, remain in the run's default dataset. Retry only if the user wants another run.",
+        );
     });
 
     it('SUCCEEDED with both dataset items and KV records picks dataset for nextStep, mentions both in summary', () => {
@@ -1229,12 +1322,14 @@ describe('buildStatusTemplate', () => {
         expect(t.summary).not.toContain('at least 50 keys');
     });
 
-    it('TIMED-OUT with dataset routes to partial-output nextStep', () => {
+    it('TIMED-OUT with dataset routes to partial-output nextStep with the fields hint', () => {
         const t = buildStatusSummaryNextStep({
             run: makeRun('TIMED-OUT'),
             dataset: datasetWithItems,
+            datasetFields: DATASET_FIELDS,
         });
         expect(t.nextStep).toContain('partial output (47 items written)');
+        expect(t.nextStep).toContain('Each listed field path works in fields="..."');
     });
 
     it('TIMED-OUT with both dataset and KV records picks dataset for nextStep', () => {
@@ -1264,6 +1359,17 @@ describe('buildStatusTemplate', () => {
         });
         expect(t.summary).toContain('Actor status: "Starting the crawler"');
         expect(t.summary).not.toMatch(/\.\./);
+    });
+
+    // Linear time takes well under a millisecond here; the bound only catches time that grows faster than the length.
+    it('renders a 100,000-character statusMessage with a period run inside it within a second', () => {
+        const statusMessage = `${'.'.repeat(100_000)}done`;
+
+        const startedAt = performance.now();
+        const t = buildStatusSummaryNextStep({ run: makeRun('RUNNING', statusMessage) });
+
+        expect(performance.now() - startedAt).toBeLessThan(1000);
+        expect(t.summary).toContain(`Actor status: "${statusMessage}"`);
     });
 
     it('RUNNING without statusMessage falls back to In progress (no Actor status attribution)', () => {
@@ -1327,49 +1433,81 @@ describe('buildStatusTemplate', () => {
     });
 
     it('SUCCEEDED with items ends nextStep with a single period after the fields hint', () => {
-        // Pinned to prevent the `to project..` regression: the fields-hint template already
-        // terminates the sentence, so the outer nextStep template must not append its own `.`.
+        // The fields-hint template already terminates the sentence, so the outer nextStep
+        // template must not append its own `.`.
         const t = buildStatusSummaryNextStep({
             run: makeRun('SUCCEEDED'),
             dataset: datasetWithItems,
+            datasetFields: DATASET_FIELDS,
         });
-        expect(t.nextStep).toMatch(/to project\.$/);
+        expect(t.nextStep).toMatch(/\.$/);
         expect(t.nextStep).not.toMatch(/\.\.$/);
     });
 });
 
-// -----------------------------------------------------------------------------
-// collapseArrayIndices (#894): the single boundary where Apify's index-expanded
-// `dataset.fields` is normalized. `buildRunDataset` calls this once, so every
-// downstream consumer (structured `storages.datasets.default.fields` AND the
-// narrative summary/nextStep) sees a flat deduped list.
-// -----------------------------------------------------------------------------
-describe('collapseArrayIndices', () => {
-    it('strips numeric segments and dedupes paths sharing the same shape', () => {
-        expect(
-            collapseArrayIndices([
-                'latestComments.0.id',
-                'latestComments.0.text',
-                'latestComments.1.id',
-                'latestComments.1.text',
-                'latestComments.2.owner.username',
-            ]),
-        ).toEqual(['latestComments.id', 'latestComments.text', 'latestComments.owner.username']);
+describe('fieldsProjectionHint', () => {
+    it('states the array rule with placeholder names when a field holds an array', () => {
+        const hint = fieldsProjectionHint(['query', 'search/provider', 'results/0/url', 'results/0/siteLinks/0/url']);
+        expect(hint).toContain('fields="b" returns every element of b');
+        expect(hint).toContain('Each listed field path works in fields="...". Arrays come whole');
+        // Neither the dataset's own names nor an indexed path: agents copy both.
+        expect(hint).not.toMatch(/query|search|results|url/);
+        expect(hint).not.toMatch(/\.\d+(\.|\b)/);
     });
 
-    it('preserves non-array fields unchanged and preserves first-occurrence order', () => {
+    it('omits the array rule when no field holds an array', () => {
+        const hint = fieldsProjectionHint(['markdown', 'metadata/url']);
+        expect(hint).toContain('Each listed field path works in fields="..."');
+        expect(hint).not.toContain('Arrays');
+    });
+
+    it('is empty without fields', () => {
+        expect(fieldsProjectionHint([])).toBe('');
+        expect(fieldsProjectionHint(undefined)).toBe('');
+    });
+});
+
+describe('run response threads the raw field metadata into the hint', () => {
+    it('detects arrays from the index-expanded fields while fields lists only the top-level name', async () => {
+        const run = mockSucceededRun();
+        const dataset = mockDataset({ fields: ['query', 'results/0/url', 'results/1/url'] });
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, stubClient({ run, dataset })),
+        );
+        const { structuredContent, content } = result as {
+            structuredContent: RunResponse;
+            content: { text: string }[];
+        };
+        expect(structuredContent.storages.datasets?.default.fields).toEqual(['query', 'results']);
+        expect(content[1].text).toContain('Arrays come whole under their top-level field');
+    });
+});
+
+// -----------------------------------------------------------------------------
+// collapseArrayPaths: the single boundary where Apify's index-expanded
+// `dataset.fields` becomes the list of working `fields` selections.
+// -----------------------------------------------------------------------------
+describe('collapseArrayPaths', () => {
+    it('collapses array paths to the top-level name, keeps object paths, dedupes in first-occurrence order', () => {
         expect(
-            collapseArrayIndices(['metadata.url', 'entities.hashtags.0.text', 'entities.hashtags.1.text', 'markdown']),
-        ).toEqual(['metadata.url', 'entities.hashtags.text', 'markdown']);
+            collapseArrayPaths([
+                'metadata.url',
+                'latestComments.0.id',
+                'latestComments.1.text',
+                'latestComments.2.owner.username',
+                'metadata.headers.set-cookie.0',
+                'markdown',
+            ]),
+        ).toEqual(['metadata.url', 'latestComments', 'metadata', 'markdown']);
     });
 
     it('returns [] for empty input', () => {
-        expect(collapseArrayIndices([])).toEqual([]);
+        expect(collapseArrayPaths([])).toEqual([]);
     });
 
     it('drops paths that collapse to empty (pathological all-numeric segments)', () => {
         // Pure-numeric top-level keys are pathological (dataset fields are object keys, not
         // array indices) but we still don't want them sneaking through as empty strings.
-        expect(collapseArrayIndices(['0', '1', '2'])).toEqual([]);
+        expect(collapseArrayPaths(['0', '1', '2'])).toEqual([]);
     });
 });

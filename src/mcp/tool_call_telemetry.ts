@@ -1,9 +1,13 @@
 import log from '@apify/log';
 
 import { ApifyClient } from '../apify_client.js';
-import { HELPER_TOOLS, TOOL_STATUS } from '../const.js';
-import type { PaymentProvider } from '../payments/types.js';
-import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../telemetry.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../const.js';
+import {
+    buildReportedProblemProperties,
+    trackReportedProblem,
+    trackToolCall,
+    trackUsageLimitHit,
+} from '../telemetry.js';
 import type {
     CallDiagnostics,
     TelemetryEnv,
@@ -11,7 +15,7 @@ import type {
     ToolStatus,
     TransportType,
 } from '../types.js';
-import { computeToolResponseBytes } from '../utils/mcp.js';
+import { computeToolResponseBytes, hashSessionId } from '../utils/mcp.js';
 import { getRequestOriginForClient } from '../utils/mcp_clients.js';
 import { deriveResourceIds } from '../utils/tool_status.js';
 import { getUserInfoCached } from '../utils/userid_cache.js';
@@ -27,8 +31,6 @@ type PrepareTelemetryDataParams = {
     clientContext: McpClientContext | undefined;
     /** Raw `?client=` URL query-param value for this connection/request, if any. */
     clientParam?: string;
-    /** Payment provider the connection was opened with, if any. */
-    paymentProvider?: PaymentProvider;
 };
 
 /**
@@ -37,16 +39,7 @@ type PrepareTelemetryDataParams = {
 export async function prepareTelemetryData(
     params: PrepareTelemetryDataParams,
 ): Promise<{ telemetryData: ToolCallTelemetryProperties | null; userId: string | null }> {
-    const {
-        toolName,
-        mcpSessionId,
-        apifyToken,
-        telemetryEnabled,
-        transportType,
-        clientContext,
-        clientParam,
-        paymentProvider,
-    } = params;
+    const { toolName, mcpSessionId, apifyToken, telemetryEnabled, transportType, clientContext, clientParam } = params;
     if (!telemetryEnabled) {
         return { telemetryData: null, userId: null };
     }
@@ -66,10 +59,9 @@ export async function prepareTelemetryData(
         mcp_client_version: clientContext?.clientInfo?.version || '',
         mcp_protocol_version: clientContext?.protocolVersion || '',
         mcp_client_capabilities: clientContext?.capabilities || null,
-        mcp_session_id: mcpSessionId || '',
+        mcp_session_id: mcpSessionId ? hashSessionId(mcpSessionId) : '',
         transport_type: transportType || '',
         mcp_url_client: clientParam || '',
-        ...(paymentProvider && { payment_provider: paymentProvider.id }),
         tool_name: toolName,
         tool_status: TOOL_STATUS.SUCCEEDED, // Will be updated in finally
         tool_exec_time_ms: 0, // Will be calculated in finally
@@ -147,6 +139,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
                 params.telemetryEnv,
                 buildReportedProblemProperties(finalizedTelemetryData, params.args),
             );
+        }
+
+        if (finalizedTelemetryData.failure_category === FAILURE_CATEGORY.USAGE_LIMIT) {
+            trackUsageLimitHit(params.userId, params.telemetryEnv, finalizedTelemetryData);
         }
     }
 }

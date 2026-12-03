@@ -3,14 +3,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe } from 'vitest';
 import { ApifyClient } from '../../src/apify_client.js';
 import {
     actorsCases,
+    actorTasksCases,
     appsCases,
-    paymentsCases,
     registerCases,
     registrationCases,
     schedulesCases,
     storageCases,
     tasksCases,
     toolsCases,
+    versionsCases,
 } from '../test_kit/index.js';
 import type { SuiteClientOptions } from '../test_kit/index.js';
 import type { CaseCtx, SuiteClient, Transport } from '../test_kit/types.js';
@@ -56,9 +57,10 @@ export function createIntegrationTestsSuite(options: IntegrationTestsSuiteOption
             registerCases('actors', actorsCases, ctx);
             registerCases('apps', appsCases, ctx);
             registerCases('tasks', tasksCases, ctx);
+            registerCases('actor-tasks', actorTasksCases, ctx);
             registerCases('storage', storageCases, ctx);
             registerCases('schedules', schedulesCases, ctx);
-            registerCases('payments', paymentsCases, ctx);
+            registerCases('versions', versionsCases, ctx);
         },
     );
 }

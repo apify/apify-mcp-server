@@ -66,7 +66,7 @@ export const deleteActor: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient: client, apifyToken } = toolArgs;
         const parsed = deleteActorArgs.parse(args);
-        // Without a token (a payment-only session) the account cannot be checked, so stop before any request.
+        // Without a token the account cannot be checked, so stop before any request.
         if (!apifyToken) {
             return respondUserError('Deleting an Actor needs an Apify API token, and this session has none.', {
                 category: FAILURE_CATEGORY.AUTH,
@@ -121,8 +121,8 @@ export const deleteActor: ToolEntry = Object.freeze({
                 const more = unfinishedRunCount > unfinishedRuns.items.length ? ', and more' : '';
                 return respondUserError(
                     `${fullName} has ${unfinishedRunCount} unfinished ${unfinishedRunCount === 1 ? 'run' : 'runs'} ` +
-                        `(${runIds}${more}), and deleting it aborts them. Ask the user whether to abort them, and if ` +
-                        'so call again with abortRunningRuns set to true; otherwise wait until they finish.',
+                        `(${runIds}${more}), and deleting it aborts them. Ask the user whether to abort them. ` +
+                        'abortRunningRuns=true aborts them before deleting; otherwise the Actor can be deleted once they finish.',
                 );
             }
             await client.actor(actor.id).delete();

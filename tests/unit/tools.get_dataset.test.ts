@@ -52,9 +52,10 @@ describe('get-dataset', () => {
         expect(structuredContent.summary).toBe("Dataset 'my-dataset' has 42 items, 2 fields.");
         expect(structuredContent.nextStep).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
         expect(structuredContent.nextStep).toContain('datasetId=ds-1');
-        // content[0] is the data-only JSON dump (no narrative); content[1] is the narrative.
-        const { summary, nextStep, ...data } = structuredContent;
-        expect(JSON.parse(content[0].text)).toEqual(data);
+        expect(structuredContent.nextStep).toContain('Each listed field path works in fields="..."');
+        // content[0] mirrors structuredContent as JSON; content[1] is the narrative.
+        const { summary, nextStep } = structuredContent;
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect(content[1].text).toBe(`${summary}\n${nextStep}`);
     });
 
@@ -78,7 +79,7 @@ describe('get-dataset', () => {
 
         expectSchemaConformingStructuredContent(result, datasetMetadataOutputSchema);
         expect(data).toEqual(metadata);
-        expect(JSON.parse(content[0].text)).toEqual(metadata);
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect(JSON.stringify(result)).not.toContain('urlSigningSecretKey');
         expect(JSON.stringify(result)).not.toContain('mock-signing-secret');
     });
@@ -125,6 +126,7 @@ describe('get-dataset', () => {
         expectSoftFailInvalidInput(result);
         expect(structuredContent).toBeUndefined();
         expect(content[0].text).toContain("Dataset 'missing' not found");
+        expect(content[0].text).toContain('a name (resolved against your own datasets)');
     });
 
     it('rejects empty datasetId via ajv validation', () => {
@@ -132,14 +134,28 @@ describe('get-dataset', () => {
         expect(tool.ajvValidate({ datasetId: '' })).toBe(false);
         expect(tool.ajvValidate({ datasetId: 'ds-1' })).toBe(true);
     });
+
+    // Regression: #1296 — nextStep named a sibling tool the session was not served.
+    it('falls back without naming get-dataset-items when it is not loaded', async () => {
+        const result = (await (getDataset as HelperTool).call(
+            stubToolCallContext({ datasetId: 'ds-1' }, stubApifyClient(MOCK_DATASET), {
+                loadedToolNames: [HELPER_TOOLS.DATASET_GET],
+            }),
+        )) as TextToolResult & { structuredContent: Record<string, unknown> };
+
+        expect(result.structuredContent.nextStep).toBe('No follow-up step.');
+        expect(JSON.stringify([result.content, result.structuredContent])).not.toContain(
+            HELPER_TOOLS.DATASET_GET_ITEMS,
+        );
+        expectSchemaConformingStructuredContent(result, datasetMetadataOutputSchema);
+    });
 });
 
 /**
  * The Apify `/v2/datasets/{id}` endpoint returns `fields` slash-separated with
  * array indices expanded (e.g. `latestComments/0/owner/username`). The tool
- * normalizes to dot-notation and collapses pure-numeric segments so consumers
- * can feed the list straight into `get-dataset-items` as a `fields="..."`
- * projection. See PR #904 / issue #894.
+ * normalizes it so every listed path works as a `get-dataset-items` `fields="..."`
+ * selection.
  */
 describe('get-dataset fields normalization', () => {
     it('translates slash-notation to dot-notation', async () => {
@@ -157,7 +173,7 @@ describe('get-dataset fields normalization', () => {
         expect(structuredContent.fields).toEqual(['crawl.httpStatusCode', 'metadata.url', 'markdown']);
     });
 
-    it('collapses array-index segments and dedupes', async () => {
+    it('collapses array paths to their top-level name and dedupes', async () => {
         // Real-world shape from `apify/instagram-scraper`: Apify expands every array index,
         // bloating ~30 schema fields into hundreds of paths.
         const result = await (getDataset as HelperTool).call(
@@ -179,13 +195,9 @@ describe('get-dataset fields normalization', () => {
                 }),
             ),
         );
-        const { structuredContent } = result as { structuredContent: { fields: string[] } };
-        expect(structuredContent.fields).toEqual([
-            'latestComments.id',
-            'latestComments.text',
-            'latestComments.owner.username',
-            'images',
-        ]);
+        const { structuredContent } = result as { structuredContent: { fields: string[]; nextStep: string } };
+        expect(structuredContent.fields).toEqual(['latestComments', 'images']);
+        expect(structuredContent.nextStep).toContain('Arrays come whole under their top-level field');
     });
 
     it('preserves non-`fields` keys from the raw API response unchanged', async () => {
@@ -207,7 +219,7 @@ describe('get-dataset fields normalization', () => {
             userId: 'u-1',
             itemCount: 3,
             stats: { storageBytes: 15557, readCount: 4, writeCount: 3 },
-            fields: ['a.b.c'],
+            fields: ['a'],
         });
     });
 
@@ -236,5 +248,17 @@ describe('get-dataset fields normalization', () => {
         expect(content[2].text).toBe(
             `Apify Console: https://console.apify.com/storage/datasets/ds-1\n${VERBATIM_LINKS_NUDGE}`,
         );
+    });
+});
+
+describe('get-dataset with a bare dataset name', () => {
+    it("reads the name as one of the caller's own datasets", async () => {
+        const datasetSpy = vi.fn().mockReturnValue({ get: async () => MOCK_DATASET });
+
+        await (getDataset as HelperTool).call(
+            stubToolCallContext({ datasetId: 'eval-ai-items' }, mockApifyClient({ dataset: datasetSpy })),
+        );
+
+        expect(datasetSpy).toHaveBeenCalledWith('~eval-ai-items');
     });
 });

@@ -1,4 +1,3 @@
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,20 +6,20 @@ import {
     APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
     FAILURE_CATEGORY,
     HELPER_TOOLS,
+    RAG_WEB_BROWSER,
     TOOL_STATUS,
 } from '../../src/const.js';
 import { ActorLoadError } from '../../src/errors.js';
-import * as mcpClient from '../../src/mcp/client.js';
-import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../src/mcp/const.js';
+import { REDACTION_PLACEHOLDER } from '../../src/resources/api_resources.js';
 import {
     buildCallActorDescription,
     buildCallActorErrorResponse,
     callActorArgs,
-    handleMcpToolCall,
     resolveAndValidateActor,
 } from '../../src/tools/actors/call_actor.js';
 import type { InternalToolArgs, ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
+import { ACTOR_RUN_LIMIT_MESSAGE } from '../../src/utils/apify_errors.js';
 import { only, textOf, type TextToolResult } from './helpers/tool_context.js';
 
 vi.mock('../../src/tools/actors/actor_tools_factory.js', async () => {
@@ -29,6 +28,9 @@ vi.mock('../../src/tools/actors/actor_tools_factory.js', async () => {
 });
 
 const { getActorsAsTools } = await import('../../src/tools/actors/actor_tools_factory.js');
+
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
 
 describe('call_actor_common', () => {
     describe('buildCallActorDescription', () => {
@@ -42,10 +44,41 @@ describe('call_actor_common', () => {
             expect(description).not.toContain('always runs asynchronously');
         });
 
+        it('prefers dedicated tools without promoting a web tool example', () => {
+            const description = buildCallActorDescription();
+
+            expect(description).toContain('Prefer the dedicated tool when the session has one');
+            expect(description).not.toContain('apify--rag-web-browser');
+            expect(description).not.toContain(RAG_WEB_BROWSER);
+        });
+
         // The waitSecs: 0 path (buildStartRunSharedContent) returns id-only storages and never
         // reaches buildRunDataset, so the field-metadata promise must stay tied to waitSecs > 0.
         it('promises dataset field metadata only for a non-zero wait', () => {
             expect(buildCallActorDescription()).toContain('with waitSecs > 0 also reports dataset field metadata');
+        });
+
+        it('says an MCP server Actor with no input schema is not run here, naming call-actor-mcp-tool only when the session has it', () => {
+            const withMcpTool = buildCallActorDescription();
+            const withoutMcpTool = buildCallActorDescription(only(HELPER_TOOLS.ACTOR_GET_DETAILS));
+
+            expect(withMcpTool).toContain(
+                `An MCP server Actor with no input schema is not run here; ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL}`,
+            );
+            expect(withoutMcpTool).toContain('An MCP server Actor with no input schema is not run here.');
+            expect(withoutMcpTool).not.toContain(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL);
+        });
+
+        it('points Server Actor requests at send-server-actor-request only when the session has it', () => {
+            const withSend = buildCallActorDescription(
+                only(HELPER_TOOLS.ACTOR_SERVER_REQUEST, HELPER_TOOLS.ACTOR_GET_DETAILS),
+            );
+            const withoutSend = buildCallActorDescription(only(HELPER_TOOLS.ACTOR_GET_DETAILS));
+
+            expect(withSend).toContain(`For one or a few results, ${HELPER_TOOLS.ACTOR_SERVER_REQUEST}`);
+            expect(withSend).toContain(`${HELPER_TOOLS.ACTOR_GET_DETAILS} with output={ serverInterface: true }`);
+            expect(withoutSend).not.toContain('For Server Actors');
+            expect(withoutSend).not.toMatch(/\n{3}/);
         });
 
         // call-actor-widget is not auto-paired — gate strictly on its own presence, not on
@@ -144,13 +177,13 @@ describe('call_actor_common', () => {
             );
         });
 
-        it('forwards the standby payment error message verbatim as a user error', () => {
-            const error = ActorLoadError.standbyPaymentNotSupported('apify/rag-web-browser');
+        it('forwards the server-Actor-without-MCP error message verbatim as a user error', () => {
+            const error = ActorLoadError.serverActorWithoutMcpNotSupported('apify/web-fetch');
 
             const response = buildCallActorErrorResponse({
-                actorName: 'apify/rag-web-browser',
+                actorName: 'apify/web-fetch',
                 error,
-                actorId: 'actor-standby-payment',
+                actorId: 'actor-server-without-mcp',
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
             });
 
@@ -161,12 +194,12 @@ describe('call_actor_common', () => {
                     toolStatus: TOOL_STATUS.SOFT_FAIL,
                     failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
                     failureDetail: error.kind,
-                    actorId: 'actor-standby-payment',
+                    actorId: 'actor-server-without-mcp',
                 }),
             );
         });
 
-        // Only the two standby kinds take the user-error branch. LOAD_FAILED masks a backend fault,
+        // Only the server-Actor-without-MCP kind takes the user-error branch. LOAD_FAILED masks a backend fault,
         // so it must stay on the generic server-error path and keep its INTERNAL_ERROR telemetry.
         it('keeps a LOAD_FAILED Actor load failure on the generic server-error path', () => {
             const error = ActorLoadError.loadFailed('apify/rag-web-browser');
@@ -235,12 +268,12 @@ describe('call_actor_common', () => {
             expect(allText).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         });
 
-        it('returns memory-quota recovery hint for HTTP 402 memory-limit errors', () => {
+        it('soft-fails an HTTP 402 memory-limit error without pointing to run abort', () => {
             const error = new ApifyApiError(
                 {
                     data: {
                         error: {
-                            type: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+                            type: 'actor-memory-limit-exceeded',
                             message:
                                 'By launching this job you will exceed the memory limit of 8192MB for all your Actor runs and builds.',
                         },
@@ -259,12 +292,8 @@ describe('call_actor_common', () => {
 
             expect(response.isError).toBe(true);
             const allText = (response.content ?? []).map(textOf).join('\n');
-            expect(allText).toContain('memory limit of 8192MB');
-            expect(allText).toContain('Account memory quota exceeded');
-            expect(allText).toContain('callOptions.memory');
             // Regression: must not nudge the LLM toward aborting unrelated runs to free capacity.
             expect(allText).not.toContain(HELPER_TOOLS.ACTOR_RUNS_ABORT);
-            expect(allText).not.toContain('verify the Actor name');
             // 402 memory-limit derives SOFT_FAIL (4xx) with the memory-limit failureDetail.
             expect(response.toolTelemetry).toEqual(
                 expect.objectContaining({
@@ -277,14 +306,13 @@ describe('call_actor_common', () => {
             );
         });
 
-        it('returns the concurrent-run-limit billing hint for cannot-start-actor-runs errors', () => {
+        it('returns the concurrent-run-limit billing hint for concurrent-runs-limit-exceeded errors', () => {
             const error = new ApifyApiError(
                 {
                     data: {
                         error: {
-                            type: 'cannot-start-actor-runs',
-                            message:
-                                'Cannot start new Actor runs. Underlying error: By launching this job you will exceed your limit of 25 concurrent Actor runs.',
+                            type: 'concurrent-runs-limit-exceeded',
+                            message: 'By launching this job you will exceed your limit of 25 concurrent Actor runs.',
                         },
                     },
                     status: 402,
@@ -301,18 +329,69 @@ describe('call_actor_common', () => {
 
             expect(response.isError).toBe(true);
             const allText = (response.content ?? []).map(textOf).join('\n');
-            expect(allText).toContain('account limit for concurrent Actor runs');
-            expect(allText).toContain('console.apify.com/billing/subscription');
-            // Run-limit must not fall through to the generic "verify the Actor name" hint.
-            expect(allText).not.toContain('verify the Actor name');
+            expect(allText).toContain(ACTOR_RUN_LIMIT_MESSAGE);
             // Run-limit derives SOFT_FAIL even though it arrives as 402/5xx (billing condition).
             expect(response.toolTelemetry).toEqual(
                 expect.objectContaining({
                     toolStatus: TOOL_STATUS.SOFT_FAIL,
                     failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
-                    failureDetail: 'cannot-start-actor-runs',
+                    failureDetail: 'concurrent-runs-limit-exceeded',
                     actorId: 'actor-999',
                 }),
+            );
+        });
+
+        it('passes a usage-limit block through as a USAGE_LIMIT soft fail, without the "verify the Actor name" hint', () => {
+            const error = new ApifyApiError(
+                {
+                    data: {
+                        error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE },
+                    },
+                    status: 403,
+                } as AxiosResponse,
+                1,
+            );
+
+            const response = buildCallActorErrorResponse({
+                actorName: 'apify/instagram-scraper',
+                error,
+                actorId: 'actor-999',
+                loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
+            });
+
+            const allText = (response.content ?? []).map(textOf).join('\n');
+            expect(allText).toContain(USAGE_LIMIT_MESSAGE);
+            expect(allText).not.toContain('verify the Actor name');
+            expect(response.toolTelemetry).toEqual(
+                expect.objectContaining({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.USAGE_LIMIT,
+                    failureHttpStatus: 403,
+                    failureDetail: 'platform-feature-disabled',
+                    actorId: 'actor-999',
+                }),
+            );
+        });
+
+        it.each([
+            ['a run-limit error', 'Cannot start new Actor runs (cannot-start-actor-runs).'],
+            [
+                'a usage-limit block',
+                `Cannot start new Actor runs (cannot-start-actor-runs). Underlying error: ${USAGE_LIMIT_MESSAGE}`,
+            ],
+        ])('reports cannot-start-actor-runs as failureDetail for %s without a type', (_label, message) => {
+            // The Standby controller's wrapper reaches us as a plain Error; only its message names the type.
+            const error = new Error(message);
+
+            const response = buildCallActorErrorResponse({
+                actorName: 'apify/instagram-scraper',
+                error,
+                actorId: 'actor-999',
+                loadedToolNames: [],
+            });
+
+            expect(response.toolTelemetry).toEqual(
+                expect.objectContaining({ failureDetail: 'cannot-start-actor-runs' }),
             );
         });
 
@@ -448,6 +527,22 @@ describe('call_actor_common', () => {
             });
         });
 
+        // The name is whatever the caller sent, so one that is not an Actor ID or name can be a pasted secret.
+        it('redacts a name that is not an Actor ID or name in the not-found telemetry detail', async () => {
+            vi.mocked(getActorsAsTools).mockResolvedValue({ tools: [], errors: [] });
+
+            const resolution = await resolveAndValidateActor({
+                actorName: '--header "Authorization: Bearer secret-value"',
+                input: { query: 'x' },
+                toolArgs: stubToolArgs,
+            });
+
+            const { error } = resolution as { error: TextToolResult & { toolTelemetry?: unknown } };
+            expect(error.toolTelemetry).toEqual(
+                expect.objectContaining({ failureDetail: `Actor '${REDACTION_PLACEHOLDER}' was not found` }),
+            );
+        });
+
         // Result text has no `hasTool`, so tools.mode_contract.test.ts cannot see it: it renders
         // descriptions only. `?tools=call-actor` is served no search-actors.
         it('names no recovery tool in the not-found message when the session was served none', async () => {
@@ -528,116 +623,6 @@ describe('call_actor_common', () => {
                 failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
                 actorId: 'actor-id-rag',
             });
-        });
-    });
-
-    describe('handleMcpToolCall()', () => {
-        beforeEach(() => {
-            vi.restoreAllMocks();
-        });
-
-        it('forwards signal and timeout into client.callTool options', async () => {
-            const callTool = vi.fn().mockResolvedValue({
-                content: [{ type: 'text', text: 'remote ok' }],
-                isError: false,
-            });
-            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue({
-                callTool,
-                close: vi.fn().mockResolvedValue(undefined),
-            } as unknown as Client);
-
-            const controller = new AbortController();
-            const result = await handleMcpToolCall({
-                baseActorName: 'apify/mcp-demo',
-                mcpToolName: 'search',
-                input: { q: 'x' },
-                mcpServerUrl: 'https://example.invalid/mcp',
-                apifyToken: 'token',
-                signal: controller.signal,
-            });
-
-            expect(result?.isError).not.toBe(true);
-            expect(callTool).toHaveBeenCalledTimes(1);
-            const options = callTool.mock.calls[0][2] as { signal?: AbortSignal; timeout?: number };
-            expect(options.signal).toBe(controller.signal);
-            expect(options.timeout).toBe(EXTERNAL_TOOL_CALL_TIMEOUT_MSEC);
-        });
-
-        it('returns aborted when the signal is already aborted before the remote call', async () => {
-            const connectSpy = vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(null);
-            const controller = new AbortController();
-            controller.abort();
-
-            const result = await handleMcpToolCall({
-                baseActorName: 'apify/mcp-demo',
-                mcpToolName: 'search',
-                input: { q: 'x' },
-                mcpServerUrl: 'https://example.invalid/mcp',
-                apifyToken: 'token',
-                signal: controller.signal,
-            });
-
-            expect(result).toEqual({});
-            expect(connectSpy).not.toHaveBeenCalled();
-        });
-
-        it('returns a server error when the connection fails', async () => {
-            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(null);
-
-            const result = await handleMcpToolCall({
-                baseActorName: 'apify/mcp-demo',
-                mcpToolName: 'search',
-                input: { q: 'x' },
-                mcpServerUrl: 'https://example.invalid/mcp',
-                apifyToken: 'token',
-                signal: new AbortController().signal,
-            });
-
-            expect(result?.isError).toBe(true);
-            const allText = ((result as TextToolResult).content ?? []).map(textOf).join('\n');
-            expect(allText).toContain('Failed to connect to MCP server');
-        });
-
-        it('returns a server error when the remote call rejects without an abort', async () => {
-            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue({
-                callTool: vi.fn().mockRejectedValue(new Error('remote boom')),
-                close: vi.fn().mockResolvedValue(undefined),
-            } as unknown as Client);
-
-            const result = await handleMcpToolCall({
-                baseActorName: 'apify/mcp-demo',
-                mcpToolName: 'search',
-                input: { q: 'x' },
-                mcpServerUrl: 'https://example.invalid/mcp',
-                apifyToken: 'token',
-                signal: new AbortController().signal,
-            });
-
-            expect(result?.isError).toBe(true);
-            const allText = ((result as TextToolResult).content ?? []).map(textOf).join('\n');
-            expect(allText).toContain("Failed to call MCP tool 'search' on Actor 'apify/mcp-demo'");
-        });
-
-        it('returns aborted when the remote call rejects after the signal aborts', async () => {
-            const controller = new AbortController();
-            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue({
-                callTool: vi.fn().mockImplementation(async () => {
-                    controller.abort();
-                    throw new Error('aborted');
-                }),
-                close: vi.fn().mockResolvedValue(undefined),
-            } as unknown as Client);
-
-            const result = await handleMcpToolCall({
-                baseActorName: 'apify/mcp-demo',
-                mcpToolName: 'search',
-                input: { q: 'x' },
-                mcpServerUrl: 'https://example.invalid/mcp',
-                apifyToken: 'token',
-                signal: controller.signal,
-            });
-
-            expect(result).toEqual({});
         });
     });
 });

@@ -5,9 +5,9 @@ import { HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
+import { isAmbiguousResourceId, toSafeResourceId } from '../../utils/apify_resource_id.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { scheduleOutputSchema } from '../structured_output_schemas.js';
-import { isAmbiguousResourceId, toSafeResourceId } from '../tasks/task_helpers.js';
 import {
     buildApiActions,
     buildScheduleResult,
@@ -15,6 +15,7 @@ import {
     formatScheduleState,
     getScheduleByIdOrName,
     MAX_ACTIONS_PER_TYPE,
+    redactScheduleToolArgs,
     scheduleActionSchema,
     scheduleFieldsSchema,
     type ScheduleTimezone,
@@ -70,10 +71,12 @@ export const updateSchedule: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(updateScheduleArgs) as ToolInputSchema,
     outputSchema: scheduleOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(updateScheduleArgs)),
+    redactArgs: (args: Record<string, unknown>) => redactScheduleToolArgs(args, Object.keys(updateScheduleArgs.shape)),
     annotations: {
         title: 'Update schedule',
         readOnlyHint: false,
-        destructiveHint: false,
+        // Overwrites stored fields; `actions` replaces the stored actions and drops the ones left out.
+        destructiveHint: true,
         idempotentHint: true,
         openWorldHint: false,
     },

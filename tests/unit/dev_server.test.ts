@@ -2,16 +2,18 @@ import { once } from 'node:events';
 import { request as httpRequest, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import type * as McpServerModule from '@modelcontextprotocol/server';
 import {
     CLIENT_CAPABILITIES_META_KEY,
     CLIENT_INFO_META_KEY,
+    createMcpHandler,
     PROTOCOL_VERSION_META_KEY,
 } from '@modelcontextprotocol/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { HELPER_TOOLS } from '../../src/const.js';
+import { HELPER_TOOLS, MAX_REQUEST_BODY_BYTES } from '../../src/const.js';
 import {
     createExpressApp,
     extractInitializeMessage,
@@ -20,7 +22,12 @@ import {
 } from '../../src/dev_server.js';
 import type * as ToolsLoaderModule from '../../src/utils/tools_loader.js';
 import { getActors } from '../../src/utils/tools_loader.js';
-import { makeArgsRecorderTool, readJsonRpcPayload, STATELESS_PROTOCOL_VERSION } from './helpers/mcp_server.js';
+import {
+    makeArgsRecorderTool,
+    makeRecorderTool,
+    readJsonRpcPayload,
+    STATELESS_PROTOCOL_VERSION,
+} from './helpers/mcp_server.js';
 
 vi.mock('../../src/utils/tools_loader.js', async (importOriginal) => {
     const actual = await importOriginal<typeof ToolsLoaderModule>();
@@ -28,6 +35,12 @@ vi.mock('../../src/utils/tools_loader.js', async (importOriginal) => {
 });
 
 const getActorsMock = vi.mocked(getActors);
+
+// Pass-through, so a test can make the handler's fetch throw past the entry into the Node adapter.
+vi.mock('@modelcontextprotocol/server', async (importOriginal) => {
+    const actual = await importOriginal<typeof McpServerModule>();
+    return { ...actual, createMcpHandler: vi.fn(actual.createMcpHandler) };
+});
 
 /** The per-request `_meta` envelope that makes a request 2026-07-28 traffic. */
 const ENVELOPE = {
@@ -94,6 +107,17 @@ describe('isStatelessRequest()', () => {
 
     it('keeps a claim-less follow-up request on the stateful path', async () => {
         const body = { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} };
+
+        await expect(isStatelessRequest(post(body))).resolves.toBe(false);
+    });
+
+    it('keeps a claim-less request over the SDK 4 MiB body limit on the stateful path', async () => {
+        const body = {
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'tools/call',
+            params: { name: 'some-tool', arguments: { content: 'x'.repeat(5 * 1024 * 1024) } },
+        };
 
         await expect(isStatelessRequest(post(body))).resolves.toBe(false);
     });
@@ -168,7 +192,10 @@ function statelessRequest(
     params: Record<string, unknown> = {},
     meta: Record<string, unknown> = {},
 ): { body: unknown; headers: Record<string, string> } {
-    const headers: Record<string, string> = { 'mcp-method': method };
+    const headers: Record<string, string> = {
+        'mcp-method': method,
+        'mcp-protocol-version': STATELESS_PROTOCOL_VERSION,
+    };
     if (typeof params.name === 'string') headers['mcp-name'] = params.name;
     return {
         body: { jsonrpc: '2.0', id: 1, method, params: { ...params, _meta: { ...ENVELOPE, ...meta } } },
@@ -285,6 +312,67 @@ describe('createExpressApp() era routing', () => {
         });
     });
 
+    it('routes stateful requests by session id', async () => {
+        await withDevServer(async (post, port) => {
+            const init = await post(
+                DEV_URL,
+                {
+                    jsonrpc: '2.0',
+                    id: 1,
+                    method: 'initialize',
+                    params: {
+                        protocolVersion: '2025-06-18',
+                        clientInfo: { name: 'legacy-client', version: '1.0.0' },
+                        capabilities: {},
+                    },
+                },
+                { authorization: 'Bearer dev-token' },
+            );
+            const sessionId = init.headers.get('mcp-session-id') ?? '';
+            const ping = { jsonrpc: '2.0', id: 2, method: 'ping' };
+            const sendSessionRequest = async (method: string, id: string) =>
+                fetch(`http://127.0.0.1:${port}/`, {
+                    method,
+                    headers: { accept: 'text/event-stream', 'mcp-session-id': id },
+                });
+
+            expect((await post(DEV_URL, ping, { 'mcp-session-id': sessionId })).status).toBe(200);
+
+            const unknown = await post(DEV_URL, ping, { 'mcp-session-id': 'unknown' });
+            expect(unknown.status).toBe(404);
+            expect(readJsonRpcPayload(unknown.body).error?.code).toBe(-32001);
+
+            const missing = await post(DEV_URL, ping);
+            expect(missing.status).toBe(400);
+            expect(readJsonRpcPayload(missing.body).error?.code).toBe(-32000);
+
+            expect((await sendSessionRequest('GET', 'unknown')).status).toBe(404);
+            expect((await sendSessionRequest('DELETE', sessionId)).status).toBe(200);
+            expect((await post(DEV_URL, ping, { 'mcp-session-id': sessionId })).status).toBe(404);
+        });
+    });
+
+    it('answers 405 to a sessionless-era GET or DELETE', async () => {
+        await withDevServer(async (_post, port) => {
+            for (const method of ['GET', 'DELETE']) {
+                const response = await fetch(`http://127.0.0.1:${port}/`, {
+                    method,
+                    headers: { 'mcp-protocol-version': STATELESS_PROTOCOL_VERSION },
+                });
+                expect(response.status).toBe(405);
+                expect(response.headers.get('allow')).toBe('POST');
+                expect(readJsonRpcPayload(await response.text()).error?.code).toBe(-32000);
+            }
+
+            // A request that still names a session keeps the stateful handling.
+            const withSession = await fetch(`http://127.0.0.1:${port}/`, {
+                method: 'DELETE',
+                headers: { 'mcp-protocol-version': STATELESS_PROTOCOL_VERSION, 'mcp-session-id': 'unknown' },
+            });
+            expect(withSession.status).toBe(404);
+        });
+    });
+
     it('passes the bearer token to the stateless adapter as auth info', async () => {
         const { tool, received } = makeArgsRecorderTool();
         getActorsMock.mockResolvedValue([tool]);
@@ -302,24 +390,6 @@ describe('createExpressApp() era routing', () => {
             // The bearer the server extracted reached the adapter as `ctx.http.authInfo.token`, and
             // outranks the token the client wrote into its own `_meta`.
             expect(received.apifyToken).toBe('bearer-token');
-        });
-    });
-
-    it('sends no auth info in payment mode, so the client-supplied token is used', async () => {
-        const { tool, received } = makeArgsRecorderTool();
-        getActorsMock.mockResolvedValue([tool]);
-
-        await withDevServer(async (post) => {
-            const { body, headers } = statelessRequest(
-                'tools/call',
-                { name: tool.name, arguments: {} },
-                { apifyToken: 'client-supplied-token' },
-            );
-
-            const response = await post(`${DEV_URL}&payment=skyfire`, body, headers);
-
-            expect(response.status).toBe(200);
-            expect(received.apifyToken).toBe('client-supplied-token');
         });
     });
 
@@ -373,5 +443,115 @@ describe('createExpressApp() era routing', () => {
             // instructions read the tool set.
             expect(getActorsMock).not.toHaveBeenCalled();
         });
+    });
+
+    it('accepts a 4 MiB tool call body, the size of a 3 MiB version sent as base64', async () => {
+        const { tool, received } = makeRecorderTool('source-tool');
+        getActorsMock.mockResolvedValue([tool]);
+
+        await withDevServer(async (post) => {
+            const { body, headers } = statelessRequest('tools/call', {
+                name: tool.name,
+                arguments: { content: 'x'.repeat(4 * 1024 * 1024) },
+            });
+
+            const response = await post(DEV_URL, body, { ...headers, authorization: 'Bearer dev-token' });
+
+            expect(response.status).toBe(200);
+            expect(received.called).toBe(true);
+        });
+    });
+
+    it('logs a failure the Node adapter answers with a 500 itself', async () => {
+        const { createMcpHandler: createRealMcpHandler } =
+            await vi.importActual<typeof McpServerModule>('@modelcontextprotocol/server');
+        vi.mocked(createMcpHandler).mockImplementationOnce((...args) =>
+            Object.assign(createRealMcpHandler(...args), {
+                fetch: async () => {
+                    throw new Error('This MCP handler has been closed');
+                },
+            }),
+        );
+        const exception = vi.spyOn(log, 'exception').mockImplementation(() => log);
+
+        await withDevServer(async (post) => {
+            const { body, headers } = statelessRequest('tools/list');
+
+            const response = await post(DEV_URL, body, { ...headers, authorization: 'Bearer dev-token' });
+
+            expect(response.status).toBe(500);
+        });
+        expect(exception).toHaveBeenCalledWith(
+            expect.objectContaining({ message: 'This MCP handler has been closed' }),
+            expect.any(String),
+            expect.objectContaining({ statusCode: 500 }),
+        );
+    });
+
+    it('accepts a 2025-era session tool call body over the SDK 4 MiB body limit', async () => {
+        const { tool, received } = makeRecorderTool('source-tool');
+        getActorsMock.mockResolvedValue([tool]);
+
+        await withDevServer(async (post) => {
+            const init = await post(
+                DEV_URL,
+                {
+                    jsonrpc: '2.0',
+                    id: 1,
+                    method: 'initialize',
+                    params: {
+                        protocolVersion: '2025-11-25',
+                        clientInfo: { name: 'legacy-client', version: '1.0.0' },
+                        capabilities: {},
+                    },
+                },
+                { authorization: 'Bearer dev-token' },
+            );
+            const sessionId = init.headers.get('mcp-session-id') ?? '';
+
+            const response = await post(
+                DEV_URL,
+                {
+                    jsonrpc: '2.0',
+                    id: 2,
+                    method: 'tools/call',
+                    params: { name: tool.name, arguments: { content: 'x'.repeat(5 * 1024 * 1024) } },
+                },
+                { 'mcp-session-id': sessionId, 'mcp-protocol-version': '2025-11-25' },
+            );
+
+            expect(response.status).toBe(200);
+            expect(received.called).toBe(true);
+        });
+    });
+
+    it('rejects a body over MAX_REQUEST_BODY_BYTES with 413', async () => {
+        const { tool, received } = makeRecorderTool('source-tool');
+        getActorsMock.mockResolvedValue([tool]);
+
+        await withDevServer(async (post) => {
+            const { body, headers } = statelessRequest('tools/call', {
+                name: tool.name,
+                arguments: { content: 'x'.repeat(MAX_REQUEST_BODY_BYTES) },
+            });
+
+            const response = await post(DEV_URL, body, { ...headers, authorization: 'Bearer dev-token' });
+
+            expect(response.status).toBe(413);
+            expect(received.called).toBe(false);
+        });
+    });
+});
+
+describe('dev server request log', () => {
+    it('logs the method of an incoming request, never its body', async () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => log);
+        const { body, headers } = statelessRequest('tools/list', { secret: 'secret-keywords' });
+        await withDevServer(async (post) => {
+            await post(DEV_URL, body, { ...headers, authorization: 'Bearer dev-token' });
+        });
+        const logged = JSON.stringify(info.mock.calls);
+        expect(logged).toContain('tools/list');
+        expect(logged).not.toContain('secret-keywords');
     });
 });

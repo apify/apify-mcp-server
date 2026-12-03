@@ -38,12 +38,13 @@ afterEach(async () => {
     }
 });
 
-function makeServer(): ActorsMcpServer {
+function makeServer(options: Partial<ConstructorParameters<typeof ActorsMcpServer>[0]> = {}): ActorsMcpServer {
     const server = new ActorsMcpServer({
         taskStore: new InMemoryTaskStore(),
         setupSigintHandler: false,
         serverMode: SERVER_MODE.DEFAULT,
         telemetry: { enabled: false },
+        ...options,
     });
     servers.push(server);
     return server;

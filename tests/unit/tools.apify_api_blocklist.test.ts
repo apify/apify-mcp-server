@@ -7,7 +7,7 @@ import { normalizeApiPath } from '../../src/tools/api/apify_api_path.js';
 import { API_METHODS } from '../../src/tools/api/apify_api_spec.js';
 
 const METHOD_PARAM_REFUSAL =
-    'The API tools do not send the method query parameter: the API would take it as the HTTP method of the request.';
+    'The method query parameter is not allowed because it can turn a read request into a write request.';
 
 const SYNC_RUN_REFUSAL =
     'A GET to the synchronous run endpoints starts a paid run, as a POST does, so the API tools do not send it.';
@@ -206,6 +206,7 @@ describe('validateApiBlocklist()', () => {
             'actor-tasks/HG7ML7M8z78YcAPEB/run-sync-get-dataset-items',
             normalizeApiPath('/v2/actors/abc/run-sync'),
             normalizeApiPath('v2/actor-tasks/abc/run-sync'),
+            normalizeApiPath('//v2/acts/apify~hello-world/run-sync'),
         ])('refuses a GET to %j, not a POST', (normalizedPath) => {
             expect(validate({ normalizedPath })).toBe(SYNC_RUN_REFUSAL);
             expect(validate({ normalizedPath, method: 'POST' })).toBeUndefined();
@@ -230,10 +231,13 @@ describe('validateApiBlocklist()', () => {
         it.each([
             ['actors/abc/run-sync', `Use ${HELPER_TOOLS.ACTOR_CALL} or ${HELPER_TOOLS.API_WRITE}`],
             ['actors/abc/run-sync-get-dataset-items', `Use ${HELPER_TOOLS.ACTOR_CALL} or ${HELPER_TOOLS.API_WRITE}`],
-            ['actor-tasks/abc/run-sync', `Use ${HELPER_TOOLS.API_WRITE}`],
-            ['actor-tasks/abc/run-sync-get-dataset-items', `Use ${HELPER_TOOLS.API_WRITE}`],
+            ['actor-tasks/abc/run-sync', `Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE}`],
+            [
+                'actor-tasks/abc/run-sync-get-dataset-items',
+                `Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE}`,
+            ],
         ])('names the tools to use instead of a GET to %s', (normalizedPath, use) => {
-            const loadedToolNames = [HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.API_WRITE];
+            const loadedToolNames = [HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_TASK_CALL, HELPER_TOOLS.API_WRITE];
 
             expect(validate({ normalizedPath, loadedToolNames })).toBe(`${SYNC_RUN_REFUSAL} ${use} instead.`);
         });

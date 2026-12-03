@@ -10,17 +10,22 @@ import log from '@apify/log';
 
 import type { ApifyClient } from '../apify_client.js';
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../const.js';
-import type { PaymentProvider } from '../payments/types.js';
 import { withReportProblemNudge } from '../tools/dev/report_problem.js';
-import type { ActorStore, CallDiagnostics, TelemetryEnv, ToolEntry, ToolStatus, TransportType } from '../types.js';
+import type {
+    ActorStore,
+    CallDiagnostics,
+    TelemetryEnv,
+    ToolCallTelemetryProperties,
+    ToolEntry,
+    ToolStatus,
+} from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { logHttpError, sanitizeMezmoMessage } from '../utils/logging.js';
+import { logHttpError, sanitizeMezmoMessage, toPlainError } from '../utils/logging.js';
 import { createProgressTracker } from '../utils/progress.js';
-import { buildActorFields, getToolFullName } from '../utils/tools.js';
-import type { McpClientContext } from './client_context.js';
+import { buildActorFields } from '../utils/tools.js';
 import { buildToolCallErrorResult, TOOL_CALL_ERROR_KIND } from './tool_call_error_mapper.js';
 import type { ToolCallErrorResult } from './tool_call_error_mapper.js';
-import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
+import { logToolCallAndTelemetry } from './tool_call_telemetry.js';
 import { dispatchToolCall } from './tool_dispatch.js';
 import {
     createTaskCancellationWatcher,
@@ -75,13 +80,14 @@ export async function emitTaskStatusNotification(
  * @param params.tool - The tool to execute
  * @param params.toolArgs - Tool arguments
  * @param params.logSafeArgs - Tool arguments with sensitive fields redacted, safe for logging
- * @param params.apifyClient - ApifyClient configured with payment headers or the standard token
+ * @param params.apifyClient - ApifyClient configured with the session token
  * @param params.apifyToken - Apify API token
  * @param params.progressToken - Progress token for notifications
  * @param params.mcpSessionId - MCP session ID for telemetry
  * @param params.actorName - Actor name, used for telemetry and error diagnostics
  * @param params.actorId - Actor ID, used for telemetry and error diagnostics
- * @param params.clientParam - Raw `?client=` URL query-param value, for Segment attribution
+ * @param params.telemetryData - Telemetry prepared by the tool-call handler, or null when disabled
+ * @param params.userId - User identity resolved by the tool-call handler
  * @param params.taskStore - Task store (legacy) for status/result persistence
  * @param params.server - v1 SDK server (legacy) for task-status notifications and logging
  * @param params.sendNotification - Progress-notification sink for the running tool
@@ -100,17 +106,13 @@ export async function executeToolAndUpdateTask(params: {
     mcpSessionId: string | undefined;
     actorName?: string;
     actorId?: string;
-    clientContext: McpClientContext | undefined;
-    /** Raw `?client=` URL query-param value for this connection, if any. */
-    clientParam?: string;
     taskStore: TaskStore;
     server: Server;
     tools: Map<string, ToolEntry>;
     actorStore?: ActorStore;
-    paymentProvider?: PaymentProvider;
-    telemetryEnabled: boolean;
+    telemetryData: ToolCallTelemetryProperties | null;
+    userId: string | null;
     telemetryEnv: TelemetryEnv;
-    transportType?: TransportType;
     sendNotification: (notification: ServerNotification) => Promise<void>;
 }): Promise<void> {
     const {
@@ -124,16 +126,13 @@ export async function executeToolAndUpdateTask(params: {
         mcpSessionId,
         actorName,
         actorId,
-        clientContext,
-        clientParam,
         taskStore,
         server,
         tools,
         actorStore,
-        paymentProvider,
-        telemetryEnabled,
+        telemetryData,
+        userId,
         telemetryEnv,
-        transportType,
         sendNotification,
     } = params;
     const emitLog = async (msg: { level: string; data?: unknown }) =>
@@ -147,19 +146,6 @@ export async function executeToolAndUpdateTask(params: {
         taskId,
         toolName: tool.name,
         mcpSessionId,
-    });
-
-    // Prepare telemetry before try-catch so it's accessible to both paths.
-    // This avoids re-fetching user data in the error handler.
-    const { telemetryData, userId } = await prepareTelemetryData({
-        toolName: getToolFullName(tool),
-        mcpSessionId,
-        apifyToken,
-        telemetryEnabled,
-        transportType,
-        clientContext,
-        clientParam,
-        paymentProvider,
     });
 
     const finishTaskTracking = (status: ToolStatus, diagnostics?: CallDiagnostics, result?: unknown) => {
@@ -248,10 +234,22 @@ export async function executeToolAndUpdateTask(params: {
         let result: Record<string, unknown> = {};
 
         // Callback to propagate Actor run statusMessage into the task store and emit a push notification.
-        // TODO(TC-3): cancel arriving while this is scheduled throws cancelled → working;
-        // currently swallowed by progress.ts's tick catch — guard or catch explicitly.
         const onStatusMessage = async (message: string) => {
-            await taskStore.updateTaskStatus(taskId, 'working', message, mcpSessionId);
+            try {
+                await taskStore.updateTaskStatus(taskId, 'working', message, mcpSessionId);
+            } catch (error) {
+                // The store rejects cancelled → working when tasks/cancel lands first, and an expired task.
+                const isExpectedRejection =
+                    isTaskNotFoundError(error) ||
+                    (await isTaskCancelled(taskId, mcpSessionId, taskStore).catch(() => false));
+                if (isExpectedRejection) return;
+                log.softFail('[executeToolAndUpdateTask] Failed to update the task status message', {
+                    taskId,
+                    mcpSessionId,
+                    errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
+                });
+                return;
+            }
             await emitTaskStatusNotification(taskId, mcpSessionId, taskStore, server);
         };
 
@@ -276,7 +274,6 @@ export async function executeToolAndUpdateTask(params: {
             sendNotification,
             emitLog,
             actorStore,
-            paymentProvider,
             tools,
             actorName,
             actorId,
@@ -334,7 +331,6 @@ export async function executeToolAndUpdateTask(params: {
 
         switch (errorResult.kind) {
             case TOOL_CALL_ERROR_KIND.PAYMENT: {
-                // Handle 402 Payment Required — return structured x402 result so clients can auto-pay
                 logHttpError(error, 'Payment required while calling tool (task mode)', { toolName: tool.name });
                 // Per MCP tasks spec: once a task is cancelled it MUST remain cancelled,
                 // so guard storeTaskResult against a cancel that raced with this 402.
@@ -400,7 +396,7 @@ export async function executeToolAndUpdateTask(params: {
                         failureCategory: callDiagnostics.failure_category,
                         failureHttpStatus: callDiagnostics.failure_http_status,
                         actorName: callDiagnostics.actor_name,
-                        error,
+                        error: toPlainError(error),
                     });
                 }
                 const { userText } = errorResult;
@@ -415,8 +411,8 @@ export async function executeToolAndUpdateTask(params: {
                 // Nudge on a genuinely-failed task result (mirrors the completed path and the sync
                 // captureResult). INTERNAL_ERROR and an unknown category get the full nudge; a genuine
                 // INVALID_INPUT gets the softer nudge; payment (402) is suppressed via the HTTP status and
-                // AUTH / PERMISSION_APPROVAL_REQUIRED via NON_NUDGE_FAILURE_CATEGORIES. The 402 branch above
-                // returns before reaching here, so this only sees non-payment failures.
+                // AUTH / PERMISSION_APPROVAL_REQUIRED / USAGE_LIMIT via NON_NUDGE_FAILURE_CATEGORIES. The 402
+                // branch above returns before reaching here, so this only sees non-payment failures.
                 const failedResult = withReportProblemNudge({
                     result: {
                         content: [

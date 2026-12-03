@@ -2,6 +2,7 @@ import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk';
 import type { Options, PreToolUseHookInput, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { isTransientAgentError } from '../../evals/runner/experiment.js';
 import { TOOL_CALL_DENY_REASON, TOOL_CALL_MAX_TURNS } from '../../evals/runner/tool_call_mode.js';
 import { REPORT_PROBLEM_NUDGE } from '../../src/tools/dev/report_problem.js';
 
@@ -37,6 +38,24 @@ function resultMessage(overrides: Record<string, unknown> = {}): SDKMessage {
         duration_ms: 10,
         usage: { input_tokens: 1, output_tokens: 1 },
         ...overrides,
+    } as unknown as SDKMessage;
+}
+
+/** The SDK `init` message; only the fields the run and the adapter read. */
+function initMessage(mcpServers: { name: string; status: string }[]): SDKMessage {
+    return {
+        type: 'system',
+        subtype: 'init',
+        claude_code_version: '2.1.206',
+        mcp_servers: mcpServers,
+    } as unknown as SDKMessage;
+}
+
+function assistantMessage(text: string): SDKMessage {
+    return {
+        type: 'assistant',
+        message: { id: 'msg-1', content: [{ type: 'text', text }] },
+        parent_tool_use_id: null,
     } as unknown as SDKMessage;
 }
 
@@ -91,12 +110,62 @@ describe('runAgentConversation()', () => {
         expect(capturedOptions).toBeDefined();
         expect(capturedOptions).not.toHaveProperty('permissionMode', 'bypassPermissions');
         expect(capturedOptions).not.toHaveProperty('allowDangerouslySkipPermissions');
-        const result = await capturedOptions?.canUseTool?.('search-actors', { keywords: 'x' }, {
+        const result = await capturedOptions?.canUseTool?.('mcp__apify__search-actors', { keywords: 'x' }, {
             signal: new AbortController().signal,
             requestId: 'r1',
         } as Parameters<NonNullable<Options['canUseTool']>>[2]);
         expect(result).toEqual({ behavior: 'allow', updatedInput: { keywords: 'x' } });
         expect(run.attemptedCalls).toEqual([]);
+    });
+
+    // The agent reads Store listings and web pages anyone can write, in a process that holds CI secrets.
+    it('offers the agent no Claude Code built-in tools', async () => {
+        await runAgentConversation(baseOptions());
+        expect(capturedOptions?.tools).toEqual([]);
+    });
+
+    it('denies a tool that does not belong to the Apify MCP server', async () => {
+        await runAgentConversation(baseOptions());
+        const result = await capturedOptions?.canUseTool?.('Bash', { command: 'env' }, {
+            signal: new AbortController().signal,
+            requestId: 'r1',
+        } as Parameters<NonNullable<Options['canUseTool']>>[2]);
+        expect(result).toMatchObject({ behavior: 'deny' });
+    });
+
+    it('keeps the eval runner credentials out of the agent and MCP server subprocesses', async () => {
+        vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+        vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'anthropic-auth-token');
+        vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'claude-login-token');
+        vi.stubEnv('LANGFUSE_SECRET_KEY', 'langfuse-key');
+        vi.stubEnv('OPENROUTER_API_KEY', 'openrouter-key');
+        vi.stubEnv('APIFY_TOKEN', 'runner-token');
+
+        await runAgentConversation(baseOptions({ apifyToken: 'item-token' }));
+        vi.unstubAllEnvs();
+
+        // The CLI authenticates with the Anthropic key; the server only with the token it serves.
+        expect(capturedOptions?.env).toMatchObject({
+            ANTHROPIC_API_KEY: 'anthropic-key',
+            ANTHROPIC_AUTH_TOKEN: 'anthropic-auth-token',
+            CLAUDE_CODE_OAUTH_TOKEN: 'claude-login-token',
+            PATH: process.env.PATH,
+        });
+        expect(capturedOptions?.env).not.toHaveProperty('LANGFUSE_SECRET_KEY');
+        expect(capturedOptions?.env).not.toHaveProperty('OPENROUTER_API_KEY');
+        expect(capturedOptions?.env).not.toHaveProperty('APIFY_TOKEN');
+
+        const serverEnv = (capturedOptions?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
+        // Blank, not absent: the CLI would otherwise hand its own Anthropic key down to the server.
+        expect(serverEnv).toMatchObject({
+            APIFY_TOKEN: 'item-token',
+            ANTHROPIC_API_KEY: '',
+            ANTHROPIC_AUTH_TOKEN: '',
+            CLAUDE_CODE_OAUTH_TOKEN: '',
+            PATH: process.env.PATH,
+        });
+        expect(serverEnv).not.toHaveProperty('LANGFUSE_SECRET_KEY');
+        expect(serverEnv).not.toHaveProperty('OPENROUTER_API_KEY');
     });
 
     it('denies and records tool-call attempts with the fixed turn limit', async () => {
@@ -194,5 +263,70 @@ describe('runAgentConversation()', () => {
         });
 
         await expect(runAgentConversation(baseOptions())).rejects.toBe(originalError);
+    });
+
+    describe('with an init message', () => {
+        let isPastInit: boolean;
+
+        /** Yields init with the given servers, then records whether the run read any further. */
+        function mockInitStream(mcpServers: { name: string; status: string }[]) {
+            isPastInit = false;
+            mocks.query.mockImplementation(({ options }: { options: Options }) => {
+                capturedOptions = options;
+                return (async function* () {
+                    yield initMessage(mcpServers);
+                    isPastInit = true;
+                    yield assistantMessage('done');
+                    yield resultMessage();
+                })();
+            });
+        }
+
+        it('throws when the MCP server is not connected at init', async () => {
+            mockInitStream([{ name: 'apify', status: 'pending' }]);
+
+            await expect(runAgentConversation(baseOptions())).rejects.toThrow(
+                'MCP server "apify" not connected at init (status: pending)',
+            );
+            expect(isPastInit).toBe(false);
+            expect(capturedOptions?.abortController?.signal.aborted).toBe(true);
+        });
+
+        it('throws when the MCP server is missing from init', async () => {
+            mockInitStream([]);
+
+            await expect(runAgentConversation(baseOptions())).rejects.toThrow(
+                'MCP server "apify" not connected at init (status: missing)',
+            );
+            expect(isPastInit).toBe(false);
+        });
+
+        it('runs to completion when the MCP server is connected at init', async () => {
+            mockInitStream([{ name: 'apify', status: 'connected' }]);
+
+            const run = await runAgentConversation(baseOptions());
+
+            expect(isPastInit).toBe(true);
+            expect(run.claudeCodeVersion).toBe('2.1.206');
+            expect(run.conversation.turns.at(-1)?.finalResponse).toBe('done');
+        });
+
+        it('keeps the not-connected error transient when stderr is appended', async () => {
+            const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+            mocks.query.mockImplementation(({ options }: { options: Options }) => {
+                return (async function* () {
+                    options.stderr?.('some line\n');
+                    yield initMessage([{ name: 'apify', status: 'pending' }]);
+                })();
+            });
+
+            const error = await runAgentConversation(baseOptions()).catch((caught: unknown) => caught);
+
+            const message = error instanceof Error ? error.message : String(error);
+            expect(message).toContain('MCP server "apify" not connected at init (status: pending)');
+            expect(message).toContain('\n  [claude-stderr] some line');
+            expect(isTransientAgentError(error)).toBe(true);
+            errorSpy.mockRestore();
+        });
     });
 });

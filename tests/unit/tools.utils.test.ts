@@ -1,30 +1,107 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../../src/const.js';
+import log from '@apify/log';
+
+import {
+    ACTOR_ENUM_MAX_LENGTH,
+    ACTOR_MAX_DESCRIPTION_LENGTH,
+    RESOURCE_ID_OR_NAME_MAX_LENGTH,
+} from '../../src/const.js';
 import { SchemaTooLargeError } from '../../src/errors.js';
 import {
     buildActorInputSchema,
     buildApifySpecificProperties,
     decodeDotPropertyNames,
     encodeDotPropertyNames,
-    fixedAjvCompile,
+    compileUntrustedSchema,
     inferArrayItemsTypeIfMissing,
     inferArrayItemType,
     MAX_UNTRUSTED_SCHEMA_BYTES,
+    MAX_VALIDATED_SCHEMA_BYTES,
+    MAX_VALIDATED_SCHEMA_DEPTH,
+    MAX_VALIDATED_SCHEMA_OBJECTS,
     markInputPropertiesAsRequired,
     shortenProperties,
     transformActorInputSchemaProperties,
 } from '../../src/tools/actor_input_schema.js';
-import { isActorBlockedUnderPaymentProvider } from '../../src/tools/actor_tool_naming.js';
+import { callActor } from '../../src/tools/actors/call_actor.js';
+import { callActorMcpTool } from '../../src/tools/actors/call_actor_mcp_tool.js';
+import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
+import { fetchActorMcpToolList } from '../../src/tools/actors/fetch_actor_mcp_tool_list.js';
+import { sendServerActorRequest } from '../../src/tools/actors/send_server_actor_request.js';
 import type { ActorInputSchema, SchemaProperties, ToolBase, ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
-import { ajv } from '../../src/utils/ajv.js';
-import { extractActorName, getToolFullName, getToolPublicFieldOnly } from '../../src/utils/tools.js';
+import {
+    extractActorInterface,
+    extractActorName,
+    getToolFullName,
+    getToolPublicFieldOnly,
+} from '../../src/utils/tools.js';
 
-describe('fixedAjvCompile — untrusted schema size cap', () => {
-    it('compiles a normal-sized schema', () => {
-        const validate = fixedAjvCompile(ajv, { type: 'object', properties: { url: { type: 'string' } } });
-        expect(validate({ url: 'https://example.com' })).toBe(true);
+describe('compileUntrustedSchema', () => {
+    it('applies the server validation policy: strips unknown properties and ignores `pattern`', () => {
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: { url: { type: 'string', pattern: '^(a+)+$' } },
+            additionalProperties: false,
+        });
+        const input = { url: 'https://example.com', extra: 1 };
+        expect(validate(input)).toBe(true);
+        expect(input).toEqual({ url: 'https://example.com' });
+    });
+
+    it('compiles a synchronous validator for a schema that sets `$async`', () => {
+        const { validate, schema } = compileUntrustedSchema({
+            $async: true,
+            type: 'object',
+            properties: { url: { type: 'string' } },
+            required: ['url'],
+        });
+        expect(validate({})).toBe(false);
+        expect(schema).not.toHaveProperty('$async');
+    });
+
+    it('does not compile a schema that sets `$async` below the root', () => {
+        // Only the root keyword is left out, and Ajv rejects an async schema inside a synchronous one.
+        expect(() =>
+            compileUntrustedSchema({
+                $async: true,
+                type: 'object',
+                properties: { url: { $async: true, type: 'string' } },
+            }),
+        ).toThrow();
+    });
+
+    it('caches validator for identical schemas', () => {
+        const schema = () => ({ type: 'object', properties: { url: { type: 'string' } }, required: ['url'] });
+        const first = compileUntrustedSchema(schema());
+        expect(compileUntrustedSchema(schema())).toBe(first);
+        expect(compileUntrustedSchema({ ...schema(), required: [] })).not.toBe(first);
+    });
+
+    it('generates identical validator source for equivalent rules on separate cache misses', () => {
+        const schema = { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] };
+        const { validate: first } = compileUntrustedSchema({ ...schema, description: 'First Actor input' });
+        const { validate: second } = compileUntrustedSchema({ ...schema, description: 'Second Actor input' });
+
+        expect(second).not.toBe(first);
+        // V8 retains distinct generated source; a reused Ajv changes its scope names on every compile.
+        expect(second.toString()).toBe(first.toString());
+    });
+
+    it.each(['definitions', '$defs'])('validates through a $ref to #/%s and does not inline it', (keyword) => {
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: { startUrls: { type: 'array', items: { $ref: `#/${keyword}/requestSource` } } },
+            [keyword]: {
+                requestSource: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+            },
+        });
+
+        expect(validate({ startUrls: [{ url: 'https://apify.com' }] })).toBe(true);
+        expect(validate({ startUrls: [{ method: 'GET' }] })).toBe(false);
+        // An inlined reference reports the path from the root: `#/properties/startUrls/items/$ref/required`.
+        expect(validate.errors?.[0].schemaPath).toBe('#/required');
     });
 
     it('throws SchemaTooLargeError on an oversized schema before AJV codegen runs (DoS guard)', () => {
@@ -32,7 +109,186 @@ describe('fixedAjvCompile — untrusted schema size cap', () => {
         for (let i = 0; i < 16000; i++) properties[`p${i}`] = { type: 'string' };
         const huge = { type: 'object', properties };
         expect(JSON.stringify(huge).length).toBeGreaterThan(MAX_UNTRUSTED_SCHEMA_BYTES);
-        expect(() => fixedAjvCompile(ajv, huge)).toThrow(SchemaTooLargeError);
+        expect(() => compileUntrustedSchema(huge)).toThrow(SchemaTooLargeError);
+    });
+});
+
+describe('compileUntrustedSchema skips validation of a schema that is costly to compile', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const buildSchemaWithProperties = (count: number) => ({
+        type: 'object',
+        properties: Object.fromEntries(Array.from({ length: count }, (_, i) => [`field${i}`, { type: 'string' }])),
+        required: ['field0'],
+    });
+
+    it.each([
+        {
+            limit: 'bytes',
+            schema: {
+                type: 'object',
+                properties: {
+                    startUrls: { type: 'string', description: 'a'.repeat(MAX_VALIDATED_SCHEMA_BYTES) },
+                },
+                required: ['startUrls'],
+            },
+        },
+        { limit: 'nested-objects', schema: buildSchemaWithProperties(MAX_VALIDATED_SCHEMA_OBJECTS) },
+        {
+            limit: 'depth',
+            schema: {
+                type: 'object',
+                properties: {
+                    startUrls: Array.from({ length: MAX_VALIDATED_SCHEMA_DEPTH }).reduce<object>(
+                        (items) => ({ type: 'array', items }),
+                        { type: 'string' },
+                    ),
+                },
+                required: ['startUrls'],
+            },
+        },
+    ])('accepts any input unchanged and logs the limit when the schema exceeds $limit', ({ limit, schema }) => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const { validate } = compileUntrustedSchema(schema, { actorName: 'apify/rag-web-browser' });
+        // Lacks the required property, so a compiled validator rejects it.
+        const input = { maxResults: '3' };
+
+        expect(validate(input)).toBe(true);
+        expect(input).toEqual({ maxResults: '3' });
+        expect(info).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ exceededLimit: limit, actorName: 'apify/rag-web-browser' }),
+        );
+    });
+
+    // A percent-encoded name is another spelling of the same ref, and Ajv compiles the definition once per spelling.
+    it.each(['#/definitions/requestSources/items', '#/definitions/request%53ources'])(
+        'accepts any input and logs the limit when the $ref is %s',
+        (ref) => {
+            const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+            const { validate } = compileUntrustedSchema({
+                type: 'object',
+                properties: { startUrls: { $ref: ref } },
+                required: ['startUrls'],
+                definitions: { requestSources: { type: 'array', items: { type: 'object' } } },
+            });
+
+            expect(validate({ maxResults: '3' })).toBe(true);
+            expect(info).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ exceededLimit: '$ref' }));
+        },
+    );
+
+    it('accepts any input and logs the limit when a nested schema has an $id', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        // Ajv resolves `#/definitions/requestSource` to the schema with that `$id`, which is not a definition.
+        const { validate } = compileUntrustedSchema({
+            $id: 'https://apify.com/schemas/input',
+            type: 'object',
+            properties: {
+                startUrls: { $id: '#/definitions/requestSource', type: 'object' },
+                excludeUrls: { $ref: '#/definitions/requestSource' },
+            },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(true);
+        expect(info).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ exceededLimit: '$id' }));
+    });
+
+    it('counts the names in dependencies toward the nested-object limit', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            dependencies: {
+                startUrls: Array.from({ length: MAX_VALIDATED_SCHEMA_OBJECTS }, (_, i) => `field${i}`),
+            },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(true);
+        expect(info).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ exceededLimit: 'nested-objects' }),
+        );
+    });
+
+    it('counts boolean subschemas in an array toward the nested-object limit', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: { startUrls: { anyOf: Array.from({ length: MAX_VALIDATED_SCHEMA_OBJECTS }, () => false) } },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(true);
+        expect(info).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ exceededLimit: 'nested-objects' }),
+        );
+    });
+
+    it('validates a schema at the nested-object limit', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        // `properties` itself is one nested object.
+        const { validate } = compileUntrustedSchema(buildSchemaWithProperties(MAX_VALIDATED_SCHEMA_OBJECTS - 1));
+
+        expect(validate({ maxResults: '3' })).toBe(false);
+        expect(info).not.toHaveBeenCalled();
+    });
+
+    it('validates a schema at the depth limit', () => {
+        // `properties` and `startUrls` are two levels; each `items` adds one.
+        const startUrls = Array.from({ length: MAX_VALIDATED_SCHEMA_DEPTH - 2 }).reduce<object>(
+            (items) => ({ type: 'array', items }),
+            { type: 'string' },
+        );
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: { startUrls },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(false);
+    });
+
+    it('does not count example data, or read a $ref or $id in it', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const sources = Array.from({ length: MAX_VALIDATED_SCHEMA_OBJECTS }, () => ({ $ref: 'a', $id: 'b' }));
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: {
+                startUrls: { type: 'array', default: sources, prefill: sources, examples: sources },
+                mode: { enum: sources, const: sources[0] },
+            },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(false);
+        expect(info).not.toHaveBeenCalled();
+    });
+
+    it('counts the schema of a property named like a data keyword', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const { validate } = compileUntrustedSchema({
+            type: 'object',
+            properties: { default: { anyOf: Array.from({ length: MAX_VALIDATED_SCHEMA_OBJECTS }, () => false) } },
+            required: ['startUrls'],
+        });
+
+        expect(validate({ maxResults: '3' })).toBe(true);
+        expect(info).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ exceededLimit: 'nested-objects' }),
+        );
+    });
+
+    it('logs the skip again when the schema is served from the cache', () => {
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const schema = buildSchemaWithProperties(MAX_VALIDATED_SCHEMA_OBJECTS + 1);
+        compileUntrustedSchema(schema);
+        compileUntrustedSchema(schema);
+
+        expect(info).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -1035,7 +1291,7 @@ describe('getToolFullName', () => {
         const tool = {
             type: TOOL_TYPE.ACTOR_MCP,
             name: 'mcp-tool-search',
-            actorId: 'apify/actors-mcp-server',
+            actorId: 'apify/example-mcp-server',
         } as unknown as ToolEntry;
         expect(getToolFullName(tool)).toBe('mcp-tool-search');
     });
@@ -1047,9 +1303,13 @@ describe('extractActorName', () => {
         expect(extractActorName(tool)).toBe('apify/web-scraper');
     });
 
-    it('returns actorId for actor-mcp tools', () => {
-        const tool = { type: TOOL_TYPE.ACTOR_MCP, actorId: 'apify/actors-mcp-server' } as unknown as ToolEntry;
-        expect(extractActorName(tool)).toBe('apify/actors-mcp-server');
+    it('returns actorFullName for actor-mcp tools', () => {
+        const tool = {
+            type: TOOL_TYPE.ACTOR_MCP,
+            actorId: 'Iei3c51WbI7eKwgSg',
+            actorFullName: 'apify/example-mcp-server',
+        } as unknown as ToolEntry;
+        expect(extractActorName(tool)).toBe('apify/example-mcp-server');
     });
 
     it('parses actor name from call-actor args', () => {
@@ -1059,12 +1319,46 @@ describe('extractActorName', () => {
 
     it('strips :toolName suffix from call-actor args', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: 'apify/actors-mcp-server:search' })).toBe('apify/actors-mcp-server');
+        expect(extractActorName(tool, { actor: 'apify/example-mcp-server:add' })).toBe('apify/example-mcp-server');
+    });
+
+    // call-actor runs the name after the same clean-up, so telemetry records the Actor that ran.
+    it('returns the cleaned-up name for a quoted actor arg', () => {
+        const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
+        expect(extractActorName(tool, { actor: '"apify / web-scraper"' })).toBe('apify/web-scraper');
+    });
+
+    // The args are read before validation.
+    it('returns undefined for an actor arg longer than the argument limit', () => {
+        const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
+        expect(extractActorName(tool, { actor: 'a'.repeat(RESOURCE_ID_OR_NAME_MAX_LENGTH + 1) })).toBeUndefined();
+    });
+
+    // A client config pasted as the Actor name reaches telemetry and the logs unless it is dropped here.
+    it('returns undefined for an actor arg that is not an Actor ID or name', () => {
+        const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
+        expect(extractActorName(tool, { actor: '--header "Authorization: Bearer secret-value"' })).toBeUndefined();
     });
 
     it('returns undefined for internal tools without actor arg', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'store-search' } as unknown as ToolEntry;
         expect(extractActorName(tool)).toBeUndefined();
+    });
+});
+
+describe('the Actor interface a tool call goes through', () => {
+    it.each([
+        ['an Actor run tool', { type: TOOL_TYPE.ACTOR } as unknown as ToolEntry, {}, 'input'],
+        ['a proxied MCP tool', { type: TOOL_TYPE.ACTOR_MCP } as unknown as ToolEntry, {}, 'mcp'],
+        ["a Server Actor's own tool", { type: TOOL_TYPE.ACTOR_SERVER } as unknown as ToolEntry, {}, 'server'],
+        ['call-actor with an Actor', callActor, { actor: 'apify/rag-web-browser' }, 'input'],
+        ['call-actor with an MCP tool of an Actor', callActor, { actor: 'apify/example-mcp-server:add' }, 'mcp'],
+        ['send-server-actor-request', sendServerActorRequest, { actor: 'apify/web-fetch' }, 'server'],
+        ['call-actor-mcp-tool', callActorMcpTool, { actor: 'apify/example-mcp-server' }, 'mcp'],
+        ['fetch-actor-mcp-tool-list', fetchActorMcpToolList, { actor: 'apify/example-mcp-server' }, 'mcp'],
+        ['a tool that calls no Actor', fetchActorDetails, { actor: 'apify/web-fetch' }, undefined],
+    ] as const)('is read for %s', (_label, tool, args, expected) => {
+        expect(extractActorInterface(tool, args)).toBe(expected);
     });
 });
 
@@ -1090,7 +1384,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: ['query'],
         };
 
-        const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', upstream, false);
+        const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', upstream);
 
         const tool = {
             name: 'apify--rag-web-browser',
@@ -1108,6 +1402,84 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(schema.properties?.query?.description).toMatch(/^\*\*REQUIRED\*\*/);
         expect(schema.properties?.maxResults?.description).not.toMatch(/^\*\*REQUIRED\*\*/);
         expect(schema.properties?.query?.prefill).toBe('web browser for RAG pipelines');
+    });
+
+    // Regression: #1513 — a required property with a default was still required by the Actor tool's validator.
+    describe('required properties with a default', () => {
+        const upstream: ActorInputSchema = {
+            type: 'object',
+            properties: {
+                url: { type: 'string', title: 'URL', description: 'Page URL.' },
+                zeroDefault: { type: 'integer', title: 'Delay', description: 'Delay.', default: 0 },
+                falseDefault: { type: 'boolean', title: 'Flag', description: 'Flag.', default: false },
+                nullDefault: { type: 'string', title: 'Null', description: 'Null.', default: null },
+                emptyDefault: { type: 'string', title: 'Empty', description: 'Empty.', default: '' },
+                proxy: {
+                    type: 'object',
+                    title: 'Proxy',
+                    description: 'Proxy.',
+                    editor: 'proxy',
+                    default: { useApifyProxy: true },
+                },
+                mode: { type: 'string', title: 'Mode', description: 'Mode.', enum: ['a', 'b'], default: 'a' },
+                prefillOnly: { type: 'string', title: 'Prefill', description: 'Prefill.', prefill: 'x' },
+                undefinedDefault: { type: 'string', title: 'Undef', description: 'Undef.', default: undefined },
+                optional: { type: 'string', title: 'Optional', description: 'Optional.' },
+                'dotted.default': { type: 'string', title: 'Dotted', description: 'Dotted.', default: 'z' },
+            },
+            required: [
+                'url',
+                'zeroDefault',
+                'falseDefault',
+                'nullDefault',
+                'emptyDefault',
+                'proxy',
+                'mode',
+                'prefillOnly',
+                'undefinedDefault',
+                'dotted.default',
+            ],
+        };
+        const genuinelyRequired = ['url', 'prefillOnly', 'undefinedDefault'];
+
+        it('keeps only properties without a defined default in required and REQUIRED marking', () => {
+            const { inputSchema } = buildActorInputSchema('someone/some-actor', upstream);
+            const properties = inputSchema.properties as Record<string, SchemaProperties>;
+
+            expect(inputSchema.required).toEqual(genuinelyRequired);
+            for (const [name, property] of Object.entries(properties)) {
+                expect(property.description.startsWith('**REQUIRED**')).toBe(genuinelyRequired.includes(name));
+            }
+        });
+
+        it('keeps the RAG Web Browser query required through the builder, tools/list and validator', () => {
+            const ragUpstream: ActorInputSchema = {
+                type: 'object',
+                properties: {
+                    query: { type: 'string', title: 'Query', description: 'Search term or URL.', prefill: 'apify' },
+                    maxResults: { type: 'integer', title: 'Max', description: 'Max results.', default: 3 },
+                    outputFormats: {
+                        type: 'array',
+                        title: 'Formats',
+                        description: 'Formats.',
+                        default: ['markdown'],
+                    },
+                },
+                required: ['query', 'maxResults', 'outputFormats'],
+            };
+            const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', ragUpstream);
+            const pub = getToolPublicFieldOnly({
+                name: 'apify--rag-web-browser',
+                description: '',
+                inputSchema,
+            } as ToolBase);
+            const { validate } = compileUntrustedSchema(inputSchema);
+
+            expect(inputSchema.required).toEqual(['query']);
+            expect((pub.inputSchema as { required?: string[] }).required).toEqual(['query']);
+            expect(validate({})).toBe(false);
+            expect(validate({ query: 'apify' })).toBe(true);
+        });
     });
 
     // An oversized enum is dropped entirely (not partially truncated), one schema for both display and AJV.
@@ -1136,7 +1508,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: [],
         };
 
-        const { inputSchema } = buildActorInputSchema('compass/crawler-google-places', upstream, false);
+        const { inputSchema } = buildActorInputSchema('compass/crawler-google-places', upstream);
         const displayProperties = inputSchema.properties as Record<string, SchemaProperties>;
 
         // No partial/incomplete list shown as if exhaustive.
@@ -1147,21 +1519,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(displayProperties.categoryFilterWords.description).toContain('kept-0');
 
         // A value that a partial enum would have cut is now accepted; only `type` is enforced.
-        const validate = fixedAjvCompile(ajv, inputSchema);
+        const { validate } = compileUntrustedSchema(inputSchema);
         expect(validate({ categoryFilterWords: [droppedValue] })).toBe(true);
-    });
-});
-
-describe('isActorBlockedUnderPaymentProvider', () => {
-    const actor = (standby: boolean) => ({
-        actorStandby: standby ? { isEnabled: true } : undefined,
-    });
-
-    it('blocks standby Actors', () => {
-        expect(isActorBlockedUnderPaymentProvider(actor(true))).toBe(true);
-    });
-
-    it('does not block normal Actors', () => {
-        expect(isActorBlockedUnderPaymentProvider(actor(false))).toBe(false);
     });
 });

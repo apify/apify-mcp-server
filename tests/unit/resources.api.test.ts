@@ -2,15 +2,21 @@ import { Readable } from 'node:stream';
 
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { AxiosError } from 'axios';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
 import { MAX_INLINE_BYTES } from '../../src/const.js';
 import { InternalError, InvalidParamsError } from '../../src/mcp/errors.js';
-import { isApifyApiUri, readApiResource, redactUrlSigningSecretKey } from '../../src/resources/api_resources.js';
+import { isApifyApiUri, readApiResource, redactJsonSecrets } from '../../src/resources/api_resources.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
 const API = 'https://api.apify.com';
+
+const METHOD_PARAM_REFUSAL =
+    'The method query parameter is not allowed because it can turn a read request into a write request.';
+
+const SYNC_RUN_REFUSAL =
+    'A GET to the synchronous run endpoints starts a paid run, as a POST does, so the API tools do not send it.';
 
 // `contents[0]` is a text|blob union; narrow it in tests that read one shape.
 function firstContent(result: ReadResourceResult): { mimeType?: string; text?: string; blob?: string } {
@@ -48,6 +54,16 @@ function abortingStream(prefix: string | Buffer = 'partial'): Readable {
         (async function* generate() {
             yield Buffer.from(prefix);
             throw new AxiosError(`maxContentLength size of ${MAX_INLINE_BYTES} exceeded`, 'ERR_BAD_RESPONSE');
+        })(),
+    );
+}
+
+/** A body stream that drops mid-body, as a reset connection does. */
+function droppedStream(): Readable {
+    return Readable.from(
+        (async function* generate() {
+            yield Buffer.from('{"items":[');
+            throw new Error('socket hang up');
         })(),
     );
 }
@@ -106,6 +122,16 @@ function requestFailing(status: number, statusText: string, body?: object) {
 }
 
 describe('isApifyApiUri()', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('accepts both the client-facing and the egress origin when they differ', () => {
+        // The hosted server sends requests to an internal host; URIs on that host stay readable.
+        vi.stubEnv('APIFY_API_BASE_URL', 'http://api.internal.example:3333');
+        expect(isApifyApiUri(`${API}/v2/datasets/ds-1/items`)).toBe(true);
+        expect(isApifyApiUri('http://api.internal.example:3333/v2/datasets/ds-1/items')).toBe(true);
+        expect(isApifyApiUri('https://example.com/v2/datasets/ds-1/items')).toBe(false);
+    });
+
     it('returns true for Apify API URLs', () => {
         expect(isApifyApiUri(`${API}/v2/datasets/ds-1/items`)).toBe(true);
         expect(isApifyApiUri(`${API}/v2/key-value-stores/kv-1/records/INPUT`)).toBe(true);
@@ -127,7 +153,7 @@ describe('isApifyApiUri()', () => {
     });
 });
 
-describe('redactUrlSigningSecretKey()', () => {
+describe('redactJsonSecrets()', () => {
     it.each([
         [
             'in pretty-printed JSON',
@@ -155,8 +181,13 @@ describe('redactUrlSigningSecretKey()', () => {
             '{"urlSigningSecretKey"\n:\n"s"}',
             '{"urlSigningSecretKey"\n:\n"[REDACTED]"}',
         ],
+        [
+            'of the password key, at depth and in arrays',
+            '{"proxy":{"password":"fake-password","groups":[]},"items":[{"password" : "p"}]}',
+            '{"proxy":{"password":"[REDACTED]","groups":[]},"items":[{"password" : "[REDACTED]"}]}',
+        ],
     ])('redacts the value %s', (_kind, json, expected) => {
-        expect(redactUrlSigningSecretKey(json)).toBe(expected);
+        expect(redactJsonSecrets(json)).toBe(expected);
     });
 
     it.each([
@@ -164,9 +195,10 @@ describe('redactUrlSigningSecretKey()', () => {
         ['the name as a value', '{"note":"urlSigningSecretKey","fields":["urlSigningSecretKey"]}'],
         ['a number or object value', '{"urlSigningSecretKey":1,"o":{"urlSigningSecretKey":{"a":"b"}}}'],
         ['a longer name', '{"myurlSigningSecretKey":"s","urlSigningSecretKeyX":"s"}'],
+        ['a longer password name', '{"mypassword":"s","passwordX":"s"}'],
         ['the name inside a string value', '{"note":"\\"urlSigningSecretKey\\": \\"s\\""}'],
     ])('returns JSON with %s as it is', (_kind, json) => {
-        expect(redactUrlSigningSecretKey(json)).toBe(json);
+        expect(redactJsonSecrets(json)).toBe(json);
     });
 });
 
@@ -187,6 +219,38 @@ describe('readApiResource()', () => {
         expect(error.message).toContain('only Apify API URLs');
         // Spec error shape: the failing URI rides in error.data, not only in the message text.
         expect(error.data).toEqual({ uri: 'https://example.com/steal-my-token' });
+    });
+
+    it.each([
+        [`${API}/v2/datasets/ds-1?method=DELETE`, METHOD_PARAM_REFUSAL],
+        [`${API}/v2/datasets/ds-1?%6Dethod=DELETE`, METHOD_PARAM_REFUSAL],
+        [`${API}/v2/acts/apify~hello-world/run-sync`, SYNC_RUN_REFUSAL],
+        [`${API}//v2/acts/apify~hello-world/run-sync`, SYNC_RUN_REFUSAL],
+        [`${API}///v2/acts/apify~hello-world/run-sync`, SYNC_RUN_REFUSAL],
+        [`${API}/%76%32/acts/apify~hello-world/run-sync`, SYNC_RUN_REFUSAL],
+        [`${API}/v%32/acts/apify~hello-world/run-sync`, SYNC_RUN_REFUSAL],
+        [`${API}/v2/actor-tasks/abc/run-sync-get-dataset-items`, SYNC_RUN_REFUSAL],
+    ])('throws InvalidParams without a request for %s, as the API tools refuse it', async (uri, refusal) => {
+        const { request, captured } = requestReturning(streamOf('{}'), 'application/json');
+
+        const error = await expectReadError(readApiResource(uri, stubApifyClient({ request })));
+
+        expect(error).toBeInstanceOf(InvalidParamsError);
+        // readApiResource does not know the session's tools, so the refusal names none.
+        expect(error.message).toBe(`Failed to read ${uri}: ${refusal}`);
+        expect(error.data).toEqual({ uri });
+        expect(captured.url).toBe('');
+    });
+
+    it('throws InvalidParams without a request for a path outside /v2/', async () => {
+        const { request, captured } = requestReturning(streamOf('{}'), 'application/json');
+        const uri = `${API}/v2/../x`;
+
+        const error = await expectReadError(readApiResource(uri, stubApifyClient({ request })));
+
+        expect(error).toBeInstanceOf(InvalidParamsError);
+        expect(error.data).toEqual({ uri });
+        expect(captured.url).toBe('');
     });
 
     it('requests the full URL as a stream capped at MAX_INLINE_BYTES', async () => {
@@ -379,6 +443,26 @@ describe('readApiResource()', () => {
         expect(firstContent(result).text).toContain(uri);
     });
 
+    it('falls back to the API URL when the record key is not a platform key', async () => {
+        const uri = `${API}/v2/key-value-stores/a1B2c3D4e5F6g7H8i/records/a%2Fb`;
+        const { request: readRecord } = requestReturning(abortingStream(), 'application/octet-stream');
+        const client = new ApifyClient({ token: 'test-token', baseUrl: API });
+        // The record read overflows; a store read, if any, finds the store.
+        vi.spyOn(client.httpClient.axios, 'request').mockImplementation((async (config: RequestConfig) =>
+            config.url.includes('/records/')
+                ? readRecord(config)
+                : {
+                      data: { data: { id: 'a1B2c3D4e5F6g7H8i' } },
+                      headers: {},
+                      status: 200,
+                      statusText: 'OK',
+                  }) as never);
+
+        const result = await readApiResource(uri, client);
+
+        expect(firstContent(result).text).toContain(uri);
+    });
+
     it('links an oversized dataset body to its API URL with a paging hint', async () => {
         // A non-record endpoint has no signed URL, so the link is the same (token-gated) API URL;
         // a dataset/list can shrink below the cap via limit/offset, so the hint names both.
@@ -450,7 +534,7 @@ describe('readApiResource()', () => {
 
         expect(error).toBeInstanceOf(InternalError);
         expect(error.message).toContain(`Failed to read ${uri}: HTTP 500: Internal Server Error`);
-        expect(error.message).toContain('Retry later');
+        expect(error.message).toContain('this is usually temporary');
     });
 
     it('falls back to statusText when a non-2xx error body itself crosses the limit', async () => {
@@ -493,7 +577,7 @@ describe('readApiResource()', () => {
 
         expect(error).toBeInstanceOf(InternalError);
         expect(error.message).toContain('HTTP 429: Too many requests');
-        expect(error.message).toContain('Rate limit exceeded');
+        expect(error.message).toContain('rate limit was reached');
     });
 
     it('appends the private-resource hint for a 403 response', async () => {
@@ -551,6 +635,18 @@ describe('readApiResource()', () => {
         expect(firstContent(result).text).toBe(body.replace('"mock-signing-secret"', '"[REDACTED]"'));
         expect(firstContent(result).mimeType).toBe('application/json; charset=utf-8');
         expect(JSON.stringify(result)).not.toContain('mock-signing-secret');
+    });
+
+    it('redacts the proxy password read from /v2/users/me', async () => {
+        const body = JSON.stringify({
+            data: { id: 'user-1', username: 'test-user', proxy: { password: 'fake-proxy-password', groups: [] } },
+        });
+        const { request } = requestReturning(streamOf(body), 'application/json; charset=utf-8');
+
+        const result = await readApiResource(`${API}/v2/users/me`, stubApifyClient({ request }));
+
+        expect(firstContent(result).text).toBe(body.replace('"fake-proxy-password"', '"[REDACTED]"'));
+        expect(JSON.stringify(result)).not.toContain('fake-proxy-password');
     });
 
     it('keeps the URL signing key in a binary body', async () => {
@@ -702,5 +798,83 @@ describe('readApiResource()', () => {
         expect(firstContent(result).text).toContain(uri);
         expect(logOutput()).toContain('Failed to mint signed download URL');
         expect(logOutput()).not.toContain('test-token');
+    });
+
+    it.each([
+        [
+            'the request fails',
+            async () => {
+                throw Object.assign(new Error('not found'), { statusCode: 404 });
+            },
+        ],
+        [
+            'the body is interrupted',
+            async () => ({ data: droppedStream(), headers: {}, status: 200, statusText: 'OK' }),
+        ],
+        ['the response is non-2xx', requestFailing(404, 'Not Found')],
+        // No status and a 5xx take the error and exception log branches, not softFail.
+        [
+            'the request fails without a status',
+            async () => {
+                throw new Error('connect ECONNREFUSED');
+            },
+        ],
+        ['the response is 5xx', requestFailing(500, 'Internal Server Error')],
+    ])('logs the URI without its query values when %s', async (_case, request) => {
+        const uri = `${API}/v2/datasets/ds-1/items?token=query-token&limit=5`;
+        const logOutput = captureLogOutput();
+
+        await expectReadError(readApiResource(uri, stubApifyClient({ request })));
+
+        expect(logOutput()).toContain(`${API}/v2/datasets/ds-1/items?[REDACTED]`);
+        expect(logOutput()).not.toContain('query-token');
+    });
+
+    it('logs the URI without its query values when minting the signed link fails', async () => {
+        const uri = `${API}/v2/key-value-stores/kv-1/records/BIG?token=query-token`;
+        const { request } = requestReturning(abortingStream(), 'application/octet-stream');
+        const logOutput = captureLogOutput();
+
+        await readApiResource(uri, stubApifyClient({ request, recordPublicUrlThrows: true }));
+
+        expect(logOutput()).toContain('Failed to mint signed download URL');
+        expect(logOutput()).not.toContain('query-token');
+    });
+
+    it('logs the parsed URI, not the raw string, when minting the signed link fails', async () => {
+        // new URL() drops tabs and newlines; the raw string keeps them.
+        const uri = `${API}/v2/key-value-stores/kv-1/records/BI\nG`;
+        const { request } = requestReturning(abortingStream(), 'application/octet-stream');
+        const logOutput = captureLogOutput();
+
+        await readApiResource(uri, stubApifyClient({ request, recordPublicUrlThrows: true }));
+
+        expect(logOutput()).toContain(`${API}/v2/key-value-stores/kv-1/records/BIG`);
+        expect(logOutput()).not.toContain('BI\nG');
+    });
+
+    describe('with the egress origin separate from the client-facing one', () => {
+        const EGRESS = 'http://api.internal.example:3333';
+        beforeEach(() => vi.stubEnv('APIFY_API_BASE_URL', EGRESS));
+        afterEach(() => vi.unstubAllEnvs());
+
+        it('sends a client-facing URI to the egress origin and returns it under the URI as given', async () => {
+            const { request, captured } = requestReturning(streamOf('[]'), 'application/json');
+            const uri = `${API}/v2/datasets/ds-1/items?limit=5`;
+
+            const result = await readApiResource(uri, stubApifyClient({ request }));
+
+            expect(captured.url).toBe(`${EGRESS}/v2/datasets/ds-1/items?limit=5`);
+            expect(result.contents[0].uri).toBe(uri);
+        });
+
+        it('links an oversized body read on the egress origin to its client-facing URL', async () => {
+            const { request } = requestReturning(abortingStream(), 'application/json');
+
+            const result = await readApiResource(`${EGRESS}/v2/datasets/ds-1/items`, stubApifyClient({ request }));
+
+            expect(firstContent(result).text).toContain(`${API}/v2/datasets/ds-1/items`);
+            expect(firstContent(result).text).not.toContain('api.internal.example');
+        });
     });
 });

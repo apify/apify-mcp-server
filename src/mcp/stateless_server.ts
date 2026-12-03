@@ -131,9 +131,9 @@ class StatelessMcpServer {
             capabilities: {
                 // Deliberately no `tasks` (tasks/* → method-not-found), no `logging` (deprecated by SEP-2577), no
                 // `tools.listChanged` (never originated; `tool_dispatch.ts` only relays a proxied Actor-MCP server's).
-                // TODO: the SDK answers `subscriptions/listen` upstream of our handlers and opens a
-                // stream that can never emit; the dev server closes it per request, a long-lived
-                // host does not. Refusing the method outright is a follow-up.
+                // The SDK answers `subscriptions/listen` upstream of our handlers. None of these capabilities
+                // is subscribable, so it acknowledges an empty filter, sends the completion result and
+                // closes the stream.
                 tools: {},
                 resources: {},
                 prompts: {},
@@ -165,8 +165,9 @@ class StatelessMcpServer {
         this.server.setRequestHandler('tools/list', async (_request, ctx) => {
             const snapshot = await this.resolveSnapshot(ctx);
             const presentTools = new Set(snapshot.tools.keys());
+            const { clientParam } = this.host.options;
             const tools = Array.from(snapshot.tools.values()).map((tool) =>
-                getToolPublicFieldOnly(tool, { presentTools }),
+                getToolPublicFieldOnly(tool, { presentTools, clientParam }),
             );
             // Tool entries carry the same public fields as the SDK's `Tool`; type-boundary cast only.
             return { tools } as unknown as ListToolsResult;
@@ -196,7 +197,7 @@ class StatelessMcpServer {
             // which no tool emits.
             const outputSchema = resolveToolEntry(name, snapshot.tools)?.outputSchema;
             const { clientContext } = snapshot;
-            const { paymentProvider, allowUnauthMode } = this.host.options;
+            const { allowUnauthMode } = this.host.options;
             const { signal } = ctx.mcpReq;
 
             // Start with the raw name so early failures still have telemetry.
@@ -206,7 +207,6 @@ class StatelessMcpServer {
                 apifyToken,
                 clientContext,
                 clientParam: this.host.options.clientParam,
-                paymentProvider,
                 telemetryEnabled: this.host.telemetryEnabled,
                 transportType: this.host.options.transportType,
             });
@@ -217,14 +217,12 @@ class StatelessMcpServer {
                     name,
                     args,
                     meta,
-                    requestHeaders: Object.fromEntries(ctx.http?.req?.headers ?? []),
                     // The 2026-07-28 revision has no task requests; this path is always synchronous.
                     isTaskRequest: false,
                     mcpSessionId,
                     telemetryData,
                     clientContext,
                     tools: snapshot.tools,
-                    paymentProvider,
                     allowUnauthMode,
                     signal,
                 });
@@ -270,7 +268,6 @@ class StatelessMcpServer {
                     progressToken,
                     tools: snapshot.tools,
                     actorStore: this.host.actorStore,
-                    paymentProvider,
                     signal,
                     sendNotification: this.buildNotificationForwarder(ctx),
                     emitLog: emitLogServerSide,

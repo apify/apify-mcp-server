@@ -123,12 +123,6 @@ describe('toolNamesToInput', () => {
             tools: [HELPER_TOOLS.ACTOR_DELETE],
         });
     });
-
-    it('classifies apify-api-write (in no category) as an internal tool, not an actor ID', () => {
-        expect(toolNamesToInput([HELPER_TOOLS.API_WRITE])).toEqual({
-            tools: [HELPER_TOOLS.API_WRITE],
-        });
-    });
 });
 
 describe('storage tool auto-injection', () => {
@@ -174,6 +168,15 @@ describe('storage tool auto-injection', () => {
         const toolNames = tools.map((t) => t.name);
 
         expect(toolNames).toContain(HELPER_TOOLS.ACTOR_RUNS_GET);
+        expect(toolNames).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+        for (const name of AUTO_INJECTED_TOOL_NAMES) expect(toolNames).toContain(name);
+    });
+
+    it('auto-injects the run tools when call-actor-task is present (tasks-only session)', async () => {
+        const tools = await loadToolsFromInput({ tools: ['tasks'] }, apifyClient);
+        const toolNames = tools.map((t) => t.name);
+
+        expect(toolNames).toContain(HELPER_TOOLS.ACTOR_TASK_CALL);
         expect(toolNames).not.toContain(HELPER_TOOLS.ACTOR_CALL);
         for (const name of AUTO_INJECTED_TOOL_NAMES) expect(toolNames).toContain(name);
     });
@@ -240,6 +243,25 @@ describe('getToolsForServerMode report-problem default injection', () => {
     });
 });
 
+describe('selectors that match no category or tool', () => {
+    // Category lookup must only match the category names themselves, not other object keys.
+    const OBJECT_KEY_SELECTORS = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'prototype'];
+    const MODES = ['default', 'apps'] as const;
+
+    describe.each(MODES)('in %s mode', (mode) => {
+        it.each(OBJECT_KEY_SELECTORS)('adds no internal tools for %s', (selector) => {
+            const expected = getToolsForServerMode({ tools: ['docs'] }, [], mode).map((t) => t.name);
+            const toolNames = getToolsForServerMode({ tools: ['docs', selector] }, [], mode).map((t) => t.name);
+            expect(toolNames).toEqual(expected);
+        });
+
+        it.each(OBJECT_KEY_SELECTORS)('resolves %s to the same tool names as another unknown selector', (selector) => {
+            const expected = resolveToolNamesFromInput({ tools: ['docs', 'my-scraper'] }, mode);
+            expect(resolveToolNamesFromInput({ tools: ['docs', selector] }, mode)).toEqual(expected);
+        });
+    });
+});
+
 describe('get-actor-list selection (in no category)', () => {
     it('does not treat tools=get-actor-list as an Actor name', () => {
         expect(resolveActorsToLoad({ tools: [HELPER_TOOLS.ACTOR_LIST_GET] })).toEqual([]);
@@ -303,41 +325,39 @@ describe('delete-actor selection (in no category)', () => {
     );
 });
 
-// It changes or deletes data at any API path, so a session gets it only by naming it.
-describe('apify-api-write selection (in no category)', () => {
-    const API_CATEGORY_TOOL_NAMES = [HELPER_TOOLS.API_SEARCH, HELPER_TOOLS.API_DETAILS, HELPER_TOOLS.API_READ];
+// `api` is not a default category, so a session gets apify-api-write only with tools=api or by naming it.
+describe('api category selection', () => {
+    const API_CATEGORY_TOOL_NAMES = [
+        HELPER_TOOLS.API_SEARCH,
+        HELPER_TOOLS.API_DETAILS,
+        HELPER_TOOLS.API_READ,
+        HELPER_TOOLS.API_WRITE,
+    ];
 
-    it('does not treat tools=apify-api-write as an Actor name', () => {
-        expect(resolveActorsToLoad({ tools: [HELPER_TOOLS.API_WRITE] })).toEqual([]);
+    it.each(['default', 'apps'] as const)('excludes apify-api-write from the default set in %s mode', (mode) => {
+        expect(getToolsForServerMode({}, [], mode).map((t) => t.name)).not.toContain(HELPER_TOOLS.API_WRITE);
     });
 
     it.each(['default', 'apps'] as const)(
-        'serves only apify-api-write for tools=apify-api-write in %s mode',
+        'serves search, details, read, and write for tools=api in %s mode',
         (mode) => {
-            const toolNames = getToolsForServerMode({ tools: [HELPER_TOOLS.API_WRITE] }, [], mode).map((t) => t.name);
-            expect(toolNames).toEqual([HELPER_TOOLS.API_WRITE]);
-        },
-    );
-
-    it.each(['default', 'apps'] as const)(
-        'serves search, details, and read without apify-api-write for tools=api in %s mode',
-        (mode) => {
-            const toolNames = getToolsForServerMode({ tools: ['api'] }, [], mode).map((t) => t.name);
-            expect(toolNames).toEqual(API_CATEGORY_TOOL_NAMES);
-            expect(getToolsForServerMode({}, [], mode).map((t) => t.name)).not.toContain(HELPER_TOOLS.API_WRITE);
-        },
-    );
-
-    it.each(['default', 'apps'] as const)(
-        'serves the api tools and apify-api-write for tools=api,apify-api-write in %s mode',
-        (mode) => {
-            const tools = getToolsForServerMode({ tools: ['api', HELPER_TOOLS.API_WRITE] }, [], mode);
+            const tools = getToolsForServerMode({ tools: ['api'] }, [], mode);
             const toolNames = tools.map((t) => t.name);
-            expect(toolNames).toEqual([...API_CATEGORY_TOOL_NAMES, HELPER_TOOLS.API_WRITE]);
+            expect(toolNames).toEqual(API_CATEGORY_TOOL_NAMES);
 
             const searchTool = tools.find((t) => t.name === HELPER_TOOLS.API_SEARCH);
             const { description } = getToolPublicFieldOnly(searchTool!, { presentTools: new Set(toolNames) });
             expect(description).toContain(`${HELPER_TOOLS.API_WRITE} for a POST, PUT, PATCH, or DELETE`);
+        },
+    );
+
+    it.each(['default', 'apps'] as const)(
+        'serves apify-api-write once for tools=api,apify-api-write in %s mode',
+        (mode) => {
+            const toolNames = getToolsForServerMode({ tools: ['api', HELPER_TOOLS.API_WRITE] }, [], mode).map(
+                (t) => t.name,
+            );
+            expect(toolNames).toEqual(API_CATEGORY_TOOL_NAMES);
         },
     );
 });

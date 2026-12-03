@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ajv, compileSchema, fixZodSchemaRequired } from '../../src/utils/ajv.js';
+import {
+    compileSchema,
+    createAjv,
+    fixZodSchemaRequired,
+    formatCoercedFields,
+    snapshotInput,
+} from '../../src/utils/ajv.js';
 
 describe('compileSchema', () => {
     it('validates declared properties normally', () => {
@@ -109,12 +115,12 @@ describe('fixZodSchemaRequired', () => {
     });
 });
 
-describe('ajv instance — regex keywords disabled (ReDoS guard)', () => {
+describe('createAjv — regex keywords disabled (ReDoS guard)', () => {
     // The `pattern`/`patternProperties`/`format` keywords compile an attacker-controlled RegExp from
     // untrusted schemas, enabling catastrophic-backtracking ReDoS. They are removed from the instance,
     // so the keyword is ignored: a value that would violate the pattern still validates.
     it('does not enforce `pattern` (no RegExp is compiled from the schema)', () => {
-        const validate = ajv.compile({
+        const validate = createAjv().compile({
             type: 'object',
             properties: { q: { type: 'string', pattern: '^(a+)+$' } },
             required: ['q'],
@@ -123,7 +129,7 @@ describe('ajv instance — regex keywords disabled (ReDoS guard)', () => {
     });
 
     it('does not enforce `patternProperties`', () => {
-        const validate = ajv.compile({
+        const validate = createAjv().compile({
             type: 'object',
             patternProperties: { '^(a+)+$': { type: 'string' } },
         });
@@ -131,7 +137,7 @@ describe('ajv instance — regex keywords disabled (ReDoS guard)', () => {
     });
 
     it('does not enforce `format`', () => {
-        const validate = ajv.compile({
+        const validate = createAjv().compile({
             type: 'object',
             properties: { email: { type: 'string', format: 'email' } },
         });
@@ -139,9 +145,20 @@ describe('ajv instance — regex keywords disabled (ReDoS guard)', () => {
     });
 });
 
-describe('ajv instance — Actor input schemas', () => {
+describe('createAjv — `uniqueItems` disabled', () => {
+    // The keyword is removed from the instance (`createAjv` says why), so an array with a repeated item validates.
+    it('does not enforce `uniqueItems`', () => {
+        const validate = createAjv().compile({
+            type: 'object',
+            properties: { startUrls: { type: 'array', uniqueItems: true } },
+        });
+        expect(validate({ startUrls: ['https://apify.com', 'https://apify.com'] })).toBe(true);
+    });
+});
+
+describe('createAjv — Actor input schemas', () => {
     it('strips extra properties when schema has additionalProperties: false', () => {
-        const validate = ajv.compile({
+        const validate = createAjv().compile({
             type: 'object',
             properties: { url: { type: 'string' } },
             required: ['url'],
@@ -154,7 +171,7 @@ describe('ajv instance — Actor input schemas', () => {
     });
 
     it('keeps extra properties when schema omits additionalProperties', () => {
-        const validate = ajv.compile({
+        const validate = createAjv().compile({
             type: 'object',
             properties: { url: { type: 'string' } },
             required: ['url'],
@@ -163,5 +180,52 @@ describe('ajv instance — Actor input schemas', () => {
         const data: Record<string, unknown> = { url: 'https://example.com', dynamicField: 'kept' };
         expect(validate(data)).toBe(true);
         expect(data).toEqual({ url: 'https://example.com', dynamicField: 'kept' });
+    });
+});
+
+describe('fields coerced in input that passed validation', () => {
+    const validate = compileSchema({
+        type: 'object',
+        properties: {
+            maxResults: { type: 'integer' },
+            searchQueries: { type: 'array', items: { type: 'string' } },
+            startUrls: {
+                type: 'array',
+                items: { type: 'object', properties: { depth: { type: 'integer' } }, additionalProperties: false },
+            },
+            proxy: { type: 'object' },
+        },
+        additionalProperties: false,
+    });
+
+    function validateAndFormat(input: Record<string, unknown>): string {
+        const snapshot = snapshotInput(input);
+        expect(validate(input)).toBe(true);
+        return formatCoercedFields(snapshot, input);
+    }
+
+    it('are empty for input that validation left unchanged', () => {
+        expect(validateAndFormat({ maxResults: 5, searchQueries: ['apify'] })).toBe('');
+    });
+
+    it('list each field with its type before and after', () => {
+        expect(validateAndFormat({ maxResults: '5', searchQueries: 'apify' })).toBe(
+            'maxResults:string>number,searchQueries:string>array',
+        );
+    });
+
+    it('ignore nested coercions even in large arrays', () => {
+        const input = { maxResults: '5', startUrls: Array.from({ length: 100 }, () => ({ depth: '1' })) };
+        expect(validateAndFormat(input)).toBe('maxResults:string>number');
+    });
+
+    it('are empty when validation only removed fields', () => {
+        expect(validateAndFormat({ maxResults: 5, label: 'home', startUrls: [{ depth: 2, label: 'home' }] })).toBe('');
+    });
+
+    it('report coercions for up to 50 top-level fields', () => {
+        const extraFields = Object.fromEntries(Array.from({ length: 49 }, (_, index) => [`field${index}`, true]));
+        expect(validateAndFormat({ maxResults: '5', ...extraFields })).toBe('maxResults:string>number');
+        expect(validateAndFormat({ maxResults: '5', ...extraFields, label: 'home' })).toBe('');
     });
 });

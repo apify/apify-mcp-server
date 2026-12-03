@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../src/const.js';
+import { InvalidRequestPathError } from '../../src/errors.js';
 import type { ApiBlockRule } from '../../src/tools/api/apify_api_blocklist.js';
 import { API_BLOCK_RULES } from '../../src/tools/api/apify_api_blocklist.js';
 import { apifyApiDetails } from '../../src/tools/api/apify_api_details.js';
@@ -89,7 +90,7 @@ const SYNC_RUN_REFUSAL =
     'A GET to the synchronous run endpoints starts a paid run, as a POST does, so the API tools do not send it.';
 
 const METHOD_PARAM_REFUSAL =
-    'The API tools do not send the method query parameter: the API would take it as the HTTP method of the request.';
+    'The method query parameter is not allowed because it can turn a read request into a write request.';
 
 /** The URL axios sends for the last request, with the query parameters added. */
 function readSentUrl(): string {
@@ -370,11 +371,23 @@ describe('apify-api-read', () => {
         expect(requestMock).not.toHaveBeenCalled();
     });
 
-    it("refuses a GET to a task's synchronous run endpoint without a request or naming call-actor", async () => {
+    it('returns a path the client refuses as an input error', async () => {
+        const refusal = new InvalidRequestPathError('The request path /v2/users/./me is not valid.');
+        requestMock.mockRejectedValue(refusal);
+
+        const result = await callTool(apifyApiRead, { path: 'users/./me' });
+
+        expectSoftFailInvalidInput(result);
+        expect(result.content[0].text).toBe(refusal.message);
+    });
+
+    it("refuses a GET to a task's synchronous run endpoint without a request, naming call-actor-task", async () => {
         const result = await callTool(apifyApiRead, { path: 'actor-tasks/john~my-task/run-sync' });
 
         expectSoftFailInvalidInput(result);
-        expect(result.content[0].text).toBe(`${SYNC_RUN_REFUSAL} Use ${HELPER_TOOLS.API_WRITE} instead.`);
+        expect(result.content[0].text).toBe(
+            `${SYNC_RUN_REFUSAL} Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE} instead.`,
+        );
         expect(requestMock).not.toHaveBeenCalled();
     });
 
@@ -428,6 +441,14 @@ describe('apify-api-read', () => {
         expect(readSentUrl()).toBe(`${BASE_URL}/datasets/abc?methods=a&methodName=b`);
     });
 
+    it('sends an array query value as one comma-separated value', async () => {
+        requestMock.mockResolvedValue(mockResponse(200, { data: {} }));
+
+        await callTool(apifyApiRead, { path: 'actor-runs', query: { status: ['FAILED', 'ABORTED'], limit: 5 } });
+
+        expect(readSentUrl()).toBe(`${BASE_URL}/actor-runs?status=FAILED,ABORTED&limit=5`);
+    });
+
     it('sends one GET to the path and returns the body as the API sends it', async () => {
         const body = { data: { total: 1, items: [{ id: 'abc' }] } };
         requestMock.mockResolvedValue(mockResponse(200, body));
@@ -443,6 +464,7 @@ describe('apify-api-read', () => {
             method: 'GET',
             params: { format: 'json', limit: 1 },
             maxContentLength: MAX_INLINE_BYTES,
+            isUrlQueryAllowed: true,
             signal: expect.any(AbortSignal),
         });
         expectSchemaConformingStructuredContent(result, apifyApiCallOutputSchema);
@@ -598,6 +620,20 @@ describe('apify-api-read', () => {
         expect(result.content[0].text).toBe(JSON.stringify(result.structuredContent));
         expect(JSON.stringify(result)).not.toContain('mock-signing-secret');
         expect(JSON.stringify(result)).not.toContain('test-token');
+    });
+
+    it('redacts the proxy password read from /v2/users/me', async () => {
+        requestMock.mockResolvedValue(
+            mockResponse(200, { data: { id: 'user-1', proxy: { password: 'fake-proxy-password', groups: [] } } }),
+        );
+
+        const result = await callTool(apifyApiRead, { path: '/v2/users/me' });
+
+        expect(result.structuredContent).toMatchObject({
+            data: { data: { id: 'user-1', proxy: { password: '[REDACTED]', groups: [] } } },
+        });
+        expect(result.content[0].text).toBe(JSON.stringify(result.structuredContent));
+        expect(JSON.stringify(result)).not.toContain('fake-proxy-password');
     });
 
     it.each([
@@ -844,7 +880,12 @@ describe('apify-api-read', () => {
 });
 
 describe('apify-api-write', () => {
-    const REQUEST_BASE = { params: undefined, maxContentLength: MAX_INLINE_BYTES, signal: expect.any(AbortSignal) };
+    const REQUEST_BASE = {
+        params: undefined,
+        maxContentLength: MAX_INLINE_BYTES,
+        isUrlQueryAllowed: true,
+        signal: expect.any(AbortSignal),
+    };
 
     it('is annotated as destructive and open-world, since it starts runs and creates webhooks to any URL', () => {
         expect(apifyApiWrite.annotations).toMatchObject({
@@ -1114,6 +1155,7 @@ describe('apify-api-write', () => {
                 { path: '/v2/key-value-stores/s/records/a%2FK', method: 'PUT', body },
                 client,
             );
+            expect(apifyApiWrite.ajvValidate(context.args)).toBe(true);
             return (await (apifyApiWrite as HelperTool).call(context)) as TextToolResult;
         };
 
@@ -1123,10 +1165,15 @@ describe('apify-api-write', () => {
             await call('{"name":"x"}'),
             await call(' [{"key":"a"}] '),
             await call('"text"'),
+            await call(true),
+            await call(false),
+            await call(null),
+            await call([{ key: 'a' }]),
+            await call(undefined),
         ];
 
         expect(results.map((result) => result.structuredContent)).toEqual(
-            Array(5).fill(expect.objectContaining({ statusCode: 201, data: { data: {} } })),
+            Array(10).fill(expect.objectContaining({ statusCode: 201, data: { data: {} } })),
         );
         const url = 'https://api.apify.com/v2/key-value-stores/s/records/a%2FK';
         expect(sent).toEqual([
@@ -1135,13 +1182,20 @@ describe('apify-api-write', () => {
             { url, data: '{"name":"x"}', contentType: 'application/json' },
             { url, data: '[{"key":"a"}]', contentType: 'application/json' },
             { url, data: '"text"', contentType: 'application/json' },
+            { url, data: 'true', contentType: 'application/json' },
+            { url, data: 'false', contentType: 'application/json' },
+            { url, data: 'null', contentType: 'application/json' },
+            { url, data: '[{"key":"a"}]', contentType: 'application/json' },
+            { url, data: undefined, contentType: 'application/x-www-form-urlencoded' },
         ]);
     });
 
     it.each(['text', '', '{"name":'])(
         'refuses the string body %j, which is not JSON, without a request',
         async (body) => {
-            const result = await callTool(apifyApiWrite, { path: 'datasets/abc', method: 'PUT', body });
+            const args = { path: 'datasets/abc', method: 'PUT', body };
+            expect(apifyApiWrite.ajvValidate(args)).toBe(true);
+            const result = await callTool(apifyApiWrite, args);
 
             expectSoftFailInvalidInput(result);
             expect(result.content[0].text).toBe(
@@ -1183,7 +1237,7 @@ describe('apify-api-write', () => {
     it.each([
         { statusCode: 300, hint: '' },
         { statusCode: 400, hint: '' },
-        { statusCode: 429, hint: ' Rate limit exceeded, wait before retrying.' },
+        { statusCode: 429, hint: ' The Apify API rate limit was reached.' },
     ])(
         'reports a failed write whose error body is over the inline limit with its status $statusCode',
         async ({ statusCode, hint }) => {
@@ -1252,5 +1306,20 @@ describe('apify-api-write', () => {
             });
             expect(args.query.webhooks).not.toBe('[REDACTED]');
         });
+    });
+});
+
+describe.each([
+    { name: HELPER_TOOLS.API_READ, tool: apifyApiRead, args: { path: '/v2/datasets' } },
+    { name: HELPER_TOOLS.API_WRITE, tool: apifyApiWrite, args: { path: '/v2/datasets/abc', method: 'DELETE' } },
+])('$name validates query values without coercing them', ({ tool, args }) => {
+    // Either would be sent as an empty value, such as ?status=.
+    it.each([{ value: null }, { value: [] }])('rejects the query value $value with one anyOf error', ({ value }) => {
+        expect(tool.ajvValidate({ ...args, query: { status: value } })).toBe(false);
+        expect(tool.ajvValidate.errors?.filter((error) => error.keyword === 'anyOf')).toHaveLength(1);
+    });
+
+    it('accepts an array query value', () => {
+        expect(tool.ajvValidate({ ...args, query: { status: ['FAILED', 'ABORTED'] } })).toBe(true);
     });
 });

@@ -18,10 +18,13 @@ import { HELPER_TOOLS, type HelperToolName } from '../const.js';
 import type { ToolEntry } from '../types.js';
 import { SERVER_MODE } from '../types.js';
 import { callActor } from './actors/call_actor.js';
+import { callActorMcpTool } from './actors/call_actor_mcp_tool.js';
 import { deleteActor } from './actors/delete_actor.js';
 import { fetchActorDetails } from './actors/fetch_actor_details.js';
+import { fetchActorMcpToolList } from './actors/fetch_actor_mcp_tool_list.js';
 import { getActorList } from './actors/get_actor_list.js';
 import { searchActors } from './actors/search_actors.js';
+import { sendServerActorRequest } from './actors/send_server_actor_request.js';
 import { apifyApiDetails } from './api/apify_api_details.js';
 import { apifyApiRead } from './api/apify_api_read.js';
 import { apifyApiSearch } from './api/apify_api_search.js';
@@ -41,7 +44,6 @@ import { createSchedule } from './schedules/create_schedule.js';
 import { deleteSchedule } from './schedules/delete_schedule.js';
 import { getSchedule } from './schedules/get_schedule.js';
 import { updateSchedule } from './schedules/update_schedule.js';
-import { getActorVersion } from './source/get_actor_version.js';
 import { getDataset } from './storage/get_dataset.js';
 import { getDatasetItems } from './storage/get_dataset_items.js';
 import { getDatasetList } from './storage/get_dataset_list.js';
@@ -50,11 +52,17 @@ import { getKeyValueStore } from './storage/get_key_value_store.js';
 import { getKeyValueStoreKeys } from './storage/get_key_value_store_keys.js';
 import { getKeyValueStoreList } from './storage/get_key_value_store_list.js';
 import { getKeyValueStoreRecord } from './storage/get_key_value_store_record.js';
+import { callActorTask } from './tasks/call_actor_task.js';
 import { createActorTask } from './tasks/create_actor_task.js';
 import { getActorTask } from './tasks/get_actor_task.js';
 import { publishActorTask } from './tasks/publish_actor_task.js';
 import { unpublishActorTask } from './tasks/unpublish_actor_task.js';
 import { updateActorTask } from './tasks/update_actor_task.js';
+import { createActor } from './versions/create_actor.js';
+import { createActorVersion } from './versions/create_actor_version.js';
+import { deleteActorVersion } from './versions/delete_actor_version.js';
+import { getActorVersion } from './versions/get_actor_version.js';
+import { updateActorVersion } from './versions/update_actor_version.js';
 import { callActorWidget } from './widgets/call_actor_widget.js';
 import { fetchActorDetailsWidget } from './widgets/fetch_actor_details_widget.js';
 import { getActorRunWidget } from './widgets/get_actor_run_widget.js';
@@ -62,7 +70,14 @@ import { searchActorsWidget } from './widgets/search_actors_widget.js';
 
 /** Unified tool category definitions — single source of truth. */
 export const toolCategories = {
-    actors: [searchActors, fetchActorDetails, callActor],
+    actors: [
+        searchActors,
+        fetchActorDetails,
+        callActor,
+        fetchActorMcpToolList,
+        callActorMcpTool,
+        sendServerActorRequest,
+    ],
     docs: [searchApifyDocs, fetchApifyDocs],
     runs: [getActorRun, getActorRunList, getActorRunLog, abortActorRun],
     storage: [
@@ -75,11 +90,11 @@ export const toolCategories = {
         getDatasetList,
         getKeyValueStoreList,
     ],
-    tasks: [createActorTask, getActorTask, updateActorTask, publishActorTask, unpublishActorTask],
+    tasks: [createActorTask, getActorTask, updateActorTask, callActorTask, publishActorTask, unpublishActorTask],
     schedules: [createSchedule, getSchedule, updateSchedule, deleteSchedule],
     builds: [getActorBuild, getActorBuildLog, getActorBuildList, buildActor],
-    source: [getActorVersion],
-    api: [apifyApiSearch, apifyApiDetails, apifyApiRead],
+    versions: [getActorVersion, createActor, updateActorVersion, createActorVersion, deleteActorVersion],
+    api: [apifyApiSearch, apifyApiDetails, apifyApiRead, apifyApiWrite],
     dev: [reportProblem],
 } satisfies Record<string, ToolEntry[]>;
 
@@ -113,10 +128,8 @@ export const ALL_WIDGET_TOOLS: readonly ToolEntry[] = [
  * Non-widget tools in no category: never served by default or by a category, only when named in
  * `tools=`, in every mode. Temporary: `get-actor-list` returns to a category once evals cover it.
  * `delete-actor` stays here: it deletes Actors permanently, so a session gets it only by asking for it.
- * `apify-api-write` stays here: it changes or deletes data at any API path, so a session gets it only
- * by asking for it, as in `tools=api,apify-api-write`.
  */
-export const UNCATEGORIZED_TOOLS: readonly ToolEntry[] = [getActorList, deleteActor, apifyApiWrite];
+export const UNCATEGORIZED_TOOLS: readonly ToolEntry[] = [getActorList, deleteActor];
 
 /**
  * Apps-mode auto-pairing: a widget is added iff its base tool is present — see

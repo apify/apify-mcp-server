@@ -3,9 +3,15 @@ import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
+import log from '@apify/log';
+
+import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
+import type { RunResponse } from '../../src/tools/actors/actor_run_response.js';
+import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
+import { buildEnrichedDirectActorOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { ActorExecutionParams } from '../../src/types.js';
-import { mockApifyClient, textOf } from './helpers/tool_context.js';
+import { expectSchemaConformingStructuredContent, mockApifyClient, textOf } from './helpers/tool_context.js';
 
 /**
  * The executor's three migration-specific responsibilities:
@@ -138,6 +144,26 @@ describe('actorExecutor', () => {
             expect(spies.startInput).toEqual({ query: 'foo' });
         });
 
+        // A schema that is costly to compile skips AJV, so the executor is the only check of waitSecs.
+        it.each([WAIT_SECS_MAX + 1, -5, 1.5, 'soon', '', null])(
+            'falls back to the default wait when waitSecs is %j',
+            async (waitSecs) => {
+                const { params, spies } = buildParams({ query: 'foo', waitSecs });
+
+                await actorExecutor.executeActorTool(params);
+
+                expect(spies.waitForFinishOpts).toEqual({ waitSecs: CALL_ACTOR_WAIT_SECS_DEFAULT });
+            },
+        );
+
+        it('reads a numeric string waitSecs as a number, as AJV does on a validated schema', async () => {
+            const { params, spies } = buildParams({ query: 'foo', waitSecs: '10' });
+
+            await actorExecutor.executeActorTool(params);
+
+            expect(spies.waitForFinishOpts).toEqual({ waitSecs: 10 });
+        });
+
         it('ignores waitSecs in task mode and waits until terminal', async () => {
             const { params, spies } = buildParams({ query: 'foo', waitSecs: 5 }, { taskMode: true });
 
@@ -145,6 +171,21 @@ describe('actorExecutor', () => {
 
             expect(spies.waitForFinishOpts).toEqual({ waitSecs: undefined });
             expect(spies.startInput).toEqual({ query: 'foo' });
+        });
+    });
+
+    describe('direct Actor defaults', () => {
+        it.each([
+            [{}, true],
+            [{ respectRobotsTxtFile: false }, false],
+            [{ respectRobotsTxtFile: true }, true],
+        ])('prepares WCC input %j with robots.txt %s', async (input, expected) => {
+            const { params, spies } = buildParams(
+                { url: 'https://example.com', ...input },
+                { actorFullName: 'apify/website-content-crawler' },
+            );
+            await actorExecutor.executeActorTool(params);
+            expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
         });
     });
 
@@ -205,37 +246,41 @@ describe('actorExecutor', () => {
         });
     });
 
-    describe('itemsSchema injection', () => {
-        it('injects datasetItemsSchema into storages.datasets.default.itemsSchema when provided', async () => {
-            const itemProperties = { url: { type: 'string' }, price: { type: 'number' } };
-            const { params } = buildParams({ query: 'foo' }, { datasetItemsSchema: itemProperties });
-
-            const result = await actorExecutor.executeActorTool(params);
-
-            const { structuredContent } = result as { structuredContent?: Record<string, unknown> };
-            const storages = structuredContent?.storages as
-                | {
-                      datasets?: {
-                          default?: { itemsSchema?: { type?: string; properties?: Record<string, unknown> } };
-                      };
-                  }
-                | undefined;
-            expect(storages?.datasets?.default?.itemsSchema?.type).toBe('object');
-            expect(storages?.datasets?.default?.itemsSchema?.properties).toEqual(itemProperties);
-        });
-
-        it('omits itemsSchema when datasetItemsSchema is not provided', async () => {
+    describe('a tool that advertises the dataset fields its Actor declares', () => {
+        // `type` is declared as a number: an `itemsSchema` copy in the result would carry `type: 'object'` and fail.
+        it('returns a result without itemsSchema that fits the advertised output schema', async () => {
+            const outputSchema = buildEnrichedDirectActorOutputSchema({ type: { type: 'number' } });
             const { params } = buildParams({ query: 'foo' });
 
             const result = await actorExecutor.executeActorTool(params);
 
-            const { structuredContent } = result as { structuredContent?: Record<string, unknown> };
-            const storages = structuredContent?.storages as
-                | {
-                      datasets?: { default?: { itemsSchema?: unknown } };
-                  }
-                | undefined;
-            expect(storages?.datasets?.default?.itemsSchema).toBeUndefined();
+            expectSchemaConformingStructuredContent(result, outputSchema);
+            const { structuredContent } = result as unknown as { structuredContent: RunResponse };
+            expect(structuredContent.storages.datasets?.default).not.toHaveProperty('itemsSchema');
+        });
+    });
+
+    describe('tip caveat', () => {
+        it('adds the caveat when canRunTipActor rejects the recommended Actor', async () => {
+            const { params } = buildParams(
+                { query: 'foo' },
+                { actorFullName: 'apify/rag-web-browser', canRunTipActor: () => false },
+            );
+            params.apifyClient = mockApifyClient({
+                ...params.apifyClient,
+                keyValueStore: () => ({
+                    listKeys: async () => ({ items: [{ key: 'TIP' }], count: 1, isTruncated: false }),
+                    getRecord: async () => ({
+                        key: 'TIP',
+                        value: { message: 'Use a different Actor.', recommendedActorId: 'a6Sqhlnt4touIHTub' },
+                    }),
+                }),
+            });
+
+            const result = await actorExecutor.executeActorTool(params);
+
+            const { structuredContent } = result as { structuredContent?: RunResponse };
+            expect(structuredContent?.tip?.caveat).toBe(ACTOR_TIP_CAVEAT);
         });
     });
 
@@ -249,6 +294,51 @@ describe('actorExecutor', () => {
 
             expect(result).toBeNull();
             expect(spies.startInput).toBeUndefined();
+        });
+
+        // Each moment reaches a different abort log in the executor.
+        it.each<[string, (abort: () => void) => Record<string, unknown>]>([
+            ['before the run starts', (abort) => (abort(), {})],
+            [
+                'while the run starts',
+                (abort) => ({
+                    actor: () => ({
+                        start: async () => {
+                            abort();
+                            return mockRunningRun();
+                        },
+                    }),
+                }),
+            ],
+            [
+                'while waiting for the run',
+                (abort) => ({
+                    run: () => ({
+                        get: async () => mockRunningRun(),
+                        waitForFinish: async () => {
+                            abort();
+                            return mockSucceededRun();
+                        },
+                        abort: async () => undefined,
+                    }),
+                }),
+            ],
+        ])('keeps the Actor input out of the abort log when aborted %s', async (_, buildClientOverrides) => {
+            const infoSpy = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+            const controller = new AbortController();
+            const { params } = buildParams({ password: 'synthetic-secret-4f2a' }, { abortSignal: controller.signal });
+            params.apifyClient = mockApifyClient({
+                ...params.apifyClient,
+                ...buildClientOverrides(() => controller.abort()),
+            });
+
+            const result = await actorExecutor.executeActorTool(params);
+            const loggedCalls = JSON.stringify(infoSpy.mock.calls);
+            infoSpy.mockRestore();
+
+            expect(result).toBeNull();
+            expect(loggedCalls).not.toBe('[]');
+            expect(loggedCalls).not.toContain('synthetic-secret-4f2a');
         });
     });
 });
