@@ -1,17 +1,23 @@
+import type { Dataset, DatasetClientListItemOptions } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import type { ApifyClient } from '../../apify_client.js';
+import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { buildUrlOnOrigin } from '../../resources/api_resources.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { buildConsoleDatasetUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { parseCommaSeparatedList, stripQuoteWrappers } from '../../utils/generic.js';
+import { logHttpError } from '../../utils/logging.js';
 import { respondUserError } from '../../utils/mcp.js';
 import { datasetItemsOutputSchema } from '../structured_output_schemas.js';
 import {
     buildDatasetItemsSummaryNextStep,
     buildStorageResponse,
+    fetchDatasetItemsUnderCap,
     fetchStorageByIdOrName,
     resolveStorageId,
     storageIdArgDescription,
@@ -36,6 +42,42 @@ export function extractDotPrefixes(fields: string[]): string[] {
     return [...prefixes];
 }
 
+/**
+ * The input error for a page over the limit, with the dataset's item count and a link to the page. The link
+ * is the dataset's `itemsPublicUrl`, which names the dataset by ID and opens without a token (signed under
+ * restricted access); apify-client's `createItemsPublicUrl` would keep a `~name` and needs write access to
+ * sign. Without it, when the read fails or the API leaves it out, the link is the items API URL.
+ */
+async function fetchOverLimitPageText(
+    client: ApifyClient,
+    safeId: string,
+    datasetId: string,
+    params: DatasetClientListItemOptions,
+): Promise<string> {
+    const datasetClient = client.dataset(safeId);
+    let dataset: Partial<Pick<Dataset, 'itemsPublicUrl' | 'itemCount'>> | undefined;
+    try {
+        dataset = await datasetClient.get();
+    } catch (err) {
+        logHttpError(err, `Failed to read dataset ${safeId} for its public items URL; falling back to API URL`);
+    }
+    const url = new URL(
+        dataset?.itemsPublicUrl ?? buildUrlOnOrigin(`${datasetClient.url}/items`, getApifyAPIPublicBaseUrl()),
+    );
+    for (const [key, value] of Object.entries(params)) {
+        if (value === undefined || (Array.isArray(value) && value.length === 0)) continue;
+        // apify-client serializes booleans as 0 or 1.
+        url.searchParams.set(key, String(typeof value === 'boolean' ? Number(value) : value));
+    }
+    return (
+        `This page of dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit, so no items are returned.${dataset?.itemCount === undefined ? '' : ` The dataset has ${dataset.itemCount} items.`}\n` +
+        'A lower `limit` argument, or selecting fewer fields with `fields` or `omit`, can reduce the page size.\n' +
+        (dataset?.itemsPublicUrl
+            ? `The user can download this page from this link, exactly as returned: ${url.href}`
+            : `The user can download this page with an Apify API token from: ${url.href}`)
+    );
+}
+
 const getDatasetItemsArgs = z.object({
     datasetId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).describe(storageIdArgDescription('dataset')),
     clean: z
@@ -44,7 +86,7 @@ const getDatasetItemsArgs = z.object({
         .describe(
             'If true, returns only non-empty items and skips hidden fields (starting with #). Shortcut for skipHidden=true and skipEmpty=true.',
         ),
-    offset: z.number().optional().describe('Number of items to skip at the start. Default is 0.'),
+    offset: z.number().min(0).optional().describe('Number of items to skip at the start. Default is 0.'),
     limit: z
         .number()
         .int()
@@ -78,6 +120,7 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         Returns the rows themselves, not dataset metadata, counts, or a schema.
         When the user provides a datasetId and asks to retrieve results, output, data, or rows, call this tool directly.
         Default limit is ${DEFAULT_DATASET_ITEMS_LIMIT}. Use clean=true to skip empty items and hidden fields.
+        A page over ${MAX_INLINE_BYTES} bytes is returned as an error with a link to download it, not as its items.
 
         USAGE:
         - Use when you need to read data from a dataset (all items or only selected fields).
@@ -106,21 +149,25 @@ export const getDatasetItems: ToolEntry = Object.freeze({
 
         const effectiveLimit = parsed.limit ?? DEFAULT_DATASET_ITEMS_LIMIT;
         const datasetId = stripQuoteWrappers(parsed.datasetId);
+        const params = {
+            clean: parsed.clean,
+            offset: parsed.offset,
+            limit: effectiveLimit,
+            fields,
+            omit,
+            desc: parsed.desc,
+            flatten,
+        };
         const found = await fetchStorageByIdOrName(datasetId, async (safeId) =>
-            client.dataset(safeId).listItems({
-                clean: parsed.clean,
-                offset: parsed.offset,
-                limit: effectiveLimit,
-                fields,
-                omit,
-                desc: parsed.desc,
-                flatten,
-            }),
+            fetchDatasetItemsUnderCap(client, safeId, params),
         );
         if (!found) {
             return respondUserError(storageNotFoundText('dataset', datasetId));
         }
         const { result: v, safeId } = found;
+        if (v.isOverLimit) {
+            return respondUserError(await fetchOverLimitPageText(client, safeId, datasetId, params));
+        }
 
         const offset = parsed.offset ?? 0;
         const linkContext = await getConsoleLinkContext(apifyToken, client);
