@@ -39,7 +39,7 @@ export function buildMarkdownUrl(url: string): string {
 const ALLOWED_DOC_HOSTS: ReadonlySet<string> = new Set(ALLOWED_DOC_DOMAINS.map((d) => new URL(d).hostname));
 
 // `startsWith` on the raw URL is bypassable via `https://docs.apify.com.evil.com/`
-// or `https://docs.apify.com@evil.com/` — parse and compare the hostname instead.
+// or `https://docs.apify.com@evil.com/` — parse and compare the hostname (default port only) instead.
 export function isAllowedDocsUrl(url: string): boolean {
     let parsed: URL;
     try {
@@ -48,7 +48,31 @@ export function isAllowedDocsUrl(url: string): boolean {
         return false;
     }
     if (parsed.protocol !== 'https:') return false;
-    return ALLOWED_DOC_HOSTS.has(parsed.hostname);
+    return parsed.port === '' && ALLOWED_DOC_HOSTS.has(parsed.hostname);
+}
+
+/** Redirects followed for one docs page; real docs redirects take at most two. */
+export const MAX_DOCS_REDIRECTS = 5;
+
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Fetches a docs page, requesting only URLs that pass `isAllowedDocsUrl`; plain `fetch` follows a
+ * redirect to any host. Returns `undefined` when a redirect leaves the docs and throws after
+ * `MAX_DOCS_REDIRECTS` redirects.
+ */
+async function fetchDocsPage(url: string): Promise<Response | undefined> {
+    let currentUrl = url;
+    for (let redirectCount = 0; ; redirectCount++) {
+        if (!isAllowedDocsUrl(currentUrl)) return undefined;
+        const response = await fetch(currentUrl, { redirect: 'manual' });
+        const location = response.headers.get('location');
+        if (!REDIRECT_STATUSES.has(response.status) || location === null) return response;
+        await response.body?.cancel();
+        if (redirectCount === MAX_DOCS_REDIRECTS) throw new Error(`More than ${MAX_DOCS_REDIRECTS} redirects`);
+        // Resolved the way `fetch` resolves it, so the checked string is the one requested.
+        currentUrl = new URL(location, currentUrl).href;
+    }
 }
 
 function buildFetchErrorMessage(url: string, detail: string): string {
@@ -112,7 +136,12 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
         if (!markdown) {
             const mdUrl = buildMarkdownUrl(urlWithoutFragment);
             try {
-                const response = await fetch(mdUrl);
+                const response = await fetchDocsPage(mdUrl);
+                if (!response) {
+                    return respondUserError(
+                        buildFetchErrorMessage(url, 'It redirects outside the Apify and Crawlee documentation.'),
+                    );
+                }
                 if (!response.ok) {
                     const error = Object.assign(new Error(`HTTP ${response.status} ${response.statusText}`), {
                         statusCode: response.status,
