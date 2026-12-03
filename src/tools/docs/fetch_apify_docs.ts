@@ -52,7 +52,7 @@ export function isAllowedDocsUrl(url: string): boolean {
 }
 
 /** Redirects followed for one docs page; old versioned Crawlee URLs take two. */
-export const MAX_DOCS_REDIRECTS = 2;
+export const MAX_DOCS_REDIRECTS = 5;
 
 /**
  * Largest docs page returned; the largest page in the docs sitemaps is about 290 kB. Each page is
@@ -78,7 +78,7 @@ async function fetchDocsPage(url: string, signal: AbortSignal): Promise<Response
         const location = response.headers.get('location');
         if (!REDIRECT_STATUSES.has(response.status) || location === null) return response;
         await response.body?.cancel();
-        if (redirectCount === MAX_DOCS_REDIRECTS) throw new Error(`Too many redirects (limit ${MAX_DOCS_REDIRECTS})`);
+        if (redirectCount === MAX_DOCS_REDIRECTS) throw new Error(`More than ${MAX_DOCS_REDIRECTS} redirects`);
         // Resolved the way `fetch` resolves it, so the checked string is the one requested.
         // A Location that does not parse is refused like one that leaves the docs.
         const redirectUrl = URL.canParse(location, currentUrl) ? new URL(location, currentUrl).href : undefined;
