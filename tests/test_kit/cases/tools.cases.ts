@@ -157,6 +157,7 @@ export const toolsCases: Case[] = [
                 arguments: { url: 'https://docs.apify.com/platform/actors/development' },
             });
 
+            expect(result.isError).not.toBe(true);
             const content = result.content as { text: string; isError?: boolean }[];
             expect(content.length).toBeGreaterThan(0);
 
