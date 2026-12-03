@@ -162,36 +162,51 @@ describe('buildFetchActorDetailsResult()', () => {
         expect(content.at(-1)?.text).toBe(VERBATIM_LINKS_NUDGE);
     });
 
-    it('returns only the requested sections in structuredContent.actorInfo', async () => {
-        const paidDeprecatedActor = {
-            id: 'actor-id-1',
-            name: 'example-mcp-server',
-            username: 'apify',
-            title: 'Example MCP Server',
-            description: 'An example MCP server actor.',
-            isDeprecated: true,
-            categories: ['AI'],
-            modifiedAt: new Date('2026-10-26T15:34:39.068Z'),
-            stats: { totalUsers: 100, totalUsers30Days: 40 },
-            pricingInfos: [
-                { pricingModel: 'PER_ACTOR_RUN', pricePerUnitUsd: 0.25, startedAt: new Date('2026-01-01T00:00:00Z') },
-            ],
-        } as unknown as Actor;
+    // Paid and deprecated, so a section filled with a default (FREE, isDeprecated: false) would misstate it.
+    const paidDeprecatedActor = {
+        id: 'actor-id-1',
+        name: 'example-mcp-server',
+        username: 'apify',
+        title: 'Example MCP Server',
+        description: 'An example MCP server actor.',
+        isDeprecated: true,
+        categories: ['AI'],
+        modifiedAt: new Date('2026-10-26T15:34:39.068Z'),
+        stats: { totalUsers: 100, totalUsers30Days: 40 },
+        pricingInfos: [
+            { pricingModel: 'PER_ACTOR_RUN', pricePerUnitUsd: 0.25, startedAt: new Date('2026-01-01T00:00:00Z') },
+        ],
+    } as unknown as Actor;
+    const selectableSections = ['pricing', 'developer', 'categories', 'modifiedAt', 'isDeprecated', 'description'];
+
+    const callWithOutput = async (output: Record<string, boolean>) => {
         vi.mocked(fetchActorDetails).mockImplementation(async (_client, _actorName, options) => ({
             ...MOCK_DETAILS,
             actorCardStructured: formatActorToStructuredCard(paidDeprecatedActor, options?.cardOptions),
         }));
-
         const result = await buildFetchActorDetailsResult(
-            stubToolCallContext({ actor: 'apify/example-mcp-server', output: { stats: true } }, mockApifyClient()),
+            stubToolCallContext({ actor: 'apify/example-mcp-server', output }, mockApifyClient()),
         );
-
         expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
-        const { actorInfo } = (result as { structuredContent: { actorInfo: Record<string, unknown> } })
-            .structuredContent;
+        return (result as { structuredContent: { actorInfo: Record<string, unknown> } }).structuredContent.actorInfo;
+    };
+
+    it('returns only the requested sections in structuredContent.actorInfo', async () => {
+        const actorInfo = await callWithOutput({ stats: true });
+
         expect(actorInfo.stats).toBeDefined();
-        for (const section of ['pricing', 'developer', 'categories', 'modifiedAt', 'isDeprecated', 'description']) {
+        for (const section of selectableSections) {
             expect(actorInfo).not.toHaveProperty(section);
+        }
+    });
+
+    it('returns every section in structuredContent.actorInfo when output is an empty object', async () => {
+        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+
+        const actorInfo = await callWithOutput({});
+
+        for (const section of selectableSections) {
+            expect(actorInfo).toHaveProperty(section);
         }
     });
 
