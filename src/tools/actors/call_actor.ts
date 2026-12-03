@@ -22,7 +22,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -30,6 +30,7 @@ import {
     isActorRunLimitError,
     isMemoryQuotaError,
     isPermissionApprovalError,
+    isUsageLimitError,
 } from '../../utils/apify_errors.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
@@ -239,6 +240,14 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         failureCategory: classifyFailureCategory(error),
     });
 
+    if (isUsageLimitError(error)) {
+        return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
+            error,
+            detail: getApifyErrorType(error) ?? APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+            actorId,
+        });
+    }
+
     if (isMemoryQuotaError(error)) {
         // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
         // toward "free capacity" risks aborting unrelated in-flight runs the user cares about.
@@ -432,6 +441,7 @@ export async function resolveAndValidateActor(params: {
         };
     }
 
+    const inputSnapshot = snapshotInput(input);
     if (!actor.ajvValidate(input)) {
         const { errors } = actor.ajvValidate;
         const ajvDetails = extractAjvErrorDetails(errors ?? null);
@@ -460,6 +470,14 @@ export async function resolveAndValidateActor(params: {
                 ajvErrorDetails: ajvDetails,
             }),
         };
+    }
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
+        log.info('Actor input coerced by validation', {
+            actorName,
+            coercedFields,
+            mcpSessionId: toolArgs.mcpSessionId,
+        });
     }
 
     return { actor };

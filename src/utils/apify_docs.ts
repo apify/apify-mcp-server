@@ -10,7 +10,6 @@ import { algoliasearch } from 'algoliasearch';
 import log from '@apify/log';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS, DOCS_SOURCES } from '../const.js';
-import { searchApifyDocsCache } from '../state.js';
 import type { ApifyDocsSearchResult } from '../types.js';
 
 /**
@@ -159,25 +158,4 @@ export async function searchDocsBySource(docSource: string, query: string): Prom
 
     log.info(`[Algolia] Search completed successfully. Found ${searchResults.length} results for "${docSource}"`);
     return searchResults;
-}
-
-/**
- * Searches a documentation source with caching.
- *
- * @param {string} docSource - The documentation source ID ('apify', 'crawlee-js', or 'crawlee-py').
- * @param {string} query - The search query string.
- * @returns {Promise<ApifyDocsSearchResult[]>} Array of search results with URL (may include anchor) and optional content.
- */
-export async function searchDocsBySourceCached(docSource: string, query: string): Promise<ApifyDocsSearchResult[]> {
-    const cacheKey = `${docSource}::${query.trim().toLowerCase()}`;
-    const cachedResults = searchApifyDocsCache.get(cacheKey);
-    if (cachedResults) {
-        log.debug(`[Algolia] Cache hit for key: "${cacheKey}". Returning ${cachedResults.length} cached results`);
-        return cachedResults;
-    }
-
-    log.debug(`[Algolia] Cache miss for key: "${cacheKey}". Executing search...`);
-    const results = await searchDocsBySource(docSource, query);
-    searchApifyDocsCache.set(cacheKey, results);
-    return results;
 }

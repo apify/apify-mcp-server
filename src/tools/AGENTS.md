@@ -76,7 +76,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     and replaces the not-runnable guidance),
     `actor_tool_contract.ts` (Actor-specific presentation policies plus direct-tool input restrictions
     and defaults, shared by schema generation, the call engine's denied-input check and execution;
-    generic calls skip direct-only restrictions and defaults), and
+    generic calls skip direct-only restrictions and defaults),
+    `python_sdk_run_origin_error.ts` (finds, in a failed run's log, the startup crash of Apify SDK for Python 2.3.0 to
+    3.4.1 on this server's run origin), and
     `actor_run_response.ts` —
     the one canonical run shape `call-actor` and `get-actor-run` share across sync, task
     and wait-timeout modes: storage IDs plus a `summary` (past) / `nextStep` (one primary
@@ -87,7 +89,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.
     `get-key-value-store-record` reads a record through `fetchRecordUnderCap` (`sendApifyApiRequest`), not
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
-    the tool returns a link, whatever the content type.
+    the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read
+    items through `fetchDatasetItemsUnderCap` the same way, not `listItems()`: a page over the limit is an
+    input error, and `get-dataset-items` adds the item count and a link to download the page.
   - `tasks/` — Actor task create/get/update, run (`call-actor-task`, the `call-actor` run response for a
     saved task), plus publish/unpublish of the task's public landing page (`task_helpers.ts` holds the
     shared task response shape and the publication call).
