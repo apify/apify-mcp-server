@@ -466,7 +466,7 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
 
 describe('simplified pricing recommendations', () => {
     it.each([multiTierPayPerEvent, multiTierDatasetItem, multiTierRental])(
-        'keeps tier prices while omitting an unavailable details recommendation for %j',
+        'keeps tier prices while omitting an unavailable details recommendation for $pricingModel',
         (info) => {
             const oldStructured = pricingInfoToSimplifiedStructured(info, 'GOLD');
             expect(pricingInfoToSimplifiedStructured(info, 'GOLD', false)).toStrictEqual({

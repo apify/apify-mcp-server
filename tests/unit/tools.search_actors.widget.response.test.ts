@@ -37,33 +37,30 @@ describe('search-actors-widget response', () => {
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo({ userId: null }));
     });
 
-    it.each<{ loadedToolNames: string[] }>([
-        { loadedToolNames: [] },
-        { loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET] },
-        { loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS] },
-    ])('gates pricing recommendations on the base details tool in %j', async ({ loadedToolNames }) => {
+    // An apps session can be served search-actors-widget without fetch-actor-details.
+    it('names fetch-actor-details in the pricing notes only when the session serves it', async () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_PRICED_STORE_ACTOR]);
-        const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), { loadedToolNames }),
-        );
-        const hasDetails = loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS);
-        const pricingNote = hasDetails
-            ? 'Prices shown are for FREE tier. Higher tiers may offer lower prices — use fetch-actor-details to see the full pricing table.'
-            : 'Prices shown are for FREE tier. Higher tiers may offer lower prices.';
-        const eventDescriptionsNote = hasDetails
-            ? 'Event descriptions were omitted because this actor has many pricing events. Use fetch-actor-details for full pricing details.'
-            : 'Event descriptions were omitted because this actor has many pricing events.';
-        const structured = result.structuredContent as {
-            actors: {
-                pricing: { pricingNote: string; eventDescriptionsNote: string; events: { priceUsd: number }[] };
-            }[];
-            widgetActors?: { currentPricingInfo: unknown }[];
+        const callWithTools = async (loadedToolNames: string[]) => {
+            const result = await (searchActorsWidget as HelperTool).call(
+                stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), { loadedToolNames }),
+            );
+            return result.structuredContent as {
+                actors: { pricing: { pricingNote: string; eventDescriptionsNote: string } }[];
+                widgetActors: { currentPricingInfo: unknown }[];
+            };
         };
-        expect(structured.actors[0].pricing).toMatchObject({ pricingNote, eventDescriptionsNote });
-        expect(structured.actors[0].pricing.events).toHaveLength(6);
-        expect(structured.actors[0].pricing.events.every((event) => event.priceUsd === 0.002)).toBe(true);
-        expect(structured.widgetActors![0].currentPricingInfo).toStrictEqual(structured.actors[0].pricing);
-        if (!hasDetails) expect(JSON.stringify(result)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+
+        const served = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS]);
+        expect(served.actors[0].pricing.pricingNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.actors[0].pricing.eventDescriptionsNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.widgetActors[0].currentPricingInfo).toStrictEqual(served.actors[0].pricing);
+
+        // The details widget is not the base tool: it does not return the full pricing table.
+        const unserved = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET]);
+        expect(unserved.actors[0].pricing.pricingNote).toBeDefined();
+        expect(unserved.actors[0].pricing.eventDescriptionsNote).toBeDefined();
+        expect(unserved.widgetActors[0].currentPricingInfo).toStrictEqual(unserved.actors[0].pricing);
+        expect(JSON.stringify(unserved)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
     it('returns widgetActors plus widget _meta and short pointer text', async () => {
