@@ -164,7 +164,6 @@ describe('prepareToolCall()', () => {
             // Denied by the Actor's direct-tool policy in actor_tool_contract.ts.
             args: { pageFunction: 'async () => {}' },
             meta: undefined,
-            requestHeaders: undefined,
             isTaskRequest: false,
             mcpSessionId: 's1',
             telemetryData: null,
