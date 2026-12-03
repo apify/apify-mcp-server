@@ -724,8 +724,9 @@ describe('default memory and Actor Start charge', () => {
     it('shows no run memory when pricing is not requested', () => {
         const options = { ...DEFAULT_CARD_OPTIONS, includePricing: false };
 
-        expect(formatActorToActorCard(buildPayPerEventActor(TIERED_ACTOR_START), options, 4096)).not.toContain(
-            'Default memory',
-        );
+        // Without pricing, fetch-actor-details skips the user's tier, so a start cost would use the wrong one.
+        expect(
+            formatActorToStructuredCard(buildPayPerEventActor(TIERED_ACTOR_START), options, 4096),
+        ).not.toHaveProperty('defaultMemoryMbytes');
     });
 });
