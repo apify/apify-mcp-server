@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import log from '@apify/log';
+
 import {
     buildMarkdownUrl,
     fetchApifyDocs,
     isAllowedDocsUrl,
+    MAX_DOCS_PAGE_BYTES,
     MAX_DOCS_REDIRECTS,
 } from '../../src/tools/docs/fetch_apify_docs.js';
 import type { HelperTool } from '../../src/types.js';
@@ -42,6 +45,7 @@ async function callFetchApifyDocs(url: string) {
 describe('fetch-apify-docs redirects', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     it('follows a redirect to another docs page', async () => {
@@ -63,9 +67,15 @@ describe('fetch-apify-docs redirects', () => {
         ]);
     });
 
-    it('refuses a redirect that leaves the docs hosts, without requesting its target', async () => {
+    it.each([
+        ['a protocol-relative URL', '//example.com/moved.md'],
+        // `fetch` reads `\\` as `/`, so this names another host.
+        ['a path that starts with backslashes', '/\\\\example.com/moved.md'],
+        ['a URL that does not parse', 'https://docs.apify.com%40example.com/moved.md'],
+    ])('refuses a redirect to %s, without requesting its target', async (_form, location) => {
+        const softFail = vi.spyOn(log, 'softFail');
         const requestedUrls = stubFetch({
-            'https://docs.apify.com/platform/moved.md': { status: 301, location: '//example.com/moved.md' },
+            'https://docs.apify.com/platform/moved.md': { status: 301, location },
             'https://example.com/moved.md': { status: 200, body: 'example page' },
         });
 
@@ -73,6 +83,8 @@ describe('fetch-apify-docs redirects', () => {
 
         expectSoftFailInvalidInput(result);
         expect(requestedUrls).toEqual(['https://docs.apify.com/platform/moved.md']);
+        // The log line is how probing gets noticed, so it has to name the target.
+        expect(softFail).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ location }));
     });
 
     it('gives up on a redirect loop', async () => {
@@ -85,6 +97,33 @@ describe('fetch-apify-docs redirects', () => {
 
         expect(result.isError).toBe(true);
         expect(requestedUrls).toHaveLength(MAX_DOCS_REDIRECTS + 1);
+    });
+});
+
+describe('fetch-apify-docs page size', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('refuses a page over the size limit', async () => {
+        stubFetch({
+            'https://docs.apify.com/platform/storage.md': { status: 200, body: 'a'.repeat(MAX_DOCS_PAGE_BYTES + 1) },
+        });
+
+        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/platform/storage');
+
+        expectSoftFailInvalidInput(result);
+        expect(text.length).toBeLessThan(MAX_DOCS_PAGE_BYTES);
+    });
+
+    it('returns a page exactly at the size limit', async () => {
+        stubFetch({
+            'https://docs.apify.com/platform/limits.md': { status: 200, body: 'a'.repeat(MAX_DOCS_PAGE_BYTES) },
+        });
+
+        const { result } = await callFetchApifyDocs('https://docs.apify.com/platform/limits');
+
+        expect(result.isError).toBeFalsy();
     });
 });
 
