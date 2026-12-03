@@ -291,8 +291,8 @@ function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
 /** Count only: the links and their names are in `output`. */
 function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
     if (!output) return '';
-    const n = Object.keys(output).length;
-    return ` ${n} output ${n === 1 ? 'link' : 'links'}.`;
+    const outputLinkCount = Object.keys(output).length;
+    return ` ${outputLinkCount} output ${outputLinkCount === 1 ? 'link' : 'links'}.`;
 }
 
 function errMessage(error: unknown): string {
