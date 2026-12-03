@@ -51,18 +51,35 @@ describe('getMCPServersAsTools', () => {
         expect(connectMCPClient).toHaveBeenCalledTimes(1);
     });
 
-    it('passes the Actor full name to getMCPServerTools', async () => {
+    it('passes the Actor full name and the request context to getMCPServerTools', async () => {
         getActorMCPServerURL.mockImplementation(async (actor: { id: string }) => `https://${actor.id}.apify.actor/mcp`);
         connectMCPClient.mockResolvedValue({ close: vi.fn() });
         getMCPServerTools.mockResolvedValue([]);
 
-        await getMCPServersAsTools([makeActorInfo('good', '/mcp')], { token: 'token-123' });
+        await getMCPServersAsTools(
+            [makeActorInfo('good', '/mcp')],
+            { token: 'token-123' },
+            {
+                mcpSessionId: 'session-1',
+                clientContext: {
+                    protocolVersion: '2025-11-25',
+                    clientInfo: { name: 'claude-code', version: '2.1.3' },
+                    capabilities: {},
+                },
+            },
+        );
 
         expect(getMCPServerTools).toHaveBeenCalledWith(
             'good',
             expect.anything(),
             'https://good.apify.actor/mcp',
             'user/good',
+            {
+                mcpSessionId: 'session-1',
+                mcpClientName: 'claude-code',
+                mcpClientVersion: '2.1.3',
+                mcpProtocolVersion: '2025-11-25',
+            },
         );
     });
 });

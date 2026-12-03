@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import log from '@apify/log';
 
 import {
     MAX_TOOL_NAME_LENGTH,
@@ -262,5 +264,80 @@ describe('getMCPServerTools()', () => {
         // `$async` is left out at compile, so the served schema does not carry it to the client either.
         expect(tool.inputSchema).toEqual({ type: 'object', required: ['a'] });
         expect(tool.ajvValidate({})).toBe(false);
+    });
+});
+
+describe('getMCPServerTools() load log', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    /** A tool whose schema takes `buildMillis` to read, standing in for a schema that takes that long to compile. */
+    function buildToolWithBuildTime(name: string, buildMillis: number) {
+        return {
+            name,
+            description: 'Searches the web',
+            get inputSchema() {
+                vi.advanceTimersByTime(buildMillis);
+                return { type: 'object', properties: { query: { type: 'string' } } };
+            },
+        };
+    }
+
+    it('logs how long the tool list took to fetch and to build, and its slowest tool', async () => {
+        vi.useFakeTimers({ toFake: ['performance'] });
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const client = {
+            listTools: async () => {
+                vi.advanceTimersByTime(120);
+                return { tools: [buildToolWithBuildTime('add', 5), buildToolWithBuildTime('search', 40)] };
+            },
+        } as unknown as Client;
+
+        await getMCPServerTools(
+            'Iei3c51WbI7eKwgSg',
+            client,
+            'https://example-mcp-server.apify.actor/mcp',
+            'apify/example-mcp-server',
+            { mcpSessionId: 'session-1', mcpClientName: 'claude-code' },
+        );
+
+        expect(info).toHaveBeenCalledWith('Loaded tools from MCP server', {
+            actorFullName: 'apify/example-mcp-server',
+            actorId: 'Iei3c51WbI7eKwgSg',
+            mcpSessionId: 'session-1',
+            mcpClientName: 'claude-code',
+            toolCount: 2,
+            listToolsMillis: 120,
+            buildToolsMillis: 45,
+            slowestToolName: 'apify--example-mcp-server--search',
+            slowestToolBuildMillis: 40,
+        });
+    });
+
+    // Mezmo raises a line holding the word "error" to error level.
+    it('replaces the word "error" in third-party names', async () => {
+        vi.useFakeTimers({ toFake: ['performance'] });
+        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
+        const client = {
+            listTools: async () => ({ tools: [buildToolWithBuildTime('explain-error', 5)] }),
+        } as unknown as Client;
+
+        await getMCPServerTools(
+            'Iei3c51WbI7eKwgSg',
+            client,
+            'https://example-mcp-server.apify.actor/mcp',
+            'apify/example-mcp-server',
+            { mcpClientName: 'error-tester' },
+        );
+
+        expect(info).toHaveBeenCalledWith(
+            'Loaded tools from MCP server',
+            expect.objectContaining({
+                mcpClientName: 'failure-tester',
+                slowestToolName: 'apify--example-mcp-server--explain-failure',
+            }),
+        );
     });
 });

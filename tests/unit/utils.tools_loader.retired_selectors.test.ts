@@ -49,7 +49,7 @@ describe('withdrawn docs tools', () => {
 
 describe('getActors()', () => {
     it.for(RETIRED_SELECTORS)('does not fetch retired selector "%s"', async (selector) => {
-        const tools = await getActors({ tools: [selector] }, apifyClient);
+        const tools = await getActors({ tools: [selector] }, apifyClient, undefined);
 
         expect(tools).toEqual([]);
         expect(getActorsAsToolsMock).not.toHaveBeenCalled();
