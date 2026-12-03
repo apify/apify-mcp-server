@@ -5,7 +5,8 @@ import { ApifyClient } from '../../../src/apify_client.js';
 
 /**
  * One response of the log endpoint. `reset` breaks the connection before the headers or after the body;
- * `fillerBytes` streams that many more bytes after `body`, as fast as the client reads them.
+ * `fillerBytes` streams that many more bytes after `body`, as fast as the client reads them; `isHanging`
+ * never answers.
  */
 export type LogResponse = {
     status?: number;
@@ -13,6 +14,7 @@ export type LogResponse = {
     contentType?: string;
     reset?: 'before-headers' | 'mid-body';
     fillerBytes?: number;
+    isHanging?: boolean;
 };
 
 /**
@@ -55,10 +57,12 @@ export async function startLogServer(): Promise<LogServer> {
             contentType = 'text/plain; charset=utf-8',
             reset,
             fillerBytes = 0,
+            isHanging,
         } = route.responses[Math.min(route.requests, route.responses.length - 1)];
         route.requests++;
         route.userAgent = req.headers['user-agent'];
         route.bytesWritten = 0;
+        if (isHanging) return;
         if (reset === 'before-headers') {
             req.socket.destroy();
             return;
