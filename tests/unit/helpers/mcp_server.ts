@@ -96,6 +96,7 @@ export async function withServer<T>(
  * be constructed inside `run`.
  */
 export async function withTestPrompt<T>(run: () => Promise<T>): Promise<T> {
+    const registeredCount = prompts.length;
     prompts.push({
         name: 'greet',
         description: 'Greets a person',
@@ -105,7 +106,7 @@ export async function withTestPrompt<T>(run: () => Promise<T>): Promise<T> {
     try {
         return await run();
     } finally {
-        prompts.length = 0;
+        prompts.length = registeredCount;
     }
 }
 
