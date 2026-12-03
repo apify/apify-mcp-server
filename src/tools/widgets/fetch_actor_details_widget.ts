@@ -86,7 +86,11 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
             return buildActorNotFoundResponse(actorName, loadedToolNames);
         }
 
-        const { actorUrl, actorDetails } = buildActorDetailsForWidget(details, userPlanTier);
+        const { actorUrl, actorDetails } = buildActorDetailsForWidget(
+            details,
+            userPlanTier,
+            loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS),
+        );
         const structuredContent = {
             actorDetails: {
                 actorInfo: actorDetails.actorInfo,

@@ -308,7 +308,7 @@ export type WidgetActor = {
 export function formatActorForWidget(
     actor: Actor | ActorStoreList,
     userTier: PricingTier,
-    canFetchActorDetails = true,
+    canFetchActorDetails: boolean,
 ): WidgetActor {
     const fullName = `${actor.username}/${actor.name}`;
     return {

@@ -102,7 +102,7 @@ describe('search-actors-widget response', () => {
 
         expect(structuredContent.widgetActors).toBeDefined();
         expect(structuredContent.widgetActors!.length).toBe(structuredContent.actors.length);
-        expect(structuredContent.widgetActors![0]).toStrictEqual(formatActorForWidget(MOCK_STORE_ACTOR, 'FREE'));
+        expect(structuredContent.widgetActors![0]).toStrictEqual(formatActorForWidget(MOCK_STORE_ACTOR, 'FREE', false));
 
         expect(content).toHaveLength(1);
         const { text } = content[0];
