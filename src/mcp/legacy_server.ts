@@ -447,7 +447,7 @@ export class LegacyMcpServer {
                 }
 
                 if ('message' in prepared) {
-                    // Reproduce v1's invalid-params tail and preserve telemetry fields.
+                    // Preserve telemetry fields, then answer with a tool error or v1's invalid-params tail.
                     resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
                     if (prepared.decodedArgs) args = prepared.decodedArgs;
                     toolStatus = prepared.toolStatus;
