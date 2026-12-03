@@ -30,7 +30,7 @@ const unstableStoreItemSchema = z.looseObject({
 const knownStoreFieldSchemas = {
     description: z.string(),
     pictureUrl: z.string(),
-    modifiedAt: z.iso.datetime(),
+    modifiedAt: z.iso.datetime({ offset: true }),
     stats: z.object({ totalUsers: z.number().optional(), totalUsers30Days: z.number().optional() }),
     rating: z.object({ average: z.number().optional(), reviewCount: z.number().optional() }),
     categories: z.array(z.string()),
