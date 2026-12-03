@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, FAILURE_CATEGORY } from '../../const.js';
 import type { ActorExecutionParams, ActorExecutionResult, ActorExecutor } from '../../types.js';
-import { isActorInputValidationError, isMemoryQuotaError } from '../../utils/apify_errors.js';
+import { buildMemoryLimitText, isActorInputValidationError, isMemoryQuotaError } from '../../utils/apify_errors.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { logHttpError } from '../../utils/logging.js';
 import { buildInvalidInputTexts, respondServerError, respondUserError } from '../../utils/mcp.js';
@@ -28,25 +28,20 @@ const waitSecsSchema = z
 
 /**
  * The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
- * A direct tool has no memory argument; the hint points to call-actor only when the session has it.
+ * No pointer to call-actor's memory option: call-actor skips the direct tool's input safeguards (actor_tool_contract.ts).
  */
 function respondMemoryLimitExceeded(error: Error, params: ActorExecutionParams): ActorExecutionResult {
-    const { actorFullName, actorId, mcpSessionId, loadedToolNames = [] } = params;
+    const { actorFullName, actorId, mcpSessionId } = params;
     logHttpError(error, 'Failed to call Actor', {
         actorName: actorFullName,
         mcpSessionId,
         failureCategory: classifyFailureCategory(error),
     });
-    const smallerMemory = loadedToolNames.includes(HELPER_TOOLS.ACTOR_CALL)
-        ? ` ${HELPER_TOOLS.ACTOR_CALL} with a smaller callOptions.memory may fit the remaining quota.`
-        : '';
-    return respondServerError(
-        [
-            `Failed to call Actor '${actorFullName}': ${error.message}`,
-            `This run would exceed the account memory limit.${smallerMemory} Memory frees up when runs and builds finish.`,
-        ],
-        { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
-    ) as ActorExecutionResult;
+    return respondServerError([`Failed to call Actor '${actorFullName}': ${error.message}`, buildMemoryLimitText()], {
+        error,
+        detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+        actorId,
+    }) as ActorExecutionResult;
 }
 
 /**

@@ -5,13 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, HELPER_TOOLS } from '../../src/const.js';
+import {
+    APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+    FAILURE_CATEGORY,
+    HELPER_TOOLS,
+    TOOL_STATUS,
+} from '../../src/const.js';
 import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { RunResponse } from '../../src/tools/actors/actor_run_response.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
 import { buildEnrichedDirectActorOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { ActorExecutionParams } from '../../src/types.js';
+import { buildMemoryLimitText } from '../../src/utils/apify_errors.js';
 import { expectSchemaConformingStructuredContent, mockApifyClient, textOf } from './helpers/tool_context.js';
 
 /**
@@ -234,37 +240,38 @@ describe('actorExecutor', () => {
     });
 
     describe('a run that would go over the account memory limit', () => {
-        const PLATFORM_MESSAGE = 'By launching this job you will exceed the memory limit of 8192MB';
-
-        // The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
-        async function startOverMemoryLimit(loadedToolNames: string[]) {
-            const { params } = buildParams({ query: 'foo' }, { loadedToolNames });
+        it('returns the memory-limit text and telemetry instead of the bare 402', async () => {
+            const platformMessage = 'By launching this job you will exceed the memory limit of 8192MB';
             const error = new ApifyApiError(
                 {
-                    data: { error: { type: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, message: PLATFORM_MESSAGE } },
+                    data: { error: { type: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, message: platformMessage } },
                     status: 402,
                 } as AxiosResponse,
                 1,
             );
+            const { params } = buildParams({ query: 'foo' }, { actorId: 'actor-1' });
             params.apifyClient = mockApifyClient({
                 ...params.apifyClient,
                 actor: () => ({ start: vi.fn().mockRejectedValue(error) }),
             });
+
             const result = await actorExecutor.executeActorTool(params);
-            return (result?.content ?? []).map(textOf).join('\n');
-        }
 
-        it('points to call-actor with a smaller callOptions.memory when the session has call-actor', async () => {
-            const text = await startOverMemoryLimit([HELPER_TOOLS.ACTOR_CALL]);
-            expect(text).toContain(PLATFORM_MESSAGE);
-            expect(text).toContain(`${HELPER_TOOLS.ACTOR_CALL} with a smaller callOptions.memory`);
-        });
-
-        it('names no other tool when the session has no call-actor', async () => {
-            const text = await startOverMemoryLimit([]);
-            expect(text).toContain(PLATFORM_MESSAGE);
-            expect(text).not.toContain('callOptions');
+            const text = (result?.content ?? []).map(textOf).join('\n');
+            expect(text).toContain(platformMessage);
+            expect(text).toContain(buildMemoryLimitText());
+            // call-actor skips the direct tool's input safeguards, so the text does not point there.
             expect(text).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+            expect(result).toMatchObject({
+                isError: true,
+                toolTelemetry: {
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+                    failureHttpStatus: 402,
+                    failureDetail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+                    actorId: 'actor-1',
+                },
+            });
         });
     });
 
