@@ -184,6 +184,15 @@ export const actorInfoSchema = {
             description: 'Actor categories',
         },
         pricing: pricingSchema,
+        defaultMemoryMbytes: {
+            type: 'number',
+            description: 'Memory in megabytes a run gets when none is set; returned by fetch-actor-details only',
+        },
+        startCostAtDefaultMemoryUsd: {
+            type: 'number',
+            description:
+                "Price in USD of the Actor Start events one run is charged at the default memory, for the user's tier",
+        },
         stats: statsSchema,
         rating: {
             type: 'object' as const,

@@ -761,6 +761,10 @@ export type StructuredActorCard = {
     description: string;
     categories: string[];
     pricing: StructuredPricingInfo;
+    /** Memory a run gets when the caller sets none; only on cards built from the Actor API object. */
+    defaultMemoryMbytes?: number;
+    /** Price of the Actor Start events one run is charged at `defaultMemoryMbytes`, for the user's tier. */
+    startCostAtDefaultMemoryUsd?: number;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;

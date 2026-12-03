@@ -2,6 +2,8 @@ import { APIFY_STORE_URL, MAX_INPUT_FIELDS_IN_ACTOR_CARD, OFFICIAL_APIFY_USERNAM
 import type { Actor, ActorCardOptions, ActorStoreInputSchema, ActorStoreList, StructuredActorCard } from '../types.js';
 import { buildConsoleActorUrl } from './console_link.js';
 import {
+    type ActorStartCharge,
+    getActorStartCharge,
     getCurrentPricingInfo,
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -94,6 +96,11 @@ type ExtractedActorData = {
     pictureUrl?: string;
     description: string;
     pricingInfo: PricingInfo | null;
+    /** Only on Actor API objects, which carry `defaultRunOptions`; Store listings do not. */
+    defaultMemory?: {
+        memoryMbytes: number;
+        startCharge?: ActorStartCharge;
+    };
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -131,6 +138,14 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
         categories: [],
         isDeprecated: false,
     };
+
+    const defaultMemoryMbytes = 'defaultRunOptions' in actor ? actor.defaultRunOptions?.memoryMbytes : undefined;
+    if (options.includePricing && defaultMemoryMbytes) {
+        data.defaultMemory = {
+            memoryMbytes: defaultMemoryMbytes,
+            startCharge: getActorStartCharge(data.pricingInfo, defaultMemoryMbytes, options.userTier ?? 'FREE'),
+        };
+    }
 
     if (options.includeStats && 'stats' in actor) {
         const { stats } = actor;
@@ -176,6 +191,17 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
     return data;
 }
 
+function formatDefaultMemoryLine({
+    memoryMbytes,
+    startCharge,
+}: NonNullable<ExtractedActorData['defaultMemory']>): string {
+    const line = `- **Default memory:** ${memoryMbytes} MB.`;
+    if (!startCharge) return line;
+    const { eventCount, eventTitle, totalPriceUsd } = startCharge;
+    const events = `${eventCount} ${eventTitle} event${eventCount === 1 ? '' : 's'}`;
+    return `${line} Each run at this memory is charged ${events}: $${totalPriceUsd}.`;
+}
+
 /**
  * Formats Actor details into a markdown Actor card.
  * Used in both default (text-only) and OpenAI (widget) modes as the LLM-facing text content.
@@ -203,6 +229,7 @@ export function formatActorToActorCard(
         // Console has no /pricing sub-page — link to the Actor detail page instead.
         const pricingUrl = options.linkContext ? data.actorUrl : `${data.actorUrl}/pricing`;
         markdownLines.push(`- **[Pricing](${pricingUrl}):** ${pricingString}`);
+        if (data.defaultMemory) markdownLines.push(formatDefaultMemoryLine(data.defaultMemory));
     }
 
     if (data.stats) {
@@ -265,6 +292,10 @@ export function formatActorToStructuredCard(
         description: data.description,
         categories: data.categories,
         pricing,
+        ...(data.defaultMemory && {
+            defaultMemoryMbytes: data.defaultMemory.memoryMbytes,
+            startCostAtDefaultMemoryUsd: data.defaultMemory.startCharge?.totalPriceUsd,
+        }),
         stats: data.stats,
         rating: data.rating,
         modifiedAt: data.modifiedAt,
