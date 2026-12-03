@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { FAILURE_CATEGORY } from '../../const.js';
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
 import type { ActorExecutionParams, ActorExecutionResult, ActorExecutor } from '../../types.js';
-import { isActorInputValidationError } from '../../utils/apify_errors.js';
+import { isActorInputValidationError, isMemoryQuotaError } from '../../utils/apify_errors.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
-import { buildInvalidInputTexts, respondUserError } from '../../utils/mcp.js';
+import { logHttpError } from '../../utils/logging.js';
+import { buildInvalidInputTexts, respondServerError, respondUserError } from '../../utils/mcp.js';
+import { classifyFailureCategory } from '../../utils/tool_status.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
 import {
     abortRunOnSignal,
@@ -23,6 +25,29 @@ const waitSecsSchema = z
         z.number().int().min(0).max(WAIT_SECS_MAX),
     )
     .catch(CALL_ACTOR_WAIT_SECS_DEFAULT);
+
+/**
+ * The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
+ * A direct tool has no memory argument; the hint points to call-actor only when the session has it.
+ */
+function respondMemoryLimitExceeded(error: Error, params: ActorExecutionParams): ActorExecutionResult {
+    const { actorFullName, actorId, mcpSessionId, loadedToolNames = [] } = params;
+    logHttpError(error, 'Failed to call Actor', {
+        actorName: actorFullName,
+        mcpSessionId,
+        failureCategory: classifyFailureCategory(error),
+    });
+    const smallerMemory = loadedToolNames.includes(HELPER_TOOLS.ACTOR_CALL)
+        ? ` ${HELPER_TOOLS.ACTOR_CALL} with a smaller callOptions.memory may fit the remaining quota.`
+        : '';
+    return respondServerError(
+        [
+            `Failed to call Actor '${actorFullName}': ${error.message}`,
+            `This run would exceed the account memory limit.${smallerMemory} Memory frees up when runs and builds finish.`,
+        ],
+        { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
+    ) as ActorExecutionResult;
+}
 
 /**
  * Direct actor tool executor. Mode-agnostic — used in both default and apps modes.
@@ -58,6 +83,7 @@ export const actorExecutor: ActorExecutor = {
                 .actor(actorFullName)
                 .start(buildDirectActorRunInput(actorFullName, actorInput));
         } catch (error) {
+            if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;
             log.softFail('Actor input failed platform validation', {

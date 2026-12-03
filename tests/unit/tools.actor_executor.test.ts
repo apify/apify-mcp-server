@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, HELPER_TOOLS } from '../../src/const.js';
 import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { RunResponse } from '../../src/tools/actors/actor_run_response.js';
@@ -221,6 +222,41 @@ describe('actorExecutor', () => {
             });
 
             await expect(actorExecutor.executeActorTool(params)).rejects.toThrow('socket hang up');
+        });
+    });
+
+    describe('a run that would go over the account memory limit', () => {
+        const PLATFORM_MESSAGE = 'By launching this job you will exceed the memory limit of 8192MB';
+
+        // The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
+        async function startOverMemoryLimit(loadedToolNames: string[]) {
+            const { params } = buildParams({ query: 'foo' }, { loadedToolNames });
+            const error = new ApifyApiError(
+                {
+                    data: { error: { type: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, message: PLATFORM_MESSAGE } },
+                    status: 402,
+                } as AxiosResponse,
+                1,
+            );
+            params.apifyClient = mockApifyClient({
+                ...params.apifyClient,
+                actor: () => ({ start: vi.fn().mockRejectedValue(error) }),
+            });
+            const result = await actorExecutor.executeActorTool(params);
+            return (result?.content ?? []).map(textOf).join('\n');
+        }
+
+        it('points to call-actor with a smaller callOptions.memory when the session has call-actor', async () => {
+            const text = await startOverMemoryLimit([HELPER_TOOLS.ACTOR_CALL]);
+            expect(text).toContain(PLATFORM_MESSAGE);
+            expect(text).toContain(`${HELPER_TOOLS.ACTOR_CALL} with a smaller callOptions.memory`);
+        });
+
+        it('names no other tool when the session has no call-actor', async () => {
+            const text = await startOverMemoryLimit([]);
+            expect(text).toContain(PLATFORM_MESSAGE);
+            expect(text).not.toContain('callOptions');
+            expect(text).not.toContain(HELPER_TOOLS.ACTOR_CALL);
         });
     });
 

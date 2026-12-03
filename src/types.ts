@@ -628,6 +628,8 @@ export type ActorExecutionParams = {
     taskMode?: boolean;
     /** Whether the session can run the Actor a tip recommends; when it cannot, the tip gets the callability caveat. */
     canRunTipActor?: (recommendedActorId: string) => boolean;
+    /** Tools of the session, so error hints name only tools it has. */
+    loadedToolNames?: readonly string[];
 };
 
 /**
