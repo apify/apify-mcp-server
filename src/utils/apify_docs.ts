@@ -10,7 +10,6 @@ import { algoliasearch } from 'algoliasearch';
 import log from '@apify/log';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS, DOCS_SOURCES } from '../const.js';
-import { docsVersionCache } from '../state.js';
 import type { ApifyDocsSearchResult } from '../types.js';
 import { sanitizeMezmoMessage } from './logging.js';
 
@@ -59,16 +58,14 @@ function compareVersions(a: string, b: string): number {
 }
 
 /**
- * The highest numeric version in the index's `version` facet, cached per source for a day. `current`
- * is the unreleased next version. Returns `undefined` with a warning when the lookup fails or finds no
- * numeric version; that is not cached, so a later search retries.
+ * The highest numeric version in the index's `version` facet. `current` is the unreleased next version.
+ * Looked up on every search and not cached, like the docs search results themselves (#1993). Returns
+ * `undefined` with a warning when the lookup fails or finds no numeric version.
  */
 async function resolveLatestDocsVersion(
     client: ReturnType<typeof algoliasearch>,
     indexConfig: Pick<(typeof DOCS_SOURCES)[number], 'id' | 'indexName'>,
 ): Promise<string | undefined> {
-    const cachedVersion = docsVersionCache.get(indexConfig.id);
-    if (cachedVersion) return cachedVersion;
     try {
         const response = await client.search({
             requests: [
@@ -84,10 +81,7 @@ async function resolveLatestDocsVersion(
         const [result] = response.results as unknown as AlgoliaResult[];
         const releases = Object.keys(result?.facets?.version ?? {}).filter((version) => /^\d+(\.\d+)*$/.test(version));
         const latestVersion = releases.sort(compareVersions).at(-1);
-        if (latestVersion) {
-            docsVersionCache.set(indexConfig.id, latestVersion);
-            return latestVersion;
-        }
+        if (latestVersion) return latestVersion;
         log.warning(`[Algolia] No released version found for "${indexConfig.id}"; searching all versions`);
     } catch (error) {
         log.warning(`[Algolia] Version lookup failed for "${indexConfig.id}"; searching all versions`, {
