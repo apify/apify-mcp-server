@@ -93,7 +93,7 @@ export function getServerInstructions(
   - Then call with proper input to execute the Actor.
   - Supports a \`waitSecs\` parameter (default 30, max 45):
     - \`waitSecs: 0\`: fire-and-forget — starts the run and returns immediately with a runId.
-    - \`waitSecs > 0\`: waits up to that many seconds for the run to complete, then returns its current status and storage IDs (never the output rows — fetch those with \`${HELPER_TOOLS.DATASET_GET_ITEMS}\`).
+    - \`waitSecs > 0\`: waits up to that many seconds for the run to complete, then returns its current status, storage IDs and any \`output\` links (never the output rows — fetch those with \`${HELPER_TOOLS.DATASET_GET_ITEMS}\`).
 `
         : '';
 
@@ -128,7 +128,7 @@ export function getServerInstructions(
             : '',
         hasCallWidget
             ? hasCall
-                ? `  - \`${HELPER_TOOLS.ACTOR_CALL}\` runs the Actor and returns its run status and storage IDs (no UI); \`${HELPER_TOOLS.ACTOR_CALL_WIDGET}\` renders an interactive UI element (widget) that tracks live Actor run progress — use it only when the user explicitly asks to see progress.\n`
+                ? `  - \`${HELPER_TOOLS.ACTOR_CALL}\` runs the Actor and returns its run status, storage IDs and any \`output\` links (no UI); \`${HELPER_TOOLS.ACTOR_CALL_WIDGET}\` renders an interactive UI element (widget) that tracks live Actor run progress — use it only when the user explicitly asks to see progress.\n`
                 : `  - \`${HELPER_TOOLS.ACTOR_CALL_WIDGET}\` renders an interactive UI element (widget) that starts an Actor run and tracks its live progress — use it only when the user explicitly asks to see progress.\n`
             : '',
         hasRunsGetWidget
@@ -237,7 +237,7 @@ ${actorTasksSection}${schedulesSection}
 
 ## Apify API resources
 - Any Apify API GET endpoint can be read as an MCP resource. Pass the full \`${apiBaseUrl}/v2/...\` URL to \`resources/read\`; the server injects the session's Apify token and returns the response body. Reads require an Apify token — a session without one fails with a JSON-RPC error.
-- Actor and tool results return storage IDs — build the URL from the ID (e.g. a \`datasetId\` becomes \`${apiBaseUrl}/v2/datasets/{datasetId}/items\`) and read it via \`resources/read\`. A run also returns \`output\` when the Actor defines outputs: links to its results under the Actor's names for them. Links to the run's default dataset and key-value store open without a token.
+- A run returns storage IDs, and \`output\` when the Actor defines outputs: links to its results under the Actor's names for them, which \`resources/read\` reads as given. Links to the run's default dataset and key-value store open without a token.
 - Reads inline up to ~256 KB; a larger response is not downloaded — it returns a short notice with a download URL instead of the body, so page large datasets/lists with \`limit\` and \`offset\` to stay under the cap.
 - Examples: \`${apiBaseUrl}/v2/datasets/{datasetId}/items?clean=true&format=json&limit=100\`, \`${apiBaseUrl}/v2/key-value-stores/{storeId}/records/{recordKey}\`. \`resources/templates/list\` enumerates the common shapes with their paging parameters.
 ${apiReadLine}${widgetWorkflowSection}${dependenciesAndDisambiguation}${

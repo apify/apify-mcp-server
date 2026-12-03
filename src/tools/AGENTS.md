@@ -84,8 +84,8 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     action) pair, never inline dataset items or KV bodies — except the reserved `TIP` key,
     inlined as `tip` on terminal RAG Web Browser runs only. The run's `output` object (links
     to its results under the names the Actor definition's `output` gives them, not the dataset
-    `fields` above) is passed through unchanged (`getRunOutput`); the summary lists the output
-    names only (`summarizeRunOutput`). `abort-actor-run` builds its own response and leaves
+    `fields` above) is passed through unchanged (`getRunOutput`); the summary gives only their
+    count (`summarizeRunOutput`). `abort-actor-run` builds its own response and leaves
     `output` out.
   - `runs/` — get/abort runs, run logs, run list. The run and build log tools read the log through
     `readLogTail` (`../utils/log_tail.ts`), which streams it and keeps only its last `MAX_INLINE_BYTES`.

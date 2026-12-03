@@ -32,8 +32,8 @@ describe('getServerInstructions()', () => {
 
     it('describes a capped wait as returning the current run status', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain('returns its current status and storage IDs');
-        expect(instructions).not.toContain('returns its final status and storage IDs');
+        expect(instructions).toContain('returns its current status, storage IDs and any `output` links');
+        expect(instructions).not.toContain('returns its final status');
     });
 
     it('prefers dedicated Actor tools without naming a web tool', () => {
@@ -172,7 +172,7 @@ describe('getServerInstructions()', () => {
             expect(instructions).not.toContain('get-actor-run-widget'); // not in this session
             expect(instructions).toContain('Polling `get-actor-run` after `call-actor` is fine');
             expect(instructions).toContain(
-                '`call-actor` runs the Actor and returns its run status and storage IDs (no UI); `call-actor-widget` renders',
+                '`call-actor` runs the Actor and returns its run status, storage IDs and any `output` links (no UI); `call-actor-widget` renders',
             );
         });
 

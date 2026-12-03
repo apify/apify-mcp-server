@@ -44,7 +44,7 @@ const callActorTaskArgs = z.object({
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return `Run an Actor with the preset input and run options of a saved Actor task.
 Fields given in \`input\` or \`callOptions\` override only those fields for this run; the task itself is not changed.
-Waits up to waitSecs (default 30s) for completion; returns run status and storage IDs, never the output rows.
+Waits up to waitSecs (default 30s) for completion; returns run status, storage IDs and any output links, never the output rows.
 ${hasTool(HELPER_TOOLS.DATASET_GET_ITEMS) ? `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with the datasetId to fetch results.\n` : ''}
 USAGE:
 - Use when the user wants to run a saved task.
