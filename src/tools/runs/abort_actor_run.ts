@@ -73,8 +73,9 @@ USAGE EXAMPLES:
             keyValueStore,
             datasetMetadataFetched: false,
         });
-        // The abort endpoint's response has no `output`; the platform sets it when the run starts and
-        // never changes it, so the run read before the abort carries the same object.
+        // The abort endpoint's response has no `output`. The API builds it on every run read from the
+        // build's output schema and the run's storages, which an abort does not change, so the run read
+        // before the abort carries the same object.
         const output = getRunOutput(runBeforeAbort);
         const runSummary = `${statusSummary}${summarizeRunOutput(output)}`;
         const summary = isFinished ? `Nothing was aborted: the run had already finished. ${runSummary}` : runSummary;
