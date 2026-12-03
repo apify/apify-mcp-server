@@ -67,8 +67,8 @@ describe('registerFetchedActorTools()', () => {
     it('treats inputs differing only in property order as the same source', async () => {
         const server = makeServer();
 
-        await load(server, { actors: ['apify/rag-web-browser'], tools: ['builds'] });
-        await load(server, { tools: ['builds'], actors: ['apify/rag-web-browser'] });
+        await load(server, { actors: ['apify/rag-web-browser'], tools: ['docs'] });
+        await load(server, { tools: ['docs'], actors: ['apify/rag-web-browser'] });
 
         expect(toolSourceKeys(server)).toHaveLength(1);
     });
@@ -101,7 +101,7 @@ describe('close()', () => {
         // tool, and neither map is drained while serving — close is the only release point, and a
         // long-lived host churning facades per session depends on it.
         const server = makeServer();
-        await load(server, { tools: ['builds'] });
+        await load(server, { tools: ['docs'] });
         expect((await server.createRequestSnapshot(undefined)).tools.size).toBeGreaterThan(0);
 
         await server.close();

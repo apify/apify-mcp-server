@@ -27,7 +27,6 @@ import {
     reportProblem,
 } from '../../src/tools/dev/report_problem.js';
 import { searchApifyDocs } from '../../src/tools/docs/search_apify_docs.js';
-import { getDefaultTools } from '../../src/tools/index.js';
 import { getActorRunList } from '../../src/tools/runs/get_actor_run_list.js';
 import type { ToolCallTelemetryProperties, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
@@ -105,27 +104,6 @@ describe('prepareToolCall()', () => {
             expect(telemetryData.trace_id).toBe(hashSessionId('s1'));
         });
     });
-
-    it.for([HELPER_TOOLS.DOCS_SEARCH, HELPER_TOOLS.DOCS_FETCH])(
-        'rejects a call to the withdrawn docs tool %s in a default session',
-        async (name) => {
-            await withServer(async (server) => {
-                server.upsertTools(getDefaultTools());
-                const result = await prepareToolCall({
-                    ...prepareFields(server),
-                    apifyToken: 'fake-token',
-                    name,
-                    args: { query: 'actor', url: 'https://docs.apify.com' },
-                    meta: undefined,
-                    isTaskRequest: false,
-                    mcpSessionId: 's1',
-                    telemetryData: {} as ToolCallTelemetryProperties,
-                    clientContext: undefined,
-                });
-                expect((result as InvalidToolCall).message).toContain(`Tool "${name}" was not found`);
-            });
-        },
-    );
 
     // Clients that cached the tool list before 0.21.0 still call the removed default tool.
     it('names the served tool that replaced the removed rag-web-browser tool, and no unserved one', async () => {
