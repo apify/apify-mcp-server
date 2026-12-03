@@ -51,7 +51,7 @@ export function isAllowedDocsUrl(url: string): boolean {
     return parsed.port === '' && ALLOWED_DOC_HOSTS.has(parsed.hostname);
 }
 
-/** Redirects followed for one docs page; a moved docs page redirects once. */
+/** Redirects followed for one docs page; old versioned Crawlee URLs take two. */
 export const MAX_DOCS_REDIRECTS = 5;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
