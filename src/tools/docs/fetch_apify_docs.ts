@@ -55,8 +55,7 @@ export function isAllowedDocsUrl(url: string): boolean {
 export const MAX_DOCS_REDIRECTS = 2;
 
 /**
- * Largest docs page returned. The largest page in the docs sitemaps is about 290 kB, while
- * `llms-full.txt` on docs.apify.com is 46 MB and a docs redirect can lead to it. Each page is
+ * Largest docs page returned; the largest page in the docs sitemaps is about 290 kB. Each page is
  * cached, so memory use is bounded by this limit times the cache size.
  */
 export const MAX_DOCS_PAGE_BYTES = 1024 * 1024;

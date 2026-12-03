@@ -69,7 +69,7 @@ describe('fetch-apify-docs redirects', () => {
 
     it.each([
         ['a protocol-relative URL', '//example.com/moved.md'],
-        // What docs.apify.com sent for `/platform/%5C%5Cexample.com/moved`: `fetch` reads `\\` as `/`.
+        // `fetch` reads `\\` as `/`, so this names another host.
         ['a path that starts with backslashes', '/\\\\example.com/moved.md'],
         ['a URL that does not parse', 'https://docs.apify.com%40example.com/moved.md'],
     ])('refuses a redirect to %s, without requesting its target', async (_form, location) => {
@@ -107,10 +107,10 @@ describe('fetch-apify-docs page size', () => {
 
     it('refuses a page over the size limit', async () => {
         stubFetch({
-            'https://docs.apify.com/llms-full.txt.md': { status: 200, body: 'a'.repeat(MAX_DOCS_PAGE_BYTES + 1) },
+            'https://docs.apify.com/platform/storage.md': { status: 200, body: 'a'.repeat(MAX_DOCS_PAGE_BYTES + 1) },
         });
 
-        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/llms-full.txt');
+        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/platform/storage');
 
         expectSoftFailInvalidInput(result);
         expect(text.length).toBeLessThan(MAX_DOCS_PAGE_BYTES);
