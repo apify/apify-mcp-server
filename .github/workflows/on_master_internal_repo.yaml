@@ -1,0 +1,84 @@
+name: CI (master internal repo)
+
+# Installs this commit's packed package into apify-mcp-server-internal (the hosted server,
+# which depends on this package) and runs that repo's type check and unit tests.
+# A failure means the next dependency bump there needs a code change. Without this job
+# that is found only after a stable release is published.
+# Kept outside `on_master.yaml` so a failure does not block the beta publish.
+on:
+    push:
+        branches:
+            - master
+        tags-ignore:
+            - "**" # Ignore all tags, matching on_master.yaml.
+
+permissions:
+    contents: read
+
+jobs:
+    pack:
+        name: Pack package
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+            -   name: Use Node.js
+                uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+                with:
+                    node-version-file: '.nvmrc'
+            -   name: Install pnpm and dependencies
+                uses: apify/actions/pnpm-install@v1.1.2
+            -   name: Build and pack
+                # `pnpm pack` keeps only what package.json#files lists, the same
+                # content `pnpm publish` uploads.
+                run: |
+                    pnpm run build
+                    pnpm pack --out "$RUNNER_TEMP/actors-mcp-server.tgz"
+            -   name: Upload package
+                uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+                with:
+                    name: actors-mcp-server
+                    path: ${{ runner.temp }}/actors-mcp-server.tgz
+
+    internal_repo_checks:
+        name: Internal repo type check and unit tests
+        needs: [ pack ]
+        runs-on: ubuntu-latest
+        # Holds APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN. The setup steps below match the
+        # bump job in manual_release_stable.yaml; see the comments there.
+        environment: npm
+        steps:
+            -   name: Checkout internal repo
+                uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+                with:
+                    repository: apify/apify-mcp-server-internal
+                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+            -   name: Resolve pnpm version from internal repo
+                id: pnpm-version
+                run: |
+                    version=$(jq -er '.devEngines.packageManager.version' package.json)
+                    echo "version=$version" >> "$GITHUB_OUTPUT"
+            -   name: Install pnpm
+                uses: pnpm/action-setup@8912a9102ac27614460f54aedde9e1e7f9aec20d # v6.0.5
+                with:
+                    version: ${{ steps.pnpm-version.outputs.version }}
+            -   name: Use Node.js
+                uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+                with:
+                    node-version-file: '.nvmrc'
+                    cache: 'pnpm'
+                    cache-dependency-path: 'pnpm-lock.yaml'
+                env:
+                    NPM_CONFIG_FORCE: 'true'
+            -   name: Configure GitHub Packages auth
+                run: pnpm config set //npm.pkg.github.com/:_authToken ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+            -   name: Download package
+                uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+                with:
+                    name: actors-mcp-server
+                    path: ${{ runner.temp }}
+            -   name: Install packed package
+                run: pnpm add --save-exact "$RUNNER_TEMP/actors-mcp-server.tgz"
+            -   name: Type checks
+                run: pnpm run type-check
+            -   name: Unit tests
+                run: pnpm run test
