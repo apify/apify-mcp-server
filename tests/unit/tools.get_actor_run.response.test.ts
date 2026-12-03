@@ -1063,11 +1063,15 @@ describe('run tools pass the run output object through', () => {
         expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
     });
 
-    it('omits output from get-actor-run when the run has none', async () => {
+    // The platform returns `{}` when the Actor's output definition has no properties.
+    it.each([
+        ['has none', {}],
+        ['has an empty one', { output: {} }],
+    ])('omits output from get-actor-run when the run %s', async (_name, overrides) => {
         const result = await (getActorRun as HelperTool).call(
             stubToolCallContext(
                 { runId: 'run-1', waitSecs: 0 },
-                stubClient({ run: mockSucceededRun(), dataset: mockDataset() }),
+                stubClient({ run: mockSucceededRun(overrides), dataset: mockDataset() }),
             ),
         );
 
