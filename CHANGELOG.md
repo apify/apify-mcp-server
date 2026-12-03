@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.23.3 - **not yet released**
+
+### 🐛 Bug Fixes
+
+- Serve the docs tools again with checked redirects ([#1990](https://github.com/apify/apify-mcp-server/pull/1990)) ([135cf35](https://github.com/apify/apify-mcp-server/commit/135cf35753eba9da7eef42079eec64589daf514c)) by [@MQ37](https://github.com/MQ37)
+- Limit docs page size and fetch time ([#1992](https://github.com/apify/apify-mcp-server/pull/1992)) ([73b5ccf](https://github.com/apify/apify-mcp-server/commit/73b5ccf49a2474d4dee55f3a54b5183168882c6e)) by [@jirispilka](https://github.com/jirispilka)
+- Stop caching docs pages and docs search results ([#1993](https://github.com/apify/apify-mcp-server/pull/1993)) ([a3ef615](https://github.com/apify/apify-mcp-server/commit/a3ef615bd4d5d6b27af355f40ea600e9a213da2a)) by [@MQ37](https://github.com/MQ37)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.23.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.2) (2026-12-03)
 
 ### 🐛 Bug Fixes
