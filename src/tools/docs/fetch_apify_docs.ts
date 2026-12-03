@@ -52,7 +52,17 @@ export function isAllowedDocsUrl(url: string): boolean {
 }
 
 /** Redirects followed for one docs page; a moved docs page redirects once. */
-export const MAX_DOCS_REDIRECTS = 5;
+export const MAX_DOCS_REDIRECTS = 1;
+
+/**
+ * Largest docs page returned. The largest page in the docs sitemaps is about 290 kB, while
+ * `llms-full.txt` on docs.apify.com is 46 MB and a docs redirect can lead to it. Each page is
+ * cached, so memory use is bounded by this limit times the cache size.
+ */
+export const MAX_DOCS_PAGE_BYTES = 1024 * 1024;
+
+/** How long one docs page may take, redirects and body included; MCP clients stop waiting for a tool call after 60 seconds. */
+const DOCS_FETCH_TIMEOUT_MS = 30_000;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -61,18 +71,43 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]
  * redirect to any host. Returns `undefined` when a redirect leaves the docs and throws after
  * `MAX_DOCS_REDIRECTS` redirects.
  */
-async function fetchDocsPage(url: string): Promise<Response | undefined> {
+async function fetchDocsPage(url: string, signal: AbortSignal): Promise<Response | undefined> {
     let currentUrl = url;
     for (let redirectCount = 0; ; redirectCount++) {
         if (!isAllowedDocsUrl(currentUrl)) return undefined;
-        const response = await fetch(currentUrl, { redirect: 'manual' });
+        const response = await fetch(currentUrl, { redirect: 'manual', signal });
         const location = response.headers.get('location');
         if (!REDIRECT_STATUSES.has(response.status) || location === null) return response;
         await response.body?.cancel();
-        if (redirectCount === MAX_DOCS_REDIRECTS) throw new Error(`More than ${MAX_DOCS_REDIRECTS} redirects`);
+        if (redirectCount === MAX_DOCS_REDIRECTS) throw new Error(`Too many redirects (limit ${MAX_DOCS_REDIRECTS})`);
         // Resolved the way `fetch` resolves it, so the checked string is the one requested.
-        currentUrl = new URL(location, currentUrl).href;
+        // A Location that does not parse is refused like one that leaves the docs.
+        const redirectUrl = URL.canParse(location, currentUrl) ? new URL(location, currentUrl).href : undefined;
+        if (redirectUrl === undefined || !isAllowedDocsUrl(redirectUrl)) {
+            log.softFail('[fetch-apify-docs] Redirect leaves the docs hosts', {
+                url: currentUrl,
+                location,
+                redirectUrl,
+            });
+            return undefined;
+        }
+        currentUrl = redirectUrl;
     }
+}
+
+/** Reads the body as text, or returns `undefined` and stops the download once it passes `MAX_DOCS_PAGE_BYTES`. */
+async function readDocsPage(response: Response): Promise<string | undefined> {
+    if (!response.body) return '';
+    const decoder = new TextDecoder();
+    let text = '';
+    let byteCount = 0;
+    for await (const chunk of response.body) {
+        byteCount += chunk.byteLength;
+        // Leaving the loop cancels the stream.
+        if (byteCount > MAX_DOCS_PAGE_BYTES) return undefined;
+        text += decoder.decode(chunk, { stream: true });
+    }
+    return text + decoder.decode();
 }
 
 function buildFetchErrorMessage(url: string, detail: string): string {
@@ -136,7 +171,8 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
         if (!markdown) {
             const mdUrl = buildMarkdownUrl(urlWithoutFragment);
             try {
-                const response = await fetchDocsPage(mdUrl);
+                const signal = AbortSignal.timeout(DOCS_FETCH_TIMEOUT_MS);
+                const response = await fetchDocsPage(mdUrl, signal);
                 if (!response) {
                     return respondUserError(
                         buildFetchErrorMessage(url, 'It redirects outside the Apify and Crawlee documentation.'),
@@ -155,7 +191,14 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
                         { error },
                     );
                 }
-                markdown = await response.text();
+                const page = await readDocsPage(response);
+                if (page === undefined) {
+                    log.softFail('[fetch-apify-docs] Page over the size limit', { url: mdUrl });
+                    return respondUserError(
+                        buildFetchErrorMessage(url, `The page is larger than ${MAX_DOCS_PAGE_BYTES} bytes.`),
+                    );
+                }
+                markdown = page;
                 fetchApifyDocsCache.set(urlWithoutFragment, markdown);
             } catch (error) {
                 logHttpError(error, 'Failed to fetch the documentation page', { url: mdUrl });
