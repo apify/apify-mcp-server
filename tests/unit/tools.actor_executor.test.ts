@@ -109,7 +109,6 @@ function buildParams(
             actorFullName: ACTOR_FULL_NAME,
             input,
             apifyClient: client,
-            callOptions: {},
             mcpSessionId: 'test-session',
             ...overrides,
         },

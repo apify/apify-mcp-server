@@ -56,7 +56,7 @@ export const actorExecutor: ActorExecutor = {
         try {
             actorRun = await apifyClient
                 .actor(actorFullName)
-                .start(buildDirectActorRunInput(actorFullName, actorInput), params.callOptions);
+                .start(buildDirectActorRunInput(actorFullName, actorInput));
         } catch (error) {
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;

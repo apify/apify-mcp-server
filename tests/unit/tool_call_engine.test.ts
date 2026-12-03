@@ -19,6 +19,7 @@ import {
     prepareToolCall,
 } from '../../src/mcp/tool_call_engine.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
+import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
 import { sendServerActorRequest } from '../../src/tools/actors/send_server_actor_request.js';
 import {
@@ -28,7 +29,7 @@ import {
 } from '../../src/tools/dev/report_problem.js';
 import { searchApifyDocs } from '../../src/tools/docs/search_apify_docs.js';
 import { getActorRunList } from '../../src/tools/runs/get_actor_run_list.js';
-import type { ToolCallTelemetryProperties, ToolEntry, ToolInputSchema } from '../../src/types.js';
+import type { ActorInfo, ToolCallTelemetryProperties, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import { hashSessionId, respondRaw, respondUserError } from '../../src/utils/mcp.js';
@@ -463,6 +464,36 @@ describe('executeSyncToolCall()', () => {
             expect(outcome.toolStatus).toBe(TOOL_STATUS.ABORTED);
             expect(outcome.result.isError).toBe(true);
             expect(outcome.result.toolTelemetry).toEqual({ toolStatus: TOOL_STATUS.ABORTED });
+        });
+    });
+
+    it('starts a direct Actor tool run without a memory, so the platform picks it', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            const [tool] = await getNormalActorsAsTools([
+                {
+                    webServerMcpPath: null,
+                    definition: {
+                        id: 'actor-id-1',
+                        actorFullName: 'apify/website-content-crawler',
+                        readme: '',
+                        description: 'Crawls websites',
+                        defaultRunOptions: { memoryMbytes: 8192, timeoutSecs: 3600, build: 'latest' },
+                        hasWebServerSchema: false,
+                        input: { type: 'object', properties: {} },
+                    },
+                    actor: { id: 'actor-id-1', name: 'website-content-crawler', username: 'apify' },
+                } as ActorInfo,
+            ]);
+            const prepared = await prepare(server, tool.name, tool);
+            // The run is not followed further: only the start request decides the memory.
+            const start = vi.fn().mockRejectedValue(new Error('run not followed'));
+            vi.spyOn(prepared.apifyClient, 'actor').mockReturnValue({ start } as never);
+
+            await executeSyncToolCall(prepared, syncParams(server, tool.name));
+
+            expect(start).toHaveBeenCalledOnce();
+            expect(start.mock.calls[0][1]?.memory).toBeUndefined();
         });
     });
 });

@@ -222,8 +222,6 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Optional memory limit in MB for the Actor execution */
-    memoryMbytes?: number;
 };
 
 /**
@@ -616,14 +614,6 @@ export type ActorExecutionParams = {
     actorId?: string;
     input: Record<string, unknown>;
     apifyClient: ApifyClient;
-    /** Call options forwarded to apifyClient.actor(...).start(input, callOptions) */
-    callOptions: {
-        memory?: number;
-        timeout?: number;
-        build?: string;
-        maxItems?: number;
-        maxTotalChargeUsd?: number;
-    };
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
     /** Signal for aborting the execution */

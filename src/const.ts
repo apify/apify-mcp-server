@@ -4,11 +4,6 @@ export const ACTOR_README_MAX_LENGTH = 5_000;
 export const ACTOR_ENUM_MAX_LENGTH = 2000;
 export const ACTOR_MAX_DESCRIPTION_LENGTH = 500;
 
-// Actor run const
-// Actors needing more memory than this are rejected: a free-tier user's quota can't fit both
-// the MCP server and the requested Actor running at once (e.g. an 8 GB Actor leaves no room).
-export const ACTOR_MAX_MEMORY_MBYTES = 4_096;
-
 // apify/code-runtime's README documents an exact API contract (method names/shapes) that the
 // auto-generated summary can omit — always return its full README. Hardcoded by Actor name
 // (not an actor.json flag) so no other Actor can opt itself out of the summary. Actor name
