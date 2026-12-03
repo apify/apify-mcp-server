@@ -281,12 +281,13 @@ async function buildStorageEntriesFromIds<T>(
 }
 
 /**
- * The run's `output` object: when the Actor declares an output schema, the platform fills it with links
- * to the run's results under the names the schema gives them, already while the run is `RUNNING`. Links
- * to the run's default dataset and key-value store are signed, so they open without a token. The field is
- * not on the apify-client `ActorRun` type, so it is read defensively. Undefined when the run has none.
+ * The run's `output` object: when the Actor definition declares outputs (its `output`, not the dataset `fields`
+ * this server calls the output schema), the platform fills it with links to the run's results under those names,
+ * already while the run is `RUNNING`. A link to the run's default dataset or key-value store carries a signature
+ * when the storage is restricted, so it opens without a token. The field is not on the apify-client `ActorRun`
+ * type, so it is read defensively. Undefined when the run has none.
  */
-export function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
+function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
     const { output } = run as ActorRun & { output?: unknown };
     return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
 }
@@ -301,7 +302,7 @@ const OUTPUT_STORAGE_LABELS: Record<string, string> = { datasets: 'dataset', 'ke
  * (` Outputs: crawlResults (dataset T121f6tdFLerKVgWl), screenshots (key-value store pdbmb6aMSF9DAVwiY).`).
  * An output that is not an Apify API storage link is named alone. Empty when the run has no `output`.
  */
-export function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
+function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
     if (!output) return '';
     const parts = Object.entries(output).map(([name, value]) => {
         if (typeof value !== 'string' || !isApifyApiUri(value)) return name;
