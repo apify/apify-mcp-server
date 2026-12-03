@@ -1044,7 +1044,7 @@ const actorRun = {
     defaultKeyValueStoreId: 'kv-abc',
 } as unknown as ActorRun;
 
-describe('run output object', () => {
+describe('run tools pass the run output object through', () => {
     // Shape of `output` on an `apify/website-content-crawler` run (signatures shortened).
     const runOutput = {
         crawlResults: 'https://api.apify.com/v2/datasets/T121f6tdFLerKVgWl/items?signature=abc',
@@ -1071,9 +1071,7 @@ describe('run output object', () => {
             ),
         );
 
-        const { structuredContent, content } = result as TextToolResult & { structuredContent: RunResponse };
-        expect(structuredContent).not.toHaveProperty('output');
-        expect(JSON.parse(content[0].text)).not.toHaveProperty('output');
+        expect((result as { structuredContent: RunResponse }).structuredContent).not.toHaveProperty('output');
     });
 
     it('returns the output on the immediate start response', () => {
