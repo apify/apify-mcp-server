@@ -6,7 +6,14 @@ import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
-import { buildStats, buildStatusSummaryNextStep, type RunResponse, toIsoString } from '../actors/actor_run_response.js';
+import {
+    buildStats,
+    buildStatusSummaryNextStep,
+    getRunOutput,
+    type RunResponse,
+    summarizeRunOutput,
+    toIsoString,
+} from '../actors/actor_run_response.js';
 import { actorRunOutputSchema } from '../structured_output_schemas.js';
 
 const abortRunArgs = z.object({
@@ -66,9 +73,11 @@ USAGE EXAMPLES:
             keyValueStore,
             datasetMetadataFetched: false,
         });
-        const summary = isFinished
-            ? `Nothing was aborted: the run had already finished. ${statusSummary}`
-            : statusSummary;
+        // The abort endpoint's response has no `output`; the platform sets it when the run starts and
+        // never changes it, so the run read before the abort carries the same object.
+        const output = getRunOutput(runBeforeAbort);
+        const runSummary = `${statusSummary}${summarizeRunOutput(output)}`;
+        const summary = isFinished ? `Nothing was aborted: the run had already finished. ${runSummary}` : runSummary;
 
         const structuredContent: RunResponse = {
             runId: run.id,
@@ -82,6 +91,7 @@ USAGE EXAMPLES:
                 ...(dataset && { datasets: { default: dataset } }),
                 ...(keyValueStore && { keyValueStores: { default: keyValueStore } }),
             },
+            ...(output && { output }),
             summary,
             nextStep,
         };

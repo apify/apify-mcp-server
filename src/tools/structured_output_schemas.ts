@@ -849,6 +849,13 @@ export const actorRunOutputSchema = {
                 },
             },
         },
+        output: {
+            type: 'object' as const,
+            description:
+                "Links to the run's results under the names the Actor's output schema gives them, as the Apify API returns them. " +
+                "Links to the run's default dataset and key-value store are signed and open without a token. " +
+                'Absent when the Actor declares no output schema.',
+        },
         tip: {
             type: 'object' as const,
             description: 'Advisory guidance RAG Web Browser wrote to its key-value store under the reserved "TIP" key',

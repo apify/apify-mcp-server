@@ -128,6 +128,16 @@ describe('abort-actor-run', () => {
         expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
     });
 
+    it('returns the output of the aborted run unchanged', async () => {
+        const output = { crawlResults: 'https://api.apify.com/v2/datasets/T121f6tdFLerKVgWl/items?signature=abc' };
+        // The abort endpoint's response has no `output`; only the run read before the abort carries it.
+        const { context } = abortContext({ runId: 'run-1' }, mockRun({ status: 'RUNNING', output }), mockRun());
+        const result = await (abortActorRun as HelperTool).call(context);
+
+        expect((result as { structuredContent: { output?: unknown } }).structuredContent.output).toEqual(output);
+        expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
     it('returns a not-found error for an unknown run and sends no abort', async () => {
         const { context, abort } = abortContext({ runId: 'missing-run' }, undefined);
         const result = await (abortActorRun as HelperTool).call(context);

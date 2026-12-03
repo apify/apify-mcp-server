@@ -82,7 +82,10 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     the one canonical run shape `call-actor` and `get-actor-run` share across sync, task
     and wait-timeout modes: storage IDs plus a `summary` (past) / `nextStep` (one primary
     action) pair, never inline dataset items or KV bodies — except the reserved `TIP` key,
-    inlined as `tip` on terminal RAG Web Browser runs only.
+    inlined as `tip` on terminal RAG Web Browser runs only. The run's `output` object (links
+    to its results under the names the Actor's output schema gives them) is passed through
+    unchanged by every run tool, `abort-actor-run` included (`getRunOutput`); the summary names
+    each output and its storage without the URL (`summarizeRunOutput`).
   - `runs/` — get/abort runs, run logs, run list. The run and build log tools read the log through
     `readLogTail` (`../utils/log_tail.ts`), which streams it and keeps only its last `MAX_INLINE_BYTES`.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.

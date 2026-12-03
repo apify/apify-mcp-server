@@ -11,6 +11,7 @@ import {
     RAG_WEB_BROWSER,
     TIP_MESSAGE_LIMIT,
 } from '../../const.js';
+import { isApifyApiUri } from '../../resources/api_resources.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext } from '../../types.js';
 import {
@@ -24,6 +25,7 @@ import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
+import { isRecord } from '../api/apify_api_spec.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
 import { fetchRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
 
@@ -145,6 +147,8 @@ export type RunResponse = {
         memMaxBytes?: number;
     };
     storages: RunStorages;
+    /** The run's `output` object, unchanged; see {@link getRunOutput}. */
+    output?: Record<string, unknown>;
     /** Advisory guidance an Actor wrote under the reserved {@link TIP_KVS_KEY}, if any. */
     tip?: { message: string; level?: 'info' | 'warning'; recommendedActorId?: string; caveat?: string };
     summary: string;
@@ -274,6 +278,37 @@ async function buildStorageEntriesFromIds<T>(
         Object.entries(ids).map(async ([alias, id]) => [alias, await buildEntry(id)] as const),
     );
     return buildStorageEntries(Object.fromEntries(pairs));
+}
+
+/**
+ * The run's `output` object: when the Actor declares an output schema, the platform fills it with links
+ * to the run's results under the names the schema gives them, already while the run is `RUNNING`. Links
+ * to the run's default dataset and key-value store are signed, so they open without a token. The field is
+ * not on the apify-client `ActorRun` type, so it is read defensively. Undefined when the run has none.
+ */
+export function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
+    const { output } = run as ActorRun & { output?: unknown };
+    return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
+}
+
+/** Captures the storage type and ID from an Apify API storage path; IDs are alphanumeric or `username~name`. */
+const OUTPUT_STORAGE_PATH_RE = /^\/v2\/(datasets|key-value-stores)\/([\w.~-]+)(?:\/|$)/;
+
+const OUTPUT_STORAGE_LABELS: Record<string, string> = { datasets: 'dataset', 'key-value-stores': 'key-value store' };
+
+/**
+ * Summary suffix naming each output and the storage its link points to, without the URL
+ * (` Outputs: crawlResults (dataset T121f6tdFLerKVgWl), screenshots (key-value store pdbmb6aMSF9DAVwiY).`).
+ * An output that is not an Apify API storage link is named alone. Empty when the run has no `output`.
+ */
+export function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
+    if (!output) return '';
+    const parts = Object.entries(output).map(([name, value]) => {
+        if (typeof value !== 'string' || !isApifyApiUri(value)) return name;
+        const match = OUTPUT_STORAGE_PATH_RE.exec(new URL(value).pathname);
+        return match ? `${name} (${OUTPUT_STORAGE_LABELS[match[1]]} ${match[2]})` : name;
+    });
+    return ` Outputs: ${parts.join(', ')}.`;
 }
 
 function errMessage(error: unknown): string {
@@ -850,6 +885,7 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
     });
+    const output = getRunOutput(actorRun);
 
     return {
         runId: actorRun.id,
@@ -861,7 +897,8 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
-        summary,
+        ...(output && { output }),
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 }
@@ -1004,6 +1041,7 @@ export async function fetchActorRunData(params: {
         isTerminal && defaultKv && actorName === RAG_WEB_BROWSER
             ? await fetchRunTip(client, defaultKv, mcpSessionId)
             : undefined;
+    const output = getRunOutput(run);
 
     const structuredContent: RunResponse = {
         runId: run.id,
@@ -1019,8 +1057,9 @@ export async function fetchActorRunData(params: {
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
+        ...(output && { output }),
         tip,
-        summary,
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 
