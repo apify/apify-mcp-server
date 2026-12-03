@@ -51,8 +51,8 @@ export function isAllowedDocsUrl(url: string): boolean {
     return parsed.port === '' && ALLOWED_DOC_HOSTS.has(parsed.hostname);
 }
 
-/** Redirects followed for one docs page; a moved docs page redirects once. */
-export const MAX_DOCS_REDIRECTS = 1;
+/** Redirects followed for one docs page; old versioned Crawlee URLs take two. */
+export const MAX_DOCS_REDIRECTS = 2;
 
 /**
  * Largest docs page returned. The largest page in the docs sitemaps is about 290 kB, while
