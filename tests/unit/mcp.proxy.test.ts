@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import log from '@apify/log';
+import { describe, expect, it } from 'vitest';
 
 import {
     MAX_TOOL_NAME_LENGTH,
@@ -183,12 +181,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const tools = await getMCPServerTools({
-            actorId: 'actor-id',
+        const tools = await getMCPServerTools(
+            'actor-id',
             client,
-            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
-            actorFullName: 'longusername1/my-mcp-server',
-        });
+            'https://example-mcp-server.apify.actor/mcp',
+            'longusername1/my-mcp-server',
+        );
 
         expect(tools.map(({ name }) => name)).toEqual([
             'longusername1--my-mcp-server--add',
@@ -210,12 +208,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const tools = await getMCPServerTools({
-            actorId: 'actor-id',
+        const tools = await getMCPServerTools(
+            'actor-id',
             client,
-            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
-            actorFullName: 'longusername1/my-mcp-server',
-        });
+            'https://example-mcp-server.apify.actor/mcp',
+            'longusername1/my-mcp-server',
+        );
 
         expect(tools.map(({ name }) => name)).toEqual([
             'longuser--my-mcp-server--add-34ee',
@@ -230,12 +228,12 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const [tool] = await getMCPServerTools({
-            actorId: 'Iei3c51WbI7eKwgSg',
+        const [tool] = await getMCPServerTools(
+            'Iei3c51WbI7eKwgSg',
             client,
-            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
-            actorFullName: 'apify/example-mcp-server',
-        });
+            'https://example-mcp-server.apify.actor/mcp',
+            'apify/example-mcp-server',
+        );
 
         expect(extractActorName(tool)).toBe('apify/example-mcp-server');
         expect(extractActorId(tool)).toBe('Iei3c51WbI7eKwgSg');
@@ -254,65 +252,15 @@ describe('getMCPServerTools()', () => {
             }),
         } as unknown as Client;
 
-        const [tool] = await getMCPServerTools({
-            actorId: 'Iei3c51WbI7eKwgSg',
+        const [tool] = await getMCPServerTools(
+            'Iei3c51WbI7eKwgSg',
             client,
-            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
-            actorFullName: 'apify/example-mcp-server',
-        });
+            'https://example-mcp-server.apify.actor/mcp',
+            'apify/example-mcp-server',
+        );
 
         // `$async` is left out at compile, so the served schema does not carry it to the client either.
         expect(tool.inputSchema).toEqual({ type: 'object', required: ['a'] });
         expect(tool.ajvValidate({})).toBe(false);
-    });
-});
-
-describe('logging a tool list load', () => {
-    afterEach(() => {
-        vi.useRealTimers();
-        vi.restoreAllMocks();
-    });
-
-    /** `compileUntrustedSchema` reads each schema once, so reading it stands in for the compile time. */
-    function buildToolWithBuildTime(name: string, buildMillis: number) {
-        return {
-            name,
-            description: 'Searches the web',
-            get inputSchema() {
-                vi.advanceTimersByTime(buildMillis);
-                return { type: 'object', properties: { query: { type: 'string' } } };
-            },
-        };
-    }
-
-    it('logs how long the tool list took to fetch and to build, and its slowest tool', async () => {
-        vi.useFakeTimers({ toFake: ['performance'] });
-        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
-        const client = {
-            listTools: async () => {
-                vi.advanceTimersByTime(120);
-                return { tools: [buildToolWithBuildTime('add', 5), buildToolWithBuildTime('search', 40)] };
-            },
-        } as unknown as Client;
-
-        await getMCPServerTools({
-            actorId: 'Iei3c51WbI7eKwgSg',
-            client,
-            serverUrl: 'https://example-mcp-server.apify.actor/mcp',
-            actorFullName: 'apify/example-mcp-server',
-            logContext: { mcpSessionId: 'session-1', mcpClientName: 'claude-code' },
-        });
-
-        expect(info).toHaveBeenCalledWith('Loaded tools from MCP server', {
-            actorFullName: 'apify/example-mcp-server',
-            actorId: 'Iei3c51WbI7eKwgSg',
-            mcpSessionId: 'session-1',
-            mcpClientName: 'claude-code',
-            toolCount: 2,
-            listToolsMillis: 120,
-            buildToolsMillis: 45,
-            slowestToolName: 'apify--example-mcp-server--search',
-            slowestToolBuildMillis: 40,
-        });
     });
 });

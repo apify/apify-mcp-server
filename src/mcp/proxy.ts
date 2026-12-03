@@ -8,7 +8,7 @@ import { compileUntrustedSchema } from '../tools/actor_input_schema.js';
 import { parseActorFullName } from '../tools/actor_tool_naming.js';
 import type { ActorMcpTool, ToolEntry } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { sanitizeMezmoValue } from '../utils/logging.js';
+import { sanitizeMezmoMessage } from '../utils/logging.js';
 import {
     MAX_TOOL_NAME_LENGTH,
     MAX_TOOL_NAME_USERNAME_LENGTH,
@@ -50,25 +50,12 @@ export function getProxyMCPServerToolName(actorFullName: string, toolName: strin
     return `${cappedName.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
 }
 
-export type McpServerToolsLogContext = {
-    mcpSessionId?: string;
-    mcpClientName?: string;
-    mcpClientVersion?: string;
-    mcpProtocolVersion?: string;
-};
-
-/**
- * Lists an MCP server Actor's tools and logs the load.
- * `listToolsMillis` includes other work that held the event loop meanwhile.
- */
-export async function getMCPServerTools(params: {
-    actorId: string;
-    client: Client;
-    serverUrl: string;
-    actorFullName: string;
-    logContext?: McpServerToolsLogContext;
-}): Promise<ToolEntry[]> {
-    const { actorId, client, serverUrl, actorFullName, logContext } = params;
+export async function getMCPServerTools(
+    actorID: string,
+    client: Client,
+    serverUrl: string,
+    actorFullName: string,
+): Promise<ToolEntry[]> {
     const listStartedAt = performance.now();
     const { tools } = await client.listTools();
     const buildStartedAt = performance.now();
@@ -83,40 +70,38 @@ export async function getMCPServerTools(params: {
     const toolEntries = tools.map((tool): ActorMcpTool => {
         const toolStartedAt = performance.now();
         const compiled = compileUntrustedSchema(tool.inputSchema, { actorName: actorFullName, toolName: tool.name });
-        const toolEntry: ActorMcpTool = {
+        const name = getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername);
+        const toolBuildMillis = performance.now() - toolStartedAt;
+        if (slowestToolName === undefined || toolBuildMillis > slowestToolBuildMillis) {
+            slowestToolName = name;
+            slowestToolBuildMillis = toolBuildMillis;
+        }
+        return {
             type: TOOL_TYPE.ACTOR_MCP,
-            actorId,
+            actorId: actorID,
             actorFullName,
             serverUrl,
             originToolName: tool.name,
-            name: getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername),
+            name,
             description: tool.description || '',
             inputSchema: compiled.schema,
             ajvValidate: compiled.validate,
             annotations: tool.annotations,
         };
-        const toolBuildMillis = performance.now() - toolStartedAt;
-        if (toolBuildMillis > slowestToolBuildMillis) {
-            slowestToolName = toolEntry.name;
-            slowestToolBuildMillis = toolBuildMillis;
-        }
-        return toolEntry;
     });
 
-    // Third-party names can hold the word "error", which makes Mezmo raise the line to error level.
-    // The cast is needed because `sanitizeMezmoValue` returns `unknown`.
-    log.info(
-        'Loaded tools from MCP server',
-        sanitizeMezmoValue({
-            actorFullName,
-            actorId,
-            ...logContext,
-            toolCount: tools.length,
-            listToolsMillis: Math.round(buildStartedAt - listStartedAt),
-            buildToolsMillis: Math.round(performance.now() - buildStartedAt),
-            slowestToolName,
-            slowestToolBuildMillis: Math.round(slowestToolBuildMillis),
-        }) as Record<string, unknown>,
-    );
+    // Actor and tool names can hold the word "error", which makes Mezmo raise the line to error level.
+    log.info('Loaded tools from MCP server', {
+        actorFullName: sanitizeMezmoMessage(actorFullName),
+        actorId: actorID,
+        toolCount: tools.length,
+        // Includes any synchronous work that held the event loop while the list was on its way.
+        listToolsMillis: Math.round(buildStartedAt - listStartedAt),
+        // Schema compilation is synchronous, so this is time the event loop was blocked.
+        buildToolsMillis: Math.round(performance.now() - buildStartedAt),
+        // The served name, which is capped in length.
+        slowestToolName: slowestToolName && sanitizeMezmoMessage(slowestToolName),
+        slowestToolBuildMillis: Math.round(slowestToolBuildMillis),
+    });
     return toolEntries;
 }
