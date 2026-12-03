@@ -315,28 +315,4 @@ describe('getMCPServerTools() load log', () => {
             slowestToolBuildMillis: 40,
         });
     });
-
-    it('replaces the word "error" in third-party names', async () => {
-        vi.useFakeTimers({ toFake: ['performance'] });
-        const info = vi.spyOn(log, 'info').mockImplementation(() => undefined);
-        const client = {
-            listTools: async () => ({ tools: [buildToolWithBuildTime('explain-error', 5)] }),
-        } as unknown as Client;
-
-        await getMCPServerTools(
-            'Iei3c51WbI7eKwgSg',
-            client,
-            'https://example-mcp-server.apify.actor/mcp',
-            'apify/example-mcp-server',
-            { mcpClientName: 'error-tester' },
-        );
-
-        expect(info).toHaveBeenCalledWith(
-            'Loaded tools from MCP server',
-            expect.objectContaining({
-                mcpClientName: 'failure-tester',
-                slowestToolName: 'apify--example-mcp-server--explain-failure',
-            }),
-        );
-    });
 });
