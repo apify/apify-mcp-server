@@ -66,11 +66,6 @@ function makeActorMcpTool(): ToolEntry {
     } as ToolEntry;
 }
 
-/**
- * A proxied MCP client that relays `notifications` through the notification handlers the dispatch
- * registered on it, then answers with `result` — the only way a remote Actor-MCP notification
- * reaches the adapter's forwarder.
- */
 /** An internal tool whose input schema requires `x`. */
 function makeStrictSchemaTool(): ToolEntry {
     const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
@@ -84,6 +79,11 @@ function makeStrictSchemaTool(): ToolEntry {
     } as ToolEntry;
 }
 
+/**
+ * A proxied MCP client that relays `notifications` through the notification handlers the dispatch
+ * registered on it, then answers with `result` — the only way a remote Actor-MCP notification
+ * reaches the adapter's forwarder.
+ */
 function stubNotifyingClient(notifications: { method: string; params: Record<string, unknown> }[], result: unknown) {
     const handlers = new Map<string, (notification: unknown) => Promise<void>>();
     return {
@@ -446,7 +446,7 @@ describe('createStatelessServer() tools/call', () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const tool = makeStrictSchemaTool();
 
-        // report-problem is served only with telemetry on.
+        // report-problem is served only with telemetry on; no token skips the telemetry user lookup.
         await withStatelessServer(
             async ({ server, call }) => {
                 await loadSource(server, [tool], { tools: [HELPER_TOOLS.PROBLEM_REPORT] });
@@ -456,7 +456,7 @@ describe('createStatelessServer() tools/call', () => {
                 const texts = (response.result?.content as { text: string }[]).map((c) => c.text);
                 expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
             },
-            { telemetry: { enabled: true } },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
         );
     });
 
