@@ -498,9 +498,10 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     }
 
     /**
-     * Upsert new tools. Writes the shared tool map directly, bypassing the retained load sources,
-     * so a tool added only this way reaches no stateless snapshot. Load through `loadToolsFrom*` /
-     * `loadToolsByName` instead to serve a tool on both protocol eras.
+     * Upsert new tools; a tool whose name another Actor's tool holds is skipped ({@link storeTool}). Writes the
+     * shared tool map directly, bypassing the retained load sources, so a tool added only this way reaches no
+     * stateless snapshot. Load through `loadToolsFrom*` / `loadToolsByName` instead to serve a tool on both protocol
+     * eras.
      */
     public upsertTools(tools: ToolEntry[]) {
         // Client gating happens earlier, in composeToolsForClient. Do not filter here: this is a
