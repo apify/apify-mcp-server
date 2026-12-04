@@ -226,8 +226,7 @@ export const actorInfoSchema = {
         },
         inputFieldsTruncated: {
             type: 'boolean',
-            description:
-                'Present and `true` when `inputFields` was truncated; fetch the full schema via `fetch-actor-details`.',
+            description: `Present and \`true\` when \`inputFields\` was truncated; fetch the full schema via \`${HELPER_TOOLS.ACTOR_GET_DETAILS}\`.`,
         },
         inputFieldsTotalCount: {
             type: 'number',
