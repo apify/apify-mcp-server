@@ -75,7 +75,8 @@ function parseOriginOption(name: keyof PlatformUrls, value: string | undefined):
     if (value === undefined) return undefined;
     const url = URL.canParse(value) ? new URL(value) : undefined;
     if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
-        throw new Error(`The ${name} option must be an http or https URL, got '${value}'.`);
+        // The value is not echoed: a URL can carry credentials.
+        throw new Error(`The ${name} option must be an http or https URL.`);
     }
     return url.origin;
 }
