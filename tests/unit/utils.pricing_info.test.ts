@@ -272,13 +272,13 @@ describe('pricingInfoToStructured (complete mode)', () => {
 });
 
 describe('pricingInfoToString (complete mode)', () => {
-    it('E1: PAY_PER_EVENT lists all plans per 1,000 events for tiered events, per run for one-time events', () => {
+    it('E1: PAY_PER_EVENT lists all plans per 1,000 events for tiered events, per event for one-time events', () => {
         expect(pricingInfoToString(multiTierPayPerEvent)).toBe(
             'This Actor is paid per event:\n' +
                 '  - **Scraped place**: A Google Maps place scraped ' +
                 '(Free: $4.00, Starter: $4.00, Scale: $3.00, ' +
                 'Business: $2.10, Platinum: $1.26, Diamond: $0.76 / 1,000 events)\n' +
-                '  - **Actor start**: Initial fee for starting the Actor ($0.00005 per run)',
+                '  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)',
         );
     });
 
@@ -753,7 +753,8 @@ describe('pricingInfoToSimplifiedStructured() paid-plan hint', () => {
         );
     });
 
-    it('quotes the hint per run when the advertised event is a one-time event', () => {
+    // Actor start is charged once per started GB of run memory, so a one-time event is not a per-run price.
+    it('quotes the hint per event when the advertised event is a one-time event', () => {
         const info = {
             pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
             pricingPerEvent: {
@@ -780,7 +781,7 @@ describe('pricingInfoToSimplifiedStructured() paid-plan hint', () => {
             paidPlanPriceUsd: 0.0004,
         });
         expect(out.pricingNote).toBe(
-            'Prices shown are for the Free plan. Paid plans from $0.0004 per run. ' +
+            'Prices shown are for the Free plan. Paid plans from $0.0004 per event. ' +
                 'Use fetch-actor-details for the full pricing table.',
         );
     });
@@ -822,7 +823,7 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
         expect(pricingInfoToSimplifiedString(multiTierPayPerEvent, 'GOLD')).toBe(
             `This Actor is paid per event:\n` +
                 `  - **Scraped place**: A Google Maps place scraped ($2.10 / 1,000 events)\n` +
-                `  - **Actor start**: Initial fee for starting the Actor ($0.00005 per run)\n${NOTE_GOLD}`,
+                `  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)\n${NOTE_GOLD}`,
         );
     });
 
@@ -857,7 +858,7 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
         expect(pricingInfoToSimplifiedString(multiTierPayPerEvent, 'FREE')).toBe(
             'This Actor is paid per event:\n' +
                 '  - **Scraped place**: A Google Maps place scraped ($4.00 / 1,000 events)\n' +
-                '  - **Actor start**: Initial fee for starting the Actor ($0.00005 per run)\n' +
+                '  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)\n' +
                 'Prices shown are for the Free plan. Paid plans from $2.10 / 1,000 events (Scraped place). ' +
                 'Use fetch-actor-details for the full pricing table.',
         );
@@ -895,7 +896,7 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
                 '  - **Add-on: Popularity filter**: $1.30 / 1,000 events\n' +
                 '  - **Add-on: Follower / Following**: $4.00 / 1,000 events\n' +
                 '  - **Add-on: Search video sorting**: $1.30 / 1,000 events\n' +
-                `  - **Actor start**: $0.001 per run\n${EVENT_DESCRIPTIONS_OMITTED_NOTE}`,
+                `  - **Actor start**: $0.001 per event\n${EVENT_DESCRIPTIONS_OMITTED_NOTE}`,
         );
     });
 });

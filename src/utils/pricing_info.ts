@@ -95,7 +95,7 @@ export type ActorChargeEvent = {
     eventPriceUsd?: number;
     eventTieredPricingUsd?: Partial<Record<PricingTier, TieredEventPrice>>;
     isPrimaryEvent?: boolean;
-    /** Charged once per run (e.g. "Actor start"); quoted per run instead of per 1,000. */
+    /** Charged at run start (e.g. "Actor start"); quoted per event instead of per 1,000. */
     isOneTimeEvent?: boolean;
 };
 
@@ -234,7 +234,7 @@ const USD_FORMAT = new Intl.NumberFormat('en-US', {
 const PER_THOUSAND = 1000;
 /** Top tier: when the shown price is the DIAMOND one, nothing is cheaper, so there is no note at all. */
 const TOP_TIER: PricingTier = 'DIAMOND';
-const PER_RUN_QUOTE: PriceQuote = { unit: 'per run', scale: 1 };
+const PER_EVENT_QUOTE: PriceQuote = { unit: 'per event', scale: 1 };
 const PER_MONTH_QUOTE: PriceQuote = { unit: 'per month', scale: 1 };
 
 /** Results and repeatable events are quoted per 1,000, as on the Store page. */
@@ -242,9 +242,13 @@ function buildPerThousandQuote(unitLabel: string): PriceQuote {
     return { unit: `/ 1,000 ${unitLabel}`, scale: PER_THOUSAND };
 }
 
-/** One-time events ("Actor start") are charged once per run, so "per 1,000" would mislead. */
+/**
+ * One-time events are charged at run start, so "per 1,000" would mislead. They are not "per run" either:
+ * the platform charges the `apify-actor-start` event once per started GB of run memory
+ * (https://docs.apify.com/actors/monetize/pay-per-event#synthetic-start-event).
+ */
 function resolveEventQuote(event: ActorChargeEvent): PriceQuote {
-    return event.isOneTimeEvent ? PER_RUN_QUOTE : buildPerThousandQuote('events');
+    return event.isOneTimeEvent ? PER_EVENT_QUOTE : buildPerThousandQuote('events');
 }
 
 function formatQuotedPrice(price: number, quote: PriceQuote): string {

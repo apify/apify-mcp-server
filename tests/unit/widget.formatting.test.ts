@@ -83,7 +83,8 @@ describe('formatPricing()', () => {
         ).toBe('$50.00 / 1,000 competitor analyses');
     });
 
-    it('quotes one-time events per run', () => {
+    // Actor start is charged once per started GB of run memory, so a one-time event is not a per-run price.
+    it('quotes one-time events per event', () => {
         expect(
             formatPricing({
                 model: 'PAY_PER_EVENT',
@@ -97,7 +98,7 @@ describe('formatPricing()', () => {
                     },
                 ],
             }),
-        ).toBe('$0.0005 per run · from $0.0004 on paid plans');
+        ).toBe('$0.0005 per event · from $0.0004 on paid plans');
     });
 
     it('keeps sub-cent per-1,000 prices precise instead of rounding to $0.00', () => {

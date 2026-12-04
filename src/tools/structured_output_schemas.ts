@@ -102,7 +102,8 @@ const pricingEventsSchema = {
             },
             isOneTimeEvent: {
                 type: 'boolean',
-                description: 'Whether the event is charged once per run rather than per result',
+                description:
+                    'Whether the event is charged at run start (for example Actor start) rather than per result',
             },
         },
     },

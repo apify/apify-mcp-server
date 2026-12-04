@@ -71,11 +71,11 @@ function formatFlatPricePerMonth(pricing: StructuredPricingInfo): string {
     return formatWithPaidPlanHint(badge, pricing.paidPlanPricePerUnit, 1);
 }
 
-/** Repeatable events are quoted per 1,000 like the Store page; one-time events ("Actor start") per run. */
+/** Repeatable events are quoted per 1,000 like the Store page; one-time events ("Actor start") per event, as the server text does. */
 function formatPayPerEventPricing(event: NonNullable<StructuredPricingInfo['events']>[0]): string {
     if (typeof event.priceUsd !== 'number') return 'Pay per event';
     if (event.isOneTimeEvent) {
-        return formatWithPaidPlanHint(`${formatBadgePrice(event.priceUsd)} per run`, event.paidPlanPriceUsd, 1);
+        return formatWithPaidPlanHint(`${formatBadgePrice(event.priceUsd)} per event`, event.paidPlanPriceUsd, 1);
     }
     const title = event.title.toLowerCase() || 'result';
     const badge = `${formatBadgePrice(event.priceUsd * PRICE_DISPLAY_UNIT_SIZE)} / 1,000 ${pluralize(title, PRICE_DISPLAY_UNIT_SIZE)}`;
