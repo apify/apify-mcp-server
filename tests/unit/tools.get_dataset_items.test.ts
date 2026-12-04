@@ -345,6 +345,27 @@ describe('get-dataset-items with a page over the size limit', () => {
         );
     });
 
+    it("links the items API URL on the server's client-facing origin carried by the client", async () => {
+        const client = Object.assign(
+            overLimitClient(async () => ({ id: DATASET.id })),
+            {
+                platformUrls: {
+                    apiBaseUrl: 'http://apify-api.internal:8080',
+                    apiPublicBaseUrl: 'https://api.example.test',
+                    consoleBaseUrl: 'https://console.example.test',
+                },
+            },
+        );
+
+        const result = await (getDatasetItems as HelperTool).call(
+            stubToolCallContext({ datasetId: DATASET.id }, client),
+        );
+
+        expect(linkOf(result)).toBe(
+            `https://api.example.test/v2/datasets/${DATASET.id}/items?limit=${DEFAULT_DATASET_ITEMS_LIMIT}`,
+        );
+    });
+
     // A retry would download the same page again only to stop at the limit again.
     it('does not retry the request', async () => {
         const onRequest = vi.fn();

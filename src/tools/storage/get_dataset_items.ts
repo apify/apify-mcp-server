@@ -61,9 +61,8 @@ async function fetchOverLimitPageText(
     } catch (err) {
         logHttpError(err, `Failed to read dataset ${safeId} for its public items URL; falling back to API URL`);
     }
-    const url = new URL(
-        dataset?.itemsPublicUrl ?? buildUrlOnOrigin(`${datasetClient.url}/items`, getApifyAPIPublicBaseUrl()),
-    );
+    const apiPublicBaseUrl = client.platformUrls?.apiPublicBaseUrl ?? getApifyAPIPublicBaseUrl();
+    const url = new URL(dataset?.itemsPublicUrl ?? buildUrlOnOrigin(`${datasetClient.url}/items`, apiPublicBaseUrl));
     for (const [key, value] of Object.entries(params)) {
         if (value === undefined || (Array.isArray(value) && value.length === 0)) continue;
         // apify-client serializes booleans as 0 or 1.

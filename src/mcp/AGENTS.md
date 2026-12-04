@@ -20,7 +20,9 @@ Two MCP protocol revisions are served, each by its own adapter:
 ## Files
 
 - `server.ts` — `ActorsMcpServer`, the shared facade for tools, server mode, services,
-  widgets, and telemetry. It constructs and delegates v1 work to `LegacyMcpServer`,
+  widgets, and telemetry. Its constructor resolves `platformUrls` (API, client-facing API and
+  Console origins: option, then env var, then default) once; adapters, resources and every Apify
+  client take them from there. It constructs and delegates v1 work to `LegacyMcpServer`,
   and hands the stateless adapter a per-request snapshot via `createRequestSnapshot`.
 - `legacy_server.ts` — package-private v1 SDK adapter for handlers, Tasks, errors,
   notifications, logging, and transport lifecycle. It reads shared state through
@@ -53,8 +55,8 @@ Two MCP protocol revisions are served, each by its own adapter:
   resolves a path against the Actor's `standbyUrl` (no `standbyUrl`, no URL) and flags a path that leaves that
   origin, for `getActorMCPServerURL()`, `send-server-actor-request` and the `baseUrl` of `fetch-actor-details`. It
   accepts a `standbyUrl` only on an https subdomain of `apify.actor` with the default port and no credentials, or
-  on a loopback host when the configured API base URL (`getApifyAPIBaseUrl()`) is itself on one (local
-  development); otherwise nothing is sent.
+  on a loopback host when the server's API origin (`platformUrls.apiBaseUrl` of the client, else
+  `getApifyAPIBaseUrl()`) is itself on one (local development); otherwise nothing is sent.
 - `utils.ts` — `processParamsGetTools()`: turns `?actors=` URL params into tools.
 - `tool_call_error_mapper.ts` — shared tool-call error classification.
 - `tool_dispatch.ts` — neutral dispatch for internal, Actor MCP, Actor, and Actor server tools (the last run their
