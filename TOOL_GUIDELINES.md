@@ -8,6 +8,9 @@ review all of it against public policies
 [Anthropic checklist](https://claude.com/docs/connectors/building/review-criteria),
 [OpenAI guidelines](https://developers.openai.com/apps-sdk/app-developer-guidelines)), and one
 sentence can block a listing. Every configuration of this server must pass them.
+`tests/unit/tools.contract_sweep.test.ts` checks the mechanical rules (annotations present, no required
+input with a default, no `?tools=` instructions, Actor page links or superlatives, the auto-injected set,
+the 64-character name cap); the rules below need judgment.
 
 ## Describe, don't command
 
@@ -30,12 +33,8 @@ sentence can block a listing. Every configuration of this server must pass them.
 - Never name a tool the session was not served. Descriptions gate with `ctx.hasTool`, result text
   with `loadedToolNames`. Conditional prose ("when available") is not a gate. Mechanics:
   [src/tools/AGENTS.md](./src/tools/AGENTS.md).
-- Gate in place: a session that holds every tool gets byte-identical text.
 - When no general Actor-running tool is loaded, discovery responses say the Actor cannot be run in
-  this configuration. The only remedy to offer is "create your own Apify MCP server configuration at
-  https://mcp.apify.com and add it to your agent" (`getOwnServerRemedy`). Tool descriptions and
-  instructions say "add it to Claude as a custom connector" for `?client=` tags containing `claude` (not `claude-code`); tool results keep
-  the neutral wording. No `?tools=` instructions and no Actor page links in served text.
+  this configuration, and the only remedy offered is `getOwnServerRemedy`.
 
 ## Never return a secret
 
@@ -49,20 +48,13 @@ sentence can block a listing. Every configuration of this server must pass them.
 ## Tool surface
 
 - The tool set is a pure function of the `tools` / `actors` selection. Client name, `?client=`,
-  `clientInfo` or capabilities may only shrink it (the non-widget subset), never add to it.
-  A new auto-injected tool changes every pinned URL, so don't add one.
-- `tools.listChanged` is neither declared nor emitted.
-- Exception: `search-actors` and its widget have an optional `useCase` argument (not a tool) that `withoutUseCaseField` removes from the served schema for clients `isStoreUseCaseServable` does not allow.
-- Read and write operations are separate tools; a generic write tool stays out of every selectable
-  category. A tool that takes freeform paths or bodies names the target API in its description.
-- Exception: `send-server-actor-request` sends any method to a Server Actor's API and is in the `actors` category.
-- A minimal valid call must succeed: never require an input that has a default.
-
-## Annotations
-
-- Every tool has `title` and explicit `readOnlyHint`, `destructiveHint` and `openWorldHint`.
-  `readOnlyHint: true` only for pure reads. `destructiveHint: true` for delete, overwrite, cancel
-  and abort. A tool that is not safe to retry says so (starting a paid run). Names stay ≤ 64 chars.
+  `clientInfo` or capabilities may only shrink it, never add to it. The one argument-level exception:
+  `withoutUseCaseField` drops `useCase` from `search-actors` for clients `isStoreUseCaseServable` does not allow.
+- Read and write operations are separate tools. The generic write tool (`apify-api-write`) sits in the
+  `api` category, which is not served by default, so a session gets it only with `tools=api` or by naming
+  it. A tool that takes freeform paths or bodies names the target API in its description.
+- `readOnlyHint: true` only for pure reads; `destructiveHint: true` for delete, overwrite, cancel and
+  abort. A tool that is not safe to retry says so (starting a paid run).
 
 ## Changing tool text
 
@@ -70,5 +62,5 @@ sentence can block a listing. Every configuration of this server must pass them.
   eval-tuned; note the delta. Evals are the check on wording: unit tests assert behavior (a tool
   named only when served, a policy text replacing the generic one), never a sentence of a
   description.
-- The pinned-configuration test (`tests/unit/helpers/claude_connector_tools.ts`) keeps its names
-  literal, so any growth of that surface fails a test instead of a review.
+- `CLAUDE_CONNECTOR_TOOLS` (`tests/unit/helpers/claude_connector_tools.ts`) pins the exact tool list of
+  the Claude connector URL, so growth of that surface fails a test instead of a review.
