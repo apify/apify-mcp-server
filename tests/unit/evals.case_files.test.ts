@@ -84,6 +84,12 @@ describe('reading a case directory', () => {
         expect(() => readCaseFiles(dir)).toThrow(/find-scraper.*gate/s);
     });
 
+    // apify/apify-mcp-server#1491: production-derived cases stay private in Langfuse.
+    it('rejects a production case, which only a hosted dataset may hold', () => {
+        const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, source: 'production' }] });
+        expect(() => readCaseFiles(dir)).toThrow(/find-scraper.*production/s);
+    });
+
     it('rejects an id that appears twice, also across files', () => {
         const dir = makeCaseDir({ 'a.json': [toolCallCase], 'b.json': [toolCallCase] });
         expect(() => readCaseFiles(dir)).toThrow(/pr\/search-actors\/find-scraper.*more than once/s);

@@ -54,8 +54,9 @@ const McpAgentMetadataValidator = z.strictObject({
     iteration: z.number().int().positive().optional(),
     /**
      * Where the case came from: a sanitised production trace, a bug report or issue, a person
-     * who can say why it is hard, or generated. Required in case files; hosted dataset items
-     * were written before the field existed.
+     * who can say why it is hard, or generated. Required in case files, which may not use
+     * `production`: production-derived cases stay in a private hosted dataset. Hosted dataset
+     * items were written before the field existed.
      */
     source: z.enum(['production', 'bug', 'hand', 'synthetic']).optional(),
     /** The issue link or the one-line reason behind `source`. */

@@ -429,7 +429,7 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
 - `reference` (`expectedOutput` in the dataset) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
-- `source` - Where the case came from: `production` (a sanitised production trace), `bug` (a bug report or issue), `hand` (written by a person who can say why it is hard) or `synthetic` (generated). Required in a case file; optional on a dataset item
+- `source` - Where the case came from: `production` (a sanitised production trace), `bug` (a bug report or issue), `hand` (written by a person who can say why it is hard) or `synthetic` (generated). Required in a case file; optional on a dataset item. A case file may not use `production`: production-derived cases stay in a private hosted dataset ([#1491](https://github.com/apify/apify-mcp-server/issues/1491))
 - `gate` - `blocking` (a case a release must not break) or `tracked` (reported but tolerated, e.g. a known failure waiting for a fix). Required in a case file; a dataset item without it counts as tracked. The run prints the pass rate of each; the exit code still depends on the overall rate only
 
 **Optional:**
