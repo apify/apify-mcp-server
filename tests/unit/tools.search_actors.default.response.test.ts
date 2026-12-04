@@ -13,8 +13,13 @@ import {
 import { searchAgentSafeActors } from '../../src/utils/actor_search.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
-import { mockApifyClient, mockUserInfo, only, stubToolCallContext } from './helpers/tool_context.js';
-import { MOCK_STORE_ACTOR, NO_ACTORS_FOUND_TEXT, SEARCH_KEYWORDS } from './tools.search_actors.fixtures.js';
+import { mockApifyClient, mockUserInfo, only, stubToolCallContext, textOf } from './helpers/tool_context.js';
+import {
+    MOCK_PRICED_STORE_ACTOR,
+    MOCK_STORE_ACTOR,
+    NO_ACTORS_FOUND_TEXT,
+    SEARCH_KEYWORDS,
+} from './tools.search_actors.fixtures.js';
 
 /**
  * Default server mode: search-actors returns markdown + structured cards for the LLM only
@@ -46,6 +51,34 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockReset();
         vi.mocked(getUserInfoCached).mockReset();
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo({ userId: null }));
+    });
+
+    // A `?tools=search-actors` session is not served fetch-actor-details.
+    it('names fetch-actor-details in the pricing notes only when the session serves it', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_PRICED_STORE_ACTOR]);
+        const callWithTools = async (loadedToolNames: string[]) => {
+            const result = await (searchActors as HelperTool).call(
+                stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), { loadedToolNames }),
+            );
+            const { pricing } = (
+                result.structuredContent as {
+                    actors: { pricing: { pricingNote: string; eventDescriptionsNote: string } }[];
+                }
+            ).actors[0];
+            return { pricing, text: (result.content ?? []).map(textOf).join('\n') };
+        };
+
+        const served = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS]);
+        expect(served.pricing.pricingNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.pricing.eventDescriptionsNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.text).toContain(served.pricing.pricingNote);
+        expect(served.text).toContain(served.pricing.eventDescriptionsNote);
+
+        const unserved = await callWithTools([HELPER_TOOLS.STORE_SEARCH]);
+        expect(unserved.text).toContain(unserved.pricing.pricingNote);
+        expect(unserved.text).toContain(unserved.pricing.eventDescriptionsNote);
+        expect(unserved.text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(JSON.stringify(unserved.pricing)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
     it('returns structured actors and markdown text; no widget payload', async () => {

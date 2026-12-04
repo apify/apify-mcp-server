@@ -10,7 +10,12 @@ import { formatActorForWidget } from '../../src/utils/actor_card.js';
 import { searchAgentSafeActors } from '../../src/utils/actor_search.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { mockApifyClient, mockUserInfo, only, stubToolCallContext } from './helpers/tool_context.js';
-import { MOCK_STORE_ACTOR, NO_ACTORS_FOUND_TEXT, SEARCH_KEYWORDS } from './tools.search_actors.fixtures.js';
+import {
+    MOCK_PRICED_STORE_ACTOR,
+    MOCK_STORE_ACTOR,
+    NO_ACTORS_FOUND_TEXT,
+    SEARCH_KEYWORDS,
+} from './tools.search_actors.fixtures.js';
 
 /**
  * Apps / UI mode: search-actors-widget renders an interactive UI element
@@ -30,6 +35,32 @@ describe('search-actors-widget response', () => {
         vi.mocked(searchAgentSafeActors).mockReset();
         vi.mocked(getUserInfoCached).mockReset();
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo({ userId: null }));
+    });
+
+    // An apps session can be served search-actors-widget without fetch-actor-details.
+    it('names fetch-actor-details in the pricing notes only when the session serves it', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_PRICED_STORE_ACTOR]);
+        const callWithTools = async (loadedToolNames: string[]) => {
+            const result = await (searchActorsWidget as HelperTool).call(
+                stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), { loadedToolNames }),
+            );
+            return result.structuredContent as {
+                actors: { pricing: { pricingNote: string; eventDescriptionsNote: string } }[];
+                widgetActors: { currentPricingInfo: unknown }[];
+            };
+        };
+
+        const served = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS]);
+        expect(served.actors[0].pricing.pricingNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.actors[0].pricing.eventDescriptionsNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.widgetActors[0].currentPricingInfo).toStrictEqual(served.actors[0].pricing);
+
+        // The details widget is not the base tool: it does not return the full pricing table.
+        const unserved = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET]);
+        expect(unserved.actors[0].pricing.pricingNote).toBeDefined();
+        expect(unserved.actors[0].pricing.eventDescriptionsNote).toBeDefined();
+        expect(unserved.widgetActors[0].currentPricingInfo).toStrictEqual(unserved.actors[0].pricing);
+        expect(JSON.stringify(unserved)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
     it('returns widgetActors plus widget _meta and short pointer text', async () => {
@@ -68,7 +99,7 @@ describe('search-actors-widget response', () => {
 
         expect(structuredContent.widgetActors).toBeDefined();
         expect(structuredContent.widgetActors!.length).toBe(structuredContent.actors.length);
-        expect(structuredContent.widgetActors![0]).toStrictEqual(formatActorForWidget(MOCK_STORE_ACTOR, 'FREE'));
+        expect(structuredContent.widgetActors![0]).toStrictEqual(formatActorForWidget(MOCK_STORE_ACTOR, 'FREE', false));
 
         expect(content).toHaveLength(1);
         const { text } = content[0];

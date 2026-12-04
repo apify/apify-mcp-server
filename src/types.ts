@@ -809,6 +809,11 @@ export type ActorCardOptions = {
      * false/undefined → keep the full tiered matrix (fetch-actor-details).
      */
     simplifyPricingForUserTier?: boolean;
+    /**
+     * With `simplifyPricingForUserTier`: whether pricing notes may name `fetch-actor-details`.
+     * Set it from the session's tool names; undefined names the tool.
+     */
+    canFetchActorDetails?: boolean;
     /** When set, Actor links are minted as Apify Console links instead of public website links. */
     linkContext?: ConsoleLinkContext;
 };

@@ -8,6 +8,7 @@ import type { ActorDetailsResult } from '../../src/utils/actor_details.js';
 import { fetchActorDetails } from '../../src/utils/actor_details.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { mockApifyClient, mockUserInfo, only, stubToolCallContext, textOf } from './helpers/tool_context.js';
+import { MOCK_PRICED_STORE_ACTOR } from './tools.search_actors.fixtures.js';
 
 /**
  * Apps / UI mode: fetch-actor-details-widget renders an interactive UI element
@@ -163,6 +164,34 @@ describe('fetch-actor-details-widget response', () => {
         const unservedText = (unserved.content ?? []).map(textOf).join('\n');
         expect(unservedText).toContain('was not found');
         expect(unservedText).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+    });
+
+    // An apps session can be served the widget without fetch-actor-details, so its pricing notes must not name it.
+    it('names fetch-actor-details in the pricing notes only when the session serves it', async () => {
+        vi.mocked(fetchActorDetails).mockResolvedValue({
+            ...MOCK_DETAILS,
+            actorInfo: { ...MOCK_DETAILS.actorInfo, currentPricingInfo: MOCK_PRICED_STORE_ACTOR.currentPricingInfo },
+        } as unknown as ActorDetailsResult);
+        const callWithTools = async (loadedToolNames: string[]) => {
+            const result = await (fetchActorDetailsWidget as HelperTool).call(
+                stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient(), { loadedToolNames }),
+            );
+            const { actorDetails } = result.structuredContent as {
+                actorDetails: {
+                    actorInfo: { currentPricingInfo: { pricingNote: string; eventDescriptionsNote: string } };
+                };
+            };
+            return actorDetails.actorInfo.currentPricingInfo;
+        };
+
+        const served = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET, HELPER_TOOLS.ACTOR_GET_DETAILS]);
+        expect(served.pricingNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(served.eventDescriptionsNote).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+
+        const unserved = await callWithTools([HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET]);
+        expect(unserved.pricingNote).toBeDefined();
+        expect(unserved.eventDescriptionsNote).toBeDefined();
+        expect(JSON.stringify(unserved)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
     it('appends not-runnable guidance when neither call-actor nor a dedicated tool is loaded', async () => {
