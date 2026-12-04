@@ -230,7 +230,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
         ];
 
         for (const name of modeVariantToolNames) {
-            it(`should have identical inputSchema for ${name} across modes`, () => {
+            it(`has identical inputSchema for ${name} across modes`, () => {
                 const defaultTool = [...defaultCategories.actors, ...defaultCategories.runs].find(
                     (t) => t.name === name,
                 );

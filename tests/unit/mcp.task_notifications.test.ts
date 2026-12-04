@@ -45,6 +45,7 @@ describe('emitTaskStatusNotification', () => {
         });
     });
 
+    // oxlint-disable-next-line vitest/valid-title -- quotes the spec's RFC 2119 keyword, not a test-style "should"
     it('does NOT include _meta.related-task in notification (SHOULD NOT)', async () => {
         const server = makeServer();
         const task = {

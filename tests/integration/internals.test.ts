@@ -16,7 +16,7 @@ beforeAll(() => {
 });
 
 describe('MCP server internals integration tests', () => {
-    it('should load and restore tools from a tool list', async () => {
+    it('loads and restores tools from a tool list', async () => {
         const actorsMcpServer = new ActorsMcpServer({
             setupSigintHandler: false,
             taskStore: new InMemoryTaskStore(),
