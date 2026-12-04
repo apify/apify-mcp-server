@@ -6,7 +6,7 @@ description: >-
   approval. Use when handling user bug reports, responding to issues, or
   cleaning up stale bugs.
 argument-hint: "[issue numbers] [--label <label>] [--all]"
-allowed-tools: [Read, Glob, Grep, Bash, WebFetch, Agent]
+allowed-tools: [Read, Glob, Grep, "Bash(gh issue list:*)", "Bash(gh issue view:*)", "Bash(gh search issues:*)", WebFetch, Agent]
 ---
 
 # Bug Triage

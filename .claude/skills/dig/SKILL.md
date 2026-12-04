@@ -6,7 +6,7 @@ description: >-
   Use when the user asks to explore code, understand behavior, plan a change,
   design a feature, or create an issue spec.
 argument-hint: "<your request> [--sdk <path>] [--ext-apps <path>] [--internal <path>]"
-allowed-tools: [Read, Glob, Grep, Bash, WebFetch, WebSearch, Agent]
+allowed-tools: [Read, Glob, Grep, Bash, WebFetch, WebSearch, Agent, EnterPlanMode, ExitPlanMode]
 ---
 
 # Dig
@@ -125,7 +125,7 @@ Use the repo's `feature_spec.yml` template. Only the **Problem** and **Proposed 
 ```
 
 **Style** (Explore explanations and Spec issues):
-- Plain language, no fluff — see `CLAUDE.md § Communication style`
+- Plain language, no fluff — see the root `AGENTS.md`
 - Skip any section that would be empty or generic
 - As short as the content allows
 - Concrete steps > prose
@@ -155,6 +155,6 @@ Present issue content to the user for review before creating. Use `gh issue crea
 | **MCP Apps SDK (types)** | `node_modules/@modelcontextprotocol/ext-apps`                     | MCP Apps types, React hooks, server helpers (compiled only) |
 | **MCP Apps SDK (source)** | `../ext-apps` (if available)                                     | Examples, tests, spec, full source — faster than GitHub     |
 | **MCP Apps spec**      | `https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx` | MCP Apps extension specification                            |
-| **Dev server (no UI)** | `http://localhost:3001/` / tools: `mcp__apify-dev__*`               | Test tools without widgets                                  |
-| **Dev server (UI)**    | `http://localhost:3001/?ui=true` / tools: `mcp__apify-dev-ui__*`    | Test tools with widget rendering                            |
+| **Dev server (no UI)** | `http://localhost:3001/` / tools: `mcp__dev__*` (`.mcp.json` `dev`) | Test tools without widgets                                  |
+| **Dev server (UI)**    | `http://localhost:3001/?ui=true` (no `.mcp.json` entry; connect by URL) | Test tools with widget rendering                            |
 | **mcpc stdio**         | `mcpc @stdio tools-call ...` (requires `pnpm run build`)             | Test tools — no running server needed                       |
