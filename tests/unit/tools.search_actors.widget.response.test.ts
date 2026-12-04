@@ -74,6 +74,7 @@ describe('search-actors-widget response', () => {
         const { text } = content[0];
         expect(text).toContain('An interactive widget has been rendered');
         expect(text).toContain('do NOT print or summarize the Actor list');
+        expect(JSON.stringify(content)).not.toContain(MOCK_STORE_ACTOR.name);
 
         expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
         expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
