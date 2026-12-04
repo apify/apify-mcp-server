@@ -175,3 +175,43 @@ describe('served text stays free of setup instructions, page links and marketing
         expect(findViolations(name, `${description ?? ''}\n${parameterText}`)).toEqual([]);
     });
 });
+
+/**
+ * `redactArgs` runs before AJV validation (types.ts, HelperTool.redactArgs): it must accept any argument shape,
+ * must not mutate the arguments, and must build its copy as an allowlist so an undeclared key never reaches logs.
+ */
+describe('redactArgs accepts any shape, mutates nothing and drops undeclared keys', () => {
+    const CANARY = 'canary-s3cret-value';
+    const SHAPES: Record<string, unknown>[] = [
+        {},
+        { input: null },
+        { input: 'text' },
+        { input: [1, { nested: CANARY }] },
+        { actor: 42, input: { a: { b: { c: 1 } } } },
+        { path: undefined, body: 'x', headers: ['not', 'an', 'object'] },
+    ];
+
+    function deepFreeze<T>(value: T): T {
+        if (value && typeof value === 'object') {
+            Object.values(value).forEach(deepFreeze);
+            Object.freeze(value);
+        }
+        return value;
+    }
+
+    const toolsWithRedaction = TOOLS.filter((tool) => 'redactArgs' in tool && typeof tool.redactArgs === 'function');
+
+    it('covers at least one tool', () => {
+        expect(toolsWithRedaction.length).toBeGreaterThan(0);
+    });
+
+    it.each(toolsWithRedaction.map((tool) => [tool.name, tool] as const))('%s', (_name, tool) => {
+        const redact = (tool as { redactArgs: (args: Record<string, unknown>) => Record<string, unknown> }).redactArgs;
+        for (const shape of SHAPES) {
+            const args = deepFreeze(structuredClone(shape));
+            expect(() => redact(args)).not.toThrow();
+        }
+        const redacted = redact(deepFreeze({ undeclaredSecretKey: CANARY }));
+        expect(JSON.stringify(redacted)).not.toContain(CANARY);
+    });
+});
