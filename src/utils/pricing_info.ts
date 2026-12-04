@@ -62,7 +62,7 @@ import type {
     PricePerEventActorPricingInfo as PricePerEventActorPricingInfoOutdated,
 } from 'apify-client';
 
-import { ACTOR_PRICING_MODEL } from '../const.js';
+import { ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../const.js';
 
 type TieredEventPrice = {
     tieredEventPriceUsd: number;
@@ -338,7 +338,7 @@ function buildPricingNote(resolvedTier: string, hint: PaidPlanHint | null): stri
     if (resolvedTier === TOP_TIER) return null;
     const about = hint?.title ? ` (${hint.title})` : '';
     const paidPlans = hint ? ` Paid plans from ${formatQuotedPrice(hint.price, hint.quote)}${about}.` : '';
-    return `Prices shown are for the ${getPlanName(resolvedTier)} plan.${paidPlans} Use fetch-actor-details for the full pricing table.`;
+    return `Prices shown are for the ${getPlanName(resolvedTier)} plan.${paidPlans} Use ${HELPER_TOOLS.ACTOR_GET_DETAILS} for the full pricing table.`;
 }
 
 function getSingleResolvedTier(resolvedTiers: Set<string>): string | null {
