@@ -1,6 +1,6 @@
 /**
- * Shared tools/call spine: gate, resolve, prepare validation context, then dispatch.
- * Returns neutral outcomes; the shell constructs protocol errors and side-channel notifications.
+ * Both adapters use this engine. Keep adapter imports and protocol-specific request and error
+ * types at the boundaries so the adapters can serve their revisions independently.
  */
 
 import type { ServerNotification } from '@modelcontextprotocol/sdk/types.js';

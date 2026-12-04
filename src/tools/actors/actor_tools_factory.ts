@@ -51,7 +51,8 @@ import {
 } from './send_server_actor_request.js';
 import { buildServerActorToolDescription, formatTenancyBilling } from './server_interface_details.js';
 
-// MCP reserves `waitSecs` for run wait control, even if the Actor declares the same field.
+// MCP reserves `waitSecs` even if the Actor declares it. This field can name `get-actor-run`
+// because the loader always adds that tool alongside a direct Actor run tool.
 const WAIT_SECS_INPUT_PROPERTY = {
     type: 'integer',
     minimum: 0,
