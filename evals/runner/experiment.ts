@@ -588,8 +588,7 @@ async function runAgentItem(
 
 /**
  * The tool-call branch: same agent, run under a deny-all hook via `isToolCallMode`.
- * Nothing executes, no judge runs; the score is `first_tool_match` over the attempted calls
- * the hook recorded.
+ * Nothing executes, no judge runs; the scores come from the attempted calls the hook recorded.
  */
 async function runToolCallItem(
     item: McpAgentItem,
