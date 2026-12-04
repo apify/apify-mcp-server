@@ -169,6 +169,8 @@ Scoring (`first_tool_match`, 1 or 0):
 - The tool name must be in `expectedTools`.
 - For optional `expectedArgs`, each listed key must match. Other keys are ignored.
 
+Two more scores say which half failed, without changing the gate: `tool_choice` (1 or 0, the tool name alone) and `tool_arguments` (1 or 0, written only when the tool matched and the case lists `expectedArgs`). The run summary prints both rates, for example `tool choice 123/125, arguments 43/45`.
+
 Denied calls remain ERROR spans in Langfuse; they do not affect tool-call scoring.
 
 ### Permission path, and running under root
@@ -372,7 +374,7 @@ Results are recorded in Langfuse, not to a local file. Each run:
 - **Reads the dataset** `mcp-server-evals-pr` (`--dataset mcp-server-evals-merge` for the merge set, or any other Langfuse dataset) and matches its active items against `--id`/`--category`. For a variant set of cases, clone the dataset in the UI and pass `--dataset`; a run stays recorded against the dataset it used.
 - **Runs an experiment** named `<git-branch>-<agent-model>-<timestamp>`, with metadata `{ agentModel, judgeModel, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold }`. With `--iterations N > 1`, each selected item appears N times in the same experiment, tagged `metadata.iteration` (1-based) - still one Langfuse **dataset run**, whose URL the console prints.
 - **Traces** every item as one trace. Its root output is the judge verdict (agent items) or the first-attempted-call comment (tool-call items) plus the agent's narration, thinking, and tool names; nested under it are an `agent` span (prompt in, final answer out), a generation carrying the run's tokens and cost, one span per tool call (arguments in, result out, `ERROR` when the call failed or was denied), and - agent items only - a generation for the judge call. See design decision 9.
-- **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` alone (`1`/`0`, comment names the captured call and the verdict).
+- **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` (`1`/`0`, comment names the captured call and the verdict), which is its gate, plus `tool_choice` and `tool_arguments` (see [Tool-call mode](#tool-call-mode)).
 - **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped.
 
 To read scores outside the UI, call `GET /api/public/v3/scores?name=<score>&fields=core,details` on `LANGFUSE_BASE_URL` with the public and secret key as basic auth. The v1 and v2 score endpoints return 404 on that instance.

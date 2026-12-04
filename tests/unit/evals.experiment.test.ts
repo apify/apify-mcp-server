@@ -8,6 +8,7 @@ import {
     expandIterations,
     formatRunSummary,
     formatTeardownHint,
+    formatToolCallRates,
     isTransientAgentError,
     resolveExitCode,
     resolveGitBranch,
@@ -57,7 +58,11 @@ function makeToolCallOutput(overrides: Partial<Extract<McpAgentTaskOutput, { kin
     return {
         kind: 'tool-call' as const,
         id: 'search-001',
-        firstToolMatch: { isMatch: true, comment: 'search-actors({}) — matched expectedTools [search-actors]' },
+        firstToolMatch: {
+            isMatch: true,
+            isToolMatch: true,
+            comment: 'search-actors({}) — matched expectedTools [search-actors]',
+        },
         ...overrides,
     };
 }
@@ -154,23 +159,64 @@ describe('EVALUATORS', () => {
         });
     });
 
-    it('scores first_tool_match 1 with the match comment on a tool-call pass', async () => {
-        expect(await EVALUATORS[3]({ output: makeToolCallOutput() })).toEqual({
-            name: 'first_tool_match',
-            value: 1,
-            comment: 'search-actors({}) — matched expectedTools [search-actors]',
+    it('scores a wrong tool 0 on tool choice and leaves arguments unscored', async () => {
+        const output = makeToolCallOutput({
+            firstToolMatch: {
+                isMatch: false,
+                isToolMatch: false,
+                comment: 'search-actors({}) — expected one of [fetch-actor-details]',
+            },
         });
+        expect(await EVALUATORS[3]({ output })).toEqual([
+            {
+                name: 'first_tool_match',
+                value: 0,
+                comment: 'search-actors({}) — expected one of [fetch-actor-details]',
+            },
+            { name: 'tool_choice', value: 0 },
+        ]);
     });
 
-    it('scores first_tool_match 0 on a tool-call mismatch', async () => {
+    it('scores the right tool with wrong arguments 1 on tool choice and 0 on arguments', async () => {
         const output = makeToolCallOutput({
-            firstToolMatch: { isMatch: false, comment: 'no tool call attempted' },
+            firstToolMatch: { isMatch: false, isToolMatch: true, isArgsMatch: false, comment: 'arg "actor" differs' },
         });
-        expect(await EVALUATORS[3]({ output })).toEqual({
-            name: 'first_tool_match',
-            value: 0,
-            comment: 'no tool call attempted',
+        expect(await EVALUATORS[3]({ output })).toMatchObject([
+            { name: 'first_tool_match', value: 0 },
+            { name: 'tool_choice', value: 1 },
+            { name: 'tool_arguments', value: 0 },
+        ]);
+    });
+
+    it('scores the right tool with the listed arguments 1 on all three scores', async () => {
+        const output = makeToolCallOutput({
+            firstToolMatch: { isMatch: true, isToolMatch: true, isArgsMatch: true, comment: 'matched' },
         });
+        expect(await EVALUATORS[3]({ output })).toMatchObject([
+            { name: 'first_tool_match', value: 1 },
+            { name: 'tool_choice', value: 1 },
+            { name: 'tool_arguments', value: 1 },
+        ]);
+    });
+});
+
+describe('formatToolCallRates()', () => {
+    it('counts tool choice over every tool-call item and arguments over the items that scored them', () => {
+        const withScores = (scores: Record<string, number>) => ({
+            output: makeToolCallOutput(),
+            evaluations: Object.entries(scores).map(([name, value]) => ({ name, value })),
+        });
+        const itemResults = [
+            withScores({ tool_choice: 1, tool_arguments: 1 }),
+            withScores({ tool_choice: 1, tool_arguments: 0 }),
+            withScores({ tool_choice: 1 }),
+            withScores({ tool_choice: 0 }),
+        ];
+        expect(formatToolCallRates(itemResults)).toBe('tool choice 3/4, arguments 1/2');
+    });
+
+    it('returns nothing for a run without tool-call items', () => {
+        expect(formatToolCallRates([makeScoredAgentItem('merge/tasks/create', 1)])).toBeUndefined();
     });
 });
 
@@ -502,7 +548,7 @@ describe('buildRunSummary()', () => {
     it('names a tool-call mismatch failure with the first_tool_match comment', () => {
         const output = makeToolCallOutput({
             id: 'a',
-            firstToolMatch: { isMatch: false, comment: 'no tool call attempted' },
+            firstToolMatch: { isMatch: false, isToolMatch: false, comment: 'no tool call attempted' },
         });
         const summary = buildRunSummary(['a'], [{ output, evaluations: [{ name: 'first_tool_match', value: 0 }] }], 1);
         expect(summary.failures).toEqual([

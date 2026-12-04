@@ -59,12 +59,21 @@ function resolveArgMismatch(
     return undefined;
 }
 
+export type FirstToolMatch = {
+    /** The case's pass/fail: the tool name matched and, when the case lists `expectedArgs`, so did they. */
+    isMatch: boolean;
+    comment: string;
+    isToolMatch: boolean;
+    /** Undefined when the arguments were not compared: the tool did not match, or the case lists none. */
+    isArgsMatch?: boolean;
+};
+
 /** Match the attempted tool name and the listed argument subset. */
 export function resolveFirstToolMatch(
     attempts: AttemptedToolCall[],
     expectedTools: string[],
     expectedArgs?: Record<string, unknown>,
-): { isMatch: boolean; comment: string } {
+): FirstToolMatch {
     // `ToolSearch` is Claude Code routing, not the tool choice this mode measures.
     const skippedCount = attempts.filter((attempt) => attempt.toolName === TOOL_SEARCH_TOOL_NAME).length;
     const measured = attempts.find((attempt) => attempt.toolName !== TOOL_SEARCH_TOOL_NAME);
@@ -74,14 +83,18 @@ export function resolveFirstToolMatch(
             : '';
 
     if (!measured) {
-        return { isMatch: false, comment: `no tool call attempted${skipSuffix}` };
+        return { isMatch: false, isToolMatch: false, comment: `no tool call attempted${skipSuffix}` };
     }
 
     const name = stripToolPrefix(measured.toolName);
     const call = formatCall(name, measured.input);
 
     if (!expectedTools.includes(name)) {
-        return { isMatch: false, comment: `${call} — expected one of [${expectedTools.join(', ')}]${skipSuffix}` };
+        return {
+            isMatch: false,
+            isToolMatch: false,
+            comment: `${call} — expected one of [${expectedTools.join(', ')}]${skipSuffix}`,
+        };
     }
 
     if (expectedArgs) {
@@ -89,6 +102,8 @@ export function resolveFirstToolMatch(
         if (mismatch) {
             return {
                 isMatch: false,
+                isToolMatch: true,
+                isArgsMatch: false,
                 comment:
                     `${call} — tool name matched; arg "${mismatch.key}" expected ` +
                     `${JSON.stringify(mismatch.expected)}, got ${JSON.stringify(mismatch.got)}${skipSuffix}`,
@@ -96,5 +111,10 @@ export function resolveFirstToolMatch(
         }
     }
 
-    return { isMatch: true, comment: `${call} — matched expectedTools [${expectedTools.join(', ')}]${skipSuffix}` };
+    return {
+        isMatch: true,
+        isToolMatch: true,
+        ...(expectedArgs && { isArgsMatch: true }),
+        comment: `${call} — matched expectedTools [${expectedTools.join(', ')}]${skipSuffix}`,
+    };
 }

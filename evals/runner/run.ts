@@ -50,6 +50,7 @@ import {
     expandIterations,
     formatRunSummary,
     formatTeardownHint,
+    formatToolCallRates,
     resolveExitCode,
     resolveGitBranch,
     validateConcurrency,
@@ -366,6 +367,8 @@ async function main() {
         for (const { stream, text } of formatRunSummary(summary, argv.passThreshold, iterations)) {
             (stream === 'error' ? console.error : console.log)(text);
         }
+        const toolCallRates = formatToolCallRates(result.itemResults);
+        if (toolCallRates) console.log(`🎯 ${toolCallRates}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
         if (process.env.GITHUB_STEP_SUMMARY) {
             fs.appendFileSync(
@@ -373,6 +376,7 @@ async function main() {
                 `### MCP agent evals: ${runName}\n\n` +
                     `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
                     `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
+                    `${toolCallRates ? `${toolCallRates}\n\n` : ''}` +
                     `${experimentUrl ?? ''}\n`,
             );
         }
