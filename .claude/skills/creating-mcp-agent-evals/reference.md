@@ -77,7 +77,7 @@ Working preamble for CLI calls:
 cd /tmp && export $(grep -E '^LANGFUSE' <repo>/.env | xargs) && export LANGFUSE_HOST="$LANGFUSE_BASE_URL"
 ```
 
-The edit loop per case: edit the case file → re-run just that case with `--id '<substring-regex>'` → read the transcript.
+The edit loop per case: edit the case file → re-run just that case with `--cases evals/cases/<tier> --id '<substring-regex>'` → read the transcript.
 
 Read failing transcripts (judge reason + per-turn tool calls). `--from-start-time` is **required**;
 the item's `output` field is a JSON **string** — pipe through `fromjson`:
