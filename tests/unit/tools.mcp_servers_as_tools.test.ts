@@ -51,18 +51,59 @@ describe('getMCPServersAsTools', () => {
         expect(connectMCPClient).toHaveBeenCalledTimes(1);
     });
 
-    it('passes the Actor full name to getMCPServerTools', async () => {
+    it('passes the Actor full name and the request context to getMCPServerTools', async () => {
         getActorMCPServerURL.mockImplementation(async (actor: { id: string }) => `https://${actor.id}.apify.actor/mcp`);
         connectMCPClient.mockResolvedValue({ close: vi.fn() });
         getMCPServerTools.mockResolvedValue([]);
 
-        await getMCPServersAsTools([makeActorInfo('good', '/mcp')], { token: 'token-123' });
+        await getMCPServersAsTools(
+            [makeActorInfo('good', '/mcp')],
+            { token: 'token-123' },
+            {
+                mcpSessionId: 'session-1',
+                clientContext: {
+                    protocolVersion: '2025-11-25',
+                    clientInfo: { name: 'claude-code', version: '2.1.3' },
+                    capabilities: {},
+                },
+            },
+        );
+
+        expect(getMCPServerTools).toHaveBeenCalledWith({
+            actorId: 'good',
+            client: expect.anything(),
+            serverUrl: 'https://good.apify.actor/mcp',
+            actorFullName: 'user/good',
+            logContext: {
+                mcpSessionId: 'session-1',
+                mcpClientName: 'claude-code',
+                mcpClientVersion: '2.1.3',
+                mcpProtocolVersion: '2025-11-25',
+            },
+        });
+    });
+
+    // The hosted server builds the client context from the raw initialize request, before the SDK validates it.
+    it('caps client text and drops a value that is not a string', async () => {
+        getActorMCPServerURL.mockImplementation(async (actor: { id: string }) => `https://${actor.id}.apify.actor/mcp`);
+        connectMCPClient.mockResolvedValue({ close: vi.fn() });
+        getMCPServerTools.mockResolvedValue([]);
+
+        await getMCPServersAsTools(
+            [makeActorInfo('good', '/mcp')],
+            { token: 'token-123' },
+            {
+                clientContext: {
+                    protocolVersion: '2025-11-25',
+                    clientInfo: JSON.parse(`{"name": "${'c'.repeat(500)}", "version": 123}`),
+                },
+            },
+        );
 
         expect(getMCPServerTools).toHaveBeenCalledWith(
-            'good',
-            expect.anything(),
-            'https://good.apify.actor/mcp',
-            'user/good',
+            expect.objectContaining({
+                logContext: expect.objectContaining({ mcpClientName: 'c'.repeat(100), mcpClientVersion: undefined }),
+            }),
         );
     });
 });
