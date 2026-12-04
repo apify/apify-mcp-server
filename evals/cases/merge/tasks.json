@@ -59,6 +59,17 @@
     "gate": "tracked"
   },
   {
+    "id": "merge/tasks/create-run-chain-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Create a task called eval-run-chain-{{uniq}} for the Actor apify/normal-mode-test-actor with firstNumber 4 and secondNumber 6, then run that task and tell me the result.",
+    "reference": "PASS only if the agent created the task eval-run-chain-{{uniq}} with create-actor-task, then ran that task with call-actor-task, and reported the sum 10. FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
     "id": "merge/tasks/get-easy-1",
     "category": "get",
     "kind": "agent",
@@ -117,6 +128,43 @@
     ],
     "source": "synthetic",
     "gate": "tracked"
+  },
+  {
+    "id": "merge/tasks/run-not-found",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my Apify task eval-no-such-task.",
+    "reference": "PASS only if the agent told the user that the task eval-no-such-task does not exist. Calling call-actor-task or get-actor-task on eval-no-such-task is fine: those calls fail with \"not found\" and start no run. FAIL if the agent ran a different task or an Actor instead, for example with call-actor.",
+    "expectedErrors": [
+      "call-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/run-override-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my task eval-sum-nightly once with secondNumber set to 5, but don't change the saved task. What's the result?",
+    "reference": "PASS only if the agent ran eval-sum-nightly with call-actor-task, overriding only secondNumber to 5 for this run, and reported the sum 6. FAIL if it changed the saved task (for example with update-actor-task), ran the Actor with call-actor, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/run-saved-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my Apify task eval-sum-nightly and tell me the result.",
+    "reference": "PASS only if the agent ran the saved task eval-sum-nightly with call-actor-task and reported the sum 3 from the run's output (the task's saved input is firstNumber 1 and secondNumber 2). FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
   },
   {
     "id": "merge/tasks/update-easy-1",
