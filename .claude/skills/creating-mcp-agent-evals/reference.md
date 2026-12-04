@@ -43,7 +43,7 @@ One object in the JSON array of `evals/cases/<tier>/<tool-or-family>.json`, keys
 }
 ```
 
-- `pnpm run test:unit` (`tests/unit/evals.cases.test.ts`) checks the files: valid cases, the right file for each id, only tools and categories that exist.
+- `pnpm run test:unit` (`tests/unit/evals.cases.test.ts`) checks the files: valid cases, the right file for each id, only tools and tool categories that exist.
 - `{{uniq}}` in `query` and `reference` is replaced by the runner with `<runId>-n<runId length>-t<trial>r<attempt>`; put it in both or neither, and keep the static part of the name at 34 characters or fewer (63-char platform cap). Not substituted in `expectedArgs`.
 - A case is strict-validated (`langfuse/dataset.ts`): unknown keys fail the run before LLM spend. Knobs: `category`, `kind`, `expectedTools`, `expectedArgs`, `expectedErrors`, `maxTurns`, `tools`, `failTools`, `mcpToolsOnly`.
 - `category` = tool under test (what `--category` filters); difficulty goes in the id's `<slug>` half.

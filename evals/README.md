@@ -215,7 +215,7 @@ teardown command when it finishes:
 ### Adding or changing a case
 
 1. Edit the file named after the middle segment of the case id, `evals/cases/<tier>/<tool-or-family>.json`, or add that file. The fields are listed under [Test case format](#test-case-format).
-2. Run `pnpm run test:unit`. `tests/unit/evals.cases.test.ts` checks that every case is valid, sits in the right file, and names only tools and categories that exist. If a pr case is the first to expect a helper tool, remove that tool from `HELPER_TOOLS_WITHOUT_CASES` in that test; the test fails until you do.
+2. Run `pnpm run test:unit`. `tests/unit/evals.cases.test.ts` checks that every case is valid, sits in the right file, and names only tools and tool categories that exist. If a pr case is the first to expect a helper tool, remove that tool from `HELPER_TOOLS_WITHOUT_CASES` in that test; the test fails until you do.
 3. Run the case: `pnpm run evals:mcp-agent -- --cases evals/cases/<tier> --id '^<case id>$'`.
 
 To retire a case, delete it.
