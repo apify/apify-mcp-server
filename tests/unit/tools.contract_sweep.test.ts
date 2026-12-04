@@ -1,8 +1,8 @@
 /**
  * Contract sweeps over every static tool and the served instructions.
  *
- * Each block replaces a rule that used to live only in prose (TOOL_GUIDELINES.md, src/tools/AGENTS.md,
- * src/mcp/AGENTS.md, src/AGENTS.md), so breaking it fails CI instead of depending on someone reading it.
+ * Each block replaces a rule that used to live only in the agent docs, so breaking it fails CI instead of
+ * depending on someone reading it.
  */
 import { readFileSync } from 'node:fs';
 

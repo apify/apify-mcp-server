@@ -1,7 +1,7 @@
 <!-- agents-scope: src/web -->
 # src/web: MCP Apps widget UI
 
-↑ [src/](../AGENTS.md)
+↑ [root](../../AGENTS.md)
 
 A self-contained React package with its own build; the root `tsconfig.json` excludes it, and it never imports server code.
 

@@ -1,6 +1,6 @@
 # Apify MCP server
 
-TypeScript, ES modules. Entry points: `src/stdio.ts` (stdio) and `src/dev_server.ts` (HTTP). Source map: [src/AGENTS.md](./src/AGENTS.md). Tests: [tests/AGENTS.md](./tests/AGENTS.md).
+TypeScript, ES modules. Entry points: `src/stdio.ts` (stdio) and `src/dev_server.ts` (HTTP). Directory notes: [src/mcp/](./src/mcp/AGENTS.md) (protocol adapters) and [src/web/](./src/web/AGENTS.md) (widgets).
 
 Work from an issue that is assigned or explicitly agreed; if nobody asked for the change, open an issue instead of a PR (docs fixes excepted). Disclose AI use in the PR. Write for a reader who was not there: name the function and say what it does today before what changes.
 

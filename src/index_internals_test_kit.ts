@@ -1,7 +1,7 @@
 /*
  Internal exports needed only by this package's own tests/test_kit/**, not by
  apify-mcp-server-internal. Kept separate from index_internals.ts so that surface
- stays minimal for its actual consumer (see src/AGENTS.md).
+ stays minimal for its actual consumer.
 */
 
 import {

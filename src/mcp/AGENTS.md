@@ -1,7 +1,7 @@
 <!-- agents-scope: src/mcp -->
 # src/mcp: MCP protocol core
 
-↑ [src/](../AGENTS.md)
+↑ [root](../../AGENTS.md)
 
 Two protocol revisions are served: the 2025-era stateful protocol by `legacy_server.ts` (v1 SDK) and the 2026-07-28 stateless revision by `stateless_server.ts` (v2 SDK, a `_meta` envelope on every request). `server.ts` holds the `ActorsMcpServer` facade both adapters read from. Import boundaries between them are linted in `oxlint.config.ts`.
 
