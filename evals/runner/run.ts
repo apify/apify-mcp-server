@@ -11,6 +11,7 @@
  *
  * Usage:
  *   pnpm run evals:mcp-agent                       # the pr dataset
+ *   pnpm run evals:mcp-agent -- --cases <dir>      # the case files in <dir> instead of a dataset
  *   pnpm run evals:mcp-agent -- --category search
  *   pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge --id '^merge/tasks/'  # one family, by its id prefix
  *   pnpm run evals:mcp-agent -- --concurrency 8
@@ -25,6 +26,8 @@
 import 'dotenv/config';
 
 import { execSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { LangfuseClient } from '@langfuse/client';
 import yargs from 'yargs';
@@ -39,6 +42,7 @@ import { OpenRouterClient } from '../judge/openrouter_client.js';
 import { fetchMcpAgentCases, MCP_AGENT_PR_DATASET_NAME } from '../langfuse/dataset.js';
 import { initTracing, shutdownTracing } from '../langfuse/tracing.js';
 import { createRunId, validateRunId } from '../run_id.js';
+import { readCaseFiles } from './case_files.js';
 import {
     buildRunSummary,
     createExperimentTask,
@@ -81,7 +85,8 @@ export const DEFAULT_PASS_THRESHOLD = 0.9;
 type CliArgs = {
     category?: string;
     id?: string;
-    dataset: string;
+    cases?: string;
+    dataset?: string;
     agentModel: string;
     judgeModel?: string;
     toolTimeout: number;
@@ -107,6 +112,14 @@ function getGitBranch(): string {
         // Not a git checkout; the env fallbacks decide.
     }
     return resolveGitBranch(rawBranch, process.env);
+}
+
+function getGitCommit(): string {
+    try {
+        return execSync('git rev-parse HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+        return process.env.GITHUB_SHA || 'unknown';
+    }
 }
 
 /**
@@ -136,10 +149,15 @@ async function parseCliArgs(): Promise<ParsedCliArgs> {
         .options({
             category: { type: 'string', description: 'Filter by test case category (supports * wildcard)' },
             id: { type: 'string', description: 'Run test cases whose ID matches this regex' },
+            cases: {
+                type: 'string',
+                description: 'Directory of case files (*.json) to run instead of a dataset; its name is the tier',
+            },
             dataset: {
                 type: 'string',
-                description: 'Langfuse dataset to run; mcp-server-evals-merge holds the judged agent items',
-                default: MCP_AGENT_PR_DATASET_NAME,
+                description:
+                    'Langfuse dataset to run; mcp-server-evals-merge holds the judged agent items ' +
+                    `(default without --cases: ${MCP_AGENT_PR_DATASET_NAME})`,
             },
             'agent-model': { type: 'string', description: 'LLM model for the agent', default: MODELS.agent },
             'judge-model': {
@@ -186,12 +204,15 @@ async function parseCliArgs(): Promise<ParsedCliArgs> {
                     'CI passes <github.run_id>-<github.run_attempt> so its teardown step matches the same names.',
             },
         })
+        .conflicts('cases', 'dataset')
         // Reject a bad run flag up front, before any LLM spend.
         .check((parsed) => {
             validateConcurrency(parsed.concurrency);
             validateIterations(parsed.iterations);
             validatePassThreshold(parsed['pass-threshold']);
             if (parsed['run-id'] !== undefined) validateRunId(parsed['run-id']);
+            // yargs reads a bare `--cases` as '', and main() would then run the default dataset instead.
+            if (parsed.cases === '') throw new Error('--cases must name a directory');
             return true;
         })
         .help().argv) as CliArgs;
@@ -236,25 +257,28 @@ async function main() {
     const langfuse = new LangfuseClient();
     // Non-empty: checked in parseCliArgs(). Sanitized at module load.
     const apifyToken = process.env.APIFY_TOKEN as string;
-    const datasetName = argv.dataset;
+    const datasetName = argv.dataset ?? MCP_AGENT_PR_DATASET_NAME;
+    // `evals/cases/pr` -> `pr`. Undefined for a dataset run.
+    const tier = argv.cases && path.basename(path.resolve(argv.cases));
+    const source = argv.cases ? `"${argv.cases}"` : `dataset "${datasetName}"`;
 
     let exitCode = 1;
     let runId: string | undefined;
+    let hasAgentCases = false;
     try {
-        // Read-only: the dataset is the source of truth, edited in the Langfuse UI.
-        console.log(`📇 Fetching dataset "${datasetName}"...`);
-        const cases = await fetchMcpAgentCases(langfuse, datasetName);
+        console.log(`📇 Reading cases from ${source}...`);
+        // Read-only: a dataset is edited in the Langfuse UI.
+        const cases = argv.cases ? readCaseFiles(argv.cases) : await fetchMcpAgentCases(langfuse, datasetName);
 
         // Shared helpers, so every entry point filters test cases by the same rule.
         let selected = cases;
         if (argv.id) selected = filterById(selected, argv.id);
         if (argv.category) selected = filterByCategory(selected, argv.category);
         if (selected.length === 0) {
-            throw new Error(
-                `No active item in dataset "${datasetName}" (${cases.length} total) matches --id/--category`,
-            );
+            throw new Error(`No case in ${source} (${cases.length} total) matches --id/--category`);
         }
         const requestedIds = selected.map((mcpAgentCase) => mcpAgentCase.id);
+        hasAgentCases = selected.some((mcpAgentCase) => mcpAgentCase.kind === 'agent');
         const { iterations } = argv;
         runId = argv.runId ?? createRunId();
         // One experiment.run() call over every requested item x iteration: see
@@ -264,13 +288,20 @@ async function main() {
             iterations,
         );
 
+        // Only the link of a run from files needs it. Asked for now, so a failing call costs no LLM spend.
+        const projectId = tier && (await langfuse.api.projects.get()).data[0].id;
+
         initTracing();
 
         // Traces each judge call as a generation nested under the item's trace.
         const llmClient = argv.claudeJudge ? new ClaudeJudgeClient() : new OpenRouterClient();
 
         const agentSdkVersion = resolveAgentSdkVersion();
-        const runName = `${getGitBranch()}-${argv.agentModel.split('/').pop()}-${Date.now()}`;
+        const branch = getGitBranch();
+        const commit = getGitCommit();
+        const runName = tier
+            ? `${tier}-${branch}-${commit.slice(0, 7)}`
+            : `${branch}-${argv.agentModel.split('/').pop()}-${Date.now()}`;
         console.log(
             `▶️  Running experiment "${runName}" over ${requestedIds.length} item(s)` +
                 `${iterations > 1 ? ` x ${iterations} iteration(s)` : ''}, concurrency ${argv.concurrency} ` +
@@ -281,7 +312,7 @@ async function main() {
         );
 
         const result = await langfuse.experiment.run({
-            name: datasetName,
+            name: tier ? `mcp-server-evals-${tier}` : datasetName,
             runName,
             description: 'MCP agent evals for the Apify MCP server (agent + tool-call items).',
             data,
@@ -316,8 +347,18 @@ async function main() {
                 iterations,
                 passThreshold: argv.passThreshold,
                 runId,
+                ...(tier && { commit, branch, tier }),
             },
         });
+
+        let experimentUrl = result.datasetRunUrl;
+        // The SDK computes the run-level scores, but stores them and returns a URL only for a dataset run.
+        if (projectId) {
+            for (const evaluation of result.runEvaluations) {
+                langfuse.score.create({ datasetRunId: result.experimentId, ...evaluation });
+            }
+            experimentUrl = `${process.env.LANGFUSE_BASE_URL}/project/${projectId}/experiments/results?baseline=${result.experimentId}`;
+        }
 
         // Compact on purpose: Langfuse holds the full per-item view behind the run link.
         const summary = buildRunSummary(requestedIds, result.itemResults, iterations);
@@ -325,7 +366,16 @@ async function main() {
         for (const { stream, text } of formatRunSummary(summary, argv.passThreshold, iterations)) {
             (stream === 'error' ? console.error : console.log)(text);
         }
-        console.log(`🔗 ${result.datasetRunUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
+        console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
+        if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(
+                process.env.GITHUB_STEP_SUMMARY,
+                `### MCP agent evals: ${runName}\n\n` +
+                    `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
+                    `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
+                    `${experimentUrl ?? ''}\n`,
+            );
+        }
 
         exitCode = resolveExitCode(summary, argv.passThreshold);
     } catch (error) {
@@ -333,8 +383,8 @@ async function main() {
         exitCode = 1;
     } finally {
         // In the finally: a run that crashed may already have created schedules or tasks under this id.
-        // Not for the pr dataset: its tool-call items create nothing.
-        if (runId && datasetName !== MCP_AGENT_PR_DATASET_NAME) {
+        // Not for tool-call cases alone: nothing executes, so they create nothing.
+        if (runId && hasAgentCases) {
             for (const line of formatTeardownHint(runId)) console.log(line);
         }
 

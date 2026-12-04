@@ -8,10 +8,11 @@ import type { TranscriptEntry } from '../agent/conversation_adapter.js';
 import type { JudgeClient } from '../judge/client.js';
 import type { JudgeResult } from '../judge/judge.js';
 import { evaluateConversation } from '../judge/judge.js';
-import type { DatasetItem, McpAgentItem } from '../langfuse/dataset.js';
+import type { McpAgentItem } from '../langfuse/dataset.js';
 import { parseMcpAgentItem } from '../langfuse/dataset.js';
 import { buildAgentObservations, emitObservations } from '../langfuse/observations.js';
 import { buildRunSuffix } from '../run_id.js';
+import { restoreCaseId } from './case_files.js';
 import { resolveFirstToolMatch } from './tool_call_mode.js';
 
 /** One failed server tool call. `expected` is true when the item's `expectedErrors` names it. */
@@ -215,7 +216,7 @@ export function resolveExitCode(summary: RunSummary, passThreshold: number): num
     return summary.passRate >= passThreshold ? 0 : 1;
 }
 
-function withIteration(item: DatasetItem, iteration: number): DatasetItem {
+function withIteration<TItem extends { metadata?: unknown }>(item: TItem, iteration: number): TItem {
     return { ...item, metadata: { ...(item.metadata as Record<string, unknown> | undefined), iteration } };
 }
 
@@ -241,7 +242,7 @@ export function substituteUniqMarker(item: McpAgentItem, suffix: string): McpAge
  * Langfuse has no native iteration field. `{{uniq}}` is left for `runAgentWithRetry` to resolve
  * per attempt, so the Langfuse item input shows the raw marker and the agent span the resolved prompt.
  */
-export function expandIterations(items: DatasetItem[], iterations: number): DatasetItem[] {
+export function expandIterations<TItem extends { metadata?: unknown }>(items: TItem[], iterations: number): TItem[] {
     return items.flatMap((item) => Array.from({ length: iterations }, (_, index) => withIteration(item, index + 1)));
 }
 
@@ -466,7 +467,7 @@ export function createExperimentTask(options: McpAgentTaskOptions) {
             : output.judgeResult.verdict === 'PASS' && output.toolErrors.every((error) => error.expected);
 
     return async (rawItem: unknown): Promise<McpAgentTaskOutput> => {
-        const item = parseMcpAgentItem(rawItem);
+        const item = parseMcpAgentItem(restoreCaseId(rawItem));
         const itemMcpToolsOnly = mcpToolsOnly || (item.metadata.mcpToolsOnly ?? false);
 
         let output: McpAgentTaskOutput;
