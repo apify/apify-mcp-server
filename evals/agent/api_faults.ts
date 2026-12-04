@@ -8,20 +8,33 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import { request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
+import { z } from 'zod';
+
+function isRegExp(pattern: string): boolean {
+    try {
+        new RegExp(pattern);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** One API call the proxy answers itself: `method` and a regular expression on the path, without the query. */
-export type ApiFault = {
-    method: string;
-    path: string;
-    status: number;
+export const ApiFaultValidator = z.strictObject({
+    method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+    path: z.string().min(1).refine(isRegExp, 'path must be a regular expression'),
+    status: z.number().int().min(100).max(599),
     /** Sent as JSON. */
-    body?: unknown;
-};
+    body: z.unknown(),
+});
+
+export type ApiFault = z.infer<typeof ApiFaultValidator>;
 
 export type ApiFaultProxy = {
     /** Base URL to point the MCP server's `APIFY_API_BASE_URL` at. */
     url: string;
-    /** The faults that answered at least one request. */
-    getFiredFaults: () => ApiFault[];
+    /** The faults that answered no request. */
+    getUnfiredFaults: () => ApiFault[];
     close: () => Promise<void>;
 };
 
@@ -51,14 +64,14 @@ export async function startApiFaultProxy(faults: ApiFault[], upstreamBaseUrl: st
             if (!res.headersSent) res.writeHead(502);
             res.end();
         });
+        // A caller that gives up must not leave the forwarded request open.
+        res.on('close', () => upstreamReq.destroy());
         req.pipe(upstreamReq);
     }
 
     const server = createServer((req, res) => {
         const { pathname } = new URL(req.url ?? '/', 'http://localhost');
-        const match = matchers.find(
-            ({ fault, path }) => fault.method.toUpperCase() === req.method && path.test(pathname),
-        );
+        const match = matchers.find(({ fault, path }) => fault.method === req.method && path.test(pathname));
         if (!match) {
             forward(req, res);
             return;
@@ -76,7 +89,7 @@ export async function startApiFaultProxy(faults: ApiFault[], upstreamBaseUrl: st
 
     return {
         url: `http://127.0.0.1:${port}`,
-        getFiredFaults: () => [...firedFaults],
+        getUnfiredFaults: () => faults.filter((fault) => !firedFaults.has(fault)),
         close: async () =>
             new Promise<void>((resolve) => {
                 // The MCP server's HTTP client keeps connections open; without this, close waits for them.

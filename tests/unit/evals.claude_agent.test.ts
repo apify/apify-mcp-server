@@ -159,7 +159,7 @@ describe('runAgentConversation()', () => {
         expect(capturedOptions?.env).not.toHaveProperty('OPENROUTER_API_KEY');
         expect(capturedOptions?.env).not.toHaveProperty('APIFY_TOKEN');
 
-        const serverEnv = (capturedOptions?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
+        const serverEnv = serverEnvOf(capturedOptions);
         // Blank, not absent: the CLI would otherwise hand its own Anthropic key down to the server.
         expect(serverEnv).toMatchObject({
             APIFY_TOKEN: 'item-token',
@@ -186,7 +186,7 @@ describe('runAgentConversation()', () => {
                 yield resultMessage();
             })();
         });
-        const fault = { method: 'POST', path: '^/v2/actors/[^/]+/runs$', status: 403, body: { error: {} } };
+        const fault = { method: 'POST' as const, path: '^/v2/actors/[^/]+/runs$', status: 403, body: { error: {} } };
 
         await runAgentConversation(baseOptions({ apiFaults: [fault] }));
 
@@ -195,6 +195,15 @@ describe('runAgentConversation()', () => {
         expect(serverEnv?.TELEMETRY_ENV).toBe('DEV');
         expect(proxyAnswer?.status).toBe(403);
         await expect(fetch(`${serverEnv?.APIFY_API_BASE_URL}`)).rejects.toThrow();
+    });
+
+    it('fails the run when an API fault matched no request', async () => {
+        mocks.query.mockImplementation(() => fakeStream([resultMessage()]));
+        const fault = { method: 'POST' as const, path: '^/v2/actors/[^/]+/runs$', status: 403, body: {} };
+
+        await expect(runAgentConversation(baseOptions({ apiFaults: [fault] }))).rejects.toThrow(
+            'apiFaults matched no request: POST ^/v2/actors/[^/]+/runs$',
+        );
     });
 
     it('denies and records tool-call attempts with the fixed turn limit', async () => {

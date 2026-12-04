@@ -9,6 +9,8 @@
 import type { LangfuseClient } from '@langfuse/client';
 import { z } from 'zod';
 
+import { ApiFaultValidator } from '../agent/api_faults.js';
+
 /**
  * The tool-call items that gate PRs, and the CLI's default. The judged agent items live in
  * `mcp-server-evals-merge`, selected with `--dataset`.
@@ -17,15 +19,6 @@ export const MCP_AGENT_PR_DATASET_NAME = 'mcp-server-evals-pr';
 
 /** Item shape returned by the client, derived so we don't depend on @langfuse/core. */
 export type DatasetItem = Awaited<ReturnType<LangfuseClient['dataset']['get']>>['items'][number];
-
-function isRegExp(pattern: string): boolean {
-    try {
-        new RegExp(pattern);
-        return true;
-    } catch {
-        return false;
-    }
-}
 
 /**
  * The harness knobs, which live in item metadata.
@@ -61,16 +54,7 @@ const McpAgentMetadataValidator = z.strictObject({
      * API calls a local proxy answers with `status` and `body` instead of the real API, matched by `method` and a
      * regular expression on the path. Everything else reaches the real API. See agent/api_faults.ts.
      */
-    apiFaults: z
-        .array(
-            z.strictObject({
-                method: z.string().min(1),
-                path: z.string().min(1).refine(isRegExp, 'path must be a regular expression'),
-                status: z.number().int().min(100).max(599),
-                body: z.unknown(),
-            }),
-        )
-        .optional(),
+    apiFaults: z.array(ApiFaultValidator).optional(),
     /** Force MCP-tools-only for this item, OR-ed with the run-wide `--mcp-tools-only` flag. */
     mcpToolsOnly: z.boolean().optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */

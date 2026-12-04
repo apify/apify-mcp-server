@@ -210,6 +210,15 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
     // Arrival times, so the tool spans have real durations. The SDK stream carries no
     // timestamps and the messages are only folded once the run is over.
     const receivedAt: number[] = [];
+    // A fault that never fired means the case did not test what it was written for.
+    const result = (): AgentRunResult => {
+        const unfired = faultProxy?.getUnfiredFaults() ?? [];
+        if (unfired.length > 0) {
+            const faults = unfired.map((fault) => `${fault.method} ${fault.path}`).join(', ');
+            throw new Error(`apiFaults matched no request: ${faults}`);
+        }
+        return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+    };
     try {
         for await (const message of query({ prompt, options: sdkOptions })) {
             // The CLI emits init before a slow server is up (`pending`); the first turn would then run without its tools.
@@ -223,14 +232,14 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
             messages.push(message);
             receivedAt.push(Date.now());
         }
-        return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+        return result();
     } catch (error) {
         // On error_max_turns the CLI exits non-zero after streaming its result message, and
         // the SDK rethrows that exit as "Claude Code returned an error result". The run is
         // complete from the model's side, so fold what arrived: the adapter keeps a max-turns
         // result and still throws on any other error subtype.
         if (messages.some((message) => message.type === 'result')) {
-            return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+            return result();
         }
         if (stderrLines.length === 0) throw error;
         const message = error instanceof Error ? error.message : String(error);
@@ -238,15 +247,6 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
         throw new Error(`${message}\n${suffix}`, { cause: error });
     } finally {
         abortController.abort();
-        if (faultProxy) {
-            await faultProxy.close();
-            const fired = new Set(faultProxy.getFiredFaults());
-            for (const fault of apiFaults ?? []) {
-                if (fired.has(fault)) continue;
-                // A fault that never fired means the case did not test what it was written for.
-                // eslint-disable-next-line no-console
-                console.error(`[api-faults] ${fault.method} ${fault.path} matched no request`);
-            }
-        }
+        await faultProxy?.close();
     }
 }

@@ -59,6 +59,14 @@ describe('parseMcpAgentItem()', () => {
         expect(() => parseMcpAgentItem(broken)).toThrow(/regular expression/);
     });
 
+    it('rejects an API fault with a misspelled method', () => {
+        const broken = {
+            ...item,
+            metadata: { ...item.metadata, apiFaults: [{ ...USAGE_LIMIT_FAULT, method: 'PSOT' }] },
+        };
+        expect(() => parseMcpAgentItem(broken)).toThrow(/method/);
+    });
+
     it('rejects a misspelled knob instead of silently stripping it', () => {
         const typo = {
             ...item,
