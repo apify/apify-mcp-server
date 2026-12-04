@@ -241,7 +241,7 @@ export const actorInfoSchema = {
 /** Actor card in search results. Search always builds the full card, so these sections stay required. */
 const searchActorInfoSchema = {
     ...actorInfoSchema,
-    required: [...actorInfoSchema.required, 'developer', 'description', 'categories', 'isDeprecated'],
+    required: [...actorInfoSchema.required, 'developer', 'description', 'categories'],
 };
 
 /** Schema for fetch-actor-mcp-tool-list output: the remote tool definitions as `tools/list` returned them. */

@@ -461,6 +461,7 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: false,
             });
 
+            // mockActor is paid: a default pricing object would report it as free
             expect(result).not.toHaveProperty('pricing');
         });
 
