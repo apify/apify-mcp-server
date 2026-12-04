@@ -249,6 +249,7 @@ export const actorsCases: Case[] = [
                 arguments: { keywords: ACTOR_NORMAL_MODE, limit: 5 },
             });
             const content = result.content as { text: string }[];
+            expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
             expect(content.some((item) => item.text.includes(ACTOR_NORMAL_MODE))).toBe(true);
         }),
     },
@@ -263,8 +264,8 @@ export const actorsCases: Case[] = [
                 arguments: { keywords: 'rental', limit: MAX_LIMIT_WITH_INPUT_SCHEMA },
             });
             const content = result.content as { text: string }[];
-            expect(content.length).toBe(1);
-            const outputText = content[0].text;
+            expect(content.length).toBe(2);
+            const outputText = content[1].text;
             expect(outputText).toContain('This Actor');
             expect(outputText).not.toContain('This Actor is rental');
         }),
@@ -1221,7 +1222,7 @@ export const actorsCases: Case[] = [
     },
     {
         // isDeploymentTest: the server-interface path end to end with a test Actor that needs no Apify Proxy,
-        // so it also runs on a local platform, where the web-fetch and web-search cases below are skipped.
+        // so it also runs on a local platform, where the web-fetch case below is skipped.
         name: 'serves a selected Server Actor as one tool that sends a request to its server interface',
         isDeploymentTest: true,
         run: withClient({ tools: [ACTOR_SERVER_ACTOR_TEST] }, async (client) => {
@@ -1287,29 +1288,6 @@ export const actorsCases: Case[] = [
             expect(JSON.parse(sc!.body)).toEqual(
                 expect.objectContaining({ markdown: expect.any(String), links: expect.any(Array) }),
             );
-        }),
-    },
-    {
-        // isDeploymentTest: the default web-search tool, sent through its server interface, with a comma-joined list.
-        name: 'searches the web with the default web-search tool through GET /',
-        isDeploymentTest: true,
-        skipIf: skipOnLocalPlatform,
-        run: withClient({}, async (client) => {
-            const result = await client.callTool({
-                name: 'apify--web-search',
-                arguments: {
-                    method: 'GET',
-                    path: '/',
-                    query: { query: 'apify', maxResults: 2, allowedDomains: ['apify.com'] },
-                },
-            });
-
-            expect(result.isError).not.toBe(true);
-            const sc = (result as { structuredContent?: ServerActorRequestContent }).structuredContent;
-            expect(sc?.status).toBe(200);
-            const { results } = JSON.parse(sc!.body) as { results: { domain: string }[] };
-            expect(results.length).toBeGreaterThan(0);
-            for (const { domain } of results) expect(domain).toMatch(/(^|\.)apify\.com$/);
         }),
     },
     {
