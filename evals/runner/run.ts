@@ -211,6 +211,8 @@ async function parseCliArgs(): Promise<ParsedCliArgs> {
             validateIterations(parsed.iterations);
             validatePassThreshold(parsed['pass-threshold']);
             if (parsed['run-id'] !== undefined) validateRunId(parsed['run-id']);
+            // yargs reads a bare `--cases` as '', and main() would then run the default dataset instead.
+            if (parsed.cases === '') throw new Error('--cases must name a directory');
             return true;
         })
         .help().argv) as CliArgs;
