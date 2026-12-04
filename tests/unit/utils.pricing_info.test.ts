@@ -557,7 +557,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
     });
 });
 
-describe('pricingInfoToSimplifiedStructured() paid-plan hint', () => {
+describe('paid-plan hint in simplified pricing', () => {
     it('never hints a top-tier user, even when a developer priced a lower tier below DIAMOND', () => {
         const info = {
             pricingModel: ACTOR_PRICING_MODEL.PRICE_PER_DATASET_ITEM,

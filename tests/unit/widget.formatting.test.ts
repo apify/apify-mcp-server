@@ -56,7 +56,7 @@ const twitterXScraperStoreActor = {
     stats: { totalUsers: 2400, actorReviewCount: 5, actorReviewRating: 3.4 },
 } as unknown as ActorStoreList;
 
-describe('formatPricing()', () => {
+describe('widget pricing badge', () => {
     it('renders the primary event through the server pricing: own price plus the Store price (#905)', () => {
         // FREE user pays $0.005 per tweet; the Store advertises the GOLD price, $0.25 / 1,000.
         expect(formatPricing(formatActorForWidget(twitterXScraperStoreActor, 'FREE').currentPricingInfo)).toBe(
