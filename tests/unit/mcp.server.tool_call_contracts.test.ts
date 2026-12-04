@@ -989,12 +989,7 @@ describe('ACTOR_MCP dispatch by exposed tool name', () => {
             setNotificationHandler: vi.fn(),
         } as unknown as Client;
 
-        const tools = await getMCPServerTools({
-            actorId: 'iei3c51wbi7ekwgsg',
-            client: stubClient,
-            serverUrl,
-            actorFullName: 'apify/example-mcp-server',
-        });
+        const tools = await getMCPServerTools('iei3c51wbi7ekwgsg', stubClient, serverUrl, 'apify/example-mcp-server');
         expect(tools.map((entry) => entry.name)).toEqual(['apify--example-mcp-server--add']);
 
         await withServer(async (server) => {

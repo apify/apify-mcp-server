@@ -13,8 +13,7 @@ import {
 import { ActorLoadError } from '../../errors.js';
 import { getActorMCPServerPath, getActorMCPServerURL } from '../../mcp/actors.js';
 import { connectMCPClient } from '../../mcp/client.js';
-import type { McpClientContext } from '../../mcp/client_context.js';
-import { getMCPServerTools, type McpServerToolsLogContext } from '../../mcp/proxy.js';
+import { getMCPServerTools } from '../../mcp/proxy.js';
 import {
     type ActorDefinitionWithInfo,
     type ActorInfo,
@@ -229,33 +228,16 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
     return tools;
 }
 
-const MAX_LOGGED_CLIENT_TEXT_LENGTH = 100;
-
-/**
- * Caps text the MCP client sent, for logs. The hosted server loads tools before the SDK validates the
- * initialize request, so a field typed as a string can hold any JSON value.
- */
-function capClientText(text: string | undefined): string | undefined {
-    return typeof text === 'string' ? text.slice(0, MAX_LOGGED_CLIENT_TEXT_LENGTH) : undefined;
-}
-
 export async function getMCPServersAsTools(
     actorsInfo: ActorInfo[],
     apifyClient: Pick<ApifyClient, 'token' | 'requestOrigin'>,
-    options?: { mcpSessionId?: string; clientContext?: McpClientContext },
+    mcpSessionId?: string,
 ): Promise<ToolEntry[]> {
-    const { mcpSessionId, clientContext } = options ?? {};
     const { token, requestOrigin } = apifyClient;
     // Connecting to an Actor's Standby MCP server requires an Apify token.
     if (token === null || token === undefined) {
         return [];
     }
-    const logContext: McpServerToolsLogContext = {
-        mcpSessionId,
-        mcpClientName: capClientText(clientContext?.clientInfo?.name),
-        mcpClientVersion: capClientText(clientContext?.clientInfo?.version),
-        mcpProtocolVersion: capClientText(clientContext?.protocolVersion),
-    };
 
     const actorToolPromises = actorsInfo.map(async (actorInfo) => {
         const actorId = actorInfo.definition.id;
@@ -284,13 +266,7 @@ export async function getMCPServersAsTools(
                 // `connectMCPClient` logs the failure.
                 return [];
             }
-            return await getMCPServerTools({
-                actorId,
-                client,
-                serverUrl: mcpServerUrl,
-                actorFullName: actorInfo.definition.actorFullName,
-                logContext,
-            });
+            return await getMCPServerTools(actorId, client, mcpServerUrl, actorInfo.definition.actorFullName);
         } catch (error) {
             logHttpError(error, 'Failed to load tools from MCP server', {
                 actorFullName: actorInfo.definition.actorFullName,
@@ -322,10 +298,9 @@ export async function getActorsAsTools(
     options?: {
         mcpSessionId?: string;
         isDirectTool?: boolean;
-        clientContext?: McpClientContext;
     },
 ): Promise<ActorsAsToolsResult> {
-    const { mcpSessionId, isDirectTool = true, clientContext } = options ?? {};
+    const { mcpSessionId, isDirectTool = true } = options ?? {};
     log.debug('Fetching Actors as tools', {
         actorCount: actorIdsOrNames.length,
         mcpSessionId,
@@ -418,7 +393,7 @@ export async function getActorsAsTools(
 
     const [normalTools, mcpServerTools] = await Promise.all([
         getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool }),
-        getMCPServersAsTools(actorMCPServersInfo, apifyClient, { mcpSessionId, clientContext }),
+        getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 
     return { tools: [...normalTools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools], errors };

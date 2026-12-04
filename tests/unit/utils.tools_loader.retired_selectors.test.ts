@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe('getActors()', () => {
     it.for(RETIRED_SELECTORS)('does not fetch retired selector "%s"', async (selector) => {
-        const tools = await getActors({ tools: [selector] }, apifyClient, undefined);
+        const tools = await getActors({ tools: [selector] }, apifyClient);
 
         expect(tools).toEqual([]);
         expect(getActorsAsToolsMock).not.toHaveBeenCalled();
