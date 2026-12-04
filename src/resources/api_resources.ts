@@ -249,6 +249,12 @@ export function redactJsonSecrets(json: string): string {
  *
  * It makes one attempt through `sendApifyApiRequest` (`../apify_client.ts`), which says why it skips
  * `httpClient.call()`.
+ *
+ * Resource URIs are the real API URLs, built from the storage IDs that Actors and tools return. The MCP spec reserves
+ * `https://` for URIs a client can fetch itself, and these are token-gated: the deviation is deliberate, because the
+ * identity with the platform's own URLs is the feature. Revisit when tools emit `resource_link`s, which clients may
+ * fetch directly. Templates, instructions, refusals and link-out URLs name only the client-facing origin
+ * (`getApifyAPIPublicBaseUrl()`).
  */
 export async function readApiResource(uri: string, apifyClient?: ApifyClient): Promise<ReadResourceResult> {
     if (!isApifyApiUri(uri)) {
