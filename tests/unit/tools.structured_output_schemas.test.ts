@@ -4,6 +4,8 @@ import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_facto
 import {
     actorDetailsOutputSchema,
     actorInfoSchema,
+    actorSearchOutputSchema,
+    actorSearchWidgetOutputSchema,
     buildEnrichedDirectActorOutputSchema,
     datasetItemsOutputSchema,
     actorRunOutputSchema,
@@ -158,6 +160,36 @@ describe('Structured Output Schemas', () => {
                 inputSchema: { type: 'object', properties: {} },
             };
             expect(validate(structuredContent)).toBe(true);
+        });
+    });
+
+    describe('search Actor cards require the sections search always returns', () => {
+        // fetch-actor-details omits unrequested sections, so the shared `actorInfoSchema` makes them
+        // optional. Search always builds full cards, so its schemas keep them required.
+        it.each([
+            ['search-actors', actorSearchOutputSchema],
+            ['search-actors-widget', actorSearchWidgetOutputSchema],
+        ])('rejects a %s card without developer', (_toolName, schema) => {
+            const validate = compileSchema(schema);
+            const structuredContent = {
+                actors: [
+                    {
+                        url: 'https://apify.com/apify/web-scraper',
+                        id: 'actor-id',
+                        fullName: 'apify/web-scraper',
+                        description: 'Scrapes stuff.',
+                        categories: ['SCRAPING'],
+                        isDeprecated: false,
+                    },
+                ],
+                query: 'web scraper',
+                count: 1,
+                widgetActors: [],
+            };
+            expect(validate(structuredContent)).toBe(false);
+            expect(validate.errors).toContainEqual(
+                expect.objectContaining({ params: { missingProperty: 'developer' } }),
+            );
         });
     });
 

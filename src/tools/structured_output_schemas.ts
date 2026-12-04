@@ -166,7 +166,7 @@ export const statsSchema = {
 
 /**
  * Schema for Actor information (card)
- * Used in both search results and detailed Actor info
+ * Used in detailed Actor info, which omits the sections the `output` argument does not request
  */
 export const actorInfoSchema = {
     type: 'object' as const,
@@ -238,6 +238,12 @@ export const actorInfoSchema = {
     required: ['url', 'id', 'fullName'],
 };
 
+/** Actor card in search results. Search always builds the full card, so these sections stay required. */
+const searchActorInfoSchema = {
+    ...actorInfoSchema,
+    required: [...actorInfoSchema.required, 'developer', 'description', 'categories', 'isDeprecated'],
+};
+
 /** Schema for fetch-actor-mcp-tool-list output: the remote tool definitions as `tools/list` returned them. */
 export const actorMcpToolListOutputSchema = {
     type: 'object' as const,
@@ -286,7 +292,7 @@ export const actorSearchOutputSchema = {
     properties: {
         actors: {
             type: 'array' as const,
-            items: actorInfoSchema,
+            items: searchActorInfoSchema,
             description: 'List of Actor cards matching the search query',
         },
         query: { type: 'string', description: 'The search query used' },
@@ -315,7 +321,7 @@ export const actorSearchWidgetOutputSchema = {
     properties: {
         actors: {
             type: 'array' as const,
-            items: actorInfoSchema,
+            items: searchActorInfoSchema,
             description: 'List of Actor cards matching the search query',
         },
         query: { type: 'string', description: 'The search query used' },
