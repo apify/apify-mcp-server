@@ -276,7 +276,7 @@ describe('get-key-value-store-record', () => {
         );
         const { content } = result as CallToolResult;
 
-        expect((content[0] as { resource: { uri: string } }).resource.uri).toBe(
+        expect((content[1] as { resource: { uri: string } }).resource.uri).toBe(
             'https://api.example.test/v2/key-value-stores/KvsWkzbQMuFYuam3Y/records/report.pdf',
         );
     });
