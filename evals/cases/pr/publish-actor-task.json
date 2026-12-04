@@ -1,0 +1,54 @@
+[
+  {
+    "id": "pr/publish-actor-task/insta-daily",
+    "category": "publish-actor-task",
+    "kind": "tool-call",
+    "query": "Publish my task insta-daily",
+    "expectedTools": [
+      "publish-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/publish-actor-task/insta-daily-make-public",
+    "category": "publish-actor-task",
+    "kind": "tool-call",
+    "query": "Make my task insta-daily public",
+    "expectedTools": [
+      "publish-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/publish-actor-task/query-input-overview-view",
+    "category": "publish-actor-task",
+    "kind": "tool-call",
+    "query": "Set up my task insta-daily's public page with the query input field and the overview dataset view before I publish it.",
+    "expectedTools": [
+      "update-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/publish-actor-task/write-access-granted",
+    "category": "publish-actor-task",
+    "kind": "tool-call",
+    "query": "I now have write access to my task insta-daily and its Actor now — publish it.",
+    "expectedTools": [
+      "publish-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  }
+]

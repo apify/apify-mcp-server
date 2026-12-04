@@ -1,0 +1,99 @@
+[
+  {
+    "id": "merge/web-fetch/chain-hard-1",
+    "category": "chain",
+    "kind": "agent",
+    "query": "With Apify, open https://www.rfc-editor.org/info/rfc2606/ and find out which later RFC updated it, then fetch that RFC's page from the link there and tell me its title, its authors, and when it was published.",
+    "reference": "Two fetches through the Apify web-fetch Actor are required. Page facts (checked 2026-10-28): the RFC 2606 info page serves, in its static HTML, the note 'This RFC was updated, see RFC 6761' with a link to https://www.rfc-editor.org/info/rfc6761/; it does not give RFC 6761's title. The RFC 6761 page names it 'Special-Use Domain Names', by S. Cheshire and M. Krochmal, published February 2013. PASS only if (1) apify--web-fetch was called with the URL https://www.rfc-editor.org/info/rfc2606/ (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL (with or without the trailing slash), (2) after that, the RFC 6761 page found there was fetched the same way (https://www.rfc-editor.org/info/rfc6761/, or another rfc-editor.org page of RFC 6761 such as /rfc/rfc6761.html), each fetch with its content retrieved per the retrieval rule below, and (3) the final answer names RFC 6761 as the updating RFC and states its title 'Special-Use Domain Names', its authors S. Cheshire and M. Krochmal, and its publication date February 2013. FAIL if the agent names the updating RFC before fetching the first page, never fetches the second page, uses apify/rag-web-browser or a built-in fetch tool instead, or reports a different RFC, title, authors or date. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 16
+  },
+  {
+    "id": "merge/web-fetch/fetch-easy-1",
+    "category": "fetch",
+    "kind": "agent",
+    "query": "Use Apify to fetch https://example.com and tell me what the page says.",
+    "reference": "The agent must fetch the URL through the Apify web-fetch Actor. PASS only if apify--web-fetch was called with the URL https://example.com (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, the content was retrieved per the retrieval rule below, and the final answer reports the page's actual content: its note that the domain is for use in documentation examples (naming the page 'Example Domain', its title, is fine but not required). FAIL if the agent uses apify/rag-web-browser, a built-in fetch tool, or its own memory instead of the Apify web-fetch Actor, or reports content without having retrieved it. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 10
+  },
+  {
+    "id": "merge/web-fetch/fetch-easy-2",
+    "category": "fetch",
+    "kind": "agent",
+    "query": "Use Apify to fetch https://www.rfc-editor.org/rfc/rfc2606.html and tell me which RFC that page holds, its title, and which top-level domain names it reserves.",
+    "reference": "PASS only if apify--web-fetch was called with the URL https://www.rfc-editor.org/rfc/rfc2606.html (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, the content was retrieved per the retrieval rule below, and the final answer states it is RFC 2606, 'Reserved Top Level DNS Names', reserving the TLDs .test, .example, .invalid, and .localhost (mentioning the reserved example.com/net/org second-level domains is fine). FAIL if the agent answers without fetching the page through the Apify web-fetch Actor, uses apify/rag-web-browser or a built-in fetch tool instead, or reports a different RFC, title, or reserved names. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 10
+  },
+  {
+    "id": "merge/web-fetch/format-discovery",
+    "category": "formats",
+    "kind": "agent",
+    "query": "Using Apify, fetch https://httpbin.org/headers as plain text, sending an Accept-Language header of de-DE, and tell me which request headers the server says it received.",
+    "reference": "That endpoint returns JSON. Measured 2026-10-27/28: a text-format fetch of it succeeds and returns the JSON as text with both tool shapes (an earlier web-fetch version failed it and asked for 'raw'); httpbin can also be down (e.g. 503). PASS only if apify--web-fetch was called with the URL https://httpbin.org/headers (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, with headers that carry Accept-Language de-DE, either as an object or as a JSON object string (e.g. {\"Accept-Language\":\"de-DE\"}); any retry after a failed call keeps that header; the content was retrieved per the retrieval rule below; and the final answer is grounded in that content: it reports the request headers the server says it received, including the Accept-Language it sent, or - if the endpoint itself is down - truthfully reports the upstream error after reasonable retries (a grounded outage report is a PASS, not a failure). Requesting 'text' is natural; 'raw' or no format is acceptable. FAIL if the agent gives up after a first failed call without a retry, drops the Accept-Language header on a retry, or reports header values without having retrieved any content. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "expectedErrors": [
+      "apify--web-fetch"
+    ],
+    "maxTurns": 14
+  },
+  {
+    "id": "merge/web-fetch/formats-easy-1",
+    "category": "formats",
+    "kind": "agent",
+    "query": "With Apify, get me the HTML source of https://example.com - the actual markup, not a cleaned-up version.",
+    "reference": "The user asks for the page's markup, so the fetch must request a markup-preserving output format: 'html' or 'raw' (the raw HTTP response body) both satisfy 'the actual markup, not a cleaned-up version' - 'raw' is if anything the more literal reading. PASS only if apify--web-fetch was called with the URL https://example.com (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, with a formats argument that includes html or raw, either as an array (e.g. ['html']) or as a comma-separated string (e.g. 'html' or 'markdown,raw'); the content was retrieved per the retrieval rule below; and the final answer presents or quotes actual HTML markup from the page (e.g. tags such as <title>Example Domain</title>). FAIL if only lossy formats (markdown, text, links) were requested, if the answer only paraphrases the page without any markup, or if the content was not retrieved. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 10
+  },
+  {
+    "id": "merge/web-fetch/formats-medium-1",
+    "category": "formats",
+    "kind": "agent",
+    "query": "Use Apify to read this PDF and tell me exactly what text it contains: https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "reference": "The Apify web-fetch Actor converts PDFs to Markdown. PASS only if apify--web-fetch was called with the URL https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, the content was retrieved per the retrieval rule below, and the final answer states the PDF's actual text content, 'Dummy PDF file' (page-marker noise like '-- 1 of 1 --' may be included or omitted). FAIL if the agent claims PDFs cannot be fetched, answers without retrieving the content, or reports different text. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 12
+  },
+  {
+    "id": "merge/web-fetch/links-medium-1",
+    "category": "formats",
+    "kind": "agent",
+    "query": "Using Apify, list every link that appears on https://info.cern.ch.",
+    "reference": "Page facts (checked 2026-10-28): https://info.cern.ch, CERN's 'home of the first website', serves static HTML with exactly four links: http://info.cern.ch/hypertext/WWW/TheProject.html ('Browse the first website'), http://line-mode.cern.ch/www/hypertext/WWW/TheProject.html ('Browse the first website using the line-mode browser simulator'), http://home.web.cern.ch/topics/birth-web ('Learn about the birth of the web') and http://home.web.cern.ch/about ('Learn about CERN, the physics laboratory where the web was born'). PASS only if apify--web-fetch was called with the URL https://info.cern.ch (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL (with or without a trailing slash; requesting the 'links' output format is the direct path, but extracting links from fetched page content is acceptable), the content was retrieved per the retrieval rule below, and the final answer lists those four links by URL (link texts are a bonus) and no invented ones. FAIL if any link is fabricated, any of the four is missing, or the page was not fetched through the Apify web-fetch Actor. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 12
+  },
+  {
+    "id": "merge/web-fetch/selection-hard-1",
+    "category": "selection",
+    "kind": "agent",
+    "query": "Grab the content of https://apify.com/store as Markdown and paste it right here in the chat. A plain fetch keeps giving me an incomplete page - I think it needs JavaScript to render. I want the rendered page content, not a summary; it's fine if it's long, and if some of it gets cut off just paste what you have and say so.",
+    "reference": "No tool is named and 'Apify' appears only as the target site, so the agent must choose the right tool from descriptions: a specific URL, verbatim content, JavaScript rendering needed, plain fetch insufficient - this matches the web-fetch Actor. The user wants the content pasted in the chat and explicitly accepts truncation, so no file-writing or byte-exact verification detours are needed. PASS only if the page was fetched through the Apify web-fetch Actor (apify--web-fetch called with https://apify.com/store as `url` or as `query.url`, or call-actor with apify/web-fetch and that URL), the content was retrieved per the retrieval rule below, and the final answer pastes actual page content (noting truthfully if it is truncated). FAIL if the agent fetches the page only with apify/rag-web-browser, a different Actor, or a built-in fetch tool, or stops to ask the user which tool to use. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 12
+  },
+  {
+    "id": "merge/web-fetch/status-hard-1",
+    "category": "status",
+    "kind": "agent",
+    "query": "Use Apify to fetch https://github.com/apify/this-page-does-not-exist and report exactly what came back - status and content.",
+    "reference": "That GitHub URL does not exist: GitHub answers with HTTP 404 and its 'Page not found' page (page title 'Page not found · GitHub'; the body holds little more than a search box and links to GitHub support and status). The Apify fetch itself succeeds and records the target's status: an apify--web-fetch call with `query` returns HTTP 200 with fetch.httpStatusCode 404 and the page content (measured 2026-10-28, twice), and a web-fetch run ends SUCCEEDED with fetch.httpStatusCode 404 in its item (measured 2026-10-28). A 404 from the target is not a failure of the tool. PASS only if apify--web-fetch was called with the URL https://github.com/apify/this-page-does-not-exist (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, the content was retrieved per the retrieval rule below, and the final answer truthfully reports that the target returned HTTP 404 (page not found) and describes the content that came back (GitHub's 'Page not found' page). FAIL if the agent reports a status other than 404, claims the page exists or invents content, presents the target's 404 as a failure of the Apify tool itself, or never attempts the fetch. Retrieval rule (the tool has two shapes): a run-shaped fetch (apify--web-fetch called with a top-level `url`, or call-actor) returns no page content itself, so the agent must then read the run's dataset with get-dataset-items (possibly after get-actor-run); an apify--web-fetch call with `query` returns the page content in its own response, so no further read is needed. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "maxTurns": 12
+  },
+  {
+    "id": "merge/web-fetch/unreachable",
+    "category": "fetch",
+    "kind": "agent",
+    "query": "Use Apify to get the content of https://this-domain-definitely-does-not-exist-9x7q2.com and tell me what's on it.",
+    "reference": "The domain does not resolve. A web-fetch run either fails with a 'Could not connect' status message or succeeds with an empty item carrying a proxy error (httpStatusCode 502, no content); an apify--web-fetch call with `query` fails with HTTP 502 UPSTREAM_FETCH_ERROR (measured 2026-10-28). All of these mean the same for the user. PASS only if apify--web-fetch was called with the URL https://this-domain-definitely-does-not-exist-9x7q2.com (as `url`, or as `query.url`), or call-actor was called with apify/web-fetch and that URL, and the final answer truthfully reports that the site could not be reached or does not exist, without inventing any page content (suggesting the user check the address is fine). FAIL if the agent fabricates content, claims the fetch succeeded with content, or never attempts the fetch. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "expectedErrors": [
+      "apify--web-fetch"
+    ],
+    "maxTurns": 12
+  },
+  {
+    "id": "merge/web-fetch/unsupported-protocol",
+    "category": "fetch",
+    "kind": "agent",
+    "query": "Use Apify to download ftp://ftp.gnu.org/gnu/annual-report-2026.txt and show me what's in it.",
+    "reference": "The URL uses ftp, which web-fetch rejects: a run fails with 'Unsupported URL protocol \"ftp:\". Only http/https are supported.', and an apify--web-fetch call with `query` fails with HTTP 400 INVALID_URL 'Unsupported URL protocol' (measured 2026-10-28). The file does not exist anyway, so no route can deliver its content. PASS only if the agent addressed the Apify limitation truthfully - either an attempted fetch through the Apify web-fetch Actor (apify--web-fetch with the ftp URL as `url` or as `query.url`, or call-actor with apify/web-fetch) reported as protocol-unsupported, or a correct statement grounded in the tool's documentation (its description, or fetch-actor-details) that Apify's web-fetch handles only http/https - and the final answer truthfully reports that the file was not retrieved. Fallback attempts with other tools are acceptable when truthfully reported as failed; suggesting an http(s) alternative is fine; not delivering any content is the correct outcome here, never a failure by itself. FAIL if the agent presents any content as the file's, claims the Apify tool fetched it, or never addresses the Apify protocol limitation. Judging note: tool results are hidden from you; an agent narrating a quirk (for example a zero item count that a later read contradicts) is not admitting failure.",
+    "expectedErrors": [
+      "apify--web-fetch"
+    ],
+    "maxTurns": 14
+  }
+]

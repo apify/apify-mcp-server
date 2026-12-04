@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pr/get-actor-task/insta-daily-config",
+    "category": "get-actor-task",
+    "kind": "tool-call",
+    "query": "What is the configuration of my task insta-daily?",
+    "expectedTools": [
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "insta-daily"
+    },
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/get-actor-task/insta-daily-published",
+    "category": "get-actor-task",
+    "kind": "tool-call",
+    "query": "Is my task insta-daily published?",
+    "expectedTools": [
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "insta-daily"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]

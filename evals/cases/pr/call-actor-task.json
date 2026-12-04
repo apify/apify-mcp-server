@@ -1,0 +1,31 @@
+[
+  {
+    "id": "pr/call-actor-task/not-call-actor",
+    "category": "call-actor-task",
+    "kind": "tool-call",
+    "query": "Use my saved task eval-sum-nightly to run the sum Actor again, with secondNumber set to 5 this time.",
+    "expectedTools": [
+      "call-actor-task"
+    ],
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/call-actor-task/run-by-name",
+    "category": "call-actor-task",
+    "kind": "tool-call",
+    "query": "Run my task eval-sum-nightly",
+    "expectedTools": [
+      "call-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "eval-sum-nightly"
+    },
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  }
+]

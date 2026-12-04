@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pr/get-actor-run-list/recent-runs",
+    "category": "get-actor-run-list",
+    "kind": "tool-call",
+    "query": "List my last 10 Actor runs, most recent first.",
+    "expectedTools": [
+      "get-actor-run-list"
+    ],
+    "tools": [
+      "runs"
+    ]
+  }
+]

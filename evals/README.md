@@ -43,7 +43,7 @@ pnpm run evals:mcp-agent
 
 Run `pnpm run evals:mcp-agent --help` for all options. `--dataset` selects the dataset, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
-`--cases <dir>` runs the cases from the `*.json` files in a directory instead of a dataset; it cannot be combined with `--dataset`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
+`--cases <dir>` runs the cases from the `*.json` files in a directory; without it a run uses `evals/cases/pr`. `--dataset <name>` runs a Langfuse dataset instead and cannot be combined with `--cases`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
 
 ### Two datasets: kind, id scheme, and expectedErrors
 
@@ -471,10 +471,10 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 
 ## CI
 
-CI runs two Langfuse tiers:
+CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
-- `pr`: `mcp-server-evals-pr` tool-call items. It fails below 0.9, based on a 0.93 local floor.
-- `merge`: `mcp-server-evals-merge` agent items. It fails below 0.6, based on a 0.73 local floor; nine of 60 items fail consistently, and three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `pr`: the tool-call cases in `evals/cases/pr`. It fails below 0.9, based on a 0.93 local floor.
+- `merge`: the agent cases in `evals/cases/merge`. It fails below 0.6, based on a 0.73 local floor. In the ten master runs from 2026-12-01 to 2026-12-04, 62 to 65 of the 77 cases passed and five failed every time ([latest run](https://github.com/apify/apify-mcp-server/actions/runs/47425676940)). Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 

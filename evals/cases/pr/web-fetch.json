@@ -1,0 +1,12 @@
+[
+  {
+    "id": "pr/web-fetch/example-com",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Fetch https://example.com and tell me what it says.",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "mcpToolsOnly": true
+  }
+]

@@ -1,0 +1,86 @@
+[
+  {
+    "id": "pr/get-dataset-items/all-web-scraper-results",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Retrieve all results from my web scraper with datasetID abc123",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "abc123"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/first-50-items",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Get the first 50 items from my datasetId abc123",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "abc123"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/instagram-run-data",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Show me the data from my Instagram scraper run with datasetId d23d2",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "d23d2"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/latest-run-output",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Get output from my latest actor with datasetId des32s",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "des32s"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/query-markdown-fields",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Get query and markdown fields from dataset UvsU",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "UvsU"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/retrieve-results",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Retrieve results from dataset abc123",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "abc123"
+    }
+  },
+  {
+    "id": "pr/get-dataset-items/select-title-url-fields",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Retrieve only the title and url fields from dataset UvsU",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "UvsU"
+    }
+  }
+]

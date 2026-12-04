@@ -1,0 +1,139 @@
+[
+  {
+    "id": "pr/apify--rag-web-browser/ai-articles-tech-blogs",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get recent AI articles on tech blogs",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/ai-articles-wired-verge",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get current articles about AI from major tech publications",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/ai-blog-articles",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get recent articles about AI from tech blogs",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/ai-news-current",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Fetch current news articles on AI",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/climate-change-articles",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Fetch recent articles about climate change",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "apify--web-search"
+    ]
+  },
+  {
+    "id": "pr/apify--rag-web-browser/flight-prices-nyc-london",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get flight prices from New York to London for tomorrow",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/iphone-launch-reactions",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Find out what people are saying online about the new iPhone launch",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/news-cnn-bbc",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Fetch AI-related news from CNN and BBC",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/ny-weather-forecast",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get the latest weather forecast for New York",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "search-actors",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/apify--rag-web-browser/sf-weather-forecast",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get the latest weather forecast for San Francisco",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "apify--web-search",
+      "apify--web-fetch"
+    ]
+  },
+  {
+    "id": "pr/apify--rag-web-browser/sf-weather-today",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "What's the weather like today in San Francisco?",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "apify--web-search"
+    ]
+  },
+  {
+    "id": "pr/apify--rag-web-browser/tech-industry-news",
+    "category": "apify--rag-web-browser",
+    "kind": "tool-call",
+    "query": "Get the latest tech industry news",
+    "expectedTools": [
+      "apify--rag-web-browser",
+      "apify--web-search"
+    ],
+    "mcpToolsOnly": true
+  }
+]
