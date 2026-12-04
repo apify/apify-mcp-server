@@ -9,23 +9,14 @@ import {
     HELPER_TOOLS,
     OFFICIAL_ACTORS_WITH_SIDE_EFFECTS,
     OFFICIAL_APIFY_USERNAMES,
-    RAG_WEB_BROWSER,
-    RAG_WEB_BROWSER_ADDITIONAL_DESC,
-    RAG_WEB_BROWSER_WEB_FETCH_HINT,
-    WEB_FETCH,
-    WEB_FETCH_ADDITIONAL_DESC,
 } from '../../const.js';
 import { ActorLoadError } from '../../errors.js';
 import { getActorMCPServerPath, getActorMCPServerURL } from '../../mcp/actors.js';
 import { connectMCPClient } from '../../mcp/client.js';
 import { getMCPServerTools } from '../../mcp/proxy.js';
-import type { PaymentProvider } from '../../payments/types.js';
 import {
     type ActorDefinitionWithInfo,
     type ActorInfo,
-    type ActorStore,
-    type ActorTool,
-    type ApifyToken,
     type ToolDescriptionContext,
     type ToolEntry,
     type ToolInputSchema,
@@ -34,19 +25,33 @@ import {
     TOOL_TYPE,
 } from '../../types.js';
 import { getActorDefinitionCached } from '../../utils/actor.js';
-import { ajv } from '../../utils/ajv.js';
-import { stripQuoteWrappers } from '../../utils/generic.js';
+import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
+import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { logHttpError } from '../../utils/logging.js';
-import { buildActorInputSchema, fixedAjvCompile } from '../actor_input_schema.js';
-import { actorNameToToolName, isActorBlockedUnderPaymentProvider, resolveActorToolMode } from '../actor_tool_naming.js';
-import { buildEnrichedDirectActorOutputSchema, actorRunOutputSchema } from '../structured_output_schemas.js';
+import { buildActorInputSchema, compileUntrustedSchema } from '../actor_input_schema.js';
+import {
+    actorNameToToolName,
+    getActorToolModeFromInterfaces,
+    resolveActorInterfaces,
+    resolveActorTenancy,
+    resolveActorToolMode,
+} from '../actor_tool_naming.js';
+import {
+    buildEnrichedDirectActorOutputSchema,
+    actorRunOutputSchema,
+    serverActorRequestOutputSchema,
+} from '../structured_output_schemas.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from './actor_run_response.js';
+import { buildDirectActorContract, getActorToolPolicy } from './actor_tool_contract.js';
+import {
+    buildServerActorToolSchemas,
+    executeSendServerActorRequest,
+    redactServerActorRequestArgs,
+    SERVER_REQUEST_TRANSPORT_NOTE,
+} from './send_server_actor_request.js';
+import { buildServerActorToolDescription, formatTenancyBilling } from './server_interface_details.js';
 
-/**
- * MCP-only opt-in injected next to the Actor's own input fields. Same contract as `call-actor`'s
- * `waitSecs`: default 30, max 45. If the Actor's own input schema happens to declare `waitSecs`,
- * this property overrides it — the field is reserved for the MCP server's wait control.
- */
+// MCP reserves `waitSecs` for run wait control, even if the Actor declares the same field.
 const WAIT_SECS_INPUT_PROPERTY = {
     type: 'integer',
     minimum: 0,
@@ -59,45 +64,8 @@ const WAIT_SECS_INPUT_PROPERTY = {
 } as const;
 
 /**
- * For each direct actor tool with a known historical item schema, replaces the generic
- * `actorRunOutputSchema` with a per-tool variant that declares
- * `storages.datasets.default.itemsSchema` — letting an LLM plan field projection from
- * `tools/list` alone, before any call.
- *
- * Uses `Promise.allSettled` so a single store failure doesn't block other tools. Individual
- * misses (null / empty properties / thrown errors) leave the tool on the generic schema.
- */
-export async function enrichActorToolOutputSchemas(tools: ToolEntry[], actorStore: ActorStore): Promise<void> {
-    const enrichPromises = tools
-        .filter((tool): tool is ActorTool => tool.type === TOOL_TYPE.ACTOR)
-        .map(async (tool) => {
-            try {
-                const itemProperties = await actorStore.getActorOutputSchema(tool.actorFullName);
-                if (itemProperties && Object.keys(itemProperties).length > 0) {
-                    // eslint-disable-next-line no-param-reassign
-                    tool.outputSchema = buildEnrichedDirectActorOutputSchema(itemProperties);
-                    // Stash the raw properties so the executor can mirror them into
-                    // `structuredContent.storages.datasets.default.itemsSchema` at runtime.
-                    // eslint-disable-next-line no-param-reassign
-                    tool.datasetItemsSchema = itemProperties;
-                }
-            } catch (error) {
-                log.debug('Failed to enrich output schema for Actor', {
-                    actorName: tool.actorFullName,
-                    errMessage: error instanceof Error ? error.message : String(error),
-                });
-            }
-        });
-
-    await Promise.allSettled(enrichPromises);
-}
-
-/**
- * Clients such as Claude run read-only tools without asking each time (see apify/apify-mcp-server#973).
- * An Actor counts as read-only only when Apify maintains it and nothing lets it act outside its run
- * storages: limited permissions keep it out of the user's other Apify data, and it has no secret input
- * (credentials for other services), writable storage input (writes to the user's existing storages),
- * MCP connector input (writes to connected apps) or code input.
+ * Clients such as Claude can skip confirmation for read-only tools (apify/apify-mcp-server#973).
+ * Reserve the hint for Apify-maintained Actors whose writes are confined to their run storages.
  */
 function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     if (!OFFICIAL_APIFY_USERNAMES.has(actor.username)) return false;
@@ -116,27 +84,11 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     );
 }
 
-/**
- * Fetches input schemas for normal (non-MCP-server) Actors by ID or full name and compiles them
- * into MCP tools, using AJV to validate the input schemas. Tool name can't contain /, so it is
- * replaced with _.
- *
- * The input schema processing workflow:
- * 1. Properties are marked as required using markInputPropertiesAsRequired() to add "REQUIRED" prefix to descriptions
- * 2. Nested properties are built by analyzing editor type (proxy, requestListSources) using buildNestedProperties()
- * 3. Properties are filtered using filterSchemaProperties()
- * 4. Properties are shortened using shortenProperties()
- * 5. Prefill/default values are added to descriptions as examples using addExampleValuesToDescriptions()
- *
- * @param {ActorInfo[]} actorsInfo - An array of ActorInfo objects with webServerMcpPath, definition, and Actor.
- * @param options - Optional settings: mcpSessionId for telemetry correlation, actorStore for per-Actor itemsSchema enrichment.
- * @returns {Promise<ToolEntry[]>} - A promise that resolves to an array of MCP tools.
- */
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
-    options?: { mcpSessionId?: string; actorStore?: ActorStore },
+    options?: { mcpSessionId?: string; isDirectTool?: boolean },
 ): Promise<ToolEntry[]> {
-    const { mcpSessionId, actorStore } = options ?? {};
+    const { mcpSessionId, isDirectTool = true } = options ?? {};
     const tools: ToolEntry[] = [];
 
     for (const actorInfo of actorsInfo) {
@@ -145,28 +97,24 @@ export async function getNormalActorsAsTools(
         if (!definition) continue;
 
         const { actorFullName, description: actorDescription } = definition;
-        const isReadOnly = isReadOnlyActor(actorInfo);
-        const isRag = actorFullName === RAG_WEB_BROWSER;
-        const isWebFetch = actorFullName === WEB_FETCH;
-        const { inputSchema } = buildActorInputSchema(definition.actorFullName, definition.input, isRag);
+        const contract = isDirectTool
+            ? buildDirectActorContract(actorFullName, definition.input)
+            : { input: definition.input, description: '' };
+        const isReadOnly = isReadOnlyActor({ ...actorInfo, definition: { ...definition, input: contract.input } });
+        const { inputSchema } = buildActorInputSchema(definition.actorFullName, contract.input);
 
-        // Inject the MCP-only `waitSecs` opt-in before AJV compile so the LLM can cap the wait.
         const inputSchemaWithWaitSecs = inputSchema as { properties?: Record<string, unknown> };
         inputSchemaWithWaitSecs.properties = {
             ...(inputSchemaWithWaitSecs.properties ?? {}),
             waitSecs: WAIT_SECS_INPUT_PROPERTY,
         };
 
-        // Names call-actor only when the session actually has it.
+        // Capturing `contract` would retain a per-call input schema for the life of the session.
+        const contractDescription = contract.description;
         const buildDescription = ({ hasTool }: ToolDescriptionContext): string => {
             let description = `This tool calls the Actor "${actorFullName}" and retrieves its output results.
 ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_CALL}" if user requests this specific Actor.\n` : ''}Actor description: ${actorDescription}`;
-            if (isRag) {
-                description += `\n\n${RAG_WEB_BROWSER_ADDITIONAL_DESC}`;
-                if (hasTool(actorNameToToolName(WEB_FETCH))) description += `\n${RAG_WEB_BROWSER_WEB_FETCH_HINT}`;
-            } else if (isWebFetch) {
-                description += `\n\n${WEB_FETCH_ADDITIONAL_DESC}`;
-            }
+            if (contractDescription) description += `\n\n${contractDescription}`;
             return description;
         };
 
@@ -175,14 +123,14 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             ACTOR_MAX_MEMORY_MBYTES,
         );
 
-        let ajvValidate;
+        let compiled;
         try {
-            // Unknown properties are silently stripped by AJV's removeAdditional option.
-            // Dynamic Actor input fields are part of the Actor's own inputSchema, so they
-            // are declared properties and won't be stripped.
-            ajvValidate = fixedAjvCompile(ajv, inputSchema);
+            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
+                actorName: definition.actorFullName,
+                mcpSessionId,
+            });
         } catch (e) {
-            // SchemaTooLargeError logs as a soft fail; a genuine AJV compile error stays an error.
+            // `logHttpError` logs `SchemaTooLargeError` as a soft fail.
             logHttpError(e, 'Failed to compile schema', {
                 actorName: definition.actorFullName,
                 mcpSessionId,
@@ -198,11 +146,13 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             actorFullName: definition.actorFullName,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
-            inputSchema: inputSchema as ToolInputSchema,
-            // Canonical RunResponse shape — same as call-actor and get-actor-run.
-            outputSchema: actorRunOutputSchema,
-            ajvValidate,
-            paymentRequired: true,
+            // Sessions share the cached schema object.
+            inputSchema: compiled.schema,
+            outputSchema:
+                isDirectTool && definition.datasetItemProperties
+                    ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
+                    : actorRunOutputSchema,
+            ajvValidate: compiled.validate,
             memoryMbytes,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
@@ -211,32 +161,84 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                 destructiveHint: !isReadOnly,
                 openWorldHint: true,
             },
-            // Allow long-running tasks for Actor tools, make it optional for now
             execution: {
                 taskSupport: 'optional',
             },
         });
     }
 
-    if (actorStore) {
-        await enrichActorToolOutputSchemas(tools, actorStore);
-    }
+    return tools;
+}
 
+/** Builds a `send-server-actor-request` tool bound to each Actor. */
+export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
+    const tools: ToolEntry[] = [];
+    for (const actorInfo of actorsInfo) {
+        const { definition, actor } = actorInfo;
+        const toolInfo = definition.webServerToolInfo;
+        // `getActorsAsTools` reports missing tool info as a load failure.
+        if (!toolInfo) continue;
+        const { actorFullName, description } = definition;
+        const isReadOnly = isReadOnlyActor(actorInfo);
+        const costNotice = formatTenancyBilling({
+            tenancy: resolveActorTenancy(actor),
+            idleTimeoutSecs: actor.actorStandby?.idleTimeoutSecs,
+        });
+        const policy = getActorToolPolicy(actorFullName)?.serverTool;
+        const schemas = buildServerActorToolSchemas(toolInfo);
+        for (const [name, text] of Object.entries(policy?.inputDescriptions ?? {})) {
+            const property = schemas.inputSchema.properties?.[name] as { description?: string } | undefined;
+            if (property) property.description = text;
+        }
+        const buildDescription = (context: ToolDescriptionContext): string => {
+            const { hasTool } = context;
+            const about =
+                policy?.buildDescription?.(context) ??
+                `This tool sends one HTTP request to the server interface of the Actor "${actorFullName}" and returns the response.\nActor description: ${description}`;
+            const preferThisTool = hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST)
+                ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_SERVER_REQUEST}" if user requests this specific Actor.`
+                : undefined;
+            const head = [about, '', costNotice, SERVER_REQUEST_TRANSPORT_NOTE, preferThisTool, '', 'Operations:', '']
+                .filter((line) => line !== undefined)
+                .join('\n');
+            return buildServerActorToolDescription(head, toolInfo, hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS));
+        };
+        tools.push({
+            type: TOOL_TYPE.ACTOR_SERVER,
+            name: actorNameToToolName(actorFullName),
+            title: actorFullName,
+            actorId: definition.id,
+            actorFullName,
+            description: buildDescription(ALL_TOOLS_PRESENT),
+            buildDescription,
+            ...schemas,
+            outputSchema: serverActorRequestOutputSchema,
+            icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
+            annotations: {
+                title: actorFullName,
+                readOnlyHint: isReadOnly,
+                destructiveHint: !isReadOnly,
+                openWorldHint: true,
+            },
+            redactArgs: redactServerActorRequestArgs,
+            call: async (toolArgs) =>
+                executeSendServerActorRequest({ ...toolArgs, args: { ...toolArgs.args, actor: actorFullName } }),
+        });
+    }
     return tools;
 }
 
 export async function getMCPServersAsTools(
     actorsInfo: ActorInfo[],
-    apifyToken: ApifyToken,
+    apifyClient: Pick<ApifyClient, 'token' | 'requestOrigin'>,
     mcpSessionId?: string,
 ): Promise<ToolEntry[]> {
-    // Payment-provider request with no Apify token: standby Actors aren't supported here, so
-    // MCP servers — which are always standby Actors — are skipped since they'd fail anyway.
-    if (apifyToken === null || apifyToken === undefined) {
+    const { token, requestOrigin } = apifyClient;
+    // Connecting to an Actor's Standby MCP server requires an Apify token.
+    if (token === null || token === undefined) {
         return [];
     }
 
-    // Process all actors in parallel
     const actorToolPromises = actorsInfo.map(async (actorInfo) => {
         const actorId = actorInfo.definition.id;
         if (!actorInfo.webServerMcpPath) {
@@ -250,12 +252,8 @@ export async function getMCPServersAsTools(
 
         let client: Client | null = null;
         try {
-            // getActorMCPServerURL rejects a webServerMcpPath that escapes the Actor's standby origin.
-            // Resolve it inside the try so one Actor's bad path skips only that Actor, not the whole batch.
-            const mcpServerUrl = await getActorMCPServerURL(
-                actorInfo.definition.id, // Real ID of the Actor
-                actorInfo.webServerMcpPath,
-            );
+            // Resolve inside the try so an invalid MCP path cannot fail the whole batch.
+            const mcpServerUrl = await getActorMCPServerURL(actorInfo.actor, actorInfo.webServerMcpPath);
             log.debug('Retrieved MCP server URL for Actor', {
                 actorFullName: actorInfo.definition.actorFullName,
                 actorId,
@@ -263,9 +261,9 @@ export async function getMCPServersAsTools(
                 mcpSessionId,
             });
 
-            client = await connectMCPClient(mcpServerUrl, apifyToken, mcpSessionId);
+            client = await connectMCPClient(mcpServerUrl, { token, requestOrigin }, mcpSessionId);
             if (!client) {
-                // Skip this Actor, connectMCPClient will log the error
+                // `connectMCPClient` logs the failure.
                 return [];
             }
             return await getMCPServerTools(actorId, client, mcpServerUrl, actorInfo.definition.actorFullName);
@@ -281,89 +279,48 @@ export async function getMCPServersAsTools(
         }
     });
 
-    // Wait for all actors to be processed in parallel
     const actorToolsArrays = await Promise.all(actorToolPromises);
     return actorToolsArrays.flat();
 }
 
-/**
- * Fixes an Actor name input from LLM and logs at INFO when the input differed from the fixed version.
- * Single entry point for fix+log — avoids duplicating the pattern at every call site.
- */
-export function fixActorNameInputAndLog(actorName: string, extra?: Record<string, unknown>): string {
-    const fixed = fixActorNameInput(actorName);
-    if (fixed !== actorName) {
-        log.info('Actor name input required normalization before lookup (quotes, spacing, or slash padding)', {
-            actorNameInput: actorName,
-            actorNameFixed: fixed,
-            ...extra,
-        });
-    }
-    return fixed;
-}
+export const EMPTY_ACTOR_NAME_MESSAGE =
+    '"actor" must not be empty. Give the Actor ID or its name in the "username/name" form.';
 
-/**
- * Fixes Actor name strings (`username/name`) before cache + Apify API lookup.
- *
- * LLMs often wrap values in markdown quotes or smart quotes and insert spaces around `/`.
- * The Apify API treats those as distinct strings → avoidable 404 SOFT_FAIL. This only trims
- * and strips common wrappers / spacing noise; valid names pass through unchanged.
- */
-export function fixActorNameInput(actorName: string): string {
-    const s = stripQuoteWrappers(actorName).replace(/\s*\/\s*/g, '/');
-    return s.replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Result type for {@link getActorsAsTools}: every requested name produces
- * either a successful load (contributing to `tools` — a single Actor can fan
- * out into multiple tools for MCP-server Actors) or an `ActorLoadError`
- * describing why the load failed.
- *
- * Bulk callers (`getActors`, server load-helpers) typically only read
- * `tools`. The single-Actor caller (`call-actor`) reads `errors[0]` to surface
- * the precise reason back to the agent.
- */
 export type ActorsAsToolsResult = {
     tools: ToolEntry[];
     errors: ActorLoadError[];
 };
 
-/**
- * Loads Actor metadata + builds MCP tool entries for the requested Actor
- * names. Returns both successful tools and `ActorLoadError` entries so
- * callers can surface precise reasons when needed (a single-Actor flow like
- * `call-actor`) or just ignore failures (bulk session-boot flows that build
- * the initial tool surface).
- *
- * When `paymentProvider` is set, standby and MCP-server Actors are reported
- * as `STANDBY_PAYMENT_NOT_SUPPORTED` errors instead of contributing tools.
- * External payment providers (x402, Skyfire) cannot pay for standby Actor
- * runs — the call-time guard in `call_actor.ts` rejects any such
- * tool call. Filtering at list time keeps the advertised tool surface
- * honest so agents never discover a tool that can only fail later.
- */
+/** Returns tools from successful loads and errors that `call-actor` can surface for a single Actor. */
 export async function getActorsAsTools(
     actorIdsOrNames: string[],
     apifyClient: ApifyClient,
     options?: {
         mcpSessionId?: string;
-        actorStore?: ActorStore;
-        paymentProvider?: PaymentProvider;
+        isDirectTool?: boolean;
     },
 ): Promise<ActorsAsToolsResult> {
-    const { mcpSessionId, actorStore, paymentProvider } = options ?? {};
+    const { mcpSessionId, isDirectTool = true } = options ?? {};
     log.debug('Fetching Actors as tools', {
-        actorNames: actorIdsOrNames,
+        actorCount: actorIdsOrNames.length,
         mcpSessionId,
-        paymentProviderId: paymentProvider?.id,
     });
 
     const errors: ActorLoadError[] = [];
 
     const actorsInfo: (ActorInfo | null)[] = await Promise.all(
         actorIdsOrNames.map(async (actorIdOrName) => {
-            const actorName = fixActorNameInputAndLog(actorIdOrName, { mcpSessionId });
+            const actorName = fixActorNameInput(actorIdOrName);
+            // Invalid names can contain pasted credentials. Keep them out of lookups and logs.
+            if (!isValidResourceId(actorName)) {
+                log.softFail('Actor name is not valid', {
+                    mcpSessionId,
+                    statusCode: 400,
+                    failureCategory: 'INVALID_INPUT',
+                });
+                errors.push(ActorLoadError.notFound(actorIdOrName));
+                return null;
+            }
 
             let actorDefinitionWithInfo: ActorDefinitionWithInfo | null;
             try {
@@ -371,7 +328,6 @@ export async function getActorsAsTools(
             } catch (error) {
                 logHttpError(error, 'Failed to fetch Actor definition', {
                     actorName,
-                    ...(actorName !== actorIdOrName && { actorNameInput: actorIdOrName }),
                     mcpSessionId,
                 });
                 errors.push(ActorLoadError.loadFailed(actorIdOrName));
@@ -381,7 +337,6 @@ export async function getActorsAsTools(
             if (!actorDefinitionWithInfo) {
                 log.softFail('Actor not found or definition is not available', {
                     actorName,
-                    ...(actorName !== actorIdOrName && { actorNameInput: actorIdOrName }),
                     mcpSessionId,
                     statusCode: 404,
                     failureCategory: 'INVALID_INPUT',
@@ -401,21 +356,17 @@ export async function getActorsAsTools(
     const clonedActors = structuredClone(actorsInfo);
     const nonNullActors = clonedActors.filter((actorInfo): actorInfo is ActorInfo => Boolean(actorInfo));
 
-    // Split MCP-server vs normal Actors. Under `paymentProvider`, standby/MCP-server
-    // Actors are reported as STANDBY_PAYMENT_NOT_SUPPORTED errors instead of contributing
-    // tools — the platform API hard-rejects standby runs under third-party providers.
+    const serverActorsInfo: ActorInfo[] = [];
     const actorMCPServersInfo: ActorInfo[] = [];
     const normalActorsInfo: ActorInfo[] = [];
     for (const actorInfo of nonNullActors) {
-        if (paymentProvider && isActorBlockedUnderPaymentProvider(actorInfo.actor)) {
-            errors.push(ActorLoadError.standbyPaymentNotSupported(actorInfo.definition.actorFullName));
-            continue;
-        }
-
-        const toolMode = resolveActorToolMode(actorInfo);
-        if (toolMode === ACTOR_TOOL_MODE.STANDBY_WITHOUT_MCP) {
-            const error = ActorLoadError.standbyWithoutMcpNotSupported(actorInfo.definition.actorFullName);
-            log.softFail('Skipping standby Actor with no MCP server and an empty input schema', {
+        // `call-actor` starts runs, so only an Actor's own tool takes the server interface.
+        const toolMode = isDirectTool
+            ? resolveActorToolMode(actorInfo)
+            : getActorToolModeFromInterfaces(resolveActorInterfaces(actorInfo));
+        if (toolMode === ACTOR_TOOL_MODE.SERVER_ACTOR_WITHOUT_MCP) {
+            const error = ActorLoadError.serverActorWithoutMcpNotSupported(actorInfo.definition.actorFullName);
+            log.softFail('Skipping server Actor with no MCP server and an empty input schema', {
                 actorName: actorInfo.definition.actorFullName,
                 mcpSessionId,
                 actorLoadErrorKind: error.kind,
@@ -424,14 +375,26 @@ export async function getActorsAsTools(
             errors.push(error);
             continue;
         }
-        if (toolMode === ACTOR_TOOL_MODE.MCP) actorMCPServersInfo.push(actorInfo);
+        if (toolMode === ACTOR_TOOL_MODE.SERVER && !actorInfo.definition.webServerToolInfo) {
+            // A definition built before `webServerToolInfo` existed has a server interface and no tool to serve.
+            const error = ActorLoadError.loadFailed(actorInfo.definition.actorFullName);
+            log.warning('Skipping Server Actor whose definition has no tool info', {
+                actorName: actorInfo.definition.actorFullName,
+                mcpSessionId,
+                actorLoadErrorKind: error.kind,
+            });
+            errors.push(error);
+            continue;
+        }
+        if (toolMode === ACTOR_TOOL_MODE.SERVER) serverActorsInfo.push(actorInfo);
+        else if (toolMode === ACTOR_TOOL_MODE.MCP) actorMCPServersInfo.push(actorInfo);
         else normalActorsInfo.push(actorInfo);
     }
 
     const [normalTools, mcpServerTools] = await Promise.all([
-        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, actorStore }),
-        getMCPServersAsTools(actorMCPServersInfo, apifyClient.token, mcpSessionId),
+        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool }),
+        getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 
-    return { tools: [...normalTools, ...mcpServerTools], errors };
+    return { tools: [...normalTools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools], errors };
 }

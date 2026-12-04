@@ -1,15 +1,13 @@
-import type { ValidateFunction } from 'ajv';
-import type Ajv from 'ajv';
+import { createHash } from 'node:crypto';
 
-import {
-    ACTOR_ENUM_MAX_LENGTH,
-    ACTOR_MAX_DESCRIPTION_LENGTH,
-    RAG_WEB_BROWSER_WHITELISTED_FIELDS,
-    WEB_FETCH,
-    WEB_FETCH_URL_SCHEME_NOTE,
-} from '../const.js';
+import type { ValidateFunction } from 'ajv';
+
+import log from '@apify/log';
+
+import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js';
 import { SchemaTooLargeError } from '../errors.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
+import { createAjv, fixZodSchemaRequired } from '../utils/ajv.js';
 import {
     addGlobsProperties,
     addKeyValueProperties,
@@ -18,6 +16,7 @@ import {
     addRequestListSourcesProperties,
     addResourcePickerProperties as addArrayResourcePickerProperties,
 } from '../utils/apify_properties.js';
+import { LruCache } from '../utils/lru.js';
 import { getToolSchemaID } from './actor_tool_naming.js';
 
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
@@ -28,28 +27,110 @@ type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 // is intentionally uncapped.
 export const MAX_UNTRUSTED_SCHEMA_BYTES = 262_144;
 
-// source https://github.com/ajv-validator/ajv/issues/1413#issuecomment-867064234
-export function fixedAjvCompile(ajvInstance: Ajv, schema: object): ValidateFunction<unknown> {
-    // Skip AJV codegen (synchronous, would freeze the event loop) on an oversized untrusted schema.
-    // Throws SchemaTooLargeError, which callers log as a soft fail (not a server error).
-    if (Buffer.byteLength(JSON.stringify(schema)) > MAX_UNTRUSTED_SCHEMA_BYTES) {
+// Ajv compile time does not follow schema size, so a schema over any of these limits is served without
+// local validation; the platform or the proxied MCP server validates the input.
+export const MAX_VALIDATED_SCHEMA_BYTES = 65_536;
+export const MAX_VALIDATED_SCHEMA_OBJECTS = 300;
+export const MAX_VALIDATED_SCHEMA_DEPTH = 32;
+
+// Only a definition is compiled once. Ajv compiles any other `$ref` target again inside the schema around
+// it, and compiles a target once per spelling of its ref; `%` and `~` escapes spell one name many ways.
+const DEFINITION_REF_PATTERN = /^#\/(?:definitions|\$defs)\/[^/%~]+$/;
+
+type ExceededCompileLimit = 'bytes' | 'nested-objects' | 'depth' | '$ref' | '$id';
+type CompiledSchema = {
+    validate: ValidateFunction<unknown>;
+    schema: object;
+    exceededLimit: ExceededCompileLimit | null;
+};
+
+const UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE = 1000;
+const untrustedValidatorCache = new LruCache<CompiledSchema>(UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE);
+
+// Ajv does not compile what these keywords hold, so example data does not count toward the limits.
+const DATA_KEYWORDS = new Set(['default', 'prefill', 'examples', 'enum', 'const']);
+// These keywords hold schemas by name: a key inside them is a name, not a keyword.
+const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties', 'definitions', '$defs', 'dependencies']);
+
+/** Returns the limit that makes the schema too costly to compile, or null when Ajv may compile it. */
+function findExceededCompileLimit(schema: object, serializedBytes: number): ExceededCompileLimit | null {
+    if (serializedBytes > MAX_VALIDATED_SCHEMA_BYTES) return 'bytes';
+
+    // The root is not a nested object.
+    let nestedObjectCount = -1;
+    const pending: [node: unknown, depth: number, isSchemaMap: boolean][] = [[schema, 0, false]];
+    for (let entry = pending.pop(); entry; entry = pending.pop()) {
+        const [node, depth, isSchemaMap] = entry;
+        if (typeof node !== 'object' || node === null) continue;
+        if (depth > MAX_VALIDATED_SCHEMA_DEPTH) return 'depth';
+        if (Array.isArray(node)) {
+            // A boolean in `anyOf`, `oneOf`, `allOf` or `items` is a schema, and costs like an object there.
+            nestedObjectCount += node.filter((item) => typeof item === 'boolean').length;
+            pending.push(...node.map((child): [unknown, number, boolean] => [child, depth + 1, false]));
+        } else if (isSchemaMap) {
+            nestedObjectCount++;
+            pending.push(...Object.values(node).map((child): [unknown, number, boolean] => [child, depth + 1, false]));
+        } else {
+            const { $ref, $id, dependencies } = node as Record<string, unknown>;
+            if (typeof $ref === 'string' && !DEFINITION_REF_PATTERN.test($ref)) return '$ref';
+            // A nested `$id` can give a schema that is not a definition the name of one.
+            if (depth > 0 && typeof $id === 'string') return '$id';
+            nestedObjectCount++;
+            // Ajv's code for a list of dependency names grows faster than the list.
+            for (const names of Object.values(dependencies ?? {})) {
+                if (Array.isArray(names)) nestedObjectCount += names.length;
+            }
+            for (const [keyword, child] of Object.entries(node)) {
+                if (!DATA_KEYWORDS.has(keyword)) pending.push([child, depth + 1, SCHEMA_MAP_KEYWORDS.has(keyword)]);
+            }
+        }
+        if (nestedObjectCount > MAX_VALIDATED_SCHEMA_OBJECTS) return 'nested-objects';
+    }
+    return null;
+}
+
+/**
+ * Compiles an Actor or proxied-MCP input schema, one validator per schema content.
+ * Returns the schema to serve: a copy without Ajv's root `$async`, which is what the validator is compiled from.
+ * A schema that is costly to compile gets a validator that accepts every input and leaves it unchanged.
+ *
+ * Create a fresh Ajv instance per compilation to avoid unbounded memory growth.
+ * Ajv internally caches every compiled schema in a Map that is never evicted.
+ */
+export function compileUntrustedSchema<T extends object>(
+    schema: T,
+    logContext: Record<string, unknown> = {},
+): { validate: ValidateFunction<unknown>; schema: T } {
+    // Validators are called synchronously, so the schema is compiled without Ajv's root `$async`.
+    // Below the root Ajv ignores the keyword or fails the compile.
+    const syncSchema = { ...schema };
+    delete (syncSchema as { $async?: unknown }).$async;
+
+    const serialized = JSON.stringify(syncSchema);
+    const serializedBytes = Buffer.byteLength(serialized);
+    // Ajv codegen is synchronous; an oversized untrusted schema would freeze the event loop.
+    if (serializedBytes > MAX_UNTRUSTED_SCHEMA_BYTES) {
         throw new SchemaTooLargeError(MAX_UNTRUSTED_SCHEMA_BYTES);
     }
-    const validate = ajvInstance.compile(schema);
-    ajvInstance.removeSchema(schema);
 
-    // Force reset values that aren't reset with removeSchema
-    /* eslint-disable no-underscore-dangle */
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    (ajvInstance.scope as any)._values.schema!.delete(schema);
-    (ajvInstance.scope as any)._values.validate!.delete(validate);
-    const schemaIdx = (ajvInstance.scope as any)._scope.schema.indexOf(schema);
-    const validateIdx = (ajvInstance.scope as any)._scope.validate.indexOf(validate);
-    if (schemaIdx !== -1) (ajvInstance.scope as any)._scope.schema.splice(schemaIdx, 1);
-    if (validateIdx !== -1) (ajvInstance.scope as any)._scope.validate.splice(validateIdx, 1);
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-    /* eslint-enable no-underscore-dangle */
-    return validate;
+    const cacheKey = createHash('sha256').update(serialized).digest('base64');
+    let compiled = untrustedValidatorCache.get(cacheKey);
+    if (!compiled) {
+        const exceededLimit = findExceededCompileLimit(syncSchema, serializedBytes);
+        // An inlined `$ref` is compiled again at every place that refers to it.
+        const ajv = createAjv({ inlineRefs: false });
+        compiled = { validate: ajv.compile(exceededLimit ? {} : syncSchema), schema: syncSchema, exceededLimit };
+        untrustedValidatorCache.set(cacheKey, compiled);
+    }
+    if (compiled.exceededLimit) {
+        log.info('Skipped input validation, schema is costly to compile', {
+            ...logContext,
+            exceededLimit: compiled.exceededLimit,
+            schemaBytes: serializedBytes,
+        });
+    }
+    // A hit holds a schema with the same content as `syncSchema`, so it is still a T.
+    return compiled as CompiledSchema & { schema: T };
 }
 
 /**
@@ -164,7 +245,7 @@ export function markInputPropertiesAsRequired(input: ActorInputSchema): Record<s
 /**
  * Builds the final Actor input schema for MCP tool usage.
  */
-export function buildActorInputSchema(actorFullName: string, input: ActorInputSchema | undefined, isRag: boolean) {
+export function buildActorInputSchema(actorFullName: string, input: ActorInputSchema | undefined) {
     if (!input) {
         return {
             inputSchema: {
@@ -176,8 +257,8 @@ export function buildActorInputSchema(actorFullName: string, input: ActorInputSc
         };
     }
 
-    // Work on a shallow cloned structure (deep clone only if needed later)
-    const working = structuredClone(input);
+    // A required property with a default is optional: the platform fills it in (see apify/apify-mcp-server#1513).
+    const working = fixZodSchemaRequired(structuredClone(input)) as ActorInputSchema;
 
     if (working && typeof working === 'object' && 'properties' in working && working.properties) {
         working.properties = transformActorInputSchemaProperties(working);
@@ -200,44 +281,8 @@ export function buildActorInputSchema(actorFullName: string, input: ActorInputSc
         delete (working as { $schema?: string }).$schema;
     }
 
-    let finalSchema = working;
-    if (isRag) {
-        finalSchema = pruneSchemaPropertiesByWhitelist(finalSchema, RAG_WEB_BROWSER_WHITELISTED_FIELDS);
-    }
-
-    if (actorFullName === WEB_FETCH && finalSchema.properties.url) {
-        finalSchema.properties.url.description += ` ${WEB_FETCH_URL_SCHEME_NOTE}`;
-    }
-
-    finalSchema.$id = getToolSchemaID(actorFullName);
-    return { inputSchema: finalSchema };
-}
-
-/**
- * Returns a shallow-cloned input schema that keeps only whitelisted properties
- * and filters the required array accordingly. All other top-level fields are preserved.
- * If properties are missing, the original input is returned unchanged.
- *
- * This is used specifically for apify/rag-web-browser where we want to expose
- * only a subset of input properties to the MCP tool without redefining the schema.
- */
-export function pruneSchemaPropertiesByWhitelist(
-    input: ActorInputSchema,
-    whitelist: Iterable<string>,
-): ActorInputSchema {
-    if (!input || !input.properties || typeof input.properties !== 'object' || !whitelist) return input;
-
-    const allowed = new Set<string>(Array.from(whitelist));
-    const newProps: Record<string, SchemaProperties> = {};
-    for (const key of Object.keys(input.properties)) {
-        if (allowed.has(key)) newProps[key] = input.properties[key];
-    }
-
-    const cloned: ActorInputSchema = { ...input, properties: newProps };
-    if (Array.isArray(input.required)) {
-        cloned.required = input.required.filter((k) => allowed.has(k));
-    }
-    return cloned;
+    working.$id = getToolSchemaID(actorFullName);
+    return { inputSchema: working };
 }
 
 /**

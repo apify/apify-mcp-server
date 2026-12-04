@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
 import { WIDGET_URIS } from '../../src/resources/widgets.js';
-import { ACTOR_CALLABILITY_CAVEAT } from '../../src/tools/actor_tool_naming.js';
+import { getActorCallabilityCaveat } from '../../src/tools/actor_tool_naming.js';
 import { searchActorsWidget } from '../../src/tools/widgets/search_actors_widget.js';
 import type { HelperTool } from '../../src/types.js';
 import type { formatActorToStructuredCard } from '../../src/utils/actor_card.js';
@@ -74,6 +74,7 @@ describe('search-actors-widget response', () => {
         const { text } = content[0];
         expect(text).toContain('An interactive widget has been rendered');
         expect(text).toContain('do NOT print or summarize the Actor list');
+        expect(JSON.stringify(content)).not.toContain(MOCK_STORE_ACTOR.name);
 
         expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
         expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
@@ -112,6 +113,27 @@ describe('search-actors-widget response', () => {
         expect(structuredContent.widgetActors).toEqual([]);
         expect(content).toHaveLength(1);
         expect(content[0].text).toBe(NO_ACTORS_FOUND_TEXT);
+        expect(_meta).toBeUndefined();
+    });
+
+    it('describes an empty page at a later offset without saying the results ended', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([]);
+
+        const result = await (searchActorsWidget as HelperTool).call(
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 1 }, mockApifyClient(), {
+                loadedToolNames: [],
+            }),
+        );
+
+        const { structuredContent, content, _meta } = result as {
+            structuredContent: Record<string, unknown>;
+            content: { type: string; text: string }[];
+            _meta?: unknown;
+        };
+        expect(structuredContent).toEqual({ actors: [], query: SEARCH_KEYWORDS, count: 0, widgetActors: [] });
+        expect(content).toEqual([
+            { type: 'text', text: `No Actors returned at offset 1 for the search query "${SEARCH_KEYWORDS}".` },
+        ]);
         expect(_meta).toBeUndefined();
     });
 
@@ -169,7 +191,7 @@ describe('search-actors-widget response', () => {
         // Schema-level: strict shape (no extra properties allowed).
         const schema = tool.inputSchema as { additionalProperties?: boolean; properties?: Record<string, unknown> };
         expect(schema.additionalProperties).toBe(false);
-        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['keywords', 'limit', 'offset']);
+        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['keywords', 'limit', 'offset', 'useCase']);
 
         // Runtime: AJV is configured with `removeAdditional: true`, so stray keys are silently
         // stripped from the input object in place — the widget contract can't be overridden.
@@ -190,7 +212,7 @@ describe('search-actors-widget response', () => {
 describe('search-actors-widget buildDescription()', () => {
     const renderDescription = (...present: string[]) => searchActorsWidget.buildDescription!(only(...present));
     const FIND_SCHEMA_CALL = 'then fetch its schema and call it';
-    const countCaveats = (description: string) => description.split(ACTOR_CALLABILITY_CAVEAT).length - 1;
+    const countCaveats = (description: string) => description.split(getActorCallabilityCaveat()).length - 1;
 
     it('drops the run-implying hint and states the run limitation once when no tool can run an Actor', () => {
         for (const tools of [
@@ -211,5 +233,13 @@ describe('search-actors-widget buildDescription()', () => {
         );
         expect(description).toContain(FIND_SCHEMA_CALL);
         expect(countCaveats(description)).toBe(0);
+    });
+
+    it('passes the use case to the Store search', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
+        await (searchActorsWidget as HelperTool).call(
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS, useCase: 'compare prices' }, mockApifyClient()),
+        );
+        expect(searchAgentSafeActors).toHaveBeenCalledWith(expect.objectContaining({ useCase: 'compare prices' }));
     });
 });

@@ -50,9 +50,9 @@ describe('get-key-value-store', () => {
         expect(structuredContent.summary).toBe("Key-value store 'my-store'.");
         expect(structuredContent.nextStep).toContain(HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET);
         expect(structuredContent.nextStep).toContain('keyValueStoreId=kv-1');
-        // content[0] is the data-only JSON dump (no narrative); content[1] is the narrative.
-        const { summary, nextStep, ...data } = structuredContent;
-        expect(JSON.parse(content[0].text)).toEqual(data);
+        // content[0] mirrors structuredContent as JSON; content[1] is the narrative.
+        const { summary, nextStep } = structuredContent;
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect(content[1].text).toBe(`${summary}\n${nextStep}`);
     });
 
@@ -80,7 +80,7 @@ describe('get-key-value-store', () => {
 
         expectSchemaConformingStructuredContent(result, keyValueStoreOutputSchema);
         expect(data).toEqual(metadata);
-        expect(JSON.parse(content[0].text)).toEqual(metadata);
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect(JSON.stringify(result)).not.toContain('urlSigningSecretKey');
         expect(JSON.stringify(result)).not.toContain('mock-signing-secret');
     });
@@ -113,6 +113,7 @@ describe('get-key-value-store', () => {
         expectSoftFailInvalidInput(result);
         expect(structuredContent).toBeUndefined();
         expect(content[0].text).toContain("Key-value store 'missing' not found");
+        expect(content[0].text).toContain('a name (resolved against your own key-value stores)');
     });
 
     it('rejects empty keyValueStoreId via ajv validation', () => {
@@ -135,5 +136,32 @@ describe('get-key-value-store', () => {
         expect(content[2].text).toBe(
             `Apify Console: https://console.apify.com/storage/key-value-stores/kv-1\n${VERBATIM_LINKS_NUDGE}`,
         );
+    });
+
+    // Regression: #1296 — nextStep named a sibling tool the session was not served.
+    it('falls back without naming get-key-value-store-keys when it is not loaded', async () => {
+        const result = (await (getKeyValueStore as HelperTool).call(
+            stubToolCallContext({ keyValueStoreId: 'kv-1' }, stubApifyClient(MOCK_STORE), {
+                loadedToolNames: [HELPER_TOOLS.KEY_VALUE_STORE_GET],
+            }),
+        )) as TextToolResult & { structuredContent: Record<string, unknown> };
+
+        expect(result.structuredContent.nextStep).toBe('No follow-up step.');
+        expect(JSON.stringify([result.content, result.structuredContent])).not.toContain(
+            HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET,
+        );
+        expectSchemaConformingStructuredContent(result, keyValueStoreOutputSchema);
+    });
+});
+
+describe('get-key-value-store with a bare store name', () => {
+    it("reads the name as one of the caller's own stores", async () => {
+        const kvStoreSpy = vi.fn().mockReturnValue({ get: async () => MOCK_STORE });
+
+        await (getKeyValueStore as HelperTool).call(
+            stubToolCallContext({ keyValueStoreId: 'eval-ai-store' }, mockApifyClient({ keyValueStore: kvStoreSpy })),
+        );
+
+        expect(kvStoreSpy).toHaveBeenCalledWith('~eval-ai-store');
     });
 });

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { HELPER_TOOLS } from '../../src/const.js';
+import { logToolCallAndTelemetry } from '../../src/mcp/tool_call_telemetry.js';
 import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../../src/telemetry.js';
-import type { ToolCallTelemetryProperties } from '../../src/types.js';
+import type {
+    FailureCategory,
+    ReportedProblemTelemetryProperties,
+    ToolCallTelemetryProperties,
+} from '../../src/types.js';
 
 // Mock the Segment Analytics client
 const mockTrack = vi.fn();
@@ -15,6 +21,41 @@ vi.mock('@segment/analytics-node', () => ({
         };
     }),
 }));
+
+function mockToolCallProperties(overrides: Partial<ToolCallTelemetryProperties> = {}): ToolCallTelemetryProperties {
+    return {
+        app: 'mcp',
+        app_version: '0.5.6',
+        mcp_client_name: 'test-client',
+        mcp_client_version: '1.0.0',
+        mcp_protocol_version: '2024-11-05',
+        mcp_client_capabilities: {},
+        mcp_session_id: 'session-123',
+        transport_type: 'stdio',
+        mcp_url_client: 'cursor',
+        tool_name: 'call-actor',
+        tool_status: 'SOFT_FAIL',
+        tool_exec_time_ms: 100,
+        ...overrides,
+    };
+}
+
+function mockReportedProblemProperties(
+    overrides: Partial<ReportedProblemTelemetryProperties> = {},
+): ReportedProblemTelemetryProperties {
+    return {
+        app: 'mcp',
+        app_version: '0.5.6',
+        mcp_client_name: 'test-client',
+        mcp_client_version: '1.0.0',
+        mcp_protocol_version: '2024-11-05',
+        mcp_session_id: 'session-123',
+        transport_type: 'stdio',
+        mcp_url_client: 'cursor',
+        message: 'stuck on call-actor',
+        ...overrides,
+    };
+}
 
 describe('telemetry', () => {
     beforeEach(() => {
@@ -142,6 +183,41 @@ describe('telemetry', () => {
     });
 });
 
+describe('access tokens are masked in telemetry', () => {
+    const API_TOKEN = `apify_api_${'a1B2'.repeat(9)}`;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    // A bare token has the shape of an Actor name, so it passes every name check on the way here.
+    it('masks a token in any property of the tool call event', () => {
+        const properties = mockToolCallProperties({
+            actor_name: API_TOKEN,
+            failure_detail: `Request with token ${API_TOKEN} failed`,
+        });
+
+        trackToolCall('test-user-123', 'DEV', properties);
+
+        expect(mockTrack.mock.calls[0][0].properties).toEqual({
+            ...properties,
+            actor_name: 'apify_api_***',
+            failure_detail: 'Request with token apify_api_*** failed',
+        });
+    });
+
+    it('masks a token in the reported problem event', () => {
+        const properties = mockReportedProblemProperties({ message: `My token ${API_TOKEN} does not work` });
+
+        trackReportedProblem('test-user-123', 'DEV', properties);
+
+        expect(mockTrack.mock.calls[0][0].properties).toEqual({
+            ...properties,
+            message: 'My token apify_api_*** does not work',
+        });
+    });
+});
+
 describe('buildReportedProblemProperties', () => {
     const context = {
         app: 'mcp',
@@ -247,5 +323,51 @@ describe('trackReportedProblem', () => {
         expect(callArgs.anonymousId).toBe('session-123');
         expect(callArgs).not.toHaveProperty('userId');
         expect(callArgs.event).toBe('MCP Reported Problem');
+    });
+});
+
+describe('usage limit hit event', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    function logFailedCall(failureCategory: FailureCategory) {
+        logToolCallAndTelemetry({
+            toolName: HELPER_TOOLS.ACTOR_CALL,
+            mcpSessionId: 'session-123',
+            toolStatus: 'SOFT_FAIL',
+            startTime: Date.now(),
+            telemetryData: mockToolCallProperties(),
+            userId: 'test-user-123',
+            callDiagnostics: { failure_category: failureCategory, actor_name: 'apify/instagram-scraper' },
+            telemetryEnv: 'DEV',
+        });
+    }
+
+    it('is sent with the session context and the blocked tool only, for a call the usage limit blocked', () => {
+        logFailedCall('USAGE_LIMIT');
+
+        expect(mockTrack).toHaveBeenCalledWith({
+            userId: 'test-user-123',
+            event: 'MCP Usage Limit Hit',
+            properties: {
+                app: 'mcp',
+                app_version: '0.5.6',
+                mcp_client_name: 'test-client',
+                mcp_client_version: '1.0.0',
+                mcp_protocol_version: '2024-11-05',
+                mcp_session_id: 'session-123',
+                transport_type: 'stdio',
+                mcp_url_client: 'cursor',
+                tool_name: HELPER_TOOLS.ACTOR_CALL,
+                actor_name: 'apify/instagram-scraper',
+            },
+        });
+    });
+
+    it('is not sent for another failure', () => {
+        logFailedCall('AUTH');
+
+        expect(mockTrack).not.toHaveBeenCalledWith(expect.objectContaining({ event: 'MCP Usage Limit Hit' }));
     });
 });

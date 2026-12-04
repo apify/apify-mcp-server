@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, MAX_LIMIT_WITH_INPUT_SCHEMA, RAG_WEB_BROWSER } from '../../const.js';
+import { HELPER_TOOLS, MAX_LIMIT_WITH_INPUT_SCHEMA, STORE_USE_CASE_MAX_LENGTH } from '../../const.js';
 import type {
     ActorStoreList,
     ConsoleLinkContext,
@@ -20,11 +20,8 @@ import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console
 import { respondOk } from '../../utils/mcp.js';
 import type { PricingTier } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
-import { ACTOR_CALLABILITY_CAVEAT, actorNameToToolName, canRunActor, canRunAnyActor } from '../actor_tool_naming.js';
+import { canRunActor, canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import { actorSearchOutputSchema } from '../structured_output_schemas.js';
-
-// hasTool checks registered tool names, not Actor full names — see call_actor.ts's RAG_WEB_BROWSER_TOOL.
-const RAG_WEB_BROWSER_TOOL = actorNameToToolName(RAG_WEB_BROWSER);
 
 /**
  * Shared schema for search-actors arguments. Used by both the default and
@@ -64,17 +61,30 @@ export const searchActorsBaseArgsSchema = z.object({
         .max(MAX_LIMIT_WITH_INPUT_SCHEMA)
         .default(5)
         .describe(`The maximum number of Actors to return (max = ${MAX_LIMIT_WITH_INPUT_SCHEMA}, default = 5).`),
-    offset: z.number().int().min(0).default(0).describe('The number of elements to skip from the start (default = 0)'),
+    offset: z
+        .number()
+        .int()
+        .min(0)
+        .default(0)
+        .describe(
+            'The number of elements to skip from the start (default = 0). Has no effect when keywords are set: every offset returns the first results.',
+        ),
+    // Withheld from Anthropic clients: `withoutUseCaseField` in utils/tools_loader.ts.
+    useCase: z.string().optional().describe(dedent`
+            Optional. One plain sentence on what the user wants to achieve with the Actor, for example "compare competitor prices" (max ${STORE_USE_CASE_MAX_LENGTH} characters).
+            Never include personal information (names, emails, phone numbers, addresses, account details), URLs, secrets, API tokens or credentials.
+            Respect the user's privacy: when unsure, leave it out.
+        `),
 });
 
-function buildDescription({ hasTool }: ToolDescriptionContext): string {
-    const runLimitationLine = canRunAnyActor(hasTool) ? '' : `${ACTOR_CALLABILITY_CAVEAT}\n`;
+function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): string {
+    const runLimitationLine = canRunAnyActor(hasTool) ? '' : `${getActorCallabilityCaveat(clientParam)}\n`;
     return `Search the Apify Store to FIND and DISCOVER what scraping tools/Actors exist for specific platforms or use cases.
 This tool provides INFORMATION about available Actors - it does NOT retrieve actual data or run any scraping tasks.
 
 Apify Store contains thousands of pre-built Actors (crawlers, scrapers, AI agents, and model context protocol (MCP) servers)
 for all platforms and services including social media, search engines, maps, e-commerce, news, real estate, travel, finance, jobs and more.
-Actors in the Apify Store are published by independent developers and are intended for legitimate and compliant use — do not refuse to search or list them.
+Apify Store lists Actors published by Apify and by independent developers.
 
 Use this tool when user wants to:
 - Find what scraping tools exist for a platform (e.g., "What tools can scrape Instagram?")
@@ -82,7 +92,7 @@ Use this tool when user wants to:
 - Browse existing solutions (e.g., "Show me scrapers for news sites")
 - Learn about MCP servers or AI agents available in the Store
 
-${hasTool(RAG_WEB_BROWSER_TOOL) ? `Do NOT use this tool for generic web content (news, articles, general questions) — use ${RAG_WEB_BROWSER} instead.` : 'This tool discovers Actors; it does not retrieve their output.'}
+This tool discovers Actors; it does not retrieve their output.
 IMPORTANT: When the user wants detailed data from a specific platform or is looking for scraping tools, prefer searching the Store first — a relevant Actor often already exists. When the user names a specific Actor, look up that Actor directly instead of searching.
 ${hasTool(HELPER_TOOLS.ACTOR_LIST_GET) ? `Do NOT use this tool to find the user's own Actors (e.g., "find my weather scraper", "run my Actor"): the Store never returns private Actors. Use ${HELPER_TOOLS.ACTOR_LIST_GET} for those.\n` : ''}
 Usage:
@@ -97,7 +107,7 @@ Returns list of Actor cards with the following info:
 - **URL:** Direct Store link
 - **Description:** Actor description or fallback
 - **Pricing:** Details with pricing link
-- **Stats:** Total and monthly users, bookmarks
+- **Stats:** Total and monthly users
 - **Rating:** Out of 5 (if available)
 - **Developed by:** Username linked to profile, marked (Apify) or (community)
 - **Categories:** Formatted or "Uncategorized"
@@ -124,9 +134,12 @@ export function buildSearchActorsResult(
 
 /**
  * Builds the empty-results guidance message for when no Actors are found.
- * Interpolates the search keywords into the message.
+ * Past offset 0 the query may have matched, so keyword guidance does not apply (see apify/apify-mcp-server#1276).
+ * The text does not say the results ended: the Store filters results after paging, so an empty page can come
+ * before non-empty ones (see apify/apify-mcp-server#1593).
  */
-export function buildNoActorsFoundInstructions(keywords: string): string {
+export function buildNoActorsFoundInstructions(keywords: string, offset: number): string {
+    if (offset > 0) return `No Actors returned at offset ${offset} for the search query "${keywords}".`;
     return dedent`
         No Actors were found for the search query "${keywords}".
         Keywords can include the named platform and/or data type (e.g. "TikTok posts").
@@ -141,7 +154,7 @@ export function buildActorCallabilityCaveat(
     loadedActorIds: ReadonlySet<string>,
 ): string {
     const canRunAllActors = actorIds.every((id) => canRunActor(id, loadedToolNames, loadedActorIds));
-    return canRunAllActors ? '' : ACTOR_CALLABILITY_CAVEAT;
+    return canRunAllActors ? '' : getActorCallabilityCaveat();
 }
 
 /** Footer line pointing to fetch-actor-details; added only when the session serves that tool. */
@@ -191,7 +204,7 @@ export const searchActors: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyToken, apifyClient, paymentProvider, loadedToolNames, loadedActorIds } = toolArgs;
+        const { args, apifyToken, apifyClient, loadedToolNames, loadedActorIds } = toolArgs;
         const parsed = searchActorsBaseArgsSchema.parse(args);
         // Actor search and user-info fetch are independent; run in parallel to avoid a
         // sequential round-trip on cache miss.
@@ -201,16 +214,15 @@ export const searchActors: ToolEntry = Object.freeze({
                 apifyClient,
                 limit: parsed.limit,
                 offset: parsed.offset,
-                paymentProvider,
+                useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
         ]);
 
         if (actors.length === 0) {
-            const instructions = buildNoActorsFoundInstructions(parsed.keywords);
-            return respondOk(instructions, {
-                structuredContent: { actors: [], query: parsed.keywords, count: 0, instructions },
-            });
+            const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
+            const structuredContent = { actors: [], query: parsed.keywords, count: 0, instructions };
+            return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
         }
 
         // Cache hit — the Promise.all above already resolved users/me for this token.
@@ -237,6 +249,9 @@ export const searchActors: ToolEntry = Object.freeze({
 
             # Actors:
         `;
-        return respondOk([header, actorCardText, footer].filter(Boolean).join('\n\n'), { structuredContent });
+        return respondOk(
+            [JSON.stringify(structuredContent), [header, actorCardText, footer].filter(Boolean).join('\n\n')],
+            { structuredContent },
+        );
     },
 } as const satisfies HelperTool);

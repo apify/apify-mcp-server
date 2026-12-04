@@ -33,7 +33,7 @@ Two exceptions: **documentation fixes** (typos, broken links, wrong commands) go
 AI tools are welcome — we use them, and this repo ships [`AGENTS.md`](./AGENTS.md) for them. These rules are about accountability, and they don't replace the issue-first process above.
 
 - **Reviewers talk to you, not your agent.** Answer review comments in your own words.
-- **Disclose AI assistance.** In the issue or PR description, name the tool and what it did. Do not add a model as a co-author.
+- **Disclose AI assistance.** In the issue or PR description, name the tool and what it did.
 - **Show it works.** Include a test, an `mcpc` transcript, a screenshot, or an Actor run. Green CI alone is not enough.
 - **Do not post automated AI review comments** on your PR or other people's.
 - **Verify issues yourself.** Don't file a bug an agent "found" without reproducing it, and never file a speculative security report.
@@ -79,11 +79,18 @@ chore: Update dependencies
 
 ## Pull Request Descriptions
 
-Your PR description should extend your commit message:
-- Explain **what**, **why**, and **how**.
-- Mention potential risks.
-- Provide instructions for reviewers.
-- Link related issues or resources.
+Write for a reviewer who has the diff open: lead with what changes for the user, not with the code. Use the [template](./.github/pull_request_template.md).
+- **Opener** (required): 1–3 sentences on what changes for the user or agent, and why, with the issue link (`Closes #123`). Write it yourself, or rewrite the agent's draft. Add one line for a decision that needs the reviewer's judgement or a part you're unsure about.
+- **Context the diff does not show**: when the change depends on behavior outside the diff (a dependency's side effect, a caller in another file), explain it right after the opener, in this order: what happens today, naming the function; why it matters (who hits it and what they see, or the number you measured); what the change does; what stays the same.
+- **Before / after**: a real tool call with its result text, or a screenshot.
+- **Breaking / unchanged**: state breaking contracts and any impact on apify-mcp-server-internal. Mention unchanged behavior only if a reviewer might reasonably assume it changed.
+- **Proof** (required): one line stating what you tested and the observed result. A focused regression test counts; use `mcpc` when tool behavior warrants it. Put long output in the collapsed block.
+
+Every PR links an issue (see [Before you write code](#before-you-write-code)). A PR without one is a documentation fix or, in exceptional cases, a maintainer change labelled `adhoc` whose opener states the problem.
+
+Omit any section that doesn't apply. Don't list files, narrate commits or describe the review history. Put long agent-written detail in the collapsed `<details>` block; delete it if unused.
+
+For a security fix, keep the measurements and the reproduction in the private issue. The PR description, commit messages and code comments say what the code does and link the issue.
 
 ---
 
@@ -112,6 +119,7 @@ Use comments to guide reviewers:
 *   **Minimal parameters**: functions should only accept what they actually use.
 *   **Reuse utilities**: prefer existing helpers instead of re-implementing logic.
 *   **Consistency reinforcement**: rely on the shared ESLint config (`@apify/eslint-config`) and EditorConfig settings to enforce standards automatically.
+*   **Tool text, annotations and surface**: follow [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md) for anything the model receives — descriptions, instructions, result text, errors, annotations, the tool set.
 
 ### Standards
 *   **Avoid `else`:** Return early to reduce indentation and keep logic flat.
@@ -143,7 +151,7 @@ Use comments to guide reviewers:
         * `Context` — ambient state passed through a call chain (e.g., `ToolTelemetryContext`).
         * `Config` — static configuration shape (e.g., `WidgetConfig`).
         * Do not use `Type` or `Kind` suffixes.
-    * **Collections:** Name arrays as plurals (e.g., `actorTools`, `PRICING_TIERS`). Suffix Sets with `_SET` or use a descriptive plural (e.g., `CATEGORY_NAME_SET`, `SKYFIRE_ENABLED_TOOLS`). Name Maps and Records descriptively (e.g., `WIDGET_REGISTRY`, `LOG_LEVEL_MAP`).
+    * **Collections:** Name arrays as plurals (e.g., `actorTools`, `PRICING_TIERS`). Suffix Sets with `_SET` or use a descriptive plural (e.g., `CATEGORY_NAME_SET`). Name Maps and Records descriptively (e.g., `WIDGET_REGISTRY`, `LOG_LEVEL_MAP`).
     * **Units:** Suffix with the unit of measure (e.g., `externalCostUsd`, `intervalMillis`).
     * **Date/Time:** Suffix with `At` (e.g., `updateStartedAt`, `paidAt`).
     * **Zod Validators:** Suffix with `Validator`.
@@ -194,10 +202,11 @@ Use comments to guide reviewers:
         3. **If you can't write a clear comment, the code is probably the problem.** A comment you struggle to phrase is a signal to simplify the code.
         4. **Dispel confusion, don't cause it.** A comment that contradicts the code (wrong `@param`, stale example, inverted assertion) is worse than none — keep comments in sync with the code they describe.
         5. **Explain unidiomatic code.** When code is deliberately unusual (a cast the compiler forces, a workaround for an upstream quirk), say why. This is the comment that earns its place.
-        6. **Link the source of copied/adapted code.** Paste a URL to the original.
-        7. **Link external references where they help.** API endpoints, spec sections, algorithms — link the exact page (e.g. the matching `docs.apify.com/api/v2/...` slug), not a generic one.
-        8. **Comment bug fixes.** When a line exists to fix a bug or work around a defect, note it and link the issue (`// see apify/apify-mcp-server#637`).
-        9. **Mark incomplete work.** Use `TODO`/`FIXME` with concrete context and an issue link where one exists (e.g. `TODO(#675): ...`) — not a vague `// TODO: fix this`.
+        6. **Give the setup the reason depends on.** When the reason lies in other code (a dependency's side effect, a caller elsewhere), say what that code does, then why it is a problem here, then what this code does about it. One idea per sentence. Example: `ACCEPT_ANY_RESULT` in `src/mcp/client.ts`.
+        7. **Link the source of copied/adapted code.** Paste a URL to the original.
+        8. **Link external references where they help.** API endpoints, spec sections, algorithms — link the exact page (e.g. the matching `docs.apify.com/api/v2/...` slug), not a generic one.
+        9. **Comment bug fixes.** When a line exists to fix a bug or work around a defect, note it and link the issue (`// see apify/apify-mcp-server#637`).
+        10. **Mark incomplete work.** Use `TODO`/`FIXME` with concrete context and an issue link where one exists (e.g. `TODO(#675): ...`) — not a vague `// TODO: fix this`.
     * **No commented-out code.** Delete it; git history is the archive. Don't repeat the same comment across many lines — state it once (file- or block-level) or make the code self-explanatory.
 
 *   **Parameters**
@@ -351,12 +360,8 @@ Use comments to guide reviewers:
 - ✅ ALWAYS use `theme.*` tokens (colors, spacing)
 - ❌ NEVER hardcode: `#hex`, `rgb()`, `Npx` values, font sizes
 - ✅ Import from `@apify/ui-library` only
-- ✅ Check `mcp__storybook__*` and `mcp__figma__*` availability before UI work
-- ✅ Call `mcp__storybook__get-ui-building-instructions` first
 - ✅ Read 1-3 similar components for patterns (max 3 files)
 - ✅ Verify zero hardcoded values before submitting
-
-**Figma Integration**: Call `mcp__figma__get_design_context` when working from designs.
 
 ---
 
@@ -378,6 +383,7 @@ For local development setup, scripts, and manual testing, see [DEVELOPMENT.md](.
 
 ## Testing
 
+- Unit test rules are in the [unit testing guide](./tests/UNIT_TESTING_GUIDE.md); [tests/AGENTS.md](./tests/AGENTS.md) says which test layer to use.
 - Write tests for new features and bug fixes.
 - Ensure all tests pass before submitting a PR.
 - Aim for good test coverage, especially for critical paths.

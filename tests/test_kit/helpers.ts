@@ -24,10 +24,11 @@ import type { CaseCtx, SuiteClient, Transport } from './types.js';
 // Live fixtures from apify/mcp-server-test-actor (see DEVELOPMENT.md).
 export const ACTOR_NORMAL_MODE = 'apify/normal-mode-test-actor';
 export const ACTOR_EXAMPLE_MCP_SERVER = 'apify/example-mcp-server';
+export const ACTOR_SERVER_ACTOR_TEST = 'apify/server-actor-test';
 
 const STDIO_TRANSPORT: Transport = 'stdio';
 
-export const RETIRED_SELECTORS = ['add-actor', 'experimental', 'preview', 'get-actor-log'] as const;
+export const RETIRED_SELECTORS = ['add-actor', 'experimental', 'preview', 'get-actor-log', 'source'] as const;
 export const AUTO_INJECTED_TOOL_NAMES = AUTO_INJECTED_TOOLS.map((t) => t.name);
 export const DEFAULT_ACTOR_NAMES = defaults.actors.map((actor) => actorNameToToolName(actor));
 
@@ -82,6 +83,11 @@ export function skipUnlessStatefulEra(ctx: CaseCtx): boolean {
 /** Skip on stdio and `2025-11-25`. Mirror of {@link skipUnlessStatefulEra}. */
 export function skipOnStatefulEra(ctx: CaseCtx): boolean {
     return !skipUnlessStatefulEra(ctx);
+}
+
+/** Skip on a local Apify platform, for a case whose Actor needs Apify Proxy groups it lacks or is not provisioned there. */
+export function skipOnLocalPlatform(ctx: CaseCtx): boolean {
+    return ctx.isLocalPlatform === true;
 }
 
 export function getToolNames(tools: { tools: { name: string }[] }): string[] {

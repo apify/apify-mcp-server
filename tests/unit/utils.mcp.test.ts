@@ -1,14 +1,17 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { ApifyApiError } from 'apify-client';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../../src/const.js';
 import type { HelperTool } from '../../src/types.js';
+import { ACTOR_RUN_LIMIT_MESSAGE } from '../../src/utils/apify_errors.js';
 import { wrapJsonText } from '../../src/utils/encode_text.js';
 import {
     computeToolResponseBytes,
     getHttpErrorHint,
     getToolCallErrorUserText,
+    hashSessionId,
     injectMcpSessionId,
     respondAborted,
     respondErrorNoTelemetry,
@@ -20,6 +23,13 @@ import {
     type ToolResponse,
 } from '../../src/utils/mcp.js';
 import { textOf } from './helpers/tool_context.js';
+
+describe('session reference in telemetry', () => {
+    it('is the first 12 hex chars of the sha256 of the session ID, as the hosted server logs it', () => {
+        // `printf %s <id> | sha256sum | cut -c1-12`; apify-mcp-server-internal logs the same value.
+        expect(hashSessionId('2eb04213-1ac4-4f9f-885a-fb26eccde798')).toBe('878cc3a272d6');
+    });
+});
 
 describe('injectMcpSessionId()', () => {
     it('returns a new params object with _meta.mcpSessionId when params is undefined', () => {
@@ -104,13 +114,6 @@ describe('respondErrorNoTelemetry()', () => {
         expect(result).toEqual({ content: [{ type: 'text', text: 'failed' }], isError: true });
         expect('toolTelemetry' in result).toBe(false);
     });
-
-    it('carries structuredContent when provided, still no telemetry', () => {
-        const result = respondErrorNoTelemetry(['{"x":1}', 'note'], { structuredContent: { x: 1 } });
-        expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ x: 1 });
-        expect('toolTelemetry' in result).toBe(false);
-    });
 });
 
 describe('respondUserError()', () => {
@@ -165,6 +168,15 @@ describe('respondServerError()', () => {
         expect(result.isError).toBe(true);
         expect(result.content).toEqual([{ type: 'text', text: 'server broke' }]);
         expect(result.toolTelemetry).toMatchObject({
+            toolStatus: TOOL_STATUS.FAILED,
+            failureCategory: FAILURE_CATEGORY.INTERNAL_ERROR,
+        });
+    });
+
+    // A malformed upstream MCP response also throws a Zod error; that is a server failure, not bad arguments.
+    it('derives FAILED + INTERNAL_ERROR for a Zod error from an upstream response', () => {
+        const { error } = z.object({ tools: z.array(z.object({ name: z.string() })) }).safeParse({ tools: [{}] });
+        expect(respondServerError('x', { error }).toolTelemetry).toMatchObject({
             toolStatus: TOOL_STATUS.FAILED,
             failureCategory: FAILURE_CATEGORY.INTERNAL_ERROR,
         });
@@ -236,12 +248,14 @@ describe('getHttpErrorHint()', () => {
     });
 
     it('returns the rate-limit hint for 429', () => {
-        expect(getHttpErrorHint(429)).toContain('Rate limit exceeded');
+        expect(getHttpErrorHint(429)).toBe('The Apify API rate limit was reached.');
     });
 
     it('returns the server-error hint for 5xx', () => {
         for (const status of [500, 503, 599]) {
-            expect(getHttpErrorHint(status)).toContain('server failed');
+            expect(getHttpErrorHint(status)).toBe(
+                'The Apify API failed to process the request; this is usually temporary.',
+            );
         }
     });
 
@@ -255,9 +269,23 @@ describe('getToolCallErrorUserText()', () => {
     it('returns the concurrent-run-limit hint when a direct Actor tool hits the limit', () => {
         const error = Object.assign(new Error('Cannot start new Actor runs.'), { type: 'cannot-start-actor-runs' });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
-        expect(text).toContain('account limit for concurrent Actor runs');
-        expect(text).toContain('console.apify.com/billing/subscription');
-        expect(text).not.toContain('Verify the tool name');
+        expect(text).toContain(ACTOR_RUN_LIMIT_MESSAGE);
+    });
+
+    it('passes a usage-limit block through without the 403 hint', () => {
+        const message =
+            "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+        const error = new ApifyApiError(
+            { data: { error: { type: 'platform-feature-disabled', message } }, status: 403 } as never,
+            1,
+        );
+        const accessHint = getHttpErrorHint(403);
+        expect(accessHint).toBeDefined();
+
+        const text = getToolCallErrorUserText('apify/instagram-scraper', error);
+
+        expect(text).toContain(message);
+        expect(text).not.toContain(accessHint);
     });
 
     it('sources the 401 hint from getHttpErrorHint', () => {
@@ -270,15 +298,40 @@ describe('getToolCallErrorUserText()', () => {
     it('replaces the input hint with the rate-limit hint for 429', () => {
         const error = Object.assign(new Error('Too Many Requests'), { statusCode: 429 });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
-        expect(text).toContain('Rate limit exceeded');
+        expect(text).toContain('rate limit was reached');
         expect(text).not.toContain('Verify the tool name');
     });
 
     it('replaces the input hint with the server-error hint for 5xx', () => {
         const error = Object.assign(new Error('Service Unavailable'), { statusCode: 503 });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
-        expect(text).toContain('server failed');
+        expect(text).toContain('failed to process the request');
         expect(text).not.toContain('Verify the tool name');
+    });
+
+    it.each([
+        [400, 'Input is not valid'],
+        [404, 'Actor run was not found'],
+    ])('ends an HTTP %i error with the API message and no generic hint', (statusCode, message) => {
+        const error = Object.assign(new Error(message), { statusCode });
+        const text = getToolCallErrorUserText('get-actor-run', error);
+        expect(text).toBe(`Error calling tool "get-actor-run": ${message}.`);
+    });
+
+    it.each([
+        [401, 'Authentication failed, check APIFY_TOKEN is set and valid.'],
+        [403, 'The resource may be private or your token may lack access.'],
+        [429, 'The Apify API rate limit was reached.'],
+        [500, 'The Apify API failed to process the request; this is usually temporary.'],
+    ])('keeps the HTTP %i hint', (statusCode, hint) => {
+        const error = Object.assign(new Error('Request failed'), { statusCode });
+        const text = getToolCallErrorUserText('get-actor-run', error);
+        expect(text).toBe(`Error calling tool "get-actor-run": Request failed. ${hint}`);
+    });
+
+    it('keeps the generic hint for an error without an HTTP status', () => {
+        const text = getToolCallErrorUserText('get-actor-run', new Error('boom'));
+        expect(text).toBe('Error calling tool "get-actor-run": boom. Verify the tool name and input parameters.');
     });
 
     it('names the API error type so the model can report the exact failure', () => {

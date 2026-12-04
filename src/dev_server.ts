@@ -32,11 +32,11 @@ import log from '@apify/log';
 import { parseBooleanOrNull } from '@apify/utilities';
 
 import { ApifyClient } from './apify_client.js';
+import { MAX_REQUEST_BODY_BYTES } from './const.js';
 import { buildMcpClientContext } from './mcp/client_context.js';
 import { ActorsMcpServer } from './mcp/server.js';
 import { createStatelessServer } from './mcp/stateless_server.js';
-import type { PaymentProvider } from './payments/index.js';
-import { resolvePaymentProvider } from './payments/index.js';
+import { maskAccessKeyTokensInLogs } from './utils/access_key_token_mask.js';
 import { sanitizeMezmoMessage, toPlainError } from './utils/logging.js';
 import { injectMcpSessionId } from './utils/mcp.js';
 import { getRequestOriginForClient } from './utils/mcp_clients.js';
@@ -51,6 +51,8 @@ import { parseServerMode } from './utils/server_mode.js';
 // Default telemetry to the DEV Segment source so local tool calls never land in PROD
 // analytics. Still overridable by an explicit TELEMETRY_ENV (e.g. PROD) in the env.
 process.env.TELEMETRY_ENV ??= 'DEV';
+
+maskAccessKeyTokensInLogs();
 
 /**
  * Mirrors `apify-mcp-server-internal`'s `extractApiTokenFromRequest`: the `Authorization: Bearer`
@@ -81,7 +83,7 @@ function buildJsonRpcError(code: number, message: string) {
 /** The 401 body both eras send for a missing token, JSON-RPC-shaped like production's. */
 const UNAUTHORIZED_RESPONSE_BODY = buildJsonRpcError(
     -32001,
-    'Unauthorized: Apify API token is missing. Pass it as `Authorization: Bearer <token>`, or set `?payment=<provider>` to use a third-party payment provider.',
+    'Unauthorized: Apify API token is missing. Pass it as `Authorization: Bearer <token>`.',
 );
 
 /**
@@ -89,19 +91,12 @@ const UNAUTHORIZED_RESPONSE_BODY = buildJsonRpcError(
  * `bearerAuthChallengeResponse` answers with an OAuth error body, not the JSON-RPC body production sends.
  */
 const UNAUTHORIZED_CHALLENGE =
-    'Bearer error="invalid_token", error_description="Apify API token missing. Create one at https://console.apify.com/settings/integrations"';
+    'Bearer error="invalid_token", error_description="Apify API token missing. Create one at https://console.apify.com/settings/integrations (it is shown only once)"';
 
 /**
  * Returns the resolved token for a request, or sends a 401 response.
- * In payment mode, no token is required — returns `{ apifyToken: undefined }`.
  */
-function resolveRequestAuth(
-    req: Request,
-    res: Response,
-    paymentProvider: PaymentProvider | undefined,
-): { apifyToken: string | undefined } | null {
-    if (paymentProvider) return { apifyToken: undefined };
-
+function resolveRequestAuth(req: Request, res: Response): { apifyToken: string } | null {
     const apifyToken = extractApiTokenFromRequest(req);
     if (apifyToken) return { apifyToken };
 
@@ -111,7 +106,7 @@ function resolveRequestAuth(
 }
 
 /** Server settings both eras read from URL params, falling back to env vars like production does. */
-async function parseUrlParams(req: Request) {
+function parseUrlParams(req: Request) {
     const urlParams = new URL(req.url, `http://${req.headers.host}`).searchParams;
     const uiParam = urlParams.get('ui');
     return {
@@ -120,8 +115,7 @@ async function parseUrlParams(req: Request) {
             parseBooleanOrNull(process.env.TELEMETRY_ENABLED) ??
             true,
         serverMode: uiParam !== null ? parseServerMode(uiParam) : parseServerMode(process.env.UI_MODE),
-        paymentProvider: await resolvePaymentProvider(urlParams.get('payment')),
-        // Client attribution tag (e.g. ?client=cursor), for Segment.
+        // Client attribution tag (e.g. ?client=cursor), for Segment and tool wording.
         clientParam: urlParams.get('client') ?? undefined,
     };
 }
@@ -142,8 +136,10 @@ type EraRoutableRequest = {
  */
 export async function isStatelessRequest(req: EraRoutableRequest): Promise<boolean> {
     // `express.json()` already parsed the body, so nothing is read from the stream — which is what
-    // lets the narrow shape above stand in for a full `IncomingMessage`.
-    return !(await isLegacyRequest(await toWebRequest(req as NodeIncomingMessageLike, req.body)));
+    // lets the narrow shape above stand in for a full `IncomingMessage`. Passing it as `parsedBody`
+    // also skips the SDK's 4 MiB read limit, which would route a larger 2025-era request to the
+    // stateless path; `express.json()` already caps the body at `MAX_REQUEST_BODY_BYTES`.
+    return !(await isLegacyRequest(await toWebRequest(req as NodeIncomingMessageLike, req.body), req.body));
 }
 
 /**
@@ -168,10 +164,9 @@ function isSessionlessEraRequest(req: Pick<Request, 'headers'>): boolean {
  * metadata every time.
  */
 async function serveStatelessRequest(req: Request, res: Response, taskStore: InMemoryTaskStore): Promise<void> {
-    const { telemetryEnabled, serverMode, paymentProvider, clientParam } = await parseUrlParams(req);
+    const { telemetryEnabled, serverMode, clientParam } = parseUrlParams(req);
 
-    // No token required in payment mode, mirroring `resolveRequestAuth`.
-    const apifyToken = paymentProvider ? undefined : extractApiTokenFromRequest(req);
+    const apifyToken = extractApiTokenFromRequest(req);
     let unauthorized = false;
 
     const handler = createMcpHandler(
@@ -179,7 +174,7 @@ async function serveStatelessRequest(req: Request, res: Response, taskStore: InM
             // `server/discover` needs no token and no tools: it reports only capabilities and
             // instructions. The SDK has already checked the `mcp-method` header against the body.
             const isDiscoverProbe = requestInfo?.headers.get('mcp-method') === 'server/discover';
-            if (!isDiscoverProbe && !paymentProvider && !apifyToken) {
+            if (!isDiscoverProbe && !apifyToken) {
                 unauthorized = true;
                 throw new Error('Apify API token missing on unauthenticated request');
             }
@@ -189,7 +184,6 @@ async function serveStatelessRequest(req: Request, res: Response, taskStore: InM
                 transportType: 'http',
                 telemetry: { enabled: telemetryEnabled },
                 serverMode,
-                paymentProvider,
                 token: apifyToken,
                 clientParam,
             });
@@ -212,18 +206,28 @@ async function serveStatelessRequest(req: Request, res: Response, taskStore: InM
             (req as Request & { auth?: AuthInfo }).auth = { token: apifyToken, clientId: '', scopes: [] };
         }
         // The factory's throw surfaces from the entry as a 500; swap in the 401 the auth gate owns.
-        await toNodeHandler({
-            ...handler,
-            fetch: async (request, options) => {
-                const response = await handler.fetch(request, options);
-                if (!unauthorized) return response;
-                log.softFail('Apify API token missing on unauthenticated request', { statusCode: 401 });
-                return Response.json(UNAUTHORIZED_RESPONSE_BODY, {
-                    status: 401,
-                    headers: { 'WWW-Authenticate': UNAUTHORIZED_CHALLENGE },
-                });
+        await toNodeHandler(
+            {
+                ...handler,
+                fetch: async (request, options) => {
+                    const response = await handler.fetch(request, options);
+                    if (!unauthorized) return response;
+                    log.softFail('Apify API token missing on unauthenticated request', { statusCode: 401 });
+                    return Response.json(UNAUTHORIZED_RESPONSE_BODY, {
+                        status: 401,
+                        headers: { 'WWW-Authenticate': UNAUTHORIZED_CHALLENGE },
+                    });
+                },
             },
-        })(req, res, req.body);
+            {
+                // The adapter answers a throw with its own 500 and never rethrows, so the route's catch can't log it.
+                onerror: (error) =>
+                    log.exception(toPlainError(error), 'Error in request', {
+                        logMessage: 'Error handling MCP request',
+                        statusCode: 500,
+                    }),
+            },
+        )(req, res, req.body);
     } finally {
         await handler.close();
     }
@@ -249,9 +253,10 @@ export function createExpressApp(): express.Express {
         if (validateHost(req, res) && validateOrigin(req, res)) next();
     });
 
-    app.use(express.json());
+    // Express's 100 KB default is too small for tool calls that carry files. See apify/apify-mcp-server#1610.
+    app.use(express.json({ limit: MAX_REQUEST_BODY_BYTES }));
     app.post('/', async (req: Request, res: Response) => {
-        log.info('Received MCP request:', req.body);
+        log.info('Received MCP request:', { method: req.body?.method });
         try {
             if (await isStatelessRequest(req)) {
                 await serveStatelessRequest(req, res, taskStore);
@@ -278,8 +283,8 @@ export function createExpressApp(): express.Express {
                 return;
             }
 
-            const { telemetryEnabled, serverMode, paymentProvider, clientParam } = await parseUrlParams(req);
-            const auth = resolveRequestAuth(req, res, paymentProvider);
+            const { telemetryEnabled, serverMode, clientParam } = parseUrlParams(req);
+            const auth = resolveRequestAuth(req, res);
             if (!auth) return;
             const { apifyToken } = auth;
 
@@ -289,7 +294,6 @@ export function createExpressApp(): express.Express {
                 transportType: 'http',
                 telemetry: { enabled: telemetryEnabled },
                 serverMode,
-                paymentProvider,
                 token: apifyToken,
                 clientParam,
             });

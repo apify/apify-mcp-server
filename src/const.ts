@@ -43,15 +43,22 @@ export const TIP_MESSAGE_LIMIT = 300;
 /** When `false`, `resolveServerMode('auto', ...)` forces {@link SERVER_MODE.DEFAULT} regardless of client capabilities. */
 export const SERVER_MODE_AUTO_DETECTION_ENABLED = true;
 
+/** Matches the Apify API's payload limit (`MAX_PAYLOAD_SIZE_BYTES` in `@apify/consts`): no larger body can reach it. */
+export const MAX_REQUEST_BODY_BYTES = 9 * 1024 * 1024;
+
 export const SERVER_NAME = 'apify-mcp-server';
-export const SERVER_TITLE = 'Apify MCP Server';
+export const SERVER_TITLE = 'Apify';
 export const HELPER_TOOLS = {
     ACTOR_BUILD: 'build-actor',
     ACTOR_BUILD_GET: 'get-actor-build',
     ACTOR_BUILD_LOG: 'get-actor-build-log',
     ACTOR_BUILD_LIST_GET: 'get-actor-build-list',
     ACTOR_CALL: 'call-actor',
+    ACTOR_CREATE: 'create-actor',
     ACTOR_CALL_WIDGET: 'call-actor-widget',
+    ACTOR_MCP_TOOL_CALL: 'call-actor-mcp-tool',
+    ACTOR_MCP_TOOL_LIST: 'fetch-actor-mcp-tool-list',
+    ACTOR_SERVER_REQUEST: 'send-server-actor-request',
     ACTOR_DELETE: 'delete-actor',
     ACTOR_GET_DETAILS: 'fetch-actor-details',
     ACTOR_GET_DETAILS_WIDGET: 'fetch-actor-details-widget',
@@ -61,12 +68,16 @@ export const HELPER_TOOLS = {
     ACTOR_RUNS_GET_WIDGET: 'get-actor-run-widget',
     ACTOR_RUNS_LOG: 'get-actor-run-log',
     ACTOR_RUN_LIST_GET: 'get-actor-run-list',
+    ACTOR_TASK_CALL: 'call-actor-task',
     ACTOR_TASK_GET: 'get-actor-task',
     ACTOR_TASK_CREATE: 'create-actor-task',
     ACTOR_TASK_UPDATE: 'update-actor-task',
     ACTOR_TASK_PUBLISH: 'publish-actor-task',
     ACTOR_TASK_UNPUBLISH: 'unpublish-actor-task',
+    ACTOR_VERSION_CREATE: 'create-actor-version',
+    ACTOR_VERSION_DELETE: 'delete-actor-version',
     ACTOR_VERSION_GET: 'get-actor-version',
+    ACTOR_VERSION_UPDATE: 'update-actor-version',
     DATASET_GET: 'get-dataset',
     DATASET_LIST_GET: 'get-dataset-list',
     DATASET_GET_ITEMS: 'get-dataset-items',
@@ -92,29 +103,25 @@ export const HELPER_TOOLS = {
 export type HelperToolName = (typeof HELPER_TOOLS)[keyof typeof HELPER_TOOLS];
 
 /**
- * Retired tool selectors: `add-actor` and `experimental` (add-actor was deleted in the stateless
- * migration), the deprecated `preview` pseudo-category, and `get-actor-log` (renamed to
- * `get-actor-run-log`). They name neither a registry category nor a real tool anymore, so they
- * resolve to nothing — never loaded, never treated as an Actor ID, never requiring a token by
- * themselves.
+ * Tool selectors that no longer name a category or a tool: `add-actor` and `experimental` went with
+ * the stateless migration, `preview` was deprecated, `get-actor-log` became `get-actor-run-log` and
+ * `source` became `versions`. Old configs still send them, so they are dropped before selection and
+ * never read as Actor IDs. The token gate drops them before its emptiness check, so `docs,add-actor`
+ * needs no token while an all-retired list needs one, like an empty list.
  */
 export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'add-actor',
     'experimental',
     'preview',
     'get-actor-log',
+    'source',
 ]);
 
 /**
- * Client-name substrings (lowercased, matched against `clientInfo.name`) that `report-problem` is
- * hidden from: Anthropic surfaces (Claude.ai / Claude Desktop / Claude Code /
- * `local-agent-mode-apify`) pending the directory review. Applied in the compose step — once per
- * connection on the 2025 path, per request on the 2026-07-28 one. Stateless `client-info` is
- * optional; a request declaring no client name matches no blocked substring and is served the tool
- * by policy. Substring matching covers new client builds without a maintained allowlist;
- * over-matching only hides an optional tool. Bypassed by explicit `?tools=report-problem`/`dev`.
+ * Anthropic client-name substrings (lowercased): not offered `report-problem` or the search tools' `useCase` input.
+ * `local-agent-mode` is Claude Desktop's local agent mode, named `local-agent-mode-<server name>`. A request with no name matches none.
  */
-export const REPORT_PROBLEM_BLOCKED_CLIENTS: string[] = ['claude', 'anthropic', 'local-agent-mode-apify'];
+export const ANTHROPIC_CLIENT_NAMES: string[] = ['claude', 'anthropic', 'local-agent-mode'];
 
 /**
  * `clientInfo.name` sent by the Apify AI agent service (apify/apify-ai-agent) during the MCP
@@ -123,50 +130,26 @@ export const REPORT_PROBLEM_BLOCKED_CLIENTS: string[] = ['claude', 'anthropic', 
 export const APIFY_AI_CLIENT_NAME = 'apify-ai';
 
 export const RAG_WEB_BROWSER = 'apify/rag-web-browser';
-export const RAG_WEB_BROWSER_WHITELISTED_FIELDS = ['query', 'maxResults', 'outputFormats'];
-export const RAG_WEB_BROWSER_ADDITIONAL_DESC = `Use this tool for generic web content: it searches the web by query and returns the text of the top results.
-This tool scrapes the data itself - it does NOT just find tools.
-
-Examples of when to use:
-- General questions answered by web pages (e.g., "What's the weather in Prague?", "Latest news about the EU AI Act", "How does HTTP/3 work?")
-
-For detailed data from a specific platform (e.g. Amazon products with prices, Instagram posts, Google Maps places with ratings), a specialized Actor from the Apify Store returns complete, structured results; this tool returns page text only.`;
-
 export const WEB_FETCH = 'apify/web-fetch';
-/** Follows RAG_WEB_BROWSER_ADDITIONAL_DESC on its own line when the session serves the apify/web-fetch tool. */
-export const RAG_WEB_BROWSER_WEB_FETCH_HINT = `When the user provides one specific URL and wants that page's full or verbatim content, prefer the dedicated ${WEB_FETCH} tool - this tool is for searching and scraping by query.`;
-/**
- * Appended to the `apify/web-fetch` Actor tool description. Client-agnostic on purpose:
- * no references to any specific client or its built-in tools, so the same text works
- * for every MCP client.
- */
-export const WEB_FETCH_ADDITIONAL_DESC = `Use this tool to fetch a specific http(s) URL and return its complete content (one URL per call; http and https only).
-It renders JavaScript and bypasses anti-bot protection, so it also retrieves pages where a plain HTTP fetch gets blocked, fails with an error such as 403 or 429, or returns incomplete content.
-The page comes back verbatim - full content, no summarization - as Markdown, plain text, HTML, the raw response body, or the list of links on the page.
-
-Examples of when to use:
-- User provides a URL and wants its content, its data or links, or an answer that requires reading that page
-- A previous attempt to fetch a page was blocked, returned an error or CAPTCHA, or came back incomplete because the page needs JavaScript rendering
-- Verbatim page content is needed, e.g. for quoting, extraction, or archiving
-
-This tool does not search the web - it needs a URL. To find pages by query, use a web search tool instead.
-If the exact URL cannot be fetched (e.g. a non-http(s) scheme), say so rather than silently substituting a different URL.`;
-
-/**
- * Appended to the `url` parameter description of the `apify/web-fetch` tool. Lives on the
- * parameter because that is what an agent reads while writing the argument: agents
- * silently rewrote ftp:// URLs to https:// instead of telling the user the scheme is
- * unsupported.
- */
-export const WEB_FETCH_URL_SCHEME_NOTE =
-    'http(s) URLs only - for any other scheme (e.g. ftp:), tell the user this tool cannot fetch it rather than substituting a different URL.';
-
+export const WEB_SEARCH = 'apify/web-search';
 export const defaults = {
-    actors: [RAG_WEB_BROWSER, WEB_FETCH],
+    actors: [WEB_SEARCH, WEB_FETCH],
 };
 
 /** API rejects `includeInputSchema=true` above this; mirrors apify-core `MAX_LIMIT_WITH_INPUT_SCHEMA`. */
 export const MAX_LIMIT_WITH_INPUT_SCHEMA = 10;
+/** Max `_useCase` length (UTF-16 code units) the API accepts. */
+export const STORE_USE_CASE_MAX_LENGTH = 1024;
+/** Max `_traceId` length (UTF-16 code units) the API accepts. */
+export const STORE_TRACE_ID_MAX_LENGTH = 256;
+/**
+ * Max length of an Actor or storage ID-or-name argument. The longest valid value is a full name: a username (at most
+ * 30 characters), a separator and a name (at most 63). The rest leaves room for quotes and spaces that are stripped
+ * before the lookup, and for the removed `actorName:toolName` form, which gets its own error.
+ */
+export const RESOURCE_ID_OR_NAME_MAX_LENGTH = 256;
+/** Max length of a key-value store record key, the platform's limit (`KEY_VALUE_STORE_KEY_REGEX` in `@apify/consts`). */
+export const KEY_VALUE_STORE_KEY_MAX_LENGTH = 256;
 /** Max input fields shown inline in text and structured Actor cards. */
 export const MAX_INPUT_FIELDS_IN_ACTOR_CARD = 20;
 
@@ -272,10 +255,12 @@ export const APIFY_STORE_URL = 'https://apify.com';
 export const CONSOLE_BASE_URL = 'https://console.apify.com';
 /** Apify Console origin on the staging cluster, selected when running on the staging MCP host. */
 export const CONSOLE_BASE_URL_STAGING = 'https://console-securitybyobscurity.apify.com';
-/** Staging MCP host; mirrors the check in `getActorMCPServerURL` to pick staging vs production origins. */
+/** Apify API origin clients are told to use (production); where requests go is `getApifyAPIBaseUrl()`. */
+export const API_PUBLIC_BASE_URL = 'https://api.apify.com';
+/** Apify API origin on the staging cluster, selected when running on the staging MCP host. */
+export const API_PUBLIC_BASE_URL_STAGING = 'https://api-securitybyobscurity.apify.com';
+/** Staging MCP host; `getApifyAPIPublicBaseUrl` and `getConsoleBaseUrl` pick the staging origins when running on it. */
 export const STAGING_MCP_HOSTNAME = 'mcp-securitybyobscurity.apify.com';
-export const APIFY_FAVICON_URL = `${APIFY_STORE_URL}/favicon.ico`;
-export const APIFY_LOGO_URL = `${APIFY_STORE_URL}/apple-icon.png`;
 export const APIFY_MCP_URL = 'https://mcp.apify.com';
 export const APIFY_DOCS_MCP_URL = 'https://docs.apify.com/integrations/mcp';
 
@@ -300,19 +285,32 @@ export const TOOL_STATUS = {
     SOFT_FAIL: 'SOFT_FAIL',
 } as const;
 
+/**
+ * `USAGE_LIMIT` also counts unpaid invoices and missing plan features when the API error keeps its type.
+ * Through Actor Standby only the monthly limit is detected.
+ */
 export const FAILURE_CATEGORY = {
     INVALID_INPUT: 'INVALID_INPUT',
     AUTH: 'AUTH',
     PERMISSION_APPROVAL_REQUIRED: 'PERMISSION_APPROVAL_REQUIRED',
+    USAGE_LIMIT: 'USAGE_LIMIT',
     INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 
 // Apify API error types
 export const APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED = 'full-permission-actor-not-approved';
-export const APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED = 'memory-limit-exceeded';
+export const APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED = 'actor-memory-limit-exceeded';
 export const APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS = 'cannot-start-actor-runs';
+export const APIFY_ERROR_TYPE_CONCURRENT_RUNS_LIMIT_EXCEEDED = 'concurrent-runs-limit-exceeded';
 export const APIFY_ERROR_TYPE_CANNOT_PUBLISH_ACTOR_TASK = 'cannot-publish-actor-task';
 export const APIFY_ERROR_TYPE_INVALID_INPUT = 'invalid-input';
+export const APIFY_ERROR_TYPE_PLATFORM_FEATURE_DISABLED = 'platform-feature-disabled';
+export const APIFY_ERROR_TYPE_ACTOR_DISABLED = 'actor-disabled';
+export const APIFY_ERROR_TYPE_ACTOR_NAME_NOT_UNIQUE = 'actor-name-not-unique';
+export const APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS = 'version-already-exists';
+export const APIFY_ERROR_TYPE_TOO_FEW_VERSIONS = 'too-few-versions';
+export const APIFY_ERROR_TYPE_TOO_MANY_VERSIONS = 'too-many-versions';
+export const APIFY_ERROR_TYPE_VERSIONS_SIZE_EXCEEDED = 'versions-size-exceeded';
 export const APIFY_ERROR_TYPE_PAGE_NOT_FOUND = 'page-not-found';
 
 // HTTP status codes

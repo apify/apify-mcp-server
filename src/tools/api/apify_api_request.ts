@@ -6,14 +6,15 @@ import { isAxiosError } from 'axios';
 import { z } from 'zod';
 
 import type { ApifyClient } from '../../apify_client.js';
-import { sendApifyApiRequest } from '../../apify_client.js';
+import { isMaxContentLengthAbort, sendApifyApiRequest } from '../../apify_client.js';
 import { APIFY_ERROR_TYPE_PAGE_NOT_FOUND, HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
+import { InvalidRequestPathError } from '../../errors.js';
 import {
     isApifyApiUri,
-    isMaxContentLengthAbort,
     maskSessionToken,
-    REDACTED,
-    redactUrlSigningSecretKey,
+    REDACTION_PLACEHOLDER,
+    redactJsonSecrets,
+    redactQueryString,
 } from '../../resources/api_resources.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
@@ -23,6 +24,10 @@ import { validateApiBlocklist } from './apify_api_blocklist.js';
 import { API_RESOURCE_ALIASES, normalizeApiPath } from './apify_api_path.js';
 import type { ApiMethod, ApiOperation } from './apify_api_spec.js';
 import { fetchApiOperationIndex, isRecord } from './apify_api_spec.js';
+
+/** A scalar query parameter value. */
+const queryValueSchema = z.union([z.string(), z.number(), z.boolean()]);
+type QueryValue = z.infer<typeof queryValueSchema>;
 
 /** Input fields the read and write tools share. */
 export const apiCallArgsShape = {
@@ -34,10 +39,14 @@ export const apiCallArgsShape = {
                 'written username~name, or ~name for one you own, as in /v2/actors/~my-actor. ' +
                 'A query string written into the path is sent too.',
         ),
+    // One flat union, so a bad value gets one error per shape.
     query: z
-        .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+        .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(queryValueSchema).min(1)]))
         .optional()
-        .describe('Query parameters, by name, for example {"limit": 10}. Added to a query string in the path.'),
+        .describe(
+            'Query parameters, by name, for example {"limit": 10}. An array is sent comma-separated. ' +
+                'Added to a query string in the path.',
+        ),
 };
 
 /** The shared description lines of the read and write tools. */
@@ -58,19 +67,22 @@ export function redactApiCallArgs({ path, method, query, body }: Record<string, 
     let loggedQuery: unknown;
     if (isRecord(query)) {
         loggedQuery = Object.fromEntries(
-            Object.entries(query).map(([name, value]) => [name, SECRET_QUERY_PARAMS.includes(name) ? REDACTED : value]),
+            Object.entries(query).map(([name, value]) => [
+                name,
+                SECRET_QUERY_PARAMS.includes(name) ? REDACTION_PLACEHOLDER : value,
+            ]),
         );
     } else if (query !== undefined) {
-        loggedQuery = REDACTED;
+        loggedQuery = REDACTION_PLACEHOLDER;
     }
     let loggedPath: unknown;
-    if (typeof path === 'string') loggedPath = path.replace(/[?#][\s\S]*$/, `?${REDACTED}`);
-    else if (path !== undefined) loggedPath = REDACTED;
+    if (typeof path === 'string') loggedPath = redactQueryString(path);
+    else if (path !== undefined) loggedPath = REDACTION_PLACEHOLDER;
     return {
         path: loggedPath,
         method,
         query: loggedQuery,
-        ...(body !== undefined && { body: REDACTED }),
+        ...(body !== undefined && { body: REDACTION_PLACEHOLDER }),
     };
 }
 
@@ -241,7 +253,7 @@ function maskToken(data: unknown, token: string | undefined): unknown {
     const text = JSON.stringify(data);
     // The token as it appears inside a JSON string.
     const escapedToken = JSON.stringify(token).slice(1, -1);
-    return text.includes(escapedToken) ? JSON.parse(text.replaceAll(escapedToken, REDACTED)) : data;
+    return text.includes(escapedToken) ? JSON.parse(text.replaceAll(escapedToken, REDACTION_PLACEHOLDER)) : data;
 }
 
 /**
@@ -257,7 +269,7 @@ export async function callApi(params: {
     token?: string;
     method: ApiMethod;
     path: string;
-    query?: Record<string, string | number | boolean>;
+    query?: Record<string, QueryValue | QueryValue[]>;
     /** JSON request body; only the write tool sends one. */
     body?: unknown;
     /** Aborts the request when the client cancels the tool call. */
@@ -284,7 +296,16 @@ export async function callApi(params: {
         response = await sendApifyApiRequest(client, {
             url,
             method,
-            params: params.query,
+            // The API reads a list as one comma-separated value (OpenAPI `style: form, explode: false`).
+            // Joined here: apify-client's query serializer gets the same only implicitly, through String().
+            params:
+                params.query &&
+                Object.fromEntries(
+                    Object.entries(params.query).map(([name, value]) => [
+                        name,
+                        Array.isArray(value) ? value.join(',') : value,
+                    ]),
+                ),
             // Serialized here: axios would send a string as a form and refuse a number. With only the JSON
             // header, a JSON-looking string would reach the API as the object it holds.
             ...(params.body !== undefined && {
@@ -296,6 +317,8 @@ export async function callApi(params: {
     } catch (error) {
         // A cancelled call is not a tool error.
         if (params.signal?.aborted) return respondAborted();
+        // The client refused the path before sending it.
+        if (error instanceof InvalidRequestPathError) return respondUserError(error.message, { httpStatus: 400 });
         if (!isMaxContentLengthAbort(error)) throw toPlainError(error);
         const statusCode = method === 'GET' ? undefined : readAbortedResponseStatus(error);
         if (statusCode === undefined) {
@@ -348,6 +371,6 @@ export async function callApi(params: {
         : `${method} ${path} returned HTTP ${response.status}.`;
     // A text body is an escaped JSON string here, so it never matches.
     const json = JSON.stringify(structuredContent);
-    const text = redactUrlSigningSecretKey(json);
+    const text = redactJsonSecrets(json);
     return respondOk([text, summary], { structuredContent: text === json ? structuredContent : JSON.parse(text) });
 }

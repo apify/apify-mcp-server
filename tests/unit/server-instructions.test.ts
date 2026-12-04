@@ -10,7 +10,7 @@ import { CLAUDE_CONNECTOR_TOOLS } from './helpers/claude_connector_tools.js';
 import { only } from './helpers/tool_context.js';
 
 const RUN_LIMITATION_LINE =
-    '- This session can run only Actors exposed as dedicated tools, not other Apify Store Actors. To use another Actor, set up your own Apify MCP server at https://mcp.apify.com.\n';
+    '- This session can run only Actors exposed as dedicated tools, not other Apify Store Actors. To use another Actor, create your own Apify MCP server configuration at https://mcp.apify.com and add it to your agent.\n';
 
 describe('getServerInstructions()', () => {
     it('defaults to ALL_TOOLS_PRESENT — no regression for the common case (every tool loaded)', () => {
@@ -22,7 +22,9 @@ describe('getServerInstructions()', () => {
     it('mentions report-problem with a gentle, non-mandatory nudge when feedback is available', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
         expect(instructions).toContain(HELPER_TOOLS.PROBLEM_REPORT);
-        expect(instructions).toContain('you can report it');
+        expect(instructions).toContain(
+            `If a tool or Actor fails, or a step is confusing or takes several attempts, you can report it with \`${HELPER_TOOLS.PROBLEM_REPORT}\`.`,
+        );
         // No hard directive — the directory review rejects MUST-style solicitation.
         expect(instructions).not.toContain('MUST');
         expect(instructions).not.toContain('Reporting problems and feedback');
@@ -34,11 +36,16 @@ describe('getServerInstructions()', () => {
         expect(instructions).not.toContain('returns its final status and storage IDs');
     });
 
-    it('mentions call-actor, apify/rag-web-browser and apify/web-fetch when all are loaded', () => {
+    it('prefers dedicated Actor tools without naming a web tool', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).toContain(RAG_WEB_BROWSER);
-        expect(instructions).toContain(WEB_FETCH);
+        expect(instructions).toContain('Prefer dedicated tools when available');
+        // As in the call-actor description: a dedicated tool does not rule out a requested dataset run.
+        expect(instructions).toContain(
+            'runs an Actor that has no dedicated tool, and batch work whose results belong in a dataset',
+        );
+        expect(instructions).not.toContain(RAG_WEB_BROWSER);
+        expect(instructions).not.toContain(WEB_FETCH);
     });
 
     it('omits every call-actor mention when call-actor is absent from the session', () => {
@@ -63,16 +70,6 @@ describe('getServerInstructions()', () => {
         expect(instructions).not.toContain(RAG_WEB_BROWSER);
         expect(instructions).not.toContain(WEB_FETCH);
         expect(instructions).toContain('Prefer dedicated tools when available'); // no dead end
-    });
-
-    // Regression: hasTool must match the registered tool name, not the Actor full name used for display text.
-    it('keeps the rag-web-browser/web-fetch comparisons when their real tool names are present', () => {
-        const instructions = getServerInstructions(
-            SERVER_MODE.DEFAULT,
-            only(HELPER_TOOLS.ACTOR_CALL, actorNameToToolName(RAG_WEB_BROWSER), actorNameToToolName(WEB_FETCH)),
-        );
-        expect(instructions).toContain(RAG_WEB_BROWSER);
-        expect(instructions).toContain(WEB_FETCH);
     });
 
     it('omits the search-vs-details disambiguation when only one side is loaded, but still names it', () => {
@@ -211,21 +208,126 @@ describe('getServerInstructions()', () => {
         });
     });
 
-    describe('"## Schedules" section', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
+    /** The `## <heading>` block, up to the next `## ` heading; '' when the heading is absent. */
+    const sectionOf = (instructions: string, heading: string): string => {
+        const start = instructions.indexOf(heading);
+        if (start === -1) return '';
+        const end = instructions.indexOf('\n## ', start + 1);
+        return instructions.slice(start, end === -1 ? undefined : end);
+    };
 
-        it('renders for ALL_TOOLS_PRESENT', () => {
-            expect(instructions).toContain('## Schedules');
+    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
+        'preserves all-tools task and schedule text in %s mode',
+        (mode) => {
+            const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
+            const sections = instructions.slice(
+                instructions.indexOf('## Actor tasks'),
+                instructions.indexOf('\n## Storage types'),
+            );
+            expect(sections).toBe(
+                [
+                    '## Actor tasks',
+                    '- An Actor task is a saved, reusable configuration of an Actor. It stores the Actor input and run options such as the build, memory, and timeout.',
+                    '- Tasks are useful for repeated or scheduled jobs, because the user does not have to configure the Actor again for every run.',
+                    '- `call-actor-task` runs a saved task with its stored input and run options; fields given in `input` or `callOptions` override only those fields.',
+                    '- Creating or updating a task does not make it public.',
+                    "- Publishing a task creates a public landing page for one specific use case. The page shows what the task does, the selected input values, and the expected output. Published tasks appear in the Actor's Examples tab, where users, search engines, and AI agents can discover them, which can help people understand the Actor and increase its runs.",
+                    '- Publish only tasks that represent a useful, reliable, and specific use case. Not every saved task needs to be public.',
+                    '',
+                    '## Schedules',
+                    "- A schedule runs Actors and/or saved tasks automatically on a cron expression, evaluated in the schedule's time zone (default UTC).",
+                    '- A cron expression has 5 fields (minute hour day-of-month month day-of-week), with an optional leading seconds field. The shortcuts @hourly, @daily, @weekly, @monthly and @yearly fire at a random offset inside their period, so use an explicit expression when the user names a time.',
+                    '- The platform creates schedules disabled by default, but the create tool here enables them unless told otherwise. Disabling a schedule pauses it without losing its configuration.',
+                    '- With isExclusive (the default), a run is skipped while the previous run from the same action is still running.',
+                    "- Updating a schedule's actions replaces the whole list, so send every action to keep.",
+                    '- A schedule holds at most 10 Actor actions and 10 task actions.',
+                    '',
+                ].join('\n'),
+            );
+        },
+    );
+
+    it.each(['## Actor tasks', '## Schedules'])('omits %s when its tools are absent', (heading) => {
+        expect(getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH))).not.toContain(heading);
+    });
+
+    describe('"## Actor tasks" section', () => {
+        it.each([
+            [HELPER_TOOLS.ACTOR_TASK_CREATE, true, false, false],
+            [HELPER_TOOLS.ACTOR_TASK_GET, false, false, false],
+            [HELPER_TOOLS.ACTOR_TASK_UPDATE, true, false, false],
+            [HELPER_TOOLS.ACTOR_TASK_CALL, false, false, true],
+            [HELPER_TOOLS.ACTOR_TASK_PUBLISH, false, true, false],
+            [HELPER_TOOLS.ACTOR_TASK_UNPUBLISH, false, false, false],
+        ] as const)('gates task guidance with %s alone', (toolName, hasPrivacy, hasPublish, hasRun) => {
+            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Actor tasks');
+            expect(section).toContain('- An Actor task is a saved, reusable configuration of an Actor.');
+            expect(section).toContain('Tasks are useful for repeated or scheduled jobs');
+            expect(section.includes('Creating or updating a task')).toBe(hasPrivacy);
+            expect(section.includes('Publishing a task')).toBe(hasPublish);
+            expect(section.includes('Publish only tasks')).toBe(hasPublish);
+            expect(section.includes(`\`${HELPER_TOOLS.ACTOR_TASK_CALL}\` runs a saved task`)).toBe(hasRun);
         });
+    });
 
-        // The section is static and ungated, so a tool name slipping in would reach sessions without that tool.
-        it('names no tool', () => {
-            const start = instructions.indexOf('## Schedules');
-            const end = instructions.indexOf('\n## ', start + 1);
-            const block = instructions.slice(start, end === -1 ? undefined : end);
+    describe('"## Schedules" section', () => {
+        it.each([
+            [HELPER_TOOLS.SCHEDULE_CREATE, true, false, true],
+            [HELPER_TOOLS.SCHEDULE_GET, false, false, false],
+            [HELPER_TOOLS.SCHEDULE_UPDATE, false, true, true],
+            [HELPER_TOOLS.SCHEDULE_DELETE, false, false, false],
+        ] as const)('gates schedule guidance with %s alone', (toolName, hasCreate, hasUpdate, hasCronAdvice) => {
+            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Schedules');
+            expect(section).toContain('- A schedule runs Actors and/or saved tasks automatically on a cron expression');
+            expect(section).toContain('Disabling a schedule pauses it without losing its configuration.');
+            expect(section).toContain('- A schedule holds at most 10 Actor actions and 10 task actions.');
+            expect(section.includes('the create tool here')).toBe(hasCreate);
+            expect(section.includes("Updating a schedule's actions")).toBe(hasUpdate);
+            expect(section.includes('so use an explicit expression')).toBe(hasCronAdvice);
+        });
+    });
+
+    /** Whether `text` names `toolName` as a whole name, so `call-actor` is not found inside `call-actor-task`. */
+    const namesTool = (text: string, toolName: string): boolean =>
+        new RegExp(`(?<![\\w-])${toolName}(?![\\w-])`).test(text);
+
+    // Group-level gating must not expose names of individual tools that may be absent.
+    it('names no tool in ## Schedules', () => {
+        const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Schedules');
+        expect(block).not.toBe('');
+        for (const toolName of Object.values(HELPER_TOOLS)) {
+            expect(block).not.toContain(toolName);
+        }
+    });
+
+    it.each(Object.values(HELPER_TOOLS).filter((toolName) => toolName.includes('-actor-task')))(
+        'names in ## Actor tasks only call-actor-task, and only when it is served (%s alone)',
+        (servedToolName) => {
+            const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(servedToolName)), '## Actor tasks');
+            expect(block).not.toBe('');
             for (const toolName of Object.values(HELPER_TOOLS)) {
-                expect(block).not.toContain(toolName);
+                const isNameable = toolName === HELPER_TOOLS.ACTOR_TASK_CALL && toolName === servedToolName;
+                expect(namesTool(block, toolName), toolName).toBe(isNameable);
             }
+        },
+    );
+
+    it('separates the read-only task and schedule sections with blank lines', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.DEFAULT,
+            only(HELPER_TOOLS.ACTOR_TASK_GET, HELPER_TOOLS.SCHEDULE_GET),
+        );
+        for (const heading of ['## Actor tasks', '## Schedules', '## Storage types']) {
+            expect(instructions).toContain(`\n\n${heading}\n`);
+        }
+    });
+
+    describe('"## Storage types" section', () => {
+        it('states the retention of unnamed and named storages', () => {
+            const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Storage types');
+            expect(block).toContain(
+                "- Unnamed storages are deleted after the account's data-retention period; named storages are kept until deleted.",
+            );
         });
     });
 
@@ -269,12 +371,8 @@ describe('getServerInstructions()', () => {
         });
 
         it('keeps a blank line after the heading when only bullets render', () => {
-            // Only subsection with no `###` heading and no search/details/call dependency, so it renders alone.
-            const instructions = getServerInstructions(
-                SERVER_MODE.DEFAULT,
-                only(actorNameToToolName(WEB_FETCH), actorNameToToolName(RAG_WEB_BROWSER)),
-            );
-            expect(instructions).toContain(`${HEADING}\n\n- **${WEB_FETCH} vs ${RAG_WEB_BROWSER}:**`);
+            const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET));
+            expect(instructions).toContain(`${HEADING}\n\n- **Data vs widget Actor tools`);
         });
     });
 
@@ -378,5 +476,12 @@ describe('Claude-connector tool surface (no call-actor)', () => {
         );
         expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
         expect(instructions).not.toContain('MUST');
+    });
+
+    it('omits the task and schedule sections', () => {
+        const resolved = resolveToolNamesFromInput(parseInputParamsFromUrl(listedUrl), SERVER_MODE.APPS);
+        const instructions = getServerInstructions(SERVER_MODE.APPS, { hasTool: (name) => resolved.has(name) });
+        expect(instructions).not.toContain('## Actor tasks');
+        expect(instructions).not.toContain('## Schedules');
     });
 });

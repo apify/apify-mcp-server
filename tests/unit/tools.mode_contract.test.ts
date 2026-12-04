@@ -15,6 +15,7 @@ import {
     type HelperToolName,
     RAG_WEB_BROWSER,
     WEB_FETCH,
+    WEB_SEARCH,
 } from '../../src/const.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
@@ -37,6 +38,7 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
             readme: '',
             description: 'Test actor for description-gating coverage.',
             defaultRunOptions: { memoryMbytes: 1024, timeoutSecs: 300, build: 'latest' },
+            hasWebServerSchema: false,
             input: {
                 type: 'object',
                 title: 'Test Input',
@@ -52,9 +54,10 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
 // Real getNormalActorsAsTools output, not a hand-written stand-in — exercises the gated description.
 const [actorToolStub] = await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')]);
 // Real dedicated Actor tools that other descriptions refer to.
-const [ragToolStub, webFetchToolStub] = await getNormalActorsAsTools([
+const [ragToolStub, webFetchToolStub, webSearchToolStub] = await getNormalActorsAsTools([
     buildFixtureActorInfo(RAG_WEB_BROWSER),
     buildFixtureActorInfo(WEB_FETCH),
+    buildFixtureActorInfo(WEB_SEARCH),
 ]);
 
 /** Helper to extract tool names from a category. */
@@ -68,7 +71,14 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
 
     describe('per-mode tool lists', () => {
         it('has correct tools in actors category (both modes)', () => {
-            const expected = [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_CALL];
+            const expected = [
+                HELPER_TOOLS.STORE_SEARCH,
+                HELPER_TOOLS.ACTOR_GET_DETAILS,
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_MCP_TOOL_LIST,
+                HELPER_TOOLS.ACTOR_MCP_TOOL_CALL,
+                HELPER_TOOLS.ACTOR_SERVER_REQUEST,
+            ];
             expect(toolNames(defaultCategories.actors)).toEqual(expected);
             expect(toolNames(appsCategories.actors)).toEqual(expected);
         });
@@ -110,6 +120,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
                 HELPER_TOOLS.ACTOR_TASK_CREATE,
                 HELPER_TOOLS.ACTOR_TASK_GET,
                 HELPER_TOOLS.ACTOR_TASK_UPDATE,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
                 HELPER_TOOLS.ACTOR_TASK_PUBLISH,
                 HELPER_TOOLS.ACTOR_TASK_UNPUBLISH,
             ];
@@ -139,14 +150,25 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             expect(toolNames(appsCategories.builds)).toEqual(expected);
         });
 
-        it('has correct tools in source category (both modes)', () => {
-            const expected = [HELPER_TOOLS.ACTOR_VERSION_GET];
-            expect(toolNames(defaultCategories.source)).toEqual(expected);
-            expect(toolNames(appsCategories.source)).toEqual(expected);
+        it('has correct tools in versions category (both modes)', () => {
+            const expected = [
+                HELPER_TOOLS.ACTOR_VERSION_GET,
+                HELPER_TOOLS.ACTOR_CREATE,
+                HELPER_TOOLS.ACTOR_VERSION_UPDATE,
+                HELPER_TOOLS.ACTOR_VERSION_CREATE,
+                HELPER_TOOLS.ACTOR_VERSION_DELETE,
+            ];
+            expect(toolNames(defaultCategories.versions)).toEqual(expected);
+            expect(toolNames(appsCategories.versions)).toEqual(expected);
         });
 
         it('has correct tools in api category (both modes)', () => {
-            const expected = [HELPER_TOOLS.API_SEARCH, HELPER_TOOLS.API_DETAILS, HELPER_TOOLS.API_READ];
+            const expected = [
+                HELPER_TOOLS.API_SEARCH,
+                HELPER_TOOLS.API_DETAILS,
+                HELPER_TOOLS.API_READ,
+                HELPER_TOOLS.API_WRITE,
+            ];
             expect(toolNames(defaultCategories.api)).toEqual(expected);
             expect(toolNames(appsCategories.api)).toEqual(expected);
         });
@@ -259,6 +281,20 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
 
             expect(description).toContain('do not construct a plausible-looking name');
             expect(description).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+        });
+    });
+
+    describe('fetch-actor-details MCP tool guidance', () => {
+        it('names fetch-actor-mcp-tool-list only when that tool is served', () => {
+            const withList = getToolPublicFieldOnly(fetchActorDetails, {
+                presentTools: new Set([HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_MCP_TOOL_LIST]),
+            });
+            const withoutList = getToolPublicFieldOnly(fetchActorDetails, {
+                presentTools: new Set([HELPER_TOOLS.ACTOR_GET_DETAILS]),
+            });
+
+            expect(withList.description).toContain(`${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its MCP tools`);
+            expect(withoutList.description).not.toContain(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST);
         });
     });
 
@@ -420,7 +456,7 @@ describe('apps-mode widget pairing in getToolsForServerMode', () => {
 
 describe('taskSupport contract across tool categories', () => {
     for (const mode of SERVER_MODES) {
-        it(`declares taskSupport only on call-actor in ${mode} mode, with an allowed value`, () => {
+        it(`declares taskSupport only on call-actor and call-actor-task in ${mode} mode, with an allowed value`, () => {
             const categories = getCategoryTools(mode);
             const toolsWithTaskSupport: { name: string; value: unknown }[] = [];
 
@@ -432,10 +468,13 @@ describe('taskSupport contract across tool categories', () => {
                 }
             }
 
-            // Only call-actor is expected to declare taskSupport among static internal tools.
+            // Only the run tools call-actor and call-actor-task declare taskSupport among static internal tools.
             // (Dynamically-created Actor tools from actor_tools_factory also declare it, but those
             // are not returned by getCategoryTools.)
-            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([HELPER_TOOLS.ACTOR_CALL]);
+            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
+            ]);
 
             for (const { value } of toolsWithTaskSupport) {
                 expect(ALLOWED_TASK_TOOL_EXECUTION_MODES).toContain(value);
@@ -520,7 +559,7 @@ describe('tool descriptions never name a tool absent from the session', () => {
         { label: "tools: ['storage']", input: { tools: ['storage'] }, actorTools: [] },
         { label: "tools: ['actors']", input: { tools: ['actors'] }, actorTools: [] },
         { label: "tools: ['schedules']", input: { tools: ['schedules'] }, actorTools: [] },
-        { label: "tools: ['source']", input: { tools: ['source'] }, actorTools: [] },
+        { label: "tools: ['versions']", input: { tools: ['versions'] }, actorTools: [] },
         { label: "tools: ['api']", input: { tools: ['api'] }, actorTools: [] },
         ...ALL_TOOL_NAMES.map((name) => ({
             label: `tools: ['${name}']`,
@@ -560,6 +599,17 @@ describe('tool descriptions never name a tool absent from the session', () => {
             input: { tools: [RAG_WEB_BROWSER, WEB_FETCH] },
             actorTools: [ragToolStub, webFetchToolStub],
         },
+        { label: 'Web Search only', input: { tools: [WEB_SEARCH] }, actorTools: [webSearchToolStub] },
+        {
+            label: 'Web Search and Web Fetch',
+            input: { tools: [WEB_SEARCH, WEB_FETCH] },
+            actorTools: [webSearchToolStub, webFetchToolStub],
+        },
+        {
+            label: 'all three dedicated Actors',
+            input: { tools: [RAG_WEB_BROWSER, WEB_FETCH, WEB_SEARCH] },
+            actorTools: [ragToolStub, webFetchToolStub, webSearchToolStub],
+        },
     ];
     // A dedicated Actor is named by its tool name, or by its full name in a tool reference
     // ("use apify/rag-web-browser", "prefer the dedicated apify/web-fetch tool"); a full name given as
@@ -567,6 +617,7 @@ describe('tool descriptions never name a tool absent from the session', () => {
     const DEDICATED_ACTORS = [
         { name: ragToolStub.name, actorFullName: RAG_WEB_BROWSER },
         { name: webFetchToolStub.name, actorFullName: WEB_FETCH },
+        { name: webSearchToolStub.name, actorFullName: WEB_SEARCH },
     ];
 
     for (const mode of SERVER_MODES) {
@@ -587,10 +638,8 @@ describe('tool descriptions never name a tool absent from the session', () => {
                         }
                         for (const name of absent) {
                             // Boundary guard so `get-dataset` does not match inside `get-dataset-items`,
-                            // nor `call-actor` inside `call-actor-widget`. `:` is excluded too — it
-                            // marks a remote MCP-Actor tool ("apify/example-mcp-server:add"),
-                            // not a tool served from this session.
-                            if (new RegExp(`(?<![\\w-:])${name}(?![\\w-])`).test(line)) {
+                            // nor `call-actor` inside `call-actor-widget`.
+                            if (new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(line)) {
                                 violations.push(`${tool.name} names absent ${name}: ${line.trim()}`);
                             }
                         }

@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { HELPER_TOOLS, KEY_VALUE_STORE_KEY_MAX_LENGTH, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -9,12 +9,24 @@ import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondUserError } from '../../utils/mcp.js';
 import { keyValueStoreKeysOutputSchema } from '../structured_output_schemas.js';
-import { buildKvsKeysSummaryNextStep, buildStorageResponse, catchNotFound } from './storage_helpers.js';
+import {
+    buildKvsKeysSummaryNextStep,
+    buildStorageResponse,
+    fetchStorageByIdOrName,
+    resolveStorageId,
+    storageIdArgDescription,
+    storageNotFoundText,
+} from './storage_helpers.js';
 
 const getKeyValueStoreKeysArgs = z.object({
-    keyValueStoreId: z.string().min(1).describe('Key-value store ID or username~store-name.'),
+    keyValueStoreId: z
+        .string()
+        .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
+        .describe(storageIdArgDescription('keyValueStore')),
     exclusiveStartKey: z
         .string()
+        .max(KEY_VALUE_STORE_KEY_MAX_LENGTH)
         .optional()
         .describe('All keys up to this one (including) are skipped from the result.'),
     limit: z.number().max(10).optional().describe('Number of keys to be returned. Maximum is 10.'),
@@ -45,7 +57,6 @@ export const getKeyValueStoreKeys: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(getKeyValueStoreKeysArgs) as ToolInputSchema,
     outputSchema: keyValueStoreKeysOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreKeysArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get key-value store keys',
         readOnlyHint: true,
@@ -54,17 +65,16 @@ export const getKeyValueStoreKeys: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyClient: client, apifyToken } = toolArgs;
+        const { args, apifyClient: client, apifyToken, loadedToolNames } = toolArgs;
         const parsed = getKeyValueStoreKeysArgs.parse(args);
         const keyValueStoreId = stripQuoteWrappers(parsed.keyValueStoreId);
-        const keys = await catchNotFound(
-            client
-                .keyValueStore(keyValueStoreId)
-                .listKeys({ exclusiveStartKey: parsed.exclusiveStartKey, limit: parsed.limit }),
+        const found = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
+            client.keyValueStore(safeId).listKeys({ exclusiveStartKey: parsed.exclusiveStartKey, limit: parsed.limit }),
         );
-        if (!keys) {
-            return respondUserError(`Key-value store '${keyValueStoreId}' not found.`);
+        if (!found) {
+            return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreId));
         }
+        const { result: keys, safeId } = found;
         const linkContext = await getConsoleLinkContext(apifyToken, client);
         const { summary, nextStep } = buildKvsKeysSummaryNextStep({
             keyValueStoreId,
@@ -72,12 +82,18 @@ export const getKeyValueStoreKeys: ToolEntry = Object.freeze({
             isTruncated: keys.isTruncated,
             nextExclusiveStartKey: keys.nextExclusiveStartKey,
             firstKey: keys.items[0]?.key,
+            loadedToolNames,
         });
         return buildStorageResponse({
             structuredContent: { keyValueStoreId, ...keys },
             summary,
             nextStep,
-            apifyConsoleUrl: buildConsoleKeyValueStoreUrl(linkContext, keyValueStoreId),
+            apifyConsoleUrl: linkContext
+                ? buildConsoleKeyValueStoreUrl(
+                      linkContext,
+                      await resolveStorageId(safeId, async (id) => client.keyValueStore(id).get()),
+                  )
+                : undefined,
         });
     },
 } as const);

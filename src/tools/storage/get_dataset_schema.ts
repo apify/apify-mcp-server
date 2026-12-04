@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -9,10 +9,17 @@ import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondServerError, respondUserError } from '../../utils/mcp.js';
 import { generateSchemaFromItems } from '../../utils/schema_generation.js';
 import { datasetSchemaOutputSchema } from '../structured_output_schemas.js';
-import { buildStorageResponse, catchNotFound } from './storage_helpers.js';
+import {
+    buildStorageResponse,
+    fetchDatasetItemsUnderCap,
+    fetchStorageByIdOrName,
+    resolveSiblingNextStep,
+    storageIdArgDescription,
+    storageNotFoundText,
+} from './storage_helpers.js';
 
 const getDatasetSchemaArgs = z.object({
-    datasetId: z.string().min(1).describe('Dataset ID or username~dataset-name.'),
+    datasetId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).describe(storageIdArgDescription('dataset')),
     limit: z.number().describe('Maximum number of items to use for schema generation. Default is 5.').default(5),
     clean: z
         .boolean()
@@ -54,7 +61,6 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(getDatasetSchemaArgs) as ToolInputSchema,
     outputSchema: datasetSchemaOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(getDatasetSchemaArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get dataset schema',
         readOnlyHint: true,
@@ -63,16 +69,23 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyClient: client } = toolArgs;
+        const { args, apifyClient: client, loadedToolNames } = toolArgs;
         const parsed = getDatasetSchemaArgs.parse(args);
         const datasetId = stripQuoteWrappers(parsed.datasetId);
 
-        const datasetResponse = await catchNotFound(
-            client.dataset(datasetId).listItems({ clean: parsed.clean, limit: parsed.limit }),
-        );
+        const datasetResponse = (
+            await fetchStorageByIdOrName(datasetId, async (safeId) =>
+                fetchDatasetItemsUnderCap(client, safeId, { clean: parsed.clean, limit: parsed.limit }),
+            )
+        )?.result;
 
         if (!datasetResponse) {
-            return respondUserError(`Dataset '${datasetId}' not found.`);
+            return respondUserError(storageNotFoundText('dataset', datasetId));
+        }
+        if (datasetResponse.isOverLimit) {
+            return respondUserError(
+                `The sample from dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit. A lower \`limit\` can reduce the sample size. One item over the limit cannot be sampled.`,
+            );
         }
 
         const datasetItems = datasetResponse.items;
@@ -87,9 +100,13 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
             const summary = isCleanFiltered
                 ? `Dataset '${datasetId}' returned no items with clean=true, which skips empty items and hidden (#) fields; no schema to infer.`
                 : `Dataset '${datasetId}' is empty; no schema to infer.`;
-            const nextStep = isCleanFiltered
-                ? `Retry with clean=false to include those items, or use ${checkStats}`
-                : `Use ${checkStats}`;
+            const cleanFalseFact = 'clean=false includes those items.';
+            const nextStep = resolveSiblingNextStep(
+                HELPER_TOOLS.DATASET_GET,
+                loadedToolNames,
+                isCleanFiltered ? `${cleanFalseFact} Use ${checkStats}` : `Use ${checkStats}`,
+                isCleanFiltered ? cleanFalseFact : undefined,
+            );
             return buildStorageResponse({ structuredContent: { datasetId, schema: {} }, summary, nextStep });
         }
 
@@ -105,7 +122,11 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
 
         const fieldCount = Object.keys(schema.items.properties ?? {}).length;
         const summary = `Schema inferred from ${datasetItems.length} ${datasetItems.length === 1 ? 'item' : 'items'}, ${fieldCount} ${fieldCount === 1 ? 'field' : 'fields'}.`;
-        const nextStep = `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and fields="..." to project specific fields.`;
+        const nextStep = resolveSiblingNextStep(
+            HELPER_TOOLS.DATASET_GET_ITEMS,
+            loadedToolNames,
+            `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and fields="..." to project specific fields.`,
+        );
         return buildStorageResponse({ structuredContent: { datasetId, schema }, summary, nextStep });
     },
 } as const);

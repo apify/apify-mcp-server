@@ -12,9 +12,8 @@ import type {
 import log from '@apify/log';
 
 import type { ApifyClient } from '../apify_client.js';
-import { getApifyAPIBaseUrl } from '../apify_client.js';
-import { InvalidParamsError } from '../mcp/errors.js';
-import type { PaymentProvider } from '../payments/types.js';
+import { getApifyAPIPublicBaseUrl } from '../apify_client.js';
+import { InternalError, InvalidParamsError } from '../mcp/errors.js';
 import { SERVER_MODE } from '../types.js';
 import { readApiResource } from './api_resources.js';
 import type { AvailableWidget } from './widgets.js';
@@ -37,7 +36,6 @@ type ResourceService = {
 };
 
 type ResourceServiceOptions = {
-    paymentProvider?: PaymentProvider;
     /**
      * Read the current server mode at call time. Callers must pass a getter rather
      * than a value: `serverMode` can flip from the preliminary DEFAULT to APPS when
@@ -50,21 +48,10 @@ type ResourceServiceOptions = {
 };
 
 export function createResourceService(options: ResourceServiceOptions): ResourceService {
-    const { paymentProvider, getMode, getAvailableWidgets } = options;
+    const { getMode, getAvailableWidgets } = options;
 
     const listResources = async (): Promise<ListResourcesResult> => {
         const resources: Resource[] = [];
-
-        if (paymentProvider?.getUsageGuide?.()) {
-            resources.push({
-                uri: 'file://readme.md',
-                name: 'readme',
-                description:
-                    'Apify MCP Server usage guide. Read this to understand how to use the server ' +
-                    'before interacting with it.',
-                mimeType: 'text/markdown',
-            });
-        }
 
         if (getMode() === SERVER_MODE.APPS) {
             for (const widget of getAvailableWidgets().values()) {
@@ -92,34 +79,9 @@ export function createResourceService(options: ResourceServiceOptions): Resource
             return (await readApiResource(uri, apifyClient)) as ExtendedReadResourceResult;
         }
 
-        const usageGuide = paymentProvider?.getUsageGuide?.();
-        if (usageGuide && uri === 'file://readme.md') {
-            return {
-                contents: [
-                    {
-                        uri: 'file://readme.md',
-                        mimeType: 'text/markdown',
-                        text: usageGuide,
-                    },
-                ],
-            };
-        }
-
-        if (getMode() === SERVER_MODE.APPS && uri.startsWith('ui://widget/')) {
-            const widget = getAvailableWidgets().get(uri);
-
-            if (!widget || !widget.exists) {
-                return {
-                    contents: [
-                        {
-                            uri,
-                            mimeType: 'text/plain',
-                            text: `Widget ${uri} is not available. ${!widget ? 'Not found in registry.' : `File not found at ${widget.jsPath}`}`,
-                        },
-                    ],
-                };
-            }
-
+        const widget = getMode() === SERVER_MODE.APPS ? getAvailableWidgets().get(uri) : undefined;
+        if (widget) {
+            // No adapter logs resource errors, so the path is logged here and kept out of the error.
             try {
                 log.debug('Reading widget file', { uri, jsPath: widget.jsPath });
                 const widgetJs = readFileSync(widget.jsPath, 'utf-8');
@@ -148,20 +110,16 @@ export function createResourceService(options: ResourceServiceOptions): Resource
                     contents: [widgetContent],
                 };
             } catch (error) {
-                const errorMessage = error instanceof Error ? error.message : String(error);
-                return {
-                    contents: [
-                        {
-                            uri,
-                            mimeType: 'text/plain',
-                            text: `Failed to load widget: ${errorMessage}`,
-                        },
-                    ],
-                };
+                log.error('Failed to load widget', {
+                    uri,
+                    jsPath: widget.jsPath,
+                    errMessage: error instanceof Error ? error.message : String(error),
+                });
+                throw new InternalError(`Failed to load widget ${uri}.`, { uri });
             }
         }
 
-        // A URI that is neither an http(s) URL, the usage guide, nor a served widget is not a
+        // A URI that is neither an http(s) URL nor a served widget is not a
         // readable resource — throw so the SDK returns a JSON-RPC error instead of success-shaped
         // "not found" content (see SEP-2164 and src/resources/AGENTS.md).
         throw new InvalidParamsError(`Failed to read ${uri}: not a readable resource.`, { uri });
@@ -172,7 +130,7 @@ export function createResourceService(options: ResourceServiceOptions): Resource
     // Advertisement only, NOT a route table: the read path stays a generic proxy, and any other
     // Apify API GET URL is readable the same way.
     const listResourceTemplates = async (): Promise<ListResourceTemplatesResult> => {
-        const api = getApifyAPIBaseUrl();
+        const api = getApifyAPIPublicBaseUrl();
         return {
             resourceTemplates: [
                 {

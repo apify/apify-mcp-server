@@ -1,20 +1,31 @@
-import type { ValidateFunction } from 'ajv';
+import type { Options, ValidateFunction } from 'ajv';
 import Ajv from 'ajv';
 
-export const ajv = new Ajv({ coerceTypes: 'array', strict: false, removeAdditional: true });
+import { sanitizeMezmoMessage } from './logging.js';
 
-// `pattern`/`patternProperties` compile a RegExp from untrusted Actor / proxied-MCP input schemas;
-// a catastrophic-backtracking pattern freezes the single-threaded event loop (ReDoS). `format` is
-// inert today (ajv-formats is not registered) but would arm the same vector if it ever were. This
-// layer only sanitizes LLM args — the Actor re-validates its real input on the run — so dropping
-// regex enforcement removes the DoS surface with no loss of protection. Consequence for `src/`
-// schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches `tools/list` and still
-// fires in a tool body's `parse()`, where it throws a raw ZodError at the client instead of a
-// readable error — so rely on the API's own validation rather than adding one. `taskNameSchema`
-// (`tools/tasks/task_helpers.ts`) still carries one and predates this note.
-ajv.removeKeyword('pattern');
-ajv.removeKeyword('patternProperties');
-ajv.removeKeyword('format');
+/**
+ * Ajv with the server's validation policy. One instance per compile, never shared: Ajv caches every compiled
+ * schema in a Map that is never evicted.
+ */
+export function createAjv(options: Options = {}): Ajv {
+    const instance = new Ajv({ coerceTypes: 'array', strict: false, removeAdditional: true, ...options });
+
+    // `pattern`/`patternProperties` compile a RegExp from untrusted Actor / proxied-MCP input schemas;
+    // a catastrophic-backtracking pattern freezes the single-threaded event loop (ReDoS). `format` is
+    // inert today (ajv-formats is not registered) but would arm the same vector if it ever were. This
+    // layer only sanitizes LLM args — the Actor re-validates its real input on the run — so dropping
+    // regex enforcement removes the DoS surface with no loss of protection. Consequence for `src/`
+    // schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches `tools/list` and still
+    // fires in a tool body's `parse()`, which the server reports as invalid arguments. `taskNameSchema`
+    // (`tools/tasks/task_helpers.ts`) carries one.
+    instance.removeKeyword('pattern');
+    instance.removeKeyword('patternProperties');
+    instance.removeKeyword('format');
+    // `uniqueItems` compares every pair of items unless they are typed scalars, so its cost grows with the
+    // square of the array. Dropped for the same reason; the platform or the proxied MCP server enforces it.
+    instance.removeKeyword('uniqueItems');
+    return instance;
+}
 
 /**
  * Removes the `$schema` property and drops fields with real `default` values from `required`.
@@ -51,16 +62,42 @@ export function fixZodSchemaRequired(schema: Record<string, unknown>): Record<st
  * Compiles a JSON schema with AJV, automatically cleaning the $schema property
  * and fixing the required array.
  *
- * **Unknown properties are silently stripped** by the AJV `removeAdditional: true` option
- * (set on the shared `ajv` instance). MCP / LLM clients regularly send extra top-level keys
- * (client metadata, duplicated hints, transport leftovers) that would otherwise cause validation
- * failures. Stripping them is safer than allowing them through with `additionalProperties: true`,
- * because no downstream code should rely on undeclared properties.
- *
- * **Payment fields** (e.g. Skyfire's `skyfire-pay-id`) are removed by the payment provider's
- * `removePaymentFields()` *before* AJV validation runs (see `prepareToolCallContext()`),
- * so they are never subject to this stripping.
+ * **Unknown properties are silently stripped where the schema sets `additionalProperties: false`**,
+ * by the AJV `removeAdditional: true` option (set in `createAjv`); a schema that omits the keyword keeps
+ * them. MCP / LLM clients regularly send extra top-level keys (client metadata, duplicated hints,
+ * transport leftovers) that would otherwise fail validation against such a schema.
  */
 export function compileSchema(schema: Record<string, unknown>): ValidateFunction {
-    return ajv.compile(fixZodSchemaRequired(schema));
+    return createAjv().compile(fixZodSchemaRequired(schema));
+}
+
+const MAX_SNAPSHOT_FIELDS = 50;
+
+/** Ajv mutates input in place. Keep the original top-level types so logging never needs to copy nested values. */
+export function snapshotInput(input: Record<string, unknown>): Map<string, string> | undefined {
+    const types = new Map<string, string>();
+    for (const key in input) {
+        if (!Object.hasOwn(input, key)) continue;
+        if (types.size === MAX_SNAPSHOT_FIELDS) return undefined;
+        types.set(key, getJsonTypeName(input[key]));
+    }
+    return types;
+}
+
+export function formatCoercedFields(before: Map<string, string> | undefined, after: Record<string, unknown>): string {
+    if (!before) return '';
+    const fields: string[] = [];
+    for (const [key, originalType] of before) {
+        if (!Object.hasOwn(after, key)) continue;
+        const currentType = getJsonTypeName(after[key]);
+        if (currentType !== originalType) fields.push(`${key}:${originalType}>${currentType}`);
+        if (fields.length === 20) break;
+    }
+    return sanitizeMezmoMessage(fields.join(',').slice(0, 200)).slice(0, 200);
+}
+
+/** The JSON type of `value`, named as AJV names types. */
+export function getJsonTypeName(value: unknown): string {
+    if (value === null) return 'null';
+    return Array.isArray(value) ? 'array' : typeof value;
 }

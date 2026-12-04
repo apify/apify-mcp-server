@@ -1,27 +1,38 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client, type ClientOptions } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 import log from '@apify/log';
 
+import { REQUEST_ORIGIN, REQUEST_ORIGIN_HEADER } from '../apify_client.js';
 import { TimeoutError } from '../errors.js';
+import { isUsageLimitError } from '../utils/apify_errors.js';
 import { getHttpStatusCode, sanitizeMezmoMessage } from '../utils/logging.js';
 import { ACTORIZED_MCP_CONNECTION_TIMEOUT_MSEC } from './const.js';
 import { getMCPServerID } from './proxy.js';
 
+export type McpConnectionOptions = { token: string; requestOrigin?: REQUEST_ORIGIN };
+
 /**
  * Creates and connects a ModelContextProtocol client.
  * First tries streamable HTTP transport, then falls back to SSE transport.
+ * Returns `null` when the server cannot be reached; throws a usage-limit error (`isUsageLimitError`).
  */
-export async function connectMCPClient(url: string, token: string, mcpSessionId?: string): Promise<Client | null> {
+export async function connectMCPClient(
+    url: string,
+    options: McpConnectionOptions,
+    mcpSessionId?: string,
+): Promise<Client | null> {
     try {
-        return await createMCPStreamableClient(url, token);
+        return await createMCPStreamableClient(url, options);
     } catch (error) {
         // If streamable HTTP transport fails on not timeout error, continue with SSE transport
         if (error instanceof TimeoutError) {
             log.warning('Connection to MCP server using streamable HTTP transport timed out', { url, mcpSessionId });
             return null;
         }
+        // Standby blocks SSE too, and only this error carries the API's message.
+        if (isUsageLimitError(error)) throw error;
         // If streamable HTTP transport fails, fall back to SSE transport
         log.debug('Streamable HTTP transport failed, falling back to SSE transport', {
             url,
@@ -32,7 +43,7 @@ export async function connectMCPClient(url: string, token: string, mcpSessionId?
     }
 
     try {
-        return await createMCPSSEClient(url, token);
+        return await createMCPSSEClient(url, options);
     } catch (error) {
         if (error instanceof TimeoutError) {
             log.warning('Connection to MCP server using SSE transport timed out', { url, mcpSessionId });
@@ -61,27 +72,55 @@ async function withTimeout<T>(millis: number, promise: Promise<T>): Promise<T> {
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutPid));
 }
 
+/**
+ * A connection to an Actor's MCP server either lists its tools or calls one, never both.
+ * The SDK's `listTools()` compiles every listed tool's output schema, so that a later `callTool()` on the same
+ * client can check the result. We never make that call, so the compile is wasted, and it is unbounded
+ * synchronous work on a schema the Actor's author wrote. This validator compiles nothing.
+ */
+const ACCEPT_ANY_RESULT: NonNullable<ClientOptions['jsonSchemaValidator']> = {
+    getValidator: () => (input) => ({ valid: true, data: input as never, errorMessage: undefined }),
+};
+
 async function connectWithTransport(
     url: string,
     transport: SSEClientTransport | StreamableHTTPClientTransport,
 ): Promise<Client> {
-    const client = new Client({
-        name: getMCPServerID(url),
-        version: '1.0.0',
-    });
+    const client = new Client(
+        { name: getMCPServerID(url), version: '1.0.0' },
+        { jsonSchemaValidator: ACCEPT_ANY_RESULT },
+    );
     await withTimeout(ACTORIZED_MCP_CONNECTION_TIMEOUT_MSEC, client.connect(transport));
     return client;
 }
 
 /**
+ * The URL is checked against the Actor's standby origin before connecting, so a redirect that leaves that origin is
+ * not followed: it would send requests to a host nobody checked. This is the SDK default, set here so that an SDK
+ * change cannot drop it.
+ */
+const REDIRECT_POLICY = 'same-origin';
+
+/**
+ * Headers on every request to an Actor's MCP server; the request origin is the one the session's API calls carry.
+ *
+ * The token does not reach the Actor. The Apify platform serves the Actor's standby host: it authenticates the
+ * caller with the `authorization` header and removes the header before it passes the request to the Actor's
+ * container. Without the token the platform answers 401. This holds only on a standby host, so the URL must come
+ * from `getActorMCPServerURL`.
+ */
+function buildMCPRequestHeaders({ token, requestOrigin }: McpConnectionOptions): Record<string, string> {
+    return { authorization: `Bearer ${token}`, [REQUEST_ORIGIN_HEADER]: requestOrigin ?? REQUEST_ORIGIN.MCP };
+}
+
+/**
  * Creates and connects a ModelContextProtocol client using the SSE transport.
  */
-async function createMCPSSEClient(url: string, token: string): Promise<Client> {
+async function createMCPSSEClient(url: string, options: McpConnectionOptions): Promise<Client> {
     const transport = new SSEClientTransport(new URL(url), {
+        redirectPolicy: REDIRECT_POLICY,
         requestInit: {
-            headers: {
-                authorization: `Bearer ${token}`,
-            },
+            headers: buildMCPRequestHeaders(options),
         },
         eventSourceInit: {
             // The EventSource package augments EventSourceInit with a "fetch" parameter.
@@ -89,7 +128,9 @@ async function createMCPSSEClient(url: string, token: string): Promise<Client> {
             // Based on this example: https://github.com/modelcontextprotocol/typescript-sdk/issues/118
             async fetch(input: Request | URL | string, init?: RequestInit) {
                 const headers = new Headers(init?.headers || {});
-                headers.set('authorization', `Bearer ${token}`);
+                for (const [name, value] of Object.entries(buildMCPRequestHeaders(options))) {
+                    headers.set(name, value);
+                }
                 return fetch(input, { ...init, headers });
             },
             // We have to cast to "any" to use it, since it's non-standard
@@ -102,12 +143,11 @@ async function createMCPSSEClient(url: string, token: string): Promise<Client> {
 /**
  * Creates and connects a ModelContextProtocol client using the streamable HTTP transport.
  */
-async function createMCPStreamableClient(url: string, token: string): Promise<Client> {
+async function createMCPStreamableClient(url: string, options: McpConnectionOptions): Promise<Client> {
     const transport = new StreamableHTTPClientTransport(new URL(url), {
+        redirectPolicy: REDIRECT_POLICY,
         requestInit: {
-            headers: {
-                authorization: `Bearer ${token}`,
-            },
+            headers: buildMCPRequestHeaders(options),
         },
     });
 
