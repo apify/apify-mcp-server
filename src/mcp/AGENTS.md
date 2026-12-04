@@ -85,10 +85,10 @@ Two MCP protocol revisions are served, each by its own adapter:
   tail, or both — carries a `TOOL_NAME_HASH_LENGTH` suffix hashed from the uncapped name;
   truncation alone collides. If any proxied name exceeds the cap, all sibling tools cap their
   username to `MAX_TOOL_NAME_USERNAME_LENGTH`; direct Actor tools do not. Collisions remain
-  first-wins: within one load in `getToolsForServerMode`, across loads in `storeTool`
-  (`server.ts`), which skips a tool whose name another Actor's tool holds. Never widen the
-  cap — clients depend on it (Actor tools: `../tools/actor_tool_naming.ts`; proxied Actor-MCP
-  tools: `proxy.ts` `getProxyMCPServerToolName`).
+  first-wins: `storeTool` (`../utils/tools_loader.ts`) skips, with a warning, a tool whose name
+  another Actor's tool holds; `getActors` applies it within one load, `server.ts` across loads.
+  Never widen the cap — clients depend on it (Actor tools: `../tools/actor_tool_naming.ts`;
+  proxied Actor-MCP tools: `proxy.ts` `getProxyMCPServerToolName`).
 - **Proxy server IDs are keyed by URL, not Actor ID.** `getMCPServerID(url)` is
   `sha256(url)` sliced to `SERVER_ID_LENGTH`; its one consumer is the MCP SDK client
   name (`client.ts`). One Actor can expose both an SSE and a streamable endpoint; keying

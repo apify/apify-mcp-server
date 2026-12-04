@@ -130,13 +130,34 @@ export function resolveActorsToLoad(input: Input): string[] {
 }
 
 /**
- * Fetch Actor tool entries for all Actor names in `input`.
+ * Fetch Actor tool entries for all Actor names in `input`. Of two Actors that map to one tool name, the first keeps
+ * it ({@link storeTool}).
  */
 export async function getActors(input: Input, apifyClient: ApifyClient): Promise<ToolEntry[]> {
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
     const { tools } = await getActorsAsTools(actorNames, apifyClient);
-    return tools;
+    const toolsByName = new Map<string, ToolEntry>();
+    for (const tool of tools) storeTool(toolsByName, tool);
+    return [...toolsByName.values()];
+}
+
+/**
+ * Stores `tool` in `tools` under its name. Two Actors can map to one tool name (`my.org/my-actor` and
+ * `my-dot-org/my-actor` both give `my-dot-org--my-actor`), so a name that another Actor's tool holds is kept: the new
+ * tool is skipped with a warning. A tool of the same Actor, or a tool without an Actor, replaces the stored one.
+ */
+export function storeTool(tools: Map<string, ToolEntry>, tool: ToolEntry): void {
+    const existing = tools.get(tool.name);
+    if (existing && 'actorId' in existing && 'actorId' in tool && existing.actorId !== tool.actorId) {
+        log.warning('Tool name is taken by another Actor, skipping the tool', {
+            toolName: tool.name,
+            actorFullName: tool.actorFullName,
+            loadedActorFullName: existing.actorFullName,
+        });
+        return;
+    }
+    tools.set(tool.name, tool);
 }
 
 /** Build a restore {@link Input} from concrete tool names: internal names → `tools`, actor names → `actors`. */
