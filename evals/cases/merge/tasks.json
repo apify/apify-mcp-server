@@ -67,7 +67,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-easy-1",
@@ -142,7 +144,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/run-override-1",
@@ -153,7 +157,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/run-saved-1",
@@ -164,7 +170,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/update-easy-1",
