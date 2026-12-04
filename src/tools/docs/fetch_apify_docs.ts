@@ -106,9 +106,7 @@ async function readDocsPage(response: Response): Promise<string | undefined> {
 }
 
 function buildFetchErrorMessage(url: string, detail: string): string {
-    return `Failed to fetch the documentation page at "${url}". ${detail} \
-Please verify the URL is correct and accessible. \
-You can search for available documentation pages using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`;
+    return `Failed to fetch the documentation page at "${url}". ${detail} Please verify the URL is correct and accessible.`;
 }
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
@@ -153,9 +151,7 @@ export const fetchApifyDocs: ToolEntry = Object.freeze({
             return respondUserError(
                 `Invalid URL: "${url}". \
 Only documentation URLs from Apify and Crawlee are allowed \
-(starting with ${ALLOWED_DOC_DOMAINS.map((d) => `"${d}"`).join(' or ')}). \
-Please provide a valid documentation URL. \
-You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
+(starting with ${ALLOWED_DOC_DOMAINS.map((d) => `"${d}"`).join(' or ')}).`,
             );
         }
 
@@ -199,7 +195,6 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
             );
         }
 
-        // The page goes out once, as the JSON mirror; a second plain-markdown copy would double the response.
         const structuredContent = { url, content: markdown };
         return respondOk(JSON.stringify(structuredContent), { structuredContent });
     },

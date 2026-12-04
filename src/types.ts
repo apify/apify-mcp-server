@@ -760,7 +760,6 @@ export type StructuredActorCard = {
     };
     description: string;
     categories: string[];
-    // Absent when the card was built without pricing.
     pricing?: StructuredPricingInfo;
     stats?: {
         totalUsers: number;
@@ -771,7 +770,7 @@ export type StructuredActorCard = {
         count: number;
     };
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
     inputFieldsTotalCount?: number;

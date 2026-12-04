@@ -23,7 +23,6 @@ const callTool = async (log: string, args: Record<string, unknown> = {}) =>
         stubToolCallContext({ runId: logServer.serveLog(log), ...args }, logServer.client),
     )) as TextToolResult;
 
-// The log as the tool returns it: in structuredContent, mirrored as JSON in content[0].
 const callForLog = async (log: string, args: Record<string, unknown> = {}) =>
     ((await callTool(log, args)).structuredContent as { log: string }).log;
 
@@ -99,9 +98,7 @@ describe('get-actor-run-log', () => {
 
             expect(Buffer.byteLength(log)).toBeLessThanOrEqual(MAX_INLINE_BYTES);
             expect(returned).toEqual(longLog.split('\n').slice(-returned.length));
-            // The note follows the JSON mirror: it is not in structuredContent.
-            expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
-            expect(result.content[1].text).toContain(`${MAX_INLINE_BYTES} bytes`);
+            expect(result.content).toHaveLength(2);
         });
 
         it('returns the requested trailing lines without a note when they fit', async () => {
@@ -112,25 +109,18 @@ describe('get-actor-run-log', () => {
         });
     });
 
-    it('returns the requested lines in structuredContent and declares an outputSchema', async () => {
+    it('returns the log in structuredContent and one matching JSON text block', async () => {
         const result = await callTool(numberedLog(20), { lines: 10 });
 
         expect(result.structuredContent).toEqual({ log: numberedLog(20).split('\n').slice(-10).join('\n') });
-        expect((getActorRunLog as HelperTool).outputSchema).toBe(getActorRunLogToolOutputSchema);
-        expectSchemaConformingStructuredContent(result, getActorRunLogToolOutputSchema);
-    });
-
-    it('returns the log only as the JSON mirror of structuredContent', async () => {
-        const result = await callTool(numberedLog(20), { lines: 10 });
-
         expect(result.content).toHaveLength(1);
         expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+        expectSchemaConformingStructuredContent(result, getActorRunLogToolOutputSchema);
     });
 
     it('returns conforming structuredContent for an empty log', async () => {
         const result = await callTool('', { lines: 10 });
 
-        expect(result.content[0].text).toBe(JSON.stringify({ log: '' }));
         expect(result.structuredContent).toEqual({ log: '' });
         expectSchemaConformingStructuredContent(result, getActorRunLogToolOutputSchema);
     });

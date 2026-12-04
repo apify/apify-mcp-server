@@ -1,8 +1,5 @@
 /**
- * The server-interface section of `fetch-actor-details`: the `structuredContent` object, and a text that says how to
- * use it (title, cost notice, send example, why operations were cut). The object reaches text-only clients through
- * the response's JSON mirror, so the text does not repeat it. Also the operations of a selected Server Actor's own
- * tool description (`buildServerActorToolInfo`).
+ * Builds the server-interface section of `fetch-actor-details` and the selected Server Actor's tool description.
  */
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
 import { resolveOnStandbyOrigin } from '../../mcp/actors.js';
@@ -117,8 +114,7 @@ function fitOperationIndex(
 }
 
 /**
- * The header and the operations JSON count against the limit together, as the response carries both. An `undefined`
- * `json` ran out of its rendering budget, so it would not fit either.
+ * Keep the pre-mirror byte limit, which includes the header and the JSON fence.
  */
 function checkSize(
     section: ServerInterfaceSection,

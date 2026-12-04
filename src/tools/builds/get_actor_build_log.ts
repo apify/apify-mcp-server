@@ -54,8 +54,6 @@ USAGE EXAMPLES:
             return respondUserError(`Build with ID '${parsed.buildId}' not found.`);
         }
         const { text, note } = sliceLogTail(tail, parsed.lines);
-        // The log goes out once, as the JSON mirror; a second raw copy would double the response. The note
-        // (why the log is shorter than asked) is not in structuredContent, so it follows as text.
         const structuredContent = { log: text };
         return respondOk([JSON.stringify(structuredContent), ...(note ? [note] : [])], { structuredContent });
     },

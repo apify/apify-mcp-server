@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
     ConsoleLinkContext,
     DatasetItemsSchema,
@@ -20,7 +20,7 @@ import {
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
-import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
+import { buildConsoleActorUrl, getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
@@ -207,10 +207,7 @@ function buildMcpServerNextStep(
 }
 
 /**
- * The dataset schema an Actor declares, as `fetch-actor-details` returns it: in full up to
- * `MAX_DATASET_ITEMS_SCHEMA_BYTES`, above that reduced to field names and types, and not at all when the reduced
- * one is over the limit too. The schema is written by the Actor's creator, so without the limit one Actor can fill
- * the caller's context. `note` says why the schema is absent or reduced; the schema itself is not repeated in it.
+ * An Actor creator can declare a schema large enough to fill the caller's context.
  */
 function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
     schema?: Record<string, unknown>;
@@ -228,11 +225,6 @@ function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
     };
 }
 
-/**
- * Build the structured response for actor details, plus the texts that carry what `structuredContent`
- * does not (notices and guidance). The data itself reaches text-only clients through the JSON mirror,
- * so it is not repeated as prose.
- */
 export function buildActorDetailsTextResponse(options: {
     details: ActorDetailsResult;
     output: ResolvedOutputOptions;
@@ -250,25 +242,30 @@ export function buildActorDetailsTextResponse(options: {
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
     const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
 
-    // `pricing.model: 'FREE'` alone reads as an Actor that costs nothing to run.
     if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
-        texts.push(`Pricing model FREE: the Actor adds no fee of its own. ${FREE_ACTOR_TEXT}`);
+        texts.push(FREE_ACTOR_TEXT);
     }
 
-    // `readme` alone does not say whether it is the full README.
     if (resolvedReadme !== undefined && resolvedReadme !== details.readme) {
-        texts.push('The `readme` field is a summary of the Actor README, not the full text.');
+        texts.push('The `readme` field contains the Actor README summary.');
     }
 
-    // A schema that is absent or reduced does not say why, so the reason stays as text.
-    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
-    if (outputSchema?.note) texts.push(`# Output schema\n${outputSchema.note}`);
+    // Console uses the Actor page for inputs. The card already links to it when present.
+    if (output.inputSchema && (!linkContext || !needsCard)) {
+        const { id, username, name } = details.actorInfo;
+        const url = buildConsoleActorUrl(linkContext, id) ?? `${APIFY_STORE_URL}/${username}/${name}/input`;
+        texts.push(`Input schema: ${url}`);
+    }
+    if (output.pricing && !linkContext) {
+        texts.push(`Pricing: ${details.actorCardStructured.url}/pricing`);
+    }
 
-    // Besides the operations, the text says how to call them and why a section is cut or absent.
+    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
+    if (outputSchema?.note) texts.push(outputSchema.note);
+
     if (serverInterface?.text) texts.push(serverInterface.text);
 
-    // Console links come only from the Actor card; without it there is no URL to keep verbatim.
-    if (linkContext && needsCard) {
+    if (linkContext && (needsCard || output.inputSchema)) {
         texts.push(VERBATIM_LINKS_NUDGE);
     }
 
@@ -295,8 +292,7 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
-    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). The card then
-    // has no pricing, so `userTier` is never read: defaulting to 'FREE' is safe and saves a request.
+    // Without pricing, using a default tier saves a /users/me request for non-Console tokens.
     const userPlanTier = resolvedOutput.pricing
         ? (await getUserInfoCached(apifyToken, apifyClient)).userPlanTier
         : 'FREE';
@@ -336,10 +332,6 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     return respondOk([JSON.stringify(structuredContent), ...texts], { structuredContent });
 }
 
-/**
- * Default mode fetch-actor-details tool.
- * Returns full text response with output schema fetch.
- */
 export const fetchActorDetails: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS,

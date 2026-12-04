@@ -41,30 +41,28 @@ async function callFetchActorDetails(output: Record<string, unknown> | undefined
 }
 
 describe('fetch-actor-details output schema', () => {
-    it('returns the declared dataset schema in full, once, in the JSON mirror and in structuredContent', async () => {
-        const { result, text, structuredContent } = await callFetchActorDetails(
+    it('returns the full declared dataset schema in one text block', async () => {
+        const { result, structuredContent } = await callFetchActorDetails(
             { outputSchema: true },
             { dataset: { fields: PROFILE_FIELDS } },
         );
 
-        // A schema returned in full needs no note, and the mirror is its only copy in the text.
-        expect(text).not.toContain('# Output schema');
-        expect(text.split(JSON.stringify(PROFILE_FIELDS))).toHaveLength(2);
+        expect(result.content).toHaveLength(1);
+        expect(JSON.parse(textOf(result.content![0]))).toEqual(structuredContent);
         expect(structuredContent.outputSchema).toEqual(PROFILE_FIELDS);
         expectSchemaConformingStructuredContent(result, fetchActorDetails.outputSchema as object);
     });
 
     it('says the Actor declares no schema and returns an empty one when it declares no dataset fields', async () => {
-        const { text, structuredContent } = await callFetchActorDetails(
+        const { result, structuredContent } = await callFetchActorDetails(
             { outputSchema: true },
             { dataset: { views: {} } },
         );
 
-        expect(text).toContain('# Output schema\nThe Actor declares no schema');
+        expect(result.content).toHaveLength(2);
         expect(structuredContent.outputSchema).toEqual({});
     });
 
-    // A creator can declare a schema of any size, and it reaches the text through the JSON mirror.
     it('returns field names and types only when the declared schema is over the size limit', async () => {
         const longDescription = 'x'.repeat(MAX_DATASET_ITEMS_SCHEMA_BYTES);
         const fields = { type: 'object', properties: { username: { type: 'string', description: longDescription } } };

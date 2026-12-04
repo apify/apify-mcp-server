@@ -517,7 +517,7 @@ describe('formatActorToStructuredCard', () => {
             });
 
             expect(result.modifiedAt).toBeUndefined();
-            expect(result.isDeprecated).toBe(false); // Default value
+            expect(result.isDeprecated).toBeUndefined();
         });
 
         it('includes metadata (developer, categories, dates, deprecation) when includeMetadata is true', () => {

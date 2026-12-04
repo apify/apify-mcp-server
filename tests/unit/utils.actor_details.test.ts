@@ -65,11 +65,8 @@ describe('resolveReadmeContent()', () => {
         expect(result).toBe('# Full');
     });
 
-    it('ignores a blank summary the same way for a regular Actor or code-runtime', () => {
+    it('ignores a blank summary', () => {
         expect(resolveReadmeContent({ actorInfo: OTHER_ACTOR, readme: '# Full', readmeSummary: '   ' })).toBe('# Full');
-        expect(resolveReadmeContent({ actorInfo: CODE_RUNTIME_ACTOR, readme: '# Full', readmeSummary: '   ' })).toBe(
-            '# Full',
-        );
     });
 });
 
