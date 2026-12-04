@@ -471,7 +471,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 
 ### A case expects behavior your change removes on purpose
 **Symptom:** A case fails because it checks for behavior the PR removes on purpose, e.g. a call that tool texts no longer ask for.<br>
-**Solution:** Don't change the case in the same PR. Name the case and the reason in the PR, and open an issue for the case owner ([#1603](https://github.com/apify/apify-mcp-server/issues/1603) is an example).
+**Solution:** Change or remove the case in the same PR, and name the case and the reason in the PR description. CI runs the case files of the branch, so the edit reaches master and other PRs only when your change merges (see design decision 1).
 
 ## CI
 
