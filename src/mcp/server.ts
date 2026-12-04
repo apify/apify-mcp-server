@@ -67,18 +67,18 @@ function toolSourceKey(input: Input): string {
 }
 
 /**
- * The origin of an origin option, `undefined` when it is not set. Links and URLs are built as `<origin><path>`, so
- * a trailing slash or a path would break them; anything but an http(s) URL throws here rather than failing every
- * request later.
+ * An origin option as given, `undefined` when it is not set. Links and URLs are built as `<origin><path>`, so a
+ * value with a trailing slash or a path throws here, as does anything but an http(s) URL, rather than producing
+ * wrong links or failing every request later.
  */
 function parseOriginOption(name: keyof PlatformUrls, value: string | undefined): string | undefined {
     if (value === undefined) return undefined;
     const url = URL.canParse(value) ? new URL(value) : undefined;
-    if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+    if ((url?.protocol !== 'http:' && url?.protocol !== 'https:') || url.origin !== value) {
         // The value is not echoed: a URL can carry credentials.
-        throw new Error(`The ${name} option must be an http or https URL.`);
+        throw new Error(`The ${name} option must be an http or https origin, such as https://api.apify.com.`);
     }
-    return url.origin;
+    return value;
 }
 
 /**
