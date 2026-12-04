@@ -41,6 +41,7 @@ import {
     getToolsForServerMode,
     isReportProblemExplicitlySelected,
     resolveToolNamesFromInput,
+    storeTool,
     toolNamesToInput,
     withoutUseCaseField,
 } from '../utils/tools_loader.js';
@@ -331,9 +332,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         // over would re-add tools this view's gating just withheld.
         const tools = new Map<string, ToolEntry>();
         for (const source of this.toolSources.values()) {
-            for (const tool of this.composeToolsForClient(source, view)) {
-                tools.set(tool.name, tool);
-            }
+            for (const tool of this.composeToolsForClient(source, view)) storeTool(tools, tool);
         }
 
         const availableWidgets = await this.resolveWidgetsForMode(serverMode);
@@ -500,16 +499,15 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     }
 
     /**
-     * Upsert new tools. Writes the shared tool map directly, bypassing the retained load sources,
-     * so a tool added only this way reaches no stateless snapshot. Load through `loadToolsFrom*` /
-     * `loadToolsByName` instead to serve a tool on both protocol eras.
+     * Upsert new tools; a tool whose name another Actor's tool holds is skipped ({@link storeTool}). Writes the
+     * shared tool map directly, bypassing the retained load sources, so a tool added only this way reaches no
+     * stateless snapshot. Load through `loadToolsFrom*` / `loadToolsByName` instead to serve a tool on both protocol
+     * eras.
      */
     public upsertTools(tools: ToolEntry[]) {
         // Client gating happens earlier, in composeToolsForClient. Do not filter here: this is a
         // low-level commit point reached before the client is known too.
-        for (const tool of tools) {
-            this.tools.set(tool.name, tool);
-        }
+        for (const tool of tools) storeTool(this.tools, tool);
         return tools;
     }
 
