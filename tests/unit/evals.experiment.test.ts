@@ -159,14 +159,21 @@ describe('EVALUATORS', () => {
         });
     });
 
-    it('scores a tool-call pass on the gate and on tool choice, and skips arguments the case does not list', async () => {
-        expect(await EVALUATORS[3]({ output: makeToolCallOutput() })).toEqual([
+    it('scores a wrong tool 0 on tool choice and leaves arguments unscored', async () => {
+        const output = makeToolCallOutput({
+            firstToolMatch: {
+                isMatch: false,
+                isToolMatch: false,
+                comment: 'search-actors({}) — expected one of [fetch-actor-details]',
+            },
+        });
+        expect(await EVALUATORS[3]({ output })).toEqual([
             {
                 name: 'first_tool_match',
-                value: 1,
-                comment: 'search-actors({}) — matched expectedTools [search-actors]',
+                value: 0,
+                comment: 'search-actors({}) — expected one of [fetch-actor-details]',
             },
-            { name: 'tool_choice', value: 1 },
+            { name: 'tool_choice', value: 0 },
         ]);
     });
 
@@ -178,6 +185,17 @@ describe('EVALUATORS', () => {
             { name: 'first_tool_match', value: 0 },
             { name: 'tool_choice', value: 1 },
             { name: 'tool_arguments', value: 0 },
+        ]);
+    });
+
+    it('scores the right tool with the listed arguments 1 on all three scores', async () => {
+        const output = makeToolCallOutput({
+            firstToolMatch: { isMatch: true, isToolMatch: true, isArgsMatch: true, comment: 'matched' },
+        });
+        expect(await EVALUATORS[3]({ output })).toMatchObject([
+            { name: 'first_tool_match', value: 1 },
+            { name: 'tool_choice', value: 1 },
+            { name: 'tool_arguments', value: 1 },
         ]);
     });
 });
