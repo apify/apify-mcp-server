@@ -1,9 +1,8 @@
 /**
  * Langfuse dataset mapping for MCP agent evaluations.
  *
- * Nothing here writes to a dataset. An item's
- * `input.query` is the agent prompt, `expectedOutput` is what the judge scores against,
- * and `metadata` carries the harness knobs.
+ * Nothing here writes to a dataset. An item's `input.query` is the agent prompt,
+ * `expectedOutput` is what the judge scores against, and `metadata` carries the harness knobs.
  */
 
 import type { LangfuseClient } from '@langfuse/client';
@@ -20,8 +19,8 @@ export type DatasetItem = Awaited<ReturnType<LangfuseClient['dataset']['get']>>[
 /**
  * The harness knobs, which live in item metadata.
  *
- * Strict: items are edited in the Langfuse UI, and a silently stripped typo (e.g.
- * `failTool`) turns off the behavior a case tests while the case still passes.
+ * Strict: cases are hand-edited JSON, and a silently stripped typo (e.g. `failTool`) turns
+ * off the behavior a case tests while the case still passes.
  */
 const McpAgentMetadataValidator = z.strictObject({
     /** Grouping key, e.g. "search-actors". What `--category` matches on. */
