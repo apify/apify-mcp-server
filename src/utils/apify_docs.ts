@@ -10,6 +10,7 @@ import { algoliasearch } from 'algoliasearch';
 import log from '@apify/log';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS, DOCS_SOURCES } from '../const.js';
+import { docsVersionCache } from '../state.js';
 import type { ApifyDocsSearchResult } from '../types.js';
 import { sanitizeMezmoMessage } from './logging.js';
 
@@ -48,12 +49,14 @@ type AlgoliaResult = {
 
 /**
  * The highest numeric version in the index's `version` facet. `current` is the unreleased next version.
- * Looked up on every search and not cached, like the docs search results themselves (#1993).
+ * Cached per source for an hour; a failed lookup is not cached, so the next search retries.
  */
 async function resolveLatestDocsVersion(
     client: ReturnType<typeof algoliasearch>,
     indexConfig: Pick<(typeof DOCS_SOURCES)[number], 'id' | 'indexName'>,
 ): Promise<string | undefined> {
+    const cachedVersion = docsVersionCache.get(indexConfig.id);
+    if (cachedVersion) return cachedVersion;
     try {
         const response = await client.search({
             requests: [
@@ -70,7 +73,10 @@ async function resolveLatestDocsVersion(
         const releases = Object.keys(result?.facets?.version ?? {}).filter((version) => /^\d+(\.\d+)*$/.test(version));
         // Numeric collation sorts `3.18` after `3.9`.
         const latestVersion = releases.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-        if (latestVersion) return latestVersion;
+        if (latestVersion) {
+            docsVersionCache.set(indexConfig.id, latestVersion);
+            return latestVersion;
+        }
         log.warning(`[Algolia] No released version found for "${indexConfig.id}"; searching all versions`);
     } catch (error) {
         log.warning(`[Algolia] Version lookup failed for "${indexConfig.id}"; searching all versions`, {
