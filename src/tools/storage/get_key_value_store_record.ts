@@ -84,6 +84,10 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             return buildStorageResponse({
                 structuredContent: { keyValueStoreId, key: recordKey, found: false },
                 summary: `No record '${recordKey}' in key-value store '${keyValueStoreId}'. Keys are case-sensitive.`,
+                apifyConsoleUrl: buildConsoleKeyValueStoreUrl(
+                    await getConsoleLinkContext(apifyToken, client),
+                    storeInfo.result.id,
+                ),
             });
         }
         const { result: record, safeId } = found;

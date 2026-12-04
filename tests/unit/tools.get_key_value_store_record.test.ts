@@ -648,6 +648,22 @@ describe('get-key-value-store-record with a bare store name', () => {
         expect(content[2].text).toContain('https://console.apify.com/storage/key-value-stores/WkzbQMuFYuamGv3YF');
     });
 
+    it('links Console to the store ID when the key is missing', async () => {
+        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+
+        const result = await (getKeyValueStoreRecord as HelperTool).call({
+            ...stubToolCallContext(
+                { keyValueStoreId: 'eval-ai-store', recordKey: 'MISSING' },
+                stubApifyClient({ record: undefined, store: STORE_BY_NAME }),
+            ),
+            apifyToken: 'apify_ui_test',
+        });
+        const { content } = result as TextToolResult;
+
+        expect(result.structuredContent).toMatchObject({ found: false });
+        expect(content[2].text).toContain('https://console.apify.com/storage/key-value-stores/WkzbQMuFYuamGv3YF');
+    });
+
     // A public link is opened without a token, so `~name` (the token holder's store) cannot resolve in it.
     it('signs the public link of an over-limit record on the store ID', async () => {
         const result = await (getKeyValueStoreRecord as HelperTool).call(
