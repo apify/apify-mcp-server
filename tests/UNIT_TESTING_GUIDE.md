@@ -18,22 +18,18 @@ Before writing anything, read the unit and separate what it **decides** from wha
 
 **Unit tests run in-process and need no credentials.** Use the real code the unit touches — `ActorsMcpServer`, the tool registry, Zod schemas, the MCP SDK — and reach for it before building an elaborate fake of it; the fake is where bugs hide. What still deserves a test double: the Apify API, other outbound HTTP calls, and anything slow or nondeterministic.
 
-[`tests/unit/helpers/`](./unit/helpers) is the toolbox for this:
-
-- **Apify API**: `mockApifyClient(methods)` (`tool_context.ts`) passes a stub client into the unit. It casts the supplied methods to the client type; it does not check their signatures or return values. `mockTaskApiClient` and `mockScheduleApiClient` are fakes that record every call, with `mockTask` and `mockSchedule` factories.
-- **Server**: `withServer(run)` (`mcp_server.ts`) builds a real `ActorsMcpServer` and always closes it; `getRequestHandler` invokes an SDK request handler directly, without a transport.
-- **Tool calls**: `stubToolCallContext` builds the tool call arguments; `textOf` reads text content; `expectSchemaConformingStructuredContent` checks `structuredContent` against the tool's `outputSchema` the way the SDK client does; `expectSoftFailInvalidInput` asserts soft-fail responses.
+[`tests/unit/helpers/`](./unit/helpers) holds the Apify API fakes, a real-server harness and tool-call helpers. Reuse them before writing a new fake.
 
 When you fake anyway, follow these rules:
 
 - **Do not `vi.mock` a module and re-declare its constants.** A test that imports a constant from the module it mocked compares the mock to itself and keeps passing if the real default changes. Mock the smallest thing that needs replacing, and let real constants stay real.
-- **No shared mutable mock state.** A module-level mock object that tests mutate and `afterEach` resets field by field leaks on the first forgotten reset, and `as any` escapes on it show the mock does not match its own type. Build a fresh mock per test from a small factory (`mockTask(overrides)`) instead — and if faking a dependency requires module-mocking gymnastics, consider whether the unit should accept it as a parameter.
+- **No shared mutable mock state.** A module-level mock object that tests mutate and `afterEach` resets field by field leaks on the first forgotten reset. Build a fresh mock per test from a small factory (`mockTask(overrides)`) instead — and if faking a dependency requires module-mocking gymnastics, consider whether the unit should accept it as a parameter.
 - **Keep fake return values shaped like the real contract.** A fake that returns two fields where the real response carries six silently exercises only the fallback paths and keeps passing if the real response shape changes. Derive the fake's type from the real signature (`Awaited<ReturnType<...>>`) so drift becomes a compile error.
 
 ## Assert contracts, not incidental output
 
 - **Log wording is not a contract.** Substring assertions on log messages break on any copy edit while proving little. Asserting *that* a warning happened is legitimate when the warning is the observable behavior (a warn-and-skip path where the log line is the only outcome); pinning its phrasing, or substring-scanning a whole joined log stream for a summary table's contents, is testing presentation. Formatting belongs to the formatter's own unit, not to every caller. Text served to MCP clients is different: tool result text, descriptions, and errors are a contract (see [TOOL_GUIDELINES.md](../TOOL_GUIDELINES.md)). Assert the parts that carry it — a tool name, an ID, the instruction given — not whole sentences or paragraphs.
-- **Control time; do not bracket it.** Capturing `Date.now()` before and after the call and absorbing the slack with `toBeCloseTo` hides off-by-one bugs and eventually flakes. Use `vi.useFakeTimers()` / `vi.setSystemTime()` and assert exact values.
+- **Control time; do not bracket it.** Use `vi.useFakeTimers()` / `vi.setSystemTime()` and assert exact values; bracketing `Date.now()` hides off-by-one bugs and flakes.
 
 ## Coverage: branches before variations
 
@@ -56,12 +52,3 @@ When you fake anyway, follow these rules:
 - **Comment only non-obvious intent or expectations.** Explain which rule fired or which spec default applies; do not restate the test name or mechanics. For example, `// Best-effort: one failed step must not abort the whole run` identifies the product rule the test protects.
 - **Realistic domain data** (`apify/rag-web-browser`, `get-dataset-items`) over `foo`/`bar` — it makes the scenario legible to someone who knows the domain.
 - **Derive expectations from the unit's own exported source of truth.** Assert a truncated name against `MAX_TOOL_NAME_LENGTH` exported by the unit instead of a hardcoded `64`, so changing the limit does not break unrelated tests. (Deriving *structure* is good; re-asserting the fixture's *values* is the anti-pattern above.)
-
-## Checklist before finishing a suite
-
-1. Every branch of the unit has a test; diff the source's conditionals against the describe blocks.
-2. No test re-proves a dependency that has its own test file (beyond one wiring pair).
-3. No two tests have inputs that take the same code path.
-4. Test count roughly tracks the unit's branch count, not the input space's combination count.
-5. Code the unit touches is real unless it is external (the Apify API, the network); every remaining fake matches the real contract's shape, and no mocked module re-declares real constants.
-6. No test asserts on log or message wording unless that output is the behavior; no test mutates shared module-level mock state; time is controlled with fake timers, not bracketed.
