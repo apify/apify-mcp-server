@@ -46,17 +46,6 @@ type AlgoliaResult = {
     facets?: Record<string, Record<string, number>>;
 };
 
-/** Orders dotted numeric versions by their components, so `3.18` sorts after `3.9`. */
-function compareVersions(a: string, b: string): number {
-    const aParts = a.split('.').map(Number);
-    const bParts = b.split('.').map(Number);
-    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
-        const difference = (aParts[i] ?? 0) - (bParts[i] ?? 0);
-        if (difference !== 0) return difference;
-    }
-    return 0;
-}
-
 /**
  * The highest numeric version in the index's `version` facet. `current` is the unreleased next version.
  * Looked up on every search and not cached, like the docs search results themselves (#1993). Returns
@@ -80,7 +69,8 @@ async function resolveLatestDocsVersion(
         });
         const [result] = response.results as unknown as AlgoliaResult[];
         const releases = Object.keys(result?.facets?.version ?? {}).filter((version) => /^\d+(\.\d+)*$/.test(version));
-        const latestVersion = releases.sort(compareVersions).at(-1);
+        // Numeric collation sorts `3.18` after `3.9`.
+        const latestVersion = releases.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
         if (latestVersion) return latestVersion;
         log.warning(`[Algolia] No released version found for "${indexConfig.id}"; searching all versions`);
     } catch (error) {
