@@ -12,6 +12,7 @@ import * as telemetry from '../../src/telemetry.js';
 import { getOwnServerRemedy } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
+import { REPORT_PROBLEM_INVALID_INPUT_NUDGE } from '../../src/tools/dev/report_problem.js';
 import type { ActorsMcpServerOptions, Input, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
@@ -62,6 +63,19 @@ function makeActorMcpTool(): ToolEntry {
         originToolName: 'origin-tool',
         actorId: 'test/actor',
         serverUrl: 'https://example.invalid/mcp',
+    } as ToolEntry;
+}
+
+/** An internal tool whose input schema requires `x`. */
+function makeStrictSchemaTool(): ToolEntry {
+    const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+    return {
+        type: TOOL_TYPE.INTERNAL,
+        name: 'strict-schema-tool',
+        description: 'requires x',
+        inputSchema: schema as ToolInputSchema,
+        ajvValidate: compileSchema(schema),
+        call: async () => respondRaw({ content: [] }),
     } as ToolEntry;
 }
 
@@ -414,6 +428,36 @@ describe('createStatelessServer() tools/call', () => {
             tool_name: 'recorder-tool',
             tool_status: TOOL_STATUS.FAILED,
         });
+    });
+
+    it('answers arguments failing the input schema with an isError tool result', async () => {
+        const tool = makeStrictSchemaTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const response = await call('tools/call', { name: tool.name, arguments: {} });
+
+            expect(response.result?.isError).toBe(true);
+        });
+    });
+
+    it('appends the input-error report-problem sentence to arguments failing the input schema', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const tool = makeStrictSchemaTool();
+
+        // report-problem is served only with telemetry on; no token skips the telemetry user lookup.
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [tool], { tools: [HELPER_TOOLS.PROBLEM_REPORT] });
+
+                const response = await call('tools/call', { name: tool.name, arguments: {} });
+
+                const texts = (response.result?.content as { text: string }[]).map((c) => c.text);
+                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
     });
 
     it('answers an unknown tool name with an invalid-params protocol error', async () => {
