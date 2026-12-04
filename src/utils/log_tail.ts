@@ -1,11 +1,9 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-
 import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
-import { isAxiosError, isCancel } from 'axios';
 import { z } from 'zod';
 
 import type { ApifyClient } from '../apify_client.js';
+import { isRetryable, isStreamNetworkError, sleepBeforeRetry } from '../apify_client.js';
 import { HTTP_NOT_FOUND, MAX_INLINE_BYTES } from '../const.js';
 
 /** An error body is read up to this many bytes, from its start: enough for the API's JSON error. */
@@ -13,18 +11,6 @@ export const ERROR_BODY_MAX_BYTES = 16 * 1024;
 
 /** The 404 error types apify-client reads as a missing resource (`catchNotFoundOrThrow`). */
 const NOT_FOUND_ERROR_TYPES: readonly (string | undefined)[] = ['record-not-found', 'record-or-token-not-found'];
-
-/**
- * Error codes of a connection that breaks or stalls while the body streams; the stream then throws a plain
- * error, not an AxiosError ("aborted" with ECONNRESET for a reset, and for a stall that hits the timeout).
- */
-const STREAM_NETWORK_ERROR_CODES: ReadonlySet<string | undefined> = new Set([
-    'ECONNRESET',
-    'ECONNABORTED',
-    'ETIMEDOUT',
-    'EPIPE',
-    'ERR_STREAM_PREMATURE_CLOSE',
-]);
 
 const NEWLINE = 0x0a;
 
@@ -145,25 +131,6 @@ async function readLogTailOnce(
     return tail.read();
 }
 
-/** A connection that broke or stalled while the body streamed. */
-function isStreamNetworkError(error: unknown): error is NodeJS.ErrnoException {
-    return (
-        error instanceof Error &&
-        !isAxiosError(error) &&
-        STREAM_NETWORK_ERROR_CODES.has((error as NodeJS.ErrnoException).code)
-    );
-}
-
-/**
- * Retried as apify-client's `call()` retries: rate limits and server errors, and network failures, which are
- * axios errors that carry the request and, here, also a connection that breaks mid-body.
- */
-function isRetryable(error: unknown): boolean {
-    if (error instanceof ApifyApiError) return error.statusCode === 429 || error.statusCode >= 500;
-    if (isAxiosError(error)) return !isCancel(error) && Boolean(error.request);
-    return isStreamNetworkError(error);
-}
-
 /**
  * The end of a run or build log (`url` is the log client's, `client.run(id).log().url`): its last
  * `MAX_INLINE_BYTES` at most, see `TailBuffer.read`. The body is streamed and only that window is kept, so a
@@ -187,9 +154,7 @@ export async function readLogTail(
             // An abort can surface as a stream error; it is never retried or reworded.
             if (signal?.aborted) throw error;
             if (attempt <= httpClient.maxRetries && isRetryable(error)) {
-                // apify-client's backoff (async-retry defaults): doubling from the minimum delay, randomized up to 2x.
-                const delayMillis = httpClient.minDelayBetweenRetriesMillis * 2 ** (attempt - 1) * (1 + Math.random());
-                await sleep(delayMillis, undefined, { signal });
+                await sleepBeforeRetry(httpClient, attempt, signal);
                 continue;
             }
             if (!isStreamNetworkError(error)) throw error;
