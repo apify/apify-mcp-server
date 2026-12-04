@@ -198,7 +198,7 @@ export function formatActorToActorCard(
 
     if (options.includePricing) {
         const pricingString = options.simplifyPricingForUserTier
-            ? pricingInfoToSimplifiedString(data.pricingInfo, userTier, options.canFetchActorDetails)
+            ? pricingInfoToSimplifiedString(data.pricingInfo, userTier, options.canFetchActorDetails ?? false)
             : pricingInfoToString(data.pricingInfo);
         // Console has no /pricing sub-page — link to the Actor detail page instead.
         const pricingUrl = options.linkContext ? data.actorUrl : `${data.actorUrl}/pricing`;
@@ -249,7 +249,7 @@ export function formatActorToStructuredCard(
     const userTier = options.userTier ?? 'FREE';
 
     const pricing = options.simplifyPricingForUserTier
-        ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier, options.canFetchActorDetails)
+        ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier, options.canFetchActorDetails ?? false)
         : pricingInfoToStructured(data.pricingInfo, userTier);
     const inputSchema = getInputSchema(actor);
     const inputFieldsTotalCount = inputSchema ? Object.keys(inputSchema.properties).length : 0;

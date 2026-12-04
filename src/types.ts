@@ -811,7 +811,7 @@ export type ActorCardOptions = {
     simplifyPricingForUserTier?: boolean;
     /**
      * With `simplifyPricingForUserTier`: whether pricing notes may name `fetch-actor-details`.
-     * Set it from the session's tool names; undefined names the tool.
+     * Set it from the session's tool names; undefined omits the tool name.
      */
     canFetchActorDetails?: boolean;
     /** When set, Actor links are minted as Apify Console links instead of public website links. */

@@ -352,7 +352,7 @@ function structurePayPerEventComplete(
 export function pricingInfoToSimplifiedString(
     pricingInfo: PricingInfo | null,
     userTier: PricingTier,
-    canFetchActorDetails = true,
+    canFetchActorDetails: boolean,
 ): string {
     if (isFreeActor(pricingInfo)) return FREE_ACTOR_TEXT;
 
@@ -439,7 +439,7 @@ function formatPayPerEventSimplified(
 export function pricingInfoToSimplifiedStructured(
     pricingInfo: PricingInfo | null,
     userTier: PricingTier,
-    canFetchActorDetails = true,
+    canFetchActorDetails: boolean,
 ): StructuredPricingInfo {
     // Simplified mode (search-actors) omits `userTier` from each pricing block — it is a
     // session constant returned once at the search-response top level, not per Actor.

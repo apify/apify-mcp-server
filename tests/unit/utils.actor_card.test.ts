@@ -1,9 +1,10 @@
 import type { Actor } from 'apify-client';
 import { describe, expect, it } from 'vitest';
 
-import { MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
+import { HELPER_TOOLS, MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
 import type { ActorStoreInputSchema, ActorStoreList } from '../../src/types.js';
 import { formatActorToActorCard, formatActorToStructuredCard } from '../../src/utils/actor_card.js';
+import { MOCK_PRICED_STORE_ACTOR } from './tools.search_actors.fixtures.js';
 
 // Mock Actor data for testing (based on real apify/rag-web-browser Actor)
 const mockActor: Actor = {
@@ -332,6 +333,21 @@ describe('formatActorToActorCard', () => {
             expect(result).not.toContain('- **Developed by:**');
             expect(result).not.toContain('- **Pricing');
         });
+    });
+});
+
+describe('simplified pricing notes without a canFetchActorDetails decision', () => {
+    // An unset flag must not name a tool the session may not serve (TOOL_GUIDELINES.md).
+    it('omit fetch-actor-details from the text and structured cards', () => {
+        const options = { includePricing: true, userTier: 'FREE' as const, simplifyPricingForUserTier: true };
+
+        const text = formatActorToActorCard(MOCK_PRICED_STORE_ACTOR, options);
+        const { pricing } = formatActorToStructuredCard(MOCK_PRICED_STORE_ACTOR, options);
+
+        expect(pricing.pricingNote).toBeDefined();
+        expect(pricing.eventDescriptionsNote).toBeDefined();
+        expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(JSON.stringify(pricing)).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 });
 
