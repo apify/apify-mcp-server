@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
+import { HELPER_TOOLS } from '../../src/const.js';
 import {
     buildMarkdownUrl,
     fetchApifyDocs,
@@ -57,10 +58,12 @@ describe('fetch-apify-docs redirects', () => {
             'https://docs.apify.com/actors/running.md': { status: 200, body: '# Running Actors' },
         });
 
-        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/platform/actors/running');
+        const { result } = await callFetchApifyDocs('https://docs.apify.com/platform/actors/running');
 
         expect(result.isError).toBeFalsy();
-        expect(text).toContain('# Running Actors');
+        expect(result.structuredContent).toMatchObject({ content: '# Running Actors' });
+        expect(result.content).toHaveLength(1);
+        expect(JSON.parse(textOf(result.content![0]))).toEqual(result.structuredContent);
         expect(requestedUrls).toEqual([
             'https://docs.apify.com/platform/actors/running.md',
             'https://docs.apify.com/actors/running.md',
@@ -97,6 +100,15 @@ describe('fetch-apify-docs redirects', () => {
 
         expect(result.isError).toBe(true);
         expect(requestedUrls).toHaveLength(MAX_DOCS_REDIRECTS + 1);
+    });
+
+    it('does not name the docs search tool when the session lacks it', async () => {
+        stubFetch({});
+
+        const { result, text } = await callFetchApifyDocs('https://docs.apify.com/platform/missing');
+
+        expect(result.isError).toBe(true);
+        expect(text).not.toContain(HELPER_TOOLS.DOCS_SEARCH);
     });
 });
 

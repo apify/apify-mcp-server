@@ -780,7 +780,7 @@ export type StructuredActorCard = {
     };
     description: string;
     categories: string[];
-    pricing: StructuredPricingInfo;
+    pricing?: StructuredPricingInfo;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -790,7 +790,7 @@ export type StructuredActorCard = {
         count: number;
     };
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
     inputFieldsTotalCount?: number;

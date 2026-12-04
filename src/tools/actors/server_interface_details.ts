@@ -1,7 +1,5 @@
 /**
- * The server-interface section of `fetch-actor-details`, built as the `structuredContent` object first and the
- * text from it (a header plus the object as fenced JSON), so the two cannot drift. Also the operations of a
- * selected Server Actor's own tool description (`buildServerActorToolInfo`).
+ * Builds the server-interface section of `fetch-actor-details` and the selected Server Actor's tool description.
  */
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
 import { resolveOnStandbyOrigin } from '../../mcp/actors.js';
@@ -115,12 +113,15 @@ function fitOperationIndex(
     return render(low);
 }
 
-/** An `undefined` section ran out of its rendering budget, so it would not fit either. */
+/**
+ * Keep the pre-mirror byte limit, which includes the header and the JSON fence.
+ */
 function checkSize(
-    section: ServerInterfaceSection | undefined,
+    section: ServerInterfaceSection,
+    json: string | undefined,
     actorFullName: string,
 ): ServerInterfaceSection | { error: string } {
-    if (section?.text !== undefined && Buffer.byteLength(section.text) <= MAX_INLINE_BYTES) return section;
+    if (json !== undefined && Buffer.byteLength(`${section.text}${json}`) <= MAX_INLINE_BYTES) return section;
     return {
         error: `Actor '${actorFullName}' server-interface output exceeds the ${MAX_INLINE_BYTES}-byte limit and was not returned. A smaller operation may fit.`,
     };
@@ -180,9 +181,8 @@ function buildOperationsSection(
         ...facts,
         operations: operations.map((operation) => buildServerOperationDetails(operation, context)),
     }));
-    if (full) {
-        const text = `${header}${full.json}`;
-        if (Buffer.byteLength(text) <= MAX_INLINE_BYTES) return { serverInterface: full.value, text };
+    if (full && Buffer.byteLength(`${header}${full.json}`) <= MAX_INLINE_BYTES) {
+        return { serverInterface: full.value, text: header };
     }
     const next = `The operations in full exceed the ${MAX_INLINE_BYTES}-byte limit. ${formatDetailsCall(actorFullName, formatOperationName(operations[0]))} returns one operation in full.\n`;
     const index = fitOperationIndex(
@@ -190,7 +190,7 @@ function buildOperationsSection(
         buildServerOperationIndex(operations, schema),
         MAX_INLINE_BYTES - Buffer.byteLength(`${header}${next}`),
     );
-    return checkSize({ serverInterface: index.value, text: `${header}${next}${index.json}` }, actorFullName);
+    return checkSize({ serverInterface: index.value, text: `${header}${next}` }, index.json, actorFullName);
 }
 
 function buildOperationSection(
@@ -206,7 +206,7 @@ function buildOperationSection(
         ...facts,
         operations: [buildServerOperationDetails(operation, context)],
     }));
-    return checkSize(one && { serverInterface: one.value, text: `${header}${one.json}` }, actorFullName);
+    return checkSize({ serverInterface: one?.value, text: header }, one?.json, actorFullName);
 }
 
 /** The section by `output.serverInterface`: a summary line, every operation or the index, or one operation. */
