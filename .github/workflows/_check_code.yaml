@@ -50,6 +50,9 @@ jobs:
             -   name: Build
                 run: pnpm run build
 
+            -   name: Check every registered widget was built
+                run: pnpm run check:widgets
+
     test:
         name: Test (Node.js ${{ matrix.node-version }})
         strategy:
