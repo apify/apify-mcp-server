@@ -136,10 +136,10 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
 export type InvalidToolCall = {
     message: string;
     /**
-     * Set when the arguments fail the tool's input checks on a call that is not task-augmented. Both served MCP
-     * revisions (2025-11-25 since SEP-1303, and 2026-07-28) classify input-validation errors as tool execution errors,
-     * so the model can correct its arguments. A task-augmented call keeps the protocol error: the SDK accepts only a
-     * `CreateTaskResult` there.
+     * Set when the arguments fail the tool's input checks. Both served MCP revisions (2025-11-25 since SEP-1303, and
+     * 2026-07-28) classify input-validation errors as tool execution errors, so the model can correct its arguments.
+     * The SDK accepts only a `CreateTaskResult` for a task-augmented call, so the legacy shell stores that result in a
+     * new task, which the 2025-11-25 tasks spec returns from `tasks/result`.
      */
     isToolExecutionError?: boolean;
     toolStatus: ToolStatus;
@@ -330,6 +330,24 @@ export async function prepareToolCall(params: {
         args = decodeDotPropertyNames(args as Record<string, unknown>) as Record<string, unknown>;
         decodedArgs = args as Record<string, unknown>;
 
+        // Before the argument checks: their failure on a task-augmented call is stored in a new task.
+        const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
+        if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
+            return {
+                message: dedent`
+                    Tool "${tool.name}" does not support long running task calls.
+                    Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
+                `,
+                toolStatus: TOOL_STATUS.SOFT_FAIL,
+                callDiagnostics: {
+                    failure_category: FAILURE_CATEGORY.INVALID_INPUT,
+                    ...buildActorFields(actorName, actorId),
+                },
+                resolvedToolName,
+                decodedArgs,
+            };
+        }
+
         let {
             toolArgs,
             toolArgsRedacted: logSafeArgs,
@@ -354,7 +372,7 @@ export async function prepareToolCall(params: {
         if (tool.type === TOOL_TYPE.ACTOR && deniedInputs.length) {
             return {
                 message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.actorFullName, deniedInputs)}`,
-                isToolExecutionError: !isTaskRequest,
+                isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {
                     failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -398,7 +416,7 @@ export async function prepareToolCall(params: {
                     ...(replacedToolText ? [replacedToolText.trim()] : []),
                     ...(runInputRewrite ? [runInputRewrite.note] : exampleCall ? [`Example call: ${exampleCall}`] : []),
                 ].join('\n'),
-                isToolExecutionError: !isTaskRequest,
+                isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {
                     failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -418,23 +436,6 @@ export async function prepareToolCall(params: {
                 coercedFields,
                 mcpSessionId: params.mcpSessionId,
             });
-        }
-
-        const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
-        if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
-            return {
-                message: dedent`
-                    Tool "${tool.name}" does not support long running task calls.
-                    Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
-                `,
-                toolStatus: TOOL_STATUS.SOFT_FAIL,
-                callDiagnostics: {
-                    failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-                    ...buildActorFields(actorName, actorId),
-                },
-                resolvedToolName,
-                decodedArgs,
-            };
         }
 
         const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));

@@ -410,6 +410,47 @@ export class LegacyMcpServer {
             const emitLog = async (msg: { level: string; data?: unknown }) =>
                 this.server.sendLoggingMessage(msg as Parameters<typeof this.server.sendLoggingMessage>[0]);
 
+            /**
+             * Resolves a task-augmented call whose result is known before dispatch: stores `result` as the terminal
+             * `completed` result and emits exactly one status notification. Telemetry rides the handler's `finally`.
+             */
+            const resolvePreflightTask = async (task: Task, storeToolName: string, result: Record<string, unknown>) => {
+                preflightTaskId = task.taskId;
+                try {
+                    await storeTaskResultOrSkipIfExpired(
+                        this.taskStore,
+                        storeToolName,
+                        task.taskId,
+                        'completed',
+                        result,
+                        mcpSessionId,
+                    );
+                } catch (error) {
+                    // A store failure (not expiry) must surface as a protocol error — the
+                    // generic catch would return a task-less result the client rejects.
+                    // Correct the stale pre-flight SOFT_FAIL to FAILED before throwing.
+                    toolStatus = TOOL_STATUS.FAILED;
+                    callDiagnostics = {
+                        failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
+                        ...buildActorFields(actorName, actorId),
+                    };
+                    throw new McpError(
+                        ErrorCode.InternalError,
+                        `Failed to store the pre-flight result for task "${task.taskId}": ${
+                            error instanceof Error ? error.message : String(error)
+                        }`,
+                    );
+                }
+                // Defer so the client learns the taskId before the terminal status
+                // notification. emitTaskStatusNotification never throws.
+                setImmediate(() => {
+                    void emitTaskStatusNotification(task.taskId, mcpSessionId, this.taskStore, this.server);
+                });
+                // Synthesize the terminal status instead of re-fetching: if the task expired
+                // before the result store, a re-fetch would fall back to a stale `working`.
+                return { task: { ...task, status: 'completed' as const } };
+            };
+
             // Start with the raw name so early failures still have telemetry.
             const { telemetryData, userId } = await prepareTelemetryData({
                 toolName: name,
@@ -469,8 +510,20 @@ export class LegacyMcpServer {
                             failingToolName: resolvedToolName,
                             failureCategory: callDiagnostics.failure_category,
                         });
+                        if (!request.params.task) {
+                            toolResult = result;
+                            return result;
+                        }
+                        // tasks/result returns what the call returns without a task (2025-11-25 tasks spec).
+                        const task = await this.taskStore.createTask(
+                            { ttl: request.params.task.ttl },
+                            `call-tool-${name}-${randomUUID()}`,
+                            request,
+                            mcpSessionId,
+                        );
+                        const createTaskResult = await resolvePreflightTask(task, resolvedToolName, result);
                         toolResult = result;
-                        return result;
+                        return createTaskResult;
                     }
                     await this.server.sendLoggingMessage({ level: 'error', data: prepared.message });
                     throw new McpError(ErrorCode.InvalidParams, prepared.message);
@@ -500,44 +553,12 @@ export class LegacyMcpServer {
                         mcpSessionId,
                     });
 
-                    // Pre-flight failure is already known — resolve the task synchronously: store
-                    // the failure as the terminal `completed` result and emit exactly one status
-                    // notification. Telemetry rides the handler's outer `finally`.
+                    // Pre-flight failure is already known — resolve the task synchronously.
                     if (standbyRejection) {
                         const outcome = buildPreflightFailureOutcome(standbyRejection, actorName, actorId);
                         toolStatus = outcome.toolStatus;
                         callDiagnostics = outcome.callDiagnostics;
-                        preflightTaskId = task.taskId;
-                        try {
-                            await storeTaskResultOrSkipIfExpired(
-                                this.taskStore,
-                                tool.name,
-                                task.taskId,
-                                'completed',
-                                outcome.result,
-                                mcpSessionId,
-                            );
-                        } catch (error) {
-                            // A store failure (not expiry) must surface as a protocol error — the
-                            // generic catch would return a task-less result the client rejects.
-                            // Correct the stale pre-flight SOFT_FAIL to FAILED before throwing.
-                            toolStatus = TOOL_STATUS.FAILED;
-                            callDiagnostics = {
-                                failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
-                                ...buildActorFields(actorName, actorId),
-                            };
-                            throw new McpError(
-                                ErrorCode.InternalError,
-                                `Failed to store the pre-flight result for task "${task.taskId}": ${
-                                    error instanceof Error ? error.message : String(error)
-                                }`,
-                            );
-                        }
-                        // Defer so the client learns the taskId before the terminal status
-                        // notification. emitTaskStatusNotification never throws.
-                        setImmediate(() => {
-                            void emitTaskStatusNotification(task.taskId, mcpSessionId, this.taskStore, this.server);
-                        });
+                        const createTaskResult = await resolvePreflightTask(task, tool.name, outcome.result);
                         // Measure the nudged result without changing the stored result.
                         toolResult = withReportProblemNudge({
                             result: outcome.result,
@@ -546,9 +567,7 @@ export class LegacyMcpServer {
                             failureCategory: callDiagnostics.failure_category,
                             failureHttpStatus: callDiagnostics.failure_http_status,
                         });
-                        // Synthesize the terminal status instead of re-fetching: if the task expired
-                        // before the result store, a re-fetch would fall back to a stale `working`.
-                        return { task: { ...task, status: 'completed' as const } };
+                        return createTaskResult;
                     }
 
                     // Execute the tool asynchronously and update task status

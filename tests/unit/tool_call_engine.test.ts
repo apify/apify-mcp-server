@@ -173,6 +173,29 @@ describe('prepareToolCall()', () => {
         expect((result as InvalidToolCall).isToolExecutionError).toBe(true);
     });
 
+    it('checks task support before the arguments of a task-augmented call', async () => {
+        // A task-augmented call with invalid arguments gets its error in a new task, and a tool without task support
+        // must not get a task.
+        const { tool } = makeRecorderTool(HELPER_TOOLS.DATASET_GET_ITEMS);
+        const schema = { type: 'object', properties: { datasetId: { type: 'string' } }, required: ['datasetId'] };
+        tool.inputSchema = schema as ToolInputSchema;
+        tool.ajvValidate = compileSchema(schema);
+        const result = await prepareToolCall({
+            tools: new Map([[tool.name, tool]]),
+            apifyToken: 'fake-token',
+            name: tool.name,
+            args: {},
+            meta: undefined,
+            isTaskRequest: true,
+            mcpSessionId: 's1',
+            telemetryData: null,
+            clientContext: undefined,
+        });
+
+        expect(result).toMatchObject({ message: expect.stringContaining('does not support long running task calls') });
+        expect((result as InvalidToolCall).isToolExecutionError).toBeUndefined();
+    });
+
     it('returns a PreparedCall and updates telemetry tool_name for a valid call', async () => {
         await withServer(async (server) => {
             const { tool } = makeRecorderTool('recorder-tool');

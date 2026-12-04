@@ -299,8 +299,8 @@ describe('CallToolRequestSchema handler', () => {
     });
 
     describe('arguments failing the input schema', () => {
-        function makeStrictSchemaTool() {
-            const recorder = makeRecorderTool('strict-schema-tool');
+        function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
+            const recorder = makeRecorderTool('strict-schema-tool', options);
             const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
             recorder.tool.inputSchema = schema as ToolInputSchema;
             recorder.tool.ajvValidate = compileSchema(schema);
@@ -340,24 +340,27 @@ describe('CallToolRequestSchema handler', () => {
             });
         });
 
-        it('keeps an InvalidParams protocol error for a task-augmented call', async () => {
-            // The SDK accepts only a CreateTaskResult for a task-augmented call.
+        it('stores the same isError result in a completed task for a task-augmented call', async () => {
+            // The 2025-11-25 tasks spec returns a task's tool result through tasks/result, so a task-augmented call
+            // gets the tool execution error a call without a task gets, report-problem sentence included.
             await withServer(async (server) => {
                 silenceLogs();
-                const { tool } = makeStrictSchemaTool();
-                server.upsertTools([tool]);
-                vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
-                const params = { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' }, task: { ttl: 60_000 } };
-                await expect(
-                    getRequestHandler(server, 'tools/call')(
-                        { method: 'tools/call', params },
-                        { signal: { aborted: false }, sendNotification: vi.fn() },
-                    ),
-                ).rejects.toMatchObject({
-                    code: ErrorCode.InvalidParams,
-                    // A tool result here fails the SDK's CreateTaskResult check with a different InvalidParams message.
-                    message: expect.stringContaining(`Invalid arguments for tool "${tool.name}"`),
-                });
+                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+                const { tool, received } = makeStrictSchemaTool({ taskSupport: 'optional' });
+                server.upsertTools([tool, { ...reportProblem }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                const params = { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } };
+                const extra = { signal: { aborted: false }, sendNotification: vi.fn() };
+
+                const syncResult = await handler({ method: 'tools/call', params }, extra);
+                const taskResult = (await handler(
+                    { method: 'tools/call', params: { ...params, task: { ttl: 60_000 } } },
+                    extra,
+                )) as { task: { taskId: string; status: string } };
+
+                expect(taskResult.task.status).toBe('completed');
+                expect(await getTaskStore(server).getTaskResult(taskResult.task.taskId)).toEqual(syncResult);
+                expect(received.called).toBe(false);
             });
         });
     });
