@@ -13,7 +13,9 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-schedule/next-run",
@@ -29,6 +31,8 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

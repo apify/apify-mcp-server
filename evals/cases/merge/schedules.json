@@ -10,7 +10,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/chain-medium-1",
@@ -23,7 +25,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/collision-hard-1",
@@ -39,7 +43,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/create-easy-1",
@@ -52,7 +58,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/cron-hard-1",
@@ -65,7 +73,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/delete-hard-1",
@@ -82,7 +92,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/get-easy-1",
@@ -95,7 +107,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/loose-actor-hard-1",
@@ -108,7 +122,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/notfound-hard-1",
@@ -124,7 +140,9 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/schedules/pause-easy-1",
@@ -137,6 +155,8 @@
       "schedules",
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

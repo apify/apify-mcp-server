@@ -9,7 +9,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/google-search-scraper"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/hashtag-research-features",
@@ -21,7 +23,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/social-media-hashtag-research"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/input-schema",
@@ -33,7 +37,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/rag-web-browser"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/instagram-scraper-capabilities",
@@ -45,7 +51,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/instagram-scraper"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/instagram-scraper-overview",
@@ -57,7 +65,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/instagram-scraper"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/instagram-scraper-parameters",
@@ -69,7 +79,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/instagram-scraper"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/instagram-scraper-pricing",
@@ -81,7 +93,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/instagram-scraper"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/nonexistent-actor",
@@ -90,7 +104,9 @@
     "query": "What does apify/totally-made-up-actor-xyz do?",
     "expectedTools": [
       "fetch-actor-details"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/rag-web-browser-docs",
@@ -102,7 +118,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/rag-web-browser"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/rag-web-browser-how-it-works",
@@ -114,7 +132,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/rag-web-browser"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/rag-web-browser-pricing",
@@ -126,7 +146,9 @@
     ],
     "expectedArgs": {
       "actor": "apify/rag-web-browser"
-    }
+    },
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/fetch-actor-details/typo-actor-name",
@@ -135,6 +157,8 @@
     "query": "What can apify/instagarm-scraper do?",
     "expectedTools": [
       "fetch-actor-details"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

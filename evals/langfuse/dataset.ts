@@ -52,6 +52,21 @@ const McpAgentMetadataValidator = z.strictObject({
     mcpToolsOnly: z.boolean().optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */
     iteration: z.number().int().positive().optional(),
+    /**
+     * Where the case came from: a sanitised production trace, a bug report or issue, a person
+     * who can say why it is hard, or generated. Required in case files, which may not use
+     * `production`: production-derived cases stay in a private hosted dataset. Hosted dataset
+     * items were written before the field existed.
+     */
+    source: z.enum(['production', 'bug', 'hand', 'synthetic']).optional(),
+    /** The issue link or the one-line reason behind `source`. */
+    sourceNote: z.string().min(1).optional(),
+    /**
+     * `blocking`: a case a release must not break. `tracked`: reported but tolerated, e.g. a
+     * known failure waiting for a fix. Required in case files; a hosted item without it counts
+     * as tracked.
+     */
+    gate: z.enum(['blocking', 'tracked']).optional(),
 });
 
 const McpAgentItemValidator = z
@@ -177,6 +192,9 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.tools !== undefined && { tools: metadata.tools }),
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),
+        ...(metadata.source !== undefined && { source: metadata.source }),
+        ...(metadata.sourceNote !== undefined && { sourceNote: metadata.sourceNote }),
+        ...(metadata.gate !== undefined && { gate: metadata.gate }),
         // metadata.iteration is runner-injected, never hand-authored in the dataset: left out
         // here so the committed snapshot (built from toMcpAgentTestCase) stays byte-stable.
     };

@@ -13,7 +13,9 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/create-schedule/paused",
@@ -30,7 +32,9 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/create-schedule/task-daily-prague",
@@ -47,6 +51,8 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

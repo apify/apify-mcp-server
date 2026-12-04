@@ -13,6 +13,8 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

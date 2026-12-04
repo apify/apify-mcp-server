@@ -12,7 +12,9 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-key-value-store-keys/which-keys-stored",
@@ -27,6 +29,8 @@
     },
     "tools": [
       "storage"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

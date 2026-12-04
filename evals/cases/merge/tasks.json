@@ -9,7 +9,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/chain-medium-1",
@@ -21,7 +23,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/create-collision",
@@ -36,7 +40,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/create-easy-1",
@@ -48,7 +54,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/create-run-chain-1",
@@ -59,7 +67,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-easy-1",
@@ -70,7 +80,9 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/get-not-found",
@@ -84,7 +96,9 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/publish-discovery",
@@ -99,7 +113,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/publish-medium-1",
@@ -111,7 +127,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/run-not-found",
@@ -126,7 +144,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/run-override-1",
@@ -137,7 +157,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/run-saved-1",
@@ -148,7 +170,9 @@
     "tools": [
       "actors",
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/update-easy-1",
@@ -160,7 +184,9 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "merge/tasks/update-medium-1",
@@ -172,6 +198,8 @@
     "tools": [
       "tasks",
       "actors"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

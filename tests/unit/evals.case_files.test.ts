@@ -13,6 +13,8 @@ const toolCallCase = {
     kind: 'tool-call',
     query: 'Find an Actor that scrapes Google Maps',
     expectedTools: ['search-actors'],
+    source: 'synthetic',
+    gate: 'tracked',
 };
 
 const agentCase = {
@@ -21,6 +23,9 @@ const agentCase = {
     kind: 'agent',
     query: 'Show me the items of my dataset eval-storage-products',
     reference: 'PASS if the agent lists the three items.',
+    source: 'bug',
+    sourceNote: 'https://github.com/apify/apify-mcp-server/issues/1628',
+    gate: 'blocking',
 };
 
 const tempDirs: string[] = [];
@@ -58,13 +63,31 @@ describe('reading a case directory', () => {
             id: agentCase.id,
             input: { query: agentCase.query },
             expectedOutput: agentCase.reference,
-            metadata: { category: 'get', kind: 'agent' },
+            metadata: {
+                category: 'get',
+                kind: 'agent',
+                source: 'bug',
+                sourceNote: agentCase.sourceNote,
+                gate: 'blocking',
+            },
         });
     });
 
     it('rejects a case the item validator rejects, naming the file', () => {
         const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, expectedTools: [] }] });
         expect(() => readCaseFiles(dir)).toThrow(/search-actors\.json.*expectedTools/s);
+    });
+
+    it('rejects a case without a gate, which only hosted items may omit', () => {
+        const { gate: _omitted, ...incomplete } = toolCallCase;
+        const dir = makeCaseDir({ 'search-actors.json': [incomplete] });
+        expect(() => readCaseFiles(dir)).toThrow(/find-scraper.*gate/s);
+    });
+
+    // apify/apify-mcp-server#1491: production-derived cases stay private in Langfuse.
+    it('rejects a production case, which only a hosted dataset may hold', () => {
+        const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, source: 'production' }] });
+        expect(() => readCaseFiles(dir)).toThrow(/find-scraper.*production/s);
     });
 
     it('rejects an id that appears twice, also across files', () => {

@@ -6,7 +6,9 @@
     "query": "Show me Apify Actor documentation",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/api-integration-guide",
@@ -15,7 +17,9 @@
     "query": "Search the Apify docs for the API integration guide",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/apify-proxy-usage",
@@ -24,7 +28,9 @@
     "query": "How to use Apify Proxy",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/build-actor-from-scratch",
@@ -33,7 +39,9 @@
     "query": "How do I build my own Apify Actor from scratch?",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/build-actor-guide",
@@ -42,7 +50,9 @@
     "query": "How to build an Apify Actor",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/crawlee-web-scraping",
@@ -51,7 +61,9 @@
     "query": "How to do web scraping with Crawlee in the Apify docs",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/error-handling-actors",
@@ -60,7 +72,9 @@
     "query": "Error handling in Actors",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/input-schema-examples",
@@ -69,7 +83,9 @@
     "query": "Ho to define Actor input schema, provide examples",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/mcp-server-docs",
@@ -78,7 +94,9 @@
     "query": "Is there documentation for the Apify MCP server?",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/search-apify-docs/playwright-with-apify",
@@ -87,6 +105,8 @@
     "query": "How to use Playwright library with Apify",
     "expectedTools": [
       "search-apify-docs"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

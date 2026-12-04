@@ -6,6 +6,7 @@ import {
     createExperimentTask,
     EVALUATORS,
     expandIterations,
+    formatGateBreakdown,
     formatRunSummary,
     formatTeardownHint,
     isTransientAgentError,
@@ -703,6 +704,27 @@ describe('formatRunSummary()', () => {
         expect(texts).toContain('❌ a (iteration 2): missed X');
         expect(texts).toContain('📊 1/2 trials passed (pass_rate 0.50, threshold 0.80)');
         expect(texts).toContain('📈 pass@2 1/1 items · pass^2 0/1 items');
+    });
+});
+
+describe('formatGateBreakdown()', () => {
+    const summary = buildRunSummary(
+        ['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail', 'pr/call-actor/tracked-pass'],
+        [
+            makeScoredToolCallItem('pr/call-actor/blocking-pass', 1),
+            makeScoredToolCallItem('pr/call-actor/blocking-fail', 0),
+            makeScoredToolCallItem('pr/call-actor/tracked-pass', 1),
+        ],
+        1,
+    );
+
+    it('counts the trials of blocking cases apart from all other cases', () => {
+        const blockingIds = new Set(['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail']);
+        expect(formatGateBreakdown(summary, blockingIds)).toBe('blocking 1/2 (0.50), tracked 1/1 (1.00)');
+    });
+
+    it('prints no rate for a gate without cases', () => {
+        expect(formatGateBreakdown(summary, new Set())).toBe('blocking 0/0, tracked 2/3 (0.67)');
     });
 });
 

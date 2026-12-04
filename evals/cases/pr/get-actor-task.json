@@ -12,7 +12,9 @@
     },
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/get-actor-task/insta-daily-published",
@@ -27,6 +29,8 @@
     },
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

@@ -10,7 +10,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/publish-actor-task/insta-daily-make-public",
@@ -23,7 +25,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/publish-actor-task/query-input-overview-view",
@@ -36,7 +40,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/publish-actor-task/write-access-granted",
@@ -49,6 +55,8 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

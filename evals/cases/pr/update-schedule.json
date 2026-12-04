@@ -14,7 +14,9 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/update-schedule/pause",
@@ -31,7 +33,9 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/update-schedule/resume",
@@ -48,6 +52,8 @@
     "tools": [
       "schedules"
     ],
-    "mcpToolsOnly": true
+    "mcpToolsOnly": true,
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]

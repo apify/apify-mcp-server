@@ -10,7 +10,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/update-actor-task/insta-daily-change-input",
@@ -23,7 +25,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/update-actor-task/insta-daily-landing-title",
@@ -36,7 +40,9 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   },
   {
     "id": "pr/update-actor-task/publish-view-setup",
@@ -49,6 +55,8 @@
     ],
     "tools": [
       "tasks"
-    ]
+    ],
+    "source": "synthetic",
+    "gate": "tracked"
   }
 ]
