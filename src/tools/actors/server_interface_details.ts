@@ -131,11 +131,9 @@ function buildServerInterfaceFacts(
     actor: Pick<Actor, 'actorStandby' | 'standbyUrl'>,
     tenancy: ActorTenancy,
     operationCount: number,
-    canSend: boolean,
+    baseUrl: string | undefined,
 ): ServerInterfaceDetails {
     const idleTimeoutSecs = actor.actorStandby?.idleTimeoutSecs;
-    // Shown only when it is a URL requests would be sent to, the same check as the tools that send.
-    const baseUrl = canSend ? undefined : resolveOnStandbyOrigin(actor, '/')?.standbyOrigin;
     return {
         tenancy,
         ...(tenancy === ACTOR_TENANCY.SINGLE_TENANT && idleTimeoutSecs !== undefined && { idleTimeoutSecs }),
@@ -218,12 +216,15 @@ export function buildServerInterfaceDetails({
     schema,
     serverInterface,
     loadedToolNames,
+    apiBaseUrl,
 }: {
     actor: Pick<Actor, 'actorStandby' | 'standbyUrl'>;
     actorFullName: string;
     schema: unknown;
     serverInterface: boolean | string;
     loadedToolNames: readonly string[];
+    /** The server's API origin (`ApifyClient.platformUrls`), for the same Server Actor URL check as the send tool. */
+    apiBaseUrl?: string;
 }): ServerInterfaceSection | { error: string } {
     const hasSendTool = loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
     // The summary helps choose between call-actor and the send tool, so it follows the send tool.
@@ -247,7 +248,9 @@ export function buildServerInterfaceDetails({
         };
     }
 
-    const facts = buildServerInterfaceFacts(actor, tenancy, operations.length, hasSendTool);
+    // The URL is shown only when the send tool is not loaded, and only when it is one requests would be sent to.
+    const baseUrl = hasSendTool ? undefined : resolveOnStandbyOrigin(actor, '/', apiBaseUrl)?.standbyOrigin;
+    const facts = buildServerInterfaceFacts(actor, tenancy, operations.length, baseUrl);
     const notice = formatTenancyBilling(facts);
     const context: SectionContext = {
         actorFullName,

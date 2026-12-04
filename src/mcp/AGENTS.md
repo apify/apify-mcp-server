@@ -55,8 +55,8 @@ Two MCP protocol revisions are served, each by its own adapter:
   resolves a path against the Actor's `standbyUrl` (no `standbyUrl`, no URL) and flags a path that leaves that
   origin, for `getActorMCPServerURL()`, `send-server-actor-request` and the `baseUrl` of `fetch-actor-details`. It
   accepts a `standbyUrl` only on an https subdomain of `apify.actor` with the default port and no credentials, or
-  on a loopback host when the configured API base URL (`getApifyAPIBaseUrl()`) is itself on one (local
-  development); otherwise nothing is sent.
+  on a loopback host when the server's API origin (`platformUrls.apiBaseUrl` of the client, else
+  `getApifyAPIBaseUrl()`) is itself on one (local development); otherwise nothing is sent.
 - `utils.ts` — `processParamsGetTools()`: turns `?actors=` URL params into tools.
 - `tool_call_error_mapper.ts` — shared tool-call error classification.
 - `tool_dispatch.ts` — neutral dispatch for internal, Actor MCP, Actor, and Actor server tools (the last run their

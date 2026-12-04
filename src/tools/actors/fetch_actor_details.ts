@@ -324,6 +324,7 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
         schema: details.webServerSchema,
         serverInterface: resolvedOutput.serverInterface,
         loadedToolNames,
+        apiBaseUrl: apifyClient.platformUrls?.apiBaseUrl,
     });
     if ('error' in serverInterface) return respondUserError(serverInterface.error);
 

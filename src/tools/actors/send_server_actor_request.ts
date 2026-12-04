@@ -169,10 +169,17 @@ function buildNoServerInterfaceText(
 function buildRequestUrl(
     actor: Pick<Actor, 'standbyUrl'>,
     actorName: string,
-    { method, path, query }: Pick<SendServerActorRequestArgs, 'method' | 'path' | 'query'>,
+    {
+        method,
+        path,
+        query,
+        apiBaseUrl,
+    }: Pick<SendServerActorRequestArgs, 'method' | 'path' | 'query'> & {
+        apiBaseUrl?: string;
+    },
     commaJoinedQueryParameters: ActorDefinitionPruned['webServerCommaJoinedQueryParameters'],
 ): { url: URL } | { error: ToolResponse } {
-    const resolved = resolveOnStandbyOrigin(actor, path);
+    const resolved = resolveOnStandbyOrigin(actor, path, apiBaseUrl);
     if (!resolved) {
         return {
             error: respondServerError(`Actor '${actorName}' has no valid Actor Server URL. The request was not sent.`),
@@ -562,7 +569,7 @@ export async function executeSendServerActorRequest(
     const target = buildRequestUrl(
         info,
         definition.actorFullName,
-        args,
+        { ...args, apiBaseUrl: apifyClient.platformUrls?.apiBaseUrl },
         definition.webServerCommaJoinedQueryParameters,
     );
     if ('error' in target) return withActorTelemetry(target.error);
