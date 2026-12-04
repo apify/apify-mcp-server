@@ -937,14 +937,18 @@ describe('rejecting a call before sending', () => {
     it("accepts a loopback Server Actor URL when the server's apiBaseUrl option is local", async () => {
         const received = recordRequests();
         vi.stubEnv('APIFY_API_BASE_URL', 'https://api.apify.com');
-        const apiBaseUrl = 'http://localhost:3333';
+        const platformUrls: PlatformUrls = {
+            apiBaseUrl: 'http://localhost:3333',
+            apiPublicBaseUrl: 'http://localhost:3333',
+            consoleBaseUrl: 'http://localhost:3000',
+        };
         // The option scopes the Actor cache to its origin; the seeded entry is under the bare name.
         actorDefinitionCache.set(
-            getApiOriginCacheKey({ platformUrls: { apiBaseUrl } as PlatformUrls }, SERVER_ACTOR),
+            getApiOriginCacheKey({ platformUrls }, SERVER_ACTOR),
             actorDefinitionCache.get(SERVER_ACTOR)!,
         );
 
-        const result = await dispatchTool({ method: 'GET', path: '/echo' }, { apiBaseUrl });
+        const result = await dispatchTool({ method: 'GET', path: '/echo' }, { apiBaseUrl: platformUrls.apiBaseUrl });
 
         expect(result.isError).toBe(false);
         expect(received).toHaveLength(1);
