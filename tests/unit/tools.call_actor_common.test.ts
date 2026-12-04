@@ -29,6 +29,9 @@ vi.mock('../../src/tools/actors/actor_tools_factory.js', async () => {
 
 const { getActorsAsTools } = await import('../../src/tools/actors/actor_tools_factory.js');
 
+const USAGE_LIMIT_MESSAGE =
+    "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+
 describe('call_actor_common', () => {
     describe('buildCallActorDescription', () => {
         it('builds the description with public helper tools and waitSecs guidance', () => {
@@ -338,9 +341,47 @@ describe('call_actor_common', () => {
             );
         });
 
-        it('reports cannot-start-actor-runs as failureDetail for a run-limit error without a type', () => {
+        it('passes a usage-limit block through as a USAGE_LIMIT soft fail, without the "verify the Actor name" hint', () => {
+            const error = new ApifyApiError(
+                {
+                    data: {
+                        error: { type: 'platform-feature-disabled', message: USAGE_LIMIT_MESSAGE },
+                    },
+                    status: 403,
+                } as AxiosResponse,
+                1,
+            );
+
+            const response = buildCallActorErrorResponse({
+                actorName: 'apify/instagram-scraper',
+                error,
+                actorId: 'actor-999',
+                loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
+            });
+
+            const allText = (response.content ?? []).map(textOf).join('\n');
+            expect(allText).toContain(USAGE_LIMIT_MESSAGE);
+            expect(allText).not.toContain('verify the Actor name');
+            expect(response.toolTelemetry).toEqual(
+                expect.objectContaining({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.USAGE_LIMIT,
+                    failureHttpStatus: 403,
+                    failureDetail: 'platform-feature-disabled',
+                    actorId: 'actor-999',
+                }),
+            );
+        });
+
+        it.each([
+            ['a run-limit error', 'Cannot start new Actor runs (cannot-start-actor-runs).'],
+            [
+                'a usage-limit block',
+                `Cannot start new Actor runs (cannot-start-actor-runs). Underlying error: ${USAGE_LIMIT_MESSAGE}`,
+            ],
+        ])('reports cannot-start-actor-runs as failureDetail for %s without a type', (_label, message) => {
             // The Standby controller's wrapper reaches us as a plain Error; only its message names the type.
-            const error = new Error('Cannot start new Actor runs (cannot-start-actor-runs).');
+            const error = new Error(message);
 
             const response = buildCallActorErrorResponse({
                 actorName: 'apify/instagram-scraper',

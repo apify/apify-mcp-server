@@ -130,5 +130,5 @@ jobs:
                     echo "--- raw response ---"
                     echo "$response"
                     echo "--- assertions ---"
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.serverInfo.name == "apify-mcp-server"'
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.protocolVersion != null'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.serverInfo.name == "apify-mcp-server"'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.protocolVersion != null'
