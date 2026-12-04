@@ -135,7 +135,7 @@ describe('stdio entry point', () => {
 
 /**
  * Served text: what every client receives (server instructions and tool descriptions).
- * TOOL_GUIDELINES.md: no `?tools=` instructions, no Actor page links, no marketing claims.
+ * No `?tools=` instructions, no Actor page links, no marketing claims.
  */
 describe('served text stays free of setup instructions, page links and marketing claims', () => {
     const DENYLIST: { label: string; pattern: RegExp }[] = [

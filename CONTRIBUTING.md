@@ -119,7 +119,7 @@ Use comments to guide reviewers:
 *   **Minimal parameters**: functions should only accept what they actually use.
 *   **Reuse utilities**: prefer existing helpers instead of re-implementing logic.
 *   **Consistency reinforcement**: rely on oxlint with the shared `@apify/oxlint-config`, oxfmt and EditorConfig settings to enforce standards automatically.
-*   **Tool text, annotations and surface**: follow [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md) for anything the model receives — descriptions, instructions, result text, errors, annotations, the tool set.
+*   **Tool text, annotations and surface**: anything the model receives (descriptions, instructions, result text, errors, annotations, the tool set) never instructs a call the user did not ask for, never names a tool the session was not served, and never returns a secret. `tests/unit/tools.contract_sweep.test.ts` and `tests/unit/tools.mode_contract.test.ts` check the mechanical parts.
 
 ### Standards
 *   **Avoid `else`:** Return early to reduce indentation and keep logic flat.
@@ -383,7 +383,7 @@ For local development setup, scripts, and manual testing, see [DEVELOPMENT.md](.
 
 ## Testing
 
-- Unit test rules are in the [unit testing guide](./tests/UNIT_TESTING_GUIDE.md).
+- Test through the tool or module entry point, cover each decision once with a positive and a negative case, and fake only the Apify API (helpers in `tests/unit/helpers/`).
 - Write tests for new features and bug fixes.
 - Ensure all tests pass before submitting a PR.
 - Aim for good test coverage, especially for critical paths.

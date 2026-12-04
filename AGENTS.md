@@ -26,7 +26,7 @@ The private `apify-mcp-server-internal` repo builds the hosted server on this pa
 
 ## Tool text
 
-Descriptions, `.describe()` text, server instructions, result text and errors never instruct a call the user did not ask for, never name a tool the session was not served, and never return a secret. Rules: [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md). Naming and style conventions: [CONTRIBUTING.md](./CONTRIBUTING.md).
+Descriptions, `.describe()` text, server instructions, result text and errors never instruct a call the user did not ask for, never name a tool the session was not served, and never return a secret. The contract tests in `tests/unit/tools.contract_sweep.test.ts` and `tests/unit/tools.mode_contract.test.ts` hold the checkable rules. Naming and style conventions: [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## Keep docs current
 

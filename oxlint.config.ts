@@ -59,7 +59,7 @@ export default defineConfig({
             },
         },
         {
-            // Test style (tests/UNIT_TESTING_GUIDE.md): plain-verb titles without "should", controlled time, no `any`.
+            // Test style: plain-verb titles without "should", controlled time, no `any`.
             // oxlint ignores valid-title's mustNotMatch (1.65), so disallowedWords carries the rule.
             files: ['tests/**'],
             rules: {

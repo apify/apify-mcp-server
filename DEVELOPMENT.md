@@ -145,7 +145,7 @@ Restart Claude Code for the change to take effect. This token is picked up by bo
 
 ## Testing
 
-Unit test rules are in the [unit testing guide](./tests/UNIT_TESTING_GUIDE.md).
+Unit test conventions are in [CONTRIBUTING.md](./CONTRIBUTING.md#testing); test-style lint rules run with `pnpm run lint`.
 
 | Layer | Command | What it covers |
 |---|---|---|
@@ -173,7 +173,6 @@ Integration tests run against three purpose-built Actors defined in [apify/mcp-s
 
 ### Test structure
 
-- `tests/UNIT_TESTING_GUIDE.md` — rules for unit tests
 - `tests/unit/` — unit tests for individual modules
 - `tests/integration/` — integration tests for MCP server functionality
   - `tests/integration/suite.ts` — wires the transport dimensions into one shared suite; add new cases to the matching group in `tests/test_kit/cases/*.cases.ts`, not here

@@ -98,7 +98,7 @@ describe('get-dataset-schema', () => {
         expect(isError).not.toBe(true);
         expect(structuredContent.schema).toEqual({});
         expect(structuredContent.summary).not.toContain('is empty');
-        // States what clean=false does rather than telling the agent to call again (TOOL_GUIDELINES.md).
+        // States what clean=false does rather than telling the agent to call again.
         expect(structuredContent.nextStep).toBe(
             `clean=false includes those items. Use ${HELPER_TOOLS.DATASET_GET} with datasetId=ds-1 to check itemCount and stats.`,
         );

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CI gate for facts stated in agent-facing docs (AGENTS.md tree, spec docs, .claude skills and agents):
+// CI gate for facts stated in agent-facing docs (AGENTS.md tree, the design-system doc, .claude skills and agents):
 //   1. a backticked path (`src/tools/registry.ts`, `tools_loader.ts`) exists: relative to the doc,
 //      to the repo root, or as a file name somewhere in the tree
 //   2. a backticked code identifier (`getOwnServerRemedy`, `HELPER_TOOLS.ACTOR_CALL`, `redactArgs`)
@@ -11,7 +11,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 
 const root = process.cwd();
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git', '.shepherd', 'worktrees']);
-const SPEC_DOCS = ['TOOL_GUIDELINES.md', 'tests/UNIT_TESTING_GUIDE.md', 'src/web/DESIGN_SYSTEM_AGENT_INSTRUCTIONS.md'];
+const SPEC_DOCS = ['src/web/DESIGN_SYSTEM_AGENT_INSTRUCTIONS.md'];
 const CODE_ROOTS = ['src', 'tests', 'scripts', 'evals', '.github', 'package.json', 'oxlint.config.ts', '.mcp.json'];
 // Design-system token names in src/web docs come from this package's type declarations.
 const PACKAGE_TYPE_ROOTS = ['src/web/node_modules/@apify/ui-library/dist'];
