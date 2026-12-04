@@ -48,8 +48,7 @@ type AlgoliaResult = {
 
 /**
  * The highest numeric version in the index's `version` facet. `current` is the unreleased next version.
- * Looked up on every search and not cached, like the docs search results themselves (#1993). Returns
- * `undefined` with a warning when the lookup fails or finds no numeric version.
+ * Looked up on every search and not cached, like the docs search results themselves (#1993).
  */
 async function resolveLatestDocsVersion(
     client: ReturnType<typeof algoliasearch>,
@@ -86,7 +85,7 @@ async function resolveLatestDocsVersion(
  *
  * @param {object} indexConfig - The documentation source configuration from DOCS_SOURCES
  * @param {string} query - The search query string
- * @param {string} version - The released version a versioned source is searched at; no version tag without it
+ * @param {string} version - The release a versioned source is searched at
  * @returns {object} Algolia search request object with index name, query, and conditional filters
  */
 function prepareAlgoliaRequest(

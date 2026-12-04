@@ -183,9 +183,8 @@ export const DOCS_SOURCES = [
         indexName: 'crawlee',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
         facetFilters: ['language:en'],
-        // Searched at the latest released version, resolved at runtime; blog posts and other unversioned
-        // pages carry `docusaurus_tag:default`.
         isVersioned: true,
+        // Blog posts and other unversioned pages carry this tag instead of a version tag.
         unversionedTag: 'docusaurus_tag:default',
         description:
             'Crawlee is a web scraping library for JavaScript. ' +
