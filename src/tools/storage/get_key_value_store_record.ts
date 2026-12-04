@@ -57,6 +57,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     description: dedent`
         Get the value stored under a specific key in a key-value store — a single record, not a listing of all keys.
         Requires the exact key name.
+        Takes a store ID or name, or a runId to read from that run's default store.
         The response preserves the original Content-Encoding; most clients handle decompression automatically.
         A record over ${MAX_INLINE_BYTES} bytes is returned as a link to download it, not as its value.
 

@@ -130,6 +130,7 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         Get items (rows) from a dataset — the output/results produced by an Actor run.
         Returns the rows themselves, not dataset metadata, counts, or a schema.
         When the user provides a datasetId and asks to retrieve results, output, data, or rows, call this tool directly.
+        Takes a dataset ID or name, or a runId to read that run's default dataset.
         Default limit is ${DEFAULT_DATASET_ITEMS_LIMIT}. Use clean=true to skip empty items and hidden fields.
         A page over ${MAX_INLINE_BYTES} bytes is returned as an error with a link to download it, not as its items.
 
