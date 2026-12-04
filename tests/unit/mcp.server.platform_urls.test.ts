@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
+import { ActorsMcpServer } from '../../src/mcp/server.js';
 import { getDataset } from '../../src/tools/storage/get_dataset.js';
 import type { ActorsMcpServerOptions } from '../../src/types.js';
 import { getRequestHandler, withServer, withStatelessServer } from './helpers/mcp_server.js';
@@ -34,6 +35,20 @@ describe('each origin comes from its option, then its env var', () => {
 
         await withServer(async (server) => expect(server.platformUrls[option]).toBe(url), { [option]: url });
     });
+
+    // A trailing slash would otherwise double the slash in every Console link and API URL built on it.
+    it('keeps only the origin of an option', async () => {
+        await withServer(async (server) => expect(server.platformUrls.consoleBaseUrl).toBe(CONSOLE_BASE_URL), {
+            consoleBaseUrl: `${CONSOLE_BASE_URL}/`,
+        });
+    });
+
+    it.each(['console.example.test', 'ftp://console.example.test'])(
+        'rejects an option that is not an http(s) URL: %j',
+        (consoleBaseUrl) => {
+            expect(() => new ActorsMcpServer({ setupSigintHandler: false, consoleBaseUrl })).toThrow(/consoleBaseUrl/);
+        },
+    );
 
     it('fall back to the env vars when not set', async () => {
         vi.stubEnv('APIFY_API_BASE_URL', API_BASE_URL);

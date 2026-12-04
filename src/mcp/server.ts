@@ -67,6 +67,20 @@ function toolSourceKey(input: Input): string {
 }
 
 /**
+ * The origin of an origin option, `undefined` when it is not set. Links and URLs are built as `<origin><path>`, so
+ * a trailing slash or a path would break them; anything but an http(s) URL throws here rather than failing every
+ * request later.
+ */
+function parseOriginOption(name: keyof PlatformUrls, value: string | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    const url = URL.canParse(value) ? new URL(value) : undefined;
+    if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+        throw new Error(`The ${name} option must be an http or https URL, got '${value}'.`);
+    }
+    return url.origin;
+}
+
+/**
  * The resolved mode plus client identity a composition or gating decision is made against.
  * Passed as a parameter so a caller can compose against a per-request view without mutating
  * the shared facade.
@@ -221,10 +235,12 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         this.telemetryEnabled = telemetryEnabled;
         this.telemetryEnv = telemetryEnv;
         this.tools = new Map();
+        // The env defaults are used as they are, so a server without the options behaves as before.
         this.platformUrls = {
-            apiBaseUrl: options.apiBaseUrl ?? getApifyAPIBaseUrl(),
-            apiPublicBaseUrl: options.apiPublicBaseUrl ?? getApifyAPIPublicBaseUrl(),
-            consoleBaseUrl: options.consoleBaseUrl ?? getConsoleBaseUrl(),
+            apiBaseUrl: parseOriginOption('apiBaseUrl', options.apiBaseUrl) ?? getApifyAPIBaseUrl(),
+            apiPublicBaseUrl:
+                parseOriginOption('apiPublicBaseUrl', options.apiPublicBaseUrl) ?? getApifyAPIPublicBaseUrl(),
+            consoleBaseUrl: parseOriginOption('consoleBaseUrl', options.consoleBaseUrl) ?? getConsoleBaseUrl(),
         };
 
         this.promptService = createPromptService(prompts);

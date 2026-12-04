@@ -738,7 +738,10 @@ export type ActorsMcpServerOptions = {
      * @deprecated Use `serverMode` instead.
      */
     uiMode?: string;
-    /** Apify API origin requests are sent to. Defaults to `APIFY_API_BASE_URL`, then production. */
+    /**
+     * Apify API origin requests are sent to. Defaults to `APIFY_API_BASE_URL`, then production. Each of these three
+     * options must be an http(s) URL, and only its origin is used; the constructor throws otherwise.
+     */
     apiBaseUrl?: string;
     /** Apify API origin shown to clients. Defaults to `APIFY_API_PUBLIC_BASE_URL`, then production. */
     apiPublicBaseUrl?: string;
