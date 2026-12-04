@@ -182,7 +182,10 @@ export const DOCS_SOURCES = [
         apiKey: '267679200b833c2ca1255ab276731869',
         indexName: 'crawlee',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.15']],
+        facetFilters: ['language:en'],
+        isVersioned: true,
+        // Blog posts and other unversioned pages carry this tag instead of a version tag.
+        unversionedTag: 'docusaurus_tag:default',
         description:
             'Crawlee is a web scraping library for JavaScript. ' +
             'It handles blocking, crawling, proxies, and browsers for you.',
@@ -194,7 +197,8 @@ export const DOCS_SOURCES = [
         apiKey: '878493fcd7001e3c179b6db6796a999b',
         indexName: 'crawlee_python',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:docs-default-current']],
+        facetFilters: ['language:en'],
+        isVersioned: true,
         description:
             'Crawlee is a web scraping library for Python. ' +
             'It handles blocking, crawling, proxies, and browsers for you.',

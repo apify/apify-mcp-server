@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS } from '../../src/const.js';
 import { searchDocsBySource } from '../../src/utils/apify_docs.js';
@@ -32,6 +32,116 @@ describe('searchDocsBySource()', () => {
 
             const request = searchMock.mock.calls[0]?.[0]?.requests?.[0];
             expect(request.filters).toBe('version:latest');
+            // Only the Crawlee sources resolve a release version first.
+            expect(searchMock).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('Crawlee release version', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        async function importDocsSearch() {
+            // A fresh module graph, so the version cache in state.ts starts empty.
+            vi.resetModules();
+            return (await import('../../src/utils/apify_docs.js')).searchDocsBySource;
+        }
+
+        function stubVersionFacet(versions: string[]) {
+            searchMock.mockImplementation(async ({ requests }: { requests: { facets?: string[] }[] }) =>
+                requests[0].facets
+                    ? { results: [{ hits: [], facets: { version: Object.fromEntries(versions.map((v) => [v, 1])) } }] }
+                    : { results: [{ hits: [] }] },
+            );
+        }
+
+        function getFacetQueries() {
+            return searchMock.mock.calls.filter(([{ requests }]) => requests[0].facets);
+        }
+
+        function getLastSearchRequest() {
+            return searchMock.mock.calls.at(-1)?.[0]?.requests?.[0];
+        }
+
+        it('filters JavaScript docs to the highest numeric release plus unversioned pages', async () => {
+            stubVersionFacet(['current', '3.18', '3.9', '3.17']);
+            const search = await importDocsSearch();
+            await search('crawlee-js', 'proxy');
+
+            expect(getFacetQueries()[0][0].requests[0]).toMatchObject({
+                indexName: 'crawlee',
+                query: '',
+                facets: ['version'],
+                hitsPerPage: 0,
+            });
+            const request = getLastSearchRequest();
+            expect(request.facetFilters).toEqual([
+                'language:en',
+                ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.18'],
+            ]);
+        });
+
+        it('filters Python docs to the highest numeric release', async () => {
+            stubVersionFacet(['current', '1.11', '0.6']);
+            const search = await importDocsSearch();
+            await search('crawlee-py', 'request queue');
+
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en', ['docusaurus_tag:docs-default-1.11']]);
+        });
+
+        it('searches without a version tag when the facet lists no numeric release', async () => {
+            stubVersionFacet(['current', 'next']);
+
+            const search = await importDocsSearch();
+            await search('crawlee-js', 'proxy');
+
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en']);
+        });
+
+        it('searches without a version tag when the version lookup fails', async () => {
+            stubVersionFacet(['3.18']);
+            searchMock.mockRejectedValueOnce(new Error('Algolia unreachable'));
+
+            const search = await importDocsSearch();
+            await search('crawlee-js', 'proxy');
+
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en']);
+        });
+
+        it('resolves the release once per source for an hour, then again', async () => {
+            const startedAt = new Date('2026-10-30T12:00:00Z').getTime();
+            vi.useFakeTimers();
+            vi.setSystemTime(startedAt);
+            stubVersionFacet(['3.18']);
+            const search = await importDocsSearch();
+
+            await search('crawlee-js', 'proxy');
+            await search('crawlee-js', 'crawler');
+            expect(getFacetQueries()).toHaveLength(1);
+
+            await search('crawlee-py', 'request queue');
+            expect(getFacetQueries()).toHaveLength(2);
+
+            vi.setSystemTime(startedAt + 60 * 60 * 1000 + 1);
+            await search('crawlee-js', 'proxy');
+            expect(getFacetQueries()).toHaveLength(3);
+        });
+
+        it('retries a failed lookup on the next search, then keeps the release it finds', async () => {
+            stubVersionFacet(['3.18']);
+            searchMock.mockRejectedValueOnce(new Error('Algolia unreachable'));
+            const search = await importDocsSearch();
+
+            await search('crawlee-js', 'proxy');
+            await search('crawlee-js', 'proxy');
+            await search('crawlee-js', 'proxy');
+
+            expect(getFacetQueries()).toHaveLength(2);
+            expect(getLastSearchRequest().facetFilters).toEqual([
+                'language:en',
+                ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.18'],
+            ]);
         });
     });
 
