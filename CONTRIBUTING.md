@@ -59,8 +59,8 @@ docs/update-readme
 ## Commit Messages and PR Titles
 
 All commits and PR titles must follow the **[Conventional Commits](https://www.conventionalcommits.org/)** format.
-Both the **type** (`feat`, `fix`, `chore`, etc.) and the **scope** (the component in parentheses) are required.
-To indicate a **breaking change**, append `!` after the scope (e.g., `feat!: ...`).
+The **type** (`feat`, `fix`, `chore`, etc.) is required; a **scope** in parentheses is optional.
+To indicate a **breaking change**, append `!` after the type or scope (e.g., `feat!: ...`).
 
 We use this format to determine version bumps and to generate changelogs.
 It applies to both commit messages and PR titles, since PRs are merged using squash and the PR title becomes the commit message.
@@ -69,9 +69,9 @@ It applies to both commit messages and PR titles, since PRs are merged using squ
 
 ```text
 feat: Add new tool for fetching actor details
-feat!: Migrate to new MCP SDK version [internal]
+feat!: Migrate to new MCP SDK version
 fix: Handle connection errors gracefully
-refactor: Improve type definitions [ignore]
+refactor: Improve type definitions
 chore: Update dependencies
 ```
 
@@ -118,7 +118,7 @@ Use comments to guide reviewers:
 *   **Error handling**: always handle and propagate errors clearly.
 *   **Minimal parameters**: functions should only accept what they actually use.
 *   **Reuse utilities**: prefer existing helpers instead of re-implementing logic.
-*   **Consistency reinforcement**: rely on the shared ESLint config (`@apify/eslint-config`) and EditorConfig settings to enforce standards automatically.
+*   **Consistency reinforcement**: rely on oxlint with the shared `@apify/oxlint-config`, oxfmt and EditorConfig settings to enforce standards automatically.
 *   **Tool text, annotations and surface**: follow [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md) for anything the model receives — descriptions, instructions, result text, errors, annotations, the tool set.
 
 ### Standards
@@ -285,7 +285,7 @@ Use comments to guide reviewers:
     * If mutation is absolutely necessary (e.g., for performance), clearly document and explain it with a comment.
 
 *   **Imports:**
-    * Imports are ordered and grouped automatically by ESLint: builtin → external → parent/sibling → index → object, alphabetized within groups, with newlines between groups.
+    * Imports are ordered and grouped automatically by oxfmt (`sortImports` in `.oxfmtrc.json`): builtin → external → parent/sibling → index → object, alphabetized within groups, with newlines between groups.
     * Use `import type` for type-only imports.
     * Do not duplicate imports — reuse existing ones.
     * Do not use dynamic imports unless explicitly required.
@@ -331,7 +331,7 @@ Use comments to guide reviewers:
 
 *   **Common patterns:**
     * **Tool implementation**: Tools are defined in `src/tools/` using Zod schemas for validation.
-    * **Actor interaction**: Use `src/utils/apify_client.ts` for Apify API calls — never call the Apify API directly.
+    * **Actor interaction**: Use `src/apify_client.ts` for Apify API calls — never call the Apify API directly.
     * **Error responses**: Return user-friendly error messages with suggestions.
     * **Input validation**: Always validate tool inputs with Zod before processing.
     * **Caching**: Use TTL-based caching for Actor schemas and details (see `src/utils/ttl_lru.ts`).
