@@ -215,6 +215,38 @@ export function getCurrentPricingInfo(pricingInfos: PricingInfo[], now: Date): P
     return validPricingInfos[0] ?? null;
 }
 
+/** The platform event charged at every run start, once per started GB of run memory. */
+const ACTOR_START_EVENT_NAME = 'apify-actor-start';
+const ACTOR_START_EVENT_MEMORY_MBYTES = 1024;
+
+export type ActorStartCharge = {
+    eventTitle: string;
+    eventCount: number;
+    totalPriceUsd: number;
+};
+
+/**
+ * The `apify-actor-start` events one run with `memoryMbytes` of memory is charged, priced for `userTier`.
+ * Undefined when the Actor does not charge the event.
+ */
+export function getActorStartCharge(
+    pricingInfo: PricingInfo | null,
+    memoryMbytes: number,
+    userTier: PricingTier,
+): ActorStartCharge | undefined {
+    if (pricingInfo?.pricingModel !== ACTOR_PRICING_MODEL.PAY_PER_EVENT) return undefined;
+    const events: Record<string, ActorChargeEvent> | undefined = pricingInfo.pricingPerEvent?.actorChargeEvents;
+    const event = events?.[ACTOR_START_EVENT_NAME];
+    if (!event) return undefined;
+    const tieredPrices = event.eventTieredPricingUsd as Record<string, TieredEventPrice> | undefined;
+    let priceUsd: number | undefined;
+    if (typeof event.eventPriceUsd === 'number') priceUsd = event.eventPriceUsd;
+    else if (hasTiers(tieredPrices)) priceUsd = resolveTier(tieredPrices, userTier).value.tieredEventPriceUsd;
+    if (priceUsd === undefined) return undefined;
+    const eventCount = Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES);
+    return { eventTitle: event.eventTitle, eventCount, totalPriceUsd: priceUsd * eventCount };
+}
+
 /** Complete text contract used by `fetch-actor-details`. */
 export function pricingInfoToString(pricingInfo: PricingInfo | null): string {
     if (isFreeActor(pricingInfo)) return FREE_ACTOR_TEXT;

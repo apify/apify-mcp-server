@@ -2,6 +2,8 @@ import { APIFY_STORE_URL, MAX_INPUT_FIELDS_IN_ACTOR_CARD, OFFICIAL_APIFY_USERNAM
 import type { Actor, ActorCardOptions, ActorStoreInputSchema, ActorStoreList, StructuredActorCard } from '../types.js';
 import { buildConsoleActorUrl } from './console_link.js';
 import {
+    type ActorStartCharge,
+    getActorStartCharge,
     getCurrentPricingInfo,
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -94,6 +96,11 @@ type ExtractedActorData = {
     pictureUrl?: string;
     description: string;
     pricingInfo: PricingInfo | null;
+    /** Only when the caller resolved the run memory from the Actor and its build; Store listings have neither. */
+    defaultMemory?: {
+        memoryMbytes: number;
+        startCharge?: ActorStartCharge;
+    };
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -116,7 +123,11 @@ type ExtractedActorData = {
  * Extracts all actor data into a normalized intermediate form.
  * Both formatActorToActorCard and formatActorToStructuredCard consume this.
  */
-function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptions): ExtractedActorData {
+function extractActorData(
+    actor: Actor | ActorStoreList,
+    options: ActorCardOptions,
+    defaultRunMemoryMbytes?: number,
+): ExtractedActorData {
     const actorFullName = `${actor.username}/${actor.name}`;
     const actorUrl = buildConsoleActorUrl(options.linkContext, actor.id) ?? `${APIFY_STORE_URL}/${actorFullName}`;
 
@@ -131,6 +142,13 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
         categories: [],
         isDeprecated: false,
     };
+
+    if (options.includePricing && defaultRunMemoryMbytes) {
+        data.defaultMemory = {
+            memoryMbytes: defaultRunMemoryMbytes,
+            startCharge: getActorStartCharge(data.pricingInfo, defaultRunMemoryMbytes, options.userTier ?? 'FREE'),
+        };
+    }
 
     if (options.includeStats && 'stats' in actor) {
         const { stats } = actor;
@@ -176,15 +194,28 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
     return data;
 }
 
+function formatDefaultMemoryLine({
+    memoryMbytes,
+    startCharge,
+}: NonNullable<ExtractedActorData['defaultMemory']>): string {
+    const line = `- **Default memory:** ${memoryMbytes} MB.`;
+    if (!startCharge) return line;
+    const { eventCount, eventTitle, totalPriceUsd } = startCharge;
+    const events = `${eventCount} ${eventTitle} event${eventCount === 1 ? '' : 's'}`;
+    return `${line} Each run at this memory is charged ${events}: $${totalPriceUsd}.`;
+}
+
 /**
  * Formats Actor details into a markdown Actor card.
  * Used in both default (text-only) and OpenAI (widget) modes as the LLM-facing text content.
+ * `defaultRunMemoryMbytes` comes from `getDefaultRunMemoryMbytes`; without it the card shows no run memory.
  */
 export function formatActorToActorCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): string {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
     const markdownLines = [
@@ -203,6 +234,7 @@ export function formatActorToActorCard(
         // Console has no /pricing sub-page — link to the Actor detail page instead.
         const pricingUrl = options.linkContext ? data.actorUrl : `${data.actorUrl}/pricing`;
         markdownLines.push(`- **[Pricing](${pricingUrl}):** ${pricingString}`);
+        if (data.defaultMemory) markdownLines.push(formatDefaultMemoryLine(data.defaultMemory));
     }
 
     if (data.stats) {
@@ -244,8 +276,9 @@ export function formatActorToActorCard(
 export function formatActorToStructuredCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): StructuredActorCard {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
     const pricing = options.simplifyPricingForUserTier
@@ -265,6 +298,10 @@ export function formatActorToStructuredCard(
         description: data.description,
         categories: data.categories,
         pricing,
+        ...(data.defaultMemory && {
+            defaultMemoryMbytes: data.defaultMemory.memoryMbytes,
+            startCostAtDefaultMemoryUsd: data.defaultMemory.startCharge?.totalPriceUsd,
+        }),
         stats: data.stats,
         rating: data.rating,
         modifiedAt: data.modifiedAt,
