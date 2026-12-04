@@ -787,6 +787,13 @@ const buildKeyValueStoreEntrySchema = () => ({
     required: ['id'],
 });
 
+/** Set when the account is close to its monthly usage limit, on the output of tools that use an Actor run. */
+const usageNoticeProperty = {
+    type: 'string' as const,
+    description:
+        'Present when the account is close to its monthly usage limit: what the user can do before runs get blocked. Pass it on to the user.',
+};
+
 /** Schema for get-actor-run tool output. */
 export const actorRunOutputSchema = {
     type: 'object' as const,
@@ -875,6 +882,7 @@ export const actorRunOutputSchema = {
         },
         summary: { type: 'string', description: 'Past-tense summary of the run state' },
         nextStep: { type: 'string', description: 'One primary follow-up action with identifiers interpolated' },
+        usageNotice: usageNoticeProperty,
     },
     required: ['runId', 'actorId', 'status', 'storages', 'summary', 'nextStep'],
 };
@@ -1416,6 +1424,7 @@ export const serverActorRequestOutputSchema = {
             type: 'string',
             description: 'Where to look to correct the request, or why the Actor Server refused it',
         },
+        usageNotice: usageNoticeProperty,
     },
     required: ['actorId', 'actorName', 'interface', 'tenancy', 'method', 'path', 'status', 'summary'],
     oneOf: [
