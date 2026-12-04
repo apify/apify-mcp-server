@@ -72,6 +72,14 @@ export default defineConfig({
             },
         },
         {
+            // CONTRIBUTING.md style rules the code already follows; zero violations when enabled.
+            files: ['src/**/*.ts', 'tests/**/*.ts', 'scripts/**/*.ts'],
+            rules: {
+                'eslint/no-else-return': 'error',
+                'eslint/no-param-reassign': 'error',
+            },
+        },
+        {
             files: ['src/**/*.ts'],
             rules: {
                 'no-restricted-imports': ['error', { patterns: [PRIVATE_INFRA, WIDGET_SOURCES, PROTOCOL_ADAPTERS] }],
