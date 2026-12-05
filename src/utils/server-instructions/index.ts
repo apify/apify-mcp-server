@@ -86,6 +86,10 @@ export function getServerInstructions(
         ? `- Use \`${HELPER_TOOLS.API_READ}\` for API GETs. If your client can read resources, \`resources/read\` also returns binary records, such as key-value store files, which \`${HELPER_TOOLS.API_READ}\` does not.\n`
         : '';
 
+    // Restricted general resource access is the platform default: only `output` links and other pre-signed URLs open
+    // without a token. https://docs.apify.com/account/collaboration/general-resource-access
+    const runStorageLinksLine = `- A run returns storage IDs, and \`output\` when the Actor defines outputs: links to its results under the Actor's names for them. Pass \`output\` links to \`resources/read\` as given; those to the default dataset and key-value store open without a token. A URL built from a storage ID (e.g. \`${apiBaseUrl}/v2/datasets/{datasetId}/items\`) carries no signature, so outside \`resources/read\` it needs a token when the storage is restricted.\n`;
+
     const toolDependencies = hasCall
         ? `### Tool dependencies
 - \`${HELPER_TOOLS.ACTOR_CALL}\`:
@@ -237,8 +241,7 @@ ${actorTasksSection}${schedulesSection}
 
 ## Apify API resources
 - Any Apify API GET endpoint can be read as an MCP resource. Pass the full \`${apiBaseUrl}/v2/...\` URL to \`resources/read\`; the server injects the session's Apify token and returns the response body. Reads require an Apify token — a session without one fails with a JSON-RPC error.
-- A run returns storage IDs, and \`output\` when the Actor defines outputs: links to its results under the Actor's names for them. \`resources/read\` reads those under \`${apiBaseUrl}/v2/\` as given. Links to the run's default dataset and key-value store open without a token.
-- Reads inline up to ~256 KB; a larger response is not downloaded — it returns a short notice with a download URL instead of the body, so page large datasets/lists with \`limit\` and \`offset\` to stay under the cap.
+${runStorageLinksLine}- Reads inline up to ~256 KB; a larger response is not downloaded — it returns a short notice with a download URL instead of the body, so page large datasets/lists with \`limit\` and \`offset\` to stay under the cap.
 - Examples: \`${apiBaseUrl}/v2/datasets/{datasetId}/items?clean=true&format=json&limit=100\`, \`${apiBaseUrl}/v2/key-value-stores/{storeId}/records/{recordKey}\`. \`resources/templates/list\` enumerates the common shapes with their paging parameters.
 ${apiReadLine}${widgetWorkflowSection}${dependenciesAndDisambiguation}${
         hasTool(HELPER_TOOLS.PROBLEM_REPORT)
