@@ -1063,7 +1063,7 @@ describe('run tools pass the run output object through', () => {
         expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
     });
 
-    // The platform returns `{}` when the Actor's output definition has no properties.
+    // The platform returns `{}` when no output template resolves to an http(s) URL.
     it.each([
         ['has none', {}],
         ['has an empty one', { output: {} }],

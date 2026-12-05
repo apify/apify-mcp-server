@@ -281,7 +281,8 @@ async function buildStorageEntriesFromIds<T>(
 
 /**
  * Links to the run's results, keyed by the names in the Actor definition's `output` (not the dataset `fields`).
- * Not on the apify-client `ActorRun` type. The platform returns `{}` for an output definition without properties.
+ * Not on the apify-client `ActorRun` type. The platform returns `{}` when no output template resolves to an
+ * http(s) URL.
  */
 function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
     const { output } = run as ActorRun & { output?: unknown };
