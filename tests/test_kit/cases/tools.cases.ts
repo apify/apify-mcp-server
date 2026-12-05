@@ -1,11 +1,8 @@
 import type { Client as ClientV2, ProgressNotification } from '@modelcontextprotocol/client';
+import { SdkHttpError } from '@modelcontextprotocol/client';
 import type { Client as ClientV1 } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import {
-    ErrorCode,
-    ListPromptsResultSchema,
-    LoggingMessageNotificationSchema,
-} from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, vi } from 'vitest';
 
 import { APIFY_ACTOR_RUN_META_KEY } from '@apify/actors-mcp-server/internals/test-kit.js';
@@ -170,14 +167,31 @@ export const toolsCases: Case[] = [
         }),
     },
     {
-        name: 'answers prompts/list with method not found while the server serves no prompts',
+        name: 'rejects prompt requests when the server serves no prompts',
         isDeploymentTest: false,
-        run: withClient(undefined, async (client) => {
-            // A raw request: the v2 client answers listPrompts() with [] itself when no prompts are declared.
-            // On 2026-07-28 the -32601 arrives in the body of an HTTP error, not as a JSON-RPC error code.
-            await expect(
-                (client as ClientV1).request({ method: 'prompts/list', params: {} }, ListPromptsResultSchema),
-            ).rejects.toThrow(/-32601/);
+        run: withClient(undefined, async (client, { transport }) => {
+            const name = 'no-such-prompt';
+            const errorCode = { code: ErrorCode.MethodNotFound };
+
+            if (transport !== '2026-07-28') {
+                await expect(client.listPrompts()).rejects.toMatchObject(errorCode);
+                await expect(client.getPrompt({ name })).rejects.toMatchObject(errorCode);
+                return;
+            }
+
+            // The v2 listPrompts() can return an empty list locally. Use raw requests to check the wire errors.
+            const statelessClient = client as ClientV2;
+            const requests = [{ method: 'prompts/list' }, { method: 'prompts/get', params: { name } }] as const;
+            for (const request of requests) {
+                const error = await statelessClient.request(request).catch((error: unknown) => error);
+                if (!SdkHttpError.isInstance(error) || typeof error.data.text !== 'string') {
+                    throw new Error(`Expected an HTTP error with a response body for ${request.method}`, {
+                        cause: error,
+                    });
+                }
+                expect(error.status, request.method).toBe(404);
+                expect(JSON.parse(error.data.text), request.method).toMatchObject({ error: errorCode });
+            }
         }),
     },
     {
@@ -321,13 +335,6 @@ export const toolsCases: Case[] = [
                 code: ErrorCode.InvalidParams,
                 message: expect.stringContaining('Tool "no-such-tool" was not found'),
             });
-        }),
-    },
-    {
-        name: 'answers prompts/get with method not found while the server serves no prompts',
-        isDeploymentTest: false,
-        run: withClient(undefined, async (client) => {
-            await expect(client.getPrompt({ name: 'no-such-prompt' })).rejects.toThrow(/-32601/);
         }),
     },
     {

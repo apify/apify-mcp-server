@@ -73,7 +73,7 @@ server:
     # Same as above for `resources/unsubscribe`.
     - resources-unsubscribe
 
-    # --- Behavior of our pinned SDK (`@modelcontextprotocol/sdk` 1.29.0). ---
+    # --- Legacy TypeScript SDK behavior. ---
 
     # Two WARNING checks, which the runner counts as failures: on a POST SSE stream the SDK's
     # `StreamableHTTPServerTransport` sends neither a priming event carrying an event id nor a

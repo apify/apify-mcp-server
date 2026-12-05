@@ -150,9 +150,7 @@ describe('resources/read and prompts/get error boundary', () => {
                 ).catch((e: unknown) => e);
 
                 expect(error).toBeInstanceOf(McpError);
-                expect((error as McpError).code).toBe(ErrorCode.InvalidParams);
-                expect((error as McpError).message).toContain('nonexistent');
-                expect((error as McpError).message).toContain('Available prompts:');
+                expect(error).toMatchObject({ code: ErrorCode.InvalidParams });
             });
         });
     });

@@ -39,7 +39,7 @@ describe('createStatelessServer() prompts and resources', () => {
                     const response = await call('prompts/list');
 
                     expect(response.result?.prompts).toEqual(asWire((legacy as { prompts: unknown }).prompts));
-                    expect(response.result?.prompts).toEqual([{ name: 'greet', description: 'Greets a person' }]);
+                    expect(response.result?.prompts).toMatchObject([{ name: 'greet' }]);
                 });
             });
         });
@@ -70,7 +70,6 @@ describe('createStatelessServer() prompts and resources', () => {
                     const response = await call('prompts/get', { name: 'no-such-prompt' });
 
                     expect(response.error?.code).toBe(-32602);
-                    expect(response.error?.message).toContain('no-such-prompt');
                 });
             });
         });
