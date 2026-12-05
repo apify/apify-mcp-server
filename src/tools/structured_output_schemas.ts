@@ -851,6 +851,7 @@ export const actorRunOutputSchema = {
         },
         output: {
             type: 'object' as const,
+            additionalProperties: { type: 'string' },
             description:
                 "Links to the run's results, keyed by the names the Actor gives its outputs. Links to the default dataset " +
                 'and key-value store open without a token. Absent when the Actor defines no outputs, and in abort responses.',

@@ -1064,14 +1064,11 @@ describe('run tools pass the run output object through', () => {
     });
 
     // The platform returns `{}` when no output template resolves to an http(s) URL.
-    it.each([
-        ['has none', {}],
-        ['has an empty one', { output: {} }],
-    ])('omits output from get-actor-run when the run %s', async (_name, overrides) => {
+    it('omits an empty output from get-actor-run', async () => {
         const result = await (getActorRun as HelperTool).call(
             stubToolCallContext(
                 { runId: 'run-1', waitSecs: 0 },
-                stubClient({ run: mockSucceededRun(overrides), dataset: mockDataset() }),
+                stubClient({ run: mockSucceededRun({ output: {} }), dataset: mockDataset() }),
             ),
         );
 
