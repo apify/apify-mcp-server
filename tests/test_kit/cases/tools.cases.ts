@@ -1,4 +1,5 @@
 import type { Client as ClientV2, ProgressNotification } from '@modelcontextprotocol/client';
+import { SdkHttpError } from '@modelcontextprotocol/client';
 import type { Client as ClientV1 } from '@modelcontextprotocol/sdk/client/index.js';
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { ErrorCode, LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -166,11 +167,31 @@ export const toolsCases: Case[] = [
         }),
     },
     {
-        name: 'should list all prompts',
+        name: 'rejects prompt requests when the server serves no prompts',
         isDeploymentTest: false,
-        run: withClient(undefined, async (client) => {
-            const prompts = await client.listPrompts();
-            expect(prompts.prompts.length).toBe(0);
+        run: withClient(undefined, async (client, { transport }) => {
+            const name = 'no-such-prompt';
+            const errorCode = { code: ErrorCode.MethodNotFound };
+
+            if (transport !== '2026-07-28') {
+                await expect(client.listPrompts()).rejects.toMatchObject(errorCode);
+                await expect(client.getPrompt({ name })).rejects.toMatchObject(errorCode);
+                return;
+            }
+
+            // The v2 listPrompts() can return an empty list locally. Use raw requests to check the wire errors.
+            const statelessClient = client as ClientV2;
+            const requests = [{ method: 'prompts/list' }, { method: 'prompts/get', params: { name } }] as const;
+            for (const request of requests) {
+                const error = await statelessClient.request(request).catch((error: unknown) => error);
+                if (!SdkHttpError.isInstance(error) || typeof error.data.text !== 'string') {
+                    throw new Error(`Expected an HTTP error with a response body for ${request.method}`, {
+                        cause: error,
+                    });
+                }
+                expect(error.status, request.method).toBe(404);
+                expect(JSON.parse(error.data.text), request.method).toMatchObject({ error: errorCode });
+            }
         }),
     },
     {
@@ -267,7 +288,7 @@ export const toolsCases: Case[] = [
             // #1232: `tools` must stay `{}` (no listChanged).
             expect(capabilities?.tools).toEqual({});
             expect(capabilities?.resources).toEqual({});
-            expect(capabilities?.prompts).toEqual({});
+            expect(capabilities).not.toHaveProperty('prompts');
         }),
     },
     {
@@ -313,18 +334,6 @@ export const toolsCases: Case[] = [
             await expect(client.callTool({ name: 'no-such-tool', arguments: {} })).rejects.toMatchObject({
                 code: ErrorCode.InvalidParams,
                 message: expect.stringContaining('Tool "no-such-tool" was not found'),
-            });
-        }),
-    },
-    {
-        name: 'rejects prompts/get with an unknown prompt name',
-        isDeploymentTest: false,
-        run: withClient(undefined, async (client) => {
-            // Wording differs from the tool path above ("not found", no "was"), so pin the whole
-            // phrase rather than a substring that looks shared but is not.
-            await expect(client.getPrompt({ name: 'no-such-prompt' })).rejects.toMatchObject({
-                code: ErrorCode.InvalidParams,
-                message: expect.stringContaining('Prompt no-such-prompt not found'),
             });
         }),
     },

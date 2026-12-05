@@ -14,8 +14,8 @@ Two MCP protocol revisions are served, each by its own adapter:
   via the v1 SDK `@modelcontextprotocol/sdk` — `legacy_server.ts`.
 - **2026-07-28 stateless revision** ([spec](https://modelcontextprotocol.io/specification/2026-07-28)),
   via the v2 SDK `@modelcontextprotocol/server` — `stateless_server.ts`. No `initialize`
-  handshake; every request carries a `_meta` envelope with protocol version, client info,
-  and capabilities.
+  handshake. Every request carries a `_meta` envelope with the protocol version and client
+  capabilities. Client info is optional.
 
 ## Files
 
@@ -27,8 +27,9 @@ Two MCP protocol revisions are served, each by its own adapter:
   `LegacyMcpServerHost`.
 - `stateless_server.ts` — `createStatelessServer(host, requestUrl?)`: the 2026-07-28 (v2 SDK) adapter,
   one `Server` per request, reading shared state through `StatelessMcpServerHost`. Serves
-  `tools/*`, `resources/*` and `prompts/*`; registers no Tasks (the SDK answers
-  method-not-found) and declares no `logging`.
+  `tools/*` and `resources/*`. Both adapters use the prompt service's startup list to decide whether
+  to advertise the `prompts` capability and register its handlers. The stateless SDK answers Tasks
+  requests with method-not-found, and the adapter omits `logging`.
 - `client_context.ts` — protocol-neutral client identity and capabilities.
 - `errors.ts` — protocol-neutral domain errors mapped by each protocol adapter.
 - `tool_call_engine.ts` — shared `tools/call` orchestration. `prepareToolCall()` handles

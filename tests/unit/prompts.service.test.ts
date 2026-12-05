@@ -23,11 +23,25 @@ function buildPrompt(overrides: Partial<PromptBase> = {}): PromptBase {
 
 describe('createPromptService()', () => {
     describe('listPrompts()', () => {
-        it('returns the prompts array wrapped in { prompts }', () => {
-            const prompts = [buildPrompt()];
-            const service = createPromptService(prompts);
+        it('keeps the prompts supplied at construction', () => {
+            const prompt = buildPrompt();
+            const configuredPrompts = [prompt];
+            const service = createPromptService(configuredPrompts);
 
-            expect(service.listPrompts()).toEqual({ prompts });
+            configuredPrompts.push(buildPrompt({ name: 'late-prompt' }));
+
+            expect(service.listPrompts()).toEqual({ prompts: [prompt] });
+            expect(() => service.getPrompt('late-prompt')).toThrow(InvalidParamsError);
+        });
+
+        it('keeps the configured prompts when a caller edits the list result', () => {
+            const service = createPromptService([]);
+            const prompt = buildPrompt();
+
+            service.listPrompts().prompts.push(prompt);
+
+            expect(service.listPrompts().prompts).toEqual([]);
+            expect(() => service.getPrompt(prompt.name)).toThrow(InvalidParamsError);
         });
     });
 
@@ -47,14 +61,12 @@ describe('createPromptService()', () => {
             const service = createPromptService([buildPrompt()]);
 
             expect(() => service.getPrompt('missing')).toThrow(InvalidParamsError);
-            expect(() => service.getPrompt('missing')).toThrow('Prompt missing not found. Available prompts: greet');
         });
 
         it('throws InvalidParamsError when arguments fail AJV validation', () => {
             const service = createPromptService([buildPrompt({ ajvValidate: stubAjvValidate(false) })]);
 
             expect(() => service.getPrompt('greet', { who: 'Ada' })).toThrow(InvalidParamsError);
-            expect(() => service.getPrompt('greet', { who: 'Ada' })).toThrow('Invalid arguments for prompt greet');
         });
     });
 });

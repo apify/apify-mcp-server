@@ -21,13 +21,16 @@ type PromptService = {
 
 /**
  * Prompt list/get logic, mirroring `createResourceService`'s factory + explicit-dependency shape.
+ * Both adapters decide whether to advertise prompts from the same startup list.
  * Throws {@link InvalidParamsError} for an unknown prompt name or arguments that fail AJV validation;
  * the protocol adapters (`legacy_server.ts`, `stateless_server.ts`) map that to an InvalidParams
  * JSON-RPC error at the wire seam.
  */
-export function createPromptService(prompts: PromptBase[]): PromptService {
+export function createPromptService(configuredPrompts: PromptBase[]): PromptService {
+    const prompts = [...configuredPrompts];
+
     const listPrompts = (): { prompts: PromptBase[] } => {
-        return { prompts };
+        return { prompts: [...prompts] };
     };
 
     const getPrompt = (name: string, args?: Record<string, string>): GetPromptResult => {

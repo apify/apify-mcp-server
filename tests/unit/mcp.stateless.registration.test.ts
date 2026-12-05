@@ -1,30 +1,20 @@
 import { Server } from '@modelcontextprotocol/server';
 import { describe, expect, it } from 'vitest';
 
-import { listStatelessHandlerMethods, STATELESS_PROTOCOL_VERSION, withStatelessServer } from './helpers/mcp_server.js';
+import {
+    listStatelessHandlerMethods,
+    STATELESS_PROTOCOL_VERSION,
+    withStatelessServer,
+    withTestPrompt,
+} from './helpers/mcp_server.js';
 
-/**
- * Pins what the stateless (2026-07-28) adapter registers and advertises. The v2 SDK is a pinned beta,
- * so this suite doubles as the canary for a bump that moves request classification, the envelope
- * keys, or the capability gates.
- */
-describe('createStatelessServer()', () => {
-    const SERVED_CAPABILITIES = { tools: {}, resources: {}, prompts: {} };
-    const SERVED_METHODS = [
-        'tools/list',
-        'tools/call',
-        'resources/list',
-        'resources/templates/list',
-        'resources/read',
-        'prompts/list',
-        'prompts/get',
-    ];
+describe('Stateless MCP methods and capabilities', () => {
+    const SERVED_CAPABILITIES = { tools: {}, resources: {} };
+    const SERVED_METHODS = ['tools/list', 'tools/call', 'resources/list', 'resources/templates/list', 'resources/read'];
 
-    it('registers exactly the methods it serves and nothing beyond the SDK own handlers', async () => {
+    it('registers adapter methods for tools and resources', async () => {
         await withStatelessServer(async ({ buildServer }) => {
-            // Diffing against a bare `Server` built with the same capabilities separates our
-            // registrations from the SDK's own (`server/discover`, `logging/setLevel`, …), so this
-            // asserts both "all seven are wired" and "we added nothing else".
+            // Subtract the SDK's built-in handlers so the assertion covers the adapter's registrations.
             const sdkOwnMethods = listStatelessHandlerMethods(
                 new Server({ name: 'baseline', version: '0.0.0' }, { capabilities: SERVED_CAPABILITIES }),
             );
@@ -52,10 +42,27 @@ describe('createStatelessServer()', () => {
         });
     });
 
-    it('advertises tools, resources and prompts only — no tasks, logging or tools.listChanged', async () => {
-        await withStatelessServer(async ({ buildServer }) => {
-            expect(buildServer().getCapabilities()).toEqual(SERVED_CAPABILITIES);
+    it('advertises prompts through discovery when the host has a prompt', async () => {
+        await withTestPrompt(async () => {
+            await withStatelessServer(async ({ call }) => {
+                const response = await call('server/discover');
+                expect(response.result?.capabilities).toEqual({ ...SERVED_CAPABILITIES, prompts: {} });
+            });
         });
+    });
+
+    describe('prompts/* without prompts', () => {
+        for (const [method, params] of [
+            ['prompts/list', {}],
+            ['prompts/get', { name: 'greet' }],
+        ] as const) {
+            it(`answers ${method} with method not found`, async () => {
+                await withStatelessServer(async ({ call }) => {
+                    const response = await call(method, params);
+                    expect(response.error?.code).toBe(-32601);
+                });
+            });
+        }
     });
 
     describe('tasks/*', () => {
@@ -72,13 +79,11 @@ describe('createStatelessServer()', () => {
         }
     });
 
-    it('answers server/discover from the SDK, which owns that method', async () => {
+    it('advertises tools and resources when the host has no prompts', async () => {
         await withStatelessServer(async ({ call }) => {
             const response = await call('server/discover');
-            expect(response.result).toMatchObject({
-                supportedVersions: [STATELESS_PROTOCOL_VERSION],
-                capabilities: SERVED_CAPABILITIES,
-            });
+            expect(response.result).toMatchObject({ supportedVersions: [STATELESS_PROTOCOL_VERSION] });
+            expect(response.result?.capabilities).toEqual(SERVED_CAPABILITIES);
         });
     });
 });

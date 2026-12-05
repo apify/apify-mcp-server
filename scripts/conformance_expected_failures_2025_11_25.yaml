@@ -1,10 +1,9 @@
-# Conformance scenarios excluded from the pass/fail gate of `pnpm run test:conformance` for the
+# Expected failures in `pnpm run test:conformance` for the
 # 2025-11-25 era, served by the sessionful `StreamableHTTPServerTransport` path
-# (runner: @modelcontextprotocol/conformance 0.2.0-alpha.9, `--suite all --spec-version 2025-11-25`).
+# (runner: @modelcontextprotocol/conformance 0.2.0-alpha.10, `--suite all --spec-version 2025-11-25`).
 # The 2026-07-28 era has its own ledger, `conformance_expected_failures_2026_07_28.yaml`.
-# The runner fails the command in both directions: an unlisted failure exits 1, and a listed
-# scenario that starts passing exits 1 as a stale entry. The loader stringifies each entry, so a
-# reason cannot be a field — the reason for each entry is the comment above it.
+# An unexpected failure or an unexpected pass exits 1. Use `scenario:check-id` to exempt a
+# single check while keeping the other checks in its scenario enforced.
 #
 # Never attempted, in either era, and therefore not listed below: the ten extension-tagged
 # scenarios — tasks-capability-negotiation, tasks-dispatch-and-envelope, tasks-lifecycle,
@@ -18,7 +17,7 @@
 # not the server's.
 server:
     # --- Not applicable: the scenario drives the reference fixture server's own tools, resources
-    # or prompts by name, which this server does not and will not expose. ---
+    # or prompts by name, which this server does not expose; it serves no prompts yet. ---
 
     # Needs fixture tool `test_simple_text`.
     - tools-call-simple-text
@@ -66,13 +65,15 @@ server:
     # No `completion/complete` handler and no completions capability, so the request is
     # method-not-found.
     - completion-complete
+    # The check sends `prompts/list` even when the server omits the prompts capability.
+    - prompts-list:prompts-list
     # No `resources/subscribe` handler and the declared `resources` capability sets no `subscribe`,
     # so the request is method-not-found.
     - resources-subscribe
     # Same as above for `resources/unsubscribe`.
     - resources-unsubscribe
 
-    # --- Behavior of our pinned SDK (`@modelcontextprotocol/sdk` 1.29.0). ---
+    # --- Legacy TypeScript SDK behavior. ---
 
     # Two WARNING checks, which the runner counts as failures: on a POST SSE stream the SDK's
     # `StreamableHTTPServerTransport` sends neither a priming event carrying an event id nor a
