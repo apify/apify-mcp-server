@@ -294,8 +294,8 @@ importers:
         specifier: 2.3.1
         version: 2.3.1
       '@modelcontextprotocol/conformance':
-        specifier: 0.2.0-alpha.9
-        version: 0.2.0-alpha.9
+        specifier: 0.2.0-alpha.10
+        version: 0.2.0-alpha.10
       '@opentelemetry/api':
         specifier: 1.9.1
         version: 1.9.1
@@ -894,8 +894,8 @@ packages:
     resolution: {integrity: sha512-mIGZXpHsjnZ6lD+gD/WCMpR5k8yVQQ8nNFH1N0Srf7AvnwTUMYD6pvTY8ng2+He5FfV7YMZLmrjL7cLa/cc3dQ==}
     engines: {node: '>=20'}
 
-  '@modelcontextprotocol/conformance@0.2.0-alpha.9':
-    resolution: {integrity: sha512-Bi5P5TQlOQGPJxCT7UAHbpG7wsR7sNZskHGtCoZBo6vDu416D2FXPgM4wKbg91teIgj4HjGkhnzlvP7U2dszfQ==}
+  '@modelcontextprotocol/conformance@0.2.0-alpha.10':
+    resolution: {integrity: sha512-0V/HZDdWHcg6j0zVBzBsXcPZ571IVi6umKgTpnBhtTx/jm/LONmGF6cIWL2k4Xjyps0OiHV6B37nj2s0pUg0nQ==}
     hasBin: true
 
   '@modelcontextprotocol/core@2.3.1':
@@ -5037,7 +5037,7 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
-  '@modelcontextprotocol/conformance@0.2.0-alpha.9':
+  '@modelcontextprotocol/conformance@0.2.0-alpha.10':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.1(zod@4.6.7)
       '@octokit/rest': 22.0.1
