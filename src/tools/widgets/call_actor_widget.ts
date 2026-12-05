@@ -4,7 +4,7 @@ import { z } from 'zod';
 import log from '@apify/log';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
-import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -85,7 +85,7 @@ export const callActorWidget: ToolEntry = Object.freeze({
     actorInterface: 'input',
     redactArgs: (args: Record<string, unknown>) =>
         redactCallActorArgs(args, Object.keys(callActorWidgetArgsSchema.shape)),
-    _meta: getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
+    _meta: getWidgetToolMeta(WIDGET_URIS.ACTOR_RUN),
     annotations: {
         title: 'Call Actor (widget)',
         readOnlyHint: false,
