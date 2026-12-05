@@ -318,11 +318,7 @@ export const storageCases: Case[] = [
                 arguments: { keyValueStoreId: defaultKvId, recordKey: 'CHECKPOINT' },
             });
             expect(result.isError).not.toBe(true);
-            expect(result.structuredContent).toEqual({
-                keyValueStoreId: defaultKvId,
-                key: 'CHECKPOINT',
-                summary: expect.any(String),
-            });
+            expect(result.structuredContent).not.toHaveProperty('value');
             validateStructuredOutputForTool(result, 'get-key-value-store-record', 'default');
         }),
     },

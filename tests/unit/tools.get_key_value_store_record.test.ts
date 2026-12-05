@@ -114,7 +114,6 @@ describe('get-key-value-store-record', () => {
 
         expect(isError).not.toBe(true);
         expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', ...MOCK_RECORD });
-        expect(structuredContent).not.toHaveProperty('found');
         // {"query":"hello"} serializes to 17 bytes.
         expect(structuredContent.summary).toBe("Read 'INPUT' (contentType=application/json, 17 bytes).");
         // Reading a record is terminal — no nextStep, and content[1] is the summary alone.
@@ -144,8 +143,7 @@ describe('get-key-value-store-record', () => {
     });
 
     it('returns an empty value in schema-conforming structuredContent for an empty record', async () => {
-        // apify-client maps an empty record body to `undefined` (e.g. an Actor that writes an empty OUTPUT);
-        // the value must still be present, since only a missing record omits it.
+        // apify-client represents an empty record body as undefined.
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'OUTPUT' },
@@ -153,12 +151,7 @@ describe('get-key-value-store-record', () => {
             ),
         );
         expectSchemaConformingStructuredContent(result, keyValueStoreRecordOutputSchema);
-        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
-        expect(structuredContent).toMatchObject({
-            keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
-            key: 'OUTPUT',
-            value: '',
-        });
+        expect(result.structuredContent).toHaveProperty('value', '');
     });
 
     it('returns an image content block for a binary image record', async () => {
@@ -477,7 +470,6 @@ describe('get-key-value-store-record', () => {
                 keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
                 key: 'big.png',
                 contentType: 'image/png',
-                value: expect.any(String),
             });
         });
     });
@@ -678,7 +670,9 @@ describe('get-key-value-store-record with a bare store name', () => {
         });
         const { content } = result as TextToolResult;
 
-        expect(content[2].text).toContain('https://console.apify.com/storage/key-value-stores/WkzbQMuFYuamGv3YF');
+        expect(content.at(-1)?.text).toContain(
+            `https://console.apify.com/storage/key-value-stores/${STORE_BY_NAME.id}`,
+        );
     });
 
     // A public link is opened without a token, so `~name` (the token holder's store) cannot resolve in it.

@@ -187,9 +187,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
                 ],
             });
         }
-        // Text/JSON values serialize cleanly — return them as structuredContent per the storage-tool contract.
-        // apify-client maps an empty record body to `undefined`, which drops `value` on serialization;
-        // emit empty text instead (an empty OUTPUT is legitimate; only a missing record omits `value`).
+        // apify-client maps an empty body to undefined. Omitting value would signal a missing key.
         return buildStorageResponse({
             structuredContent: {
                 keyValueStoreId,
