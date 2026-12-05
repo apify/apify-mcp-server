@@ -1143,15 +1143,14 @@ export const keyValueStoreRecordOutputSchema = {
     properties: {
         keyValueStoreId: { type: 'string', description: 'Key-value store ID' },
         key: { type: 'string', description: 'Record key' },
-        found: { type: 'boolean', description: 'Whether the store has a record under the key' },
         value: {
             ...anyJsonValueSchema,
-            description: 'The stored value (JSON, text, or binary); absent when `found` is false',
+            description: 'The stored value (JSON, text, or binary). Absent when the key is missing.',
         },
         contentType: { type: 'string', description: 'MIME type of the stored value' },
         summary: summaryProperty,
     },
-    required: ['keyValueStoreId', 'key', 'found', 'summary'],
+    required: ['keyValueStoreId', 'key', 'summary'],
 };
 
 /**

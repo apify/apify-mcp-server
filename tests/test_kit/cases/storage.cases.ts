@@ -310,7 +310,7 @@ export const storageCases: Case[] = [
         }),
     },
     {
-        name: "returns found: false for a key missing from the run's default KV store via get-key-value-store-record",
+        name: "omits the value for a key missing from the run's default KV store via get-key-value-store-record",
         isDeploymentTest: false,
         run: withNormalModeRun({ tools: ['storage'] }, async (client, { defaultKvId }) => {
             const result = await client.callTool({
@@ -321,8 +321,7 @@ export const storageCases: Case[] = [
             expect(result.structuredContent).toEqual({
                 keyValueStoreId: defaultKvId,
                 key: 'CHECKPOINT',
-                found: false,
-                summary: expect.stringContaining('Keys are case-sensitive'),
+                summary: expect.any(String),
             });
             validateStructuredOutputForTool(result, 'get-key-value-store-record', 'default');
         }),

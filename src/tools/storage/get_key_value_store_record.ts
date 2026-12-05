@@ -82,8 +82,8 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             );
             if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreId));
             return buildStorageResponse({
-                structuredContent: { keyValueStoreId, key: recordKey, found: false },
-                summary: `No record '${recordKey}' in key-value store '${keyValueStoreId}'. Keys are case-sensitive.`,
+                structuredContent: { keyValueStoreId, key: recordKey },
+                summary: `No record named '${recordKey}' in this store.`,
                 apifyConsoleUrl: buildConsoleKeyValueStoreUrl(
                     await getConsoleLinkContext(apifyToken, client),
                     storeInfo.result.id,
@@ -116,7 +116,6 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
                 structuredContent: {
                     keyValueStoreId,
                     key: recordKey,
-                    found: true,
                     value: `<${mimeType ?? 'application/octet-stream'}, over ${MAX_INLINE_BYTES} bytes>`,
                     ...(contentType && { contentType }),
                     summary,
@@ -151,7 +150,6 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             const structuredContent = {
                 keyValueStoreId,
                 key: recordKey,
-                found: true,
                 value: `<binary ${mimeType ?? 'application/octet-stream'}, ${value.length} bytes>`,
                 ...(contentType && { contentType }),
                 summary,
@@ -191,7 +189,6 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             structuredContent: {
                 keyValueStoreId,
                 key: recordKey,
-                found: true,
                 value: value === undefined ? '' : value,
                 ...(contentType && { contentType }),
             },

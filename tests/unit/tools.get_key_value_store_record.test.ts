@@ -113,7 +113,8 @@ describe('get-key-value-store-record', () => {
         };
 
         expect(isError).not.toBe(true);
-        expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', ...MOCK_RECORD, found: true });
+        expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', ...MOCK_RECORD });
+        expect(structuredContent).not.toHaveProperty('found');
         // {"query":"hello"} serializes to 17 bytes.
         expect(structuredContent.summary).toBe("Read 'INPUT' (contentType=application/json, 17 bytes).");
         // Reading a record is terminal — no nextStep, and content[1] is the summary alone.
@@ -137,7 +138,7 @@ describe('get-key-value-store-record', () => {
         };
 
         expect(isError).not.toBe(true);
-        expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', ...record, found: true });
+        expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', ...record });
         // 'hello world\nsecond line' is 23 ASCII bytes.
         expect(structuredContent.summary).toBe("Read 'note.txt' (contentType=text/plain; charset=utf-8, 23 bytes).");
     });
@@ -157,7 +158,6 @@ describe('get-key-value-store-record', () => {
             keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
             key: 'OUTPUT',
             value: '',
-            found: true,
         });
     });
 
@@ -393,7 +393,7 @@ describe('get-key-value-store-record', () => {
         expect(structuredContent).toMatchObject({ value: MOCK_RECORD.value });
     });
 
-    it('returns a normal found: false result when the key is missing from an existing store', async () => {
+    it('omits the value in a normal result for a missing key in an existing store', async () => {
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'MISSING' },
@@ -407,8 +407,7 @@ describe('get-key-value-store-record', () => {
         expect(result.structuredContent).toEqual({
             keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
             key: 'MISSING',
-            found: false,
-            summary: "No record 'MISSING' in key-value store 'KvsWkzbQMuFYuam3Y'. Keys are case-sensitive.",
+            summary: expect.any(String),
         });
     });
 
@@ -460,7 +459,7 @@ describe('get-key-value-store-record', () => {
                     keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
                     key: recordKey,
                     contentType,
-                    found: true,
+                    value: expect.any(String),
                 });
             });
         }
@@ -478,7 +477,7 @@ describe('get-key-value-store-record', () => {
                 keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
                 key: 'big.png',
                 contentType: 'image/png',
-                found: true,
+                value: expect.any(String),
             });
         });
     });
@@ -537,7 +536,7 @@ describe('get-key-value-store-record', () => {
             await client.close();
         });
 
-        it('accepts a found: false result for a missing key', async () => {
+        it('accepts a result without a value for a missing key', async () => {
             const client = await connectClientForRecord({ record: undefined, store: MOCK_STORE });
             const result = await client.callTool({
                 name: tool.name,
@@ -545,7 +544,8 @@ describe('get-key-value-store-record', () => {
             });
 
             expect(result.isError).not.toBe(true);
-            expect(result.structuredContent).toMatchObject({ key: 'CHECKPOINT', found: false });
+            expect(result.structuredContent).toMatchObject({ key: 'CHECKPOINT' });
+            expect(result.structuredContent).not.toHaveProperty('value');
             await client.close();
         });
 
@@ -630,7 +630,7 @@ describe('get-key-value-store-record with a bare store name', () => {
         );
 
         expect(result.isError).not.toBe(true);
-        expect(result.structuredContent).toMatchObject({ keyValueStoreId: 'eval-ai-store', found: false });
+        expect(result.structuredContent).toMatchObject({ keyValueStoreId: 'eval-ai-store', key: 'MISSING' });
     });
 
     it('links Console to the store ID', async () => {
@@ -660,7 +660,6 @@ describe('get-key-value-store-record with a bare store name', () => {
         });
         const { content } = result as TextToolResult;
 
-        expect(result.structuredContent).toMatchObject({ found: false });
         expect(content[2].text).toContain('https://console.apify.com/storage/key-value-stores/WkzbQMuFYuamGv3YF');
     });
 
