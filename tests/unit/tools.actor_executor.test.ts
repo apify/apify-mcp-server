@@ -5,12 +5,19 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
+import {
+    APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+    FAILURE_CATEGORY,
+    HELPER_TOOLS,
+    TOOL_STATUS,
+} from '../../src/const.js';
 import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { RunResponse } from '../../src/tools/actors/actor_run_response.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
 import { buildEnrichedDirectActorOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { ActorExecutionParams } from '../../src/types.js';
+import { buildMemoryLimitText } from '../../src/utils/apify_errors.js';
 import { expectSchemaConformingStructuredContent, mockApifyClient, textOf } from './helpers/tool_context.js';
 
 /**
@@ -27,6 +34,7 @@ const ACTOR_FULL_NAME = 'apify/test-actor';
 
 type Spies = {
     startInput?: unknown;
+    startOptions?: unknown;
     waitForFinishOpts?: unknown;
 };
 
@@ -68,8 +76,9 @@ function buildStub(): { client: ActorExecutionParams['apifyClient']; spies: Spie
     let currentRun: ActorRun = startedRun;
     const client = mockApifyClient({
         actor: (_id: string) => ({
-            start: async (input: unknown) => {
+            start: async (input: unknown, options?: unknown) => {
                 spies.startInput = input;
+                spies.startOptions = options;
                 return startedRun;
             },
             get: async () => ({ id: 'actor-id-1', username: 'apify', name: 'test-actor' }),
@@ -109,7 +118,6 @@ function buildParams(
             actorFullName: ACTOR_FULL_NAME,
             input,
             apifyClient: client,
-            callOptions: {},
             mcpSessionId: 'test-session',
             ...overrides,
         },
@@ -187,6 +195,12 @@ describe('actorExecutor', () => {
             await actorExecutor.executeActorTool(params);
             expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
         });
+
+        it('starts the run without run options, so the platform picks the memory', async () => {
+            const { params, spies } = buildParams({ query: 'foo' });
+            await actorExecutor.executeActorTool(params);
+            expect(spies.startOptions).toBeUndefined();
+        });
     });
 
     describe('platform input-validation error', () => {
@@ -222,6 +236,42 @@ describe('actorExecutor', () => {
             });
 
             await expect(actorExecutor.executeActorTool(params)).rejects.toThrow('socket hang up');
+        });
+    });
+
+    describe('a run that would go over the account memory limit', () => {
+        it('returns the memory-limit text and telemetry instead of the bare 402', async () => {
+            const platformMessage = 'By launching this job you will exceed the memory limit of 8192MB';
+            const error = new ApifyApiError(
+                {
+                    data: { error: { type: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, message: platformMessage } },
+                    status: 402,
+                } as AxiosResponse,
+                1,
+            );
+            const { params } = buildParams({ query: 'foo' }, { actorId: 'actor-1' });
+            params.apifyClient = mockApifyClient({
+                ...params.apifyClient,
+                actor: () => ({ start: vi.fn().mockRejectedValue(error) }),
+            });
+
+            const result = await actorExecutor.executeActorTool(params);
+
+            const text = (result?.content ?? []).map(textOf).join('\n');
+            expect(text).toContain(platformMessage);
+            expect(text).toContain(buildMemoryLimitText());
+            // call-actor skips the direct tool's input safeguards, so the text does not point there.
+            expect(text).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+            expect(result).toMatchObject({
+                isError: true,
+                toolTelemetry: {
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+                    failureHttpStatus: 402,
+                    failureDetail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+                    actorId: 'actor-1',
+                },
+            });
         });
     });
 

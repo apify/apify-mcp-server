@@ -4,7 +4,6 @@ import log from '@apify/log';
 
 import type { ApifyClient } from '../../apify_client.js';
 import {
-    ACTOR_MAX_MEMORY_MBYTES,
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     OFFICIAL_ACTORS_WITH_SIDE_EFFECTS,
@@ -118,11 +117,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             return description;
         };
 
-        const memoryMbytes = Math.min(
-            definition.defaultRunOptions?.memoryMbytes || ACTOR_MAX_MEMORY_MBYTES,
-            ACTOR_MAX_MEMORY_MBYTES,
-        );
-
         let compiled;
         try {
             compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
@@ -153,7 +147,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorRunOutputSchema,
             ajvValidate: compiled.validate,
-            memoryMbytes,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,

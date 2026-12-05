@@ -256,7 +256,6 @@ export async function dispatchToolCall(params: {
                     actorId: tool.actorId,
                     input: toolArgs,
                     apifyClient,
-                    callOptions: { memory: tool.memoryMbytes },
                     progressTracker,
                     abortSignal: signal,
                     mcpSessionId,

@@ -222,8 +222,6 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Optional memory limit in MB for the Actor execution */
-    memoryMbytes?: number;
 };
 
 /**
@@ -332,7 +330,6 @@ export type Input = {
      * Otherwise, the specified Actors should be loaded.
      */
     actors?: string[] | string;
-    maxActorMemoryBytes?: number;
     /**
      * Tool selectors to include (category keys or concrete tool names).
      * When `tools` is undefined that means the default tool categories should be loaded.
@@ -612,18 +609,10 @@ export type ServerModeOption = SERVER_MODE | 'auto';
 export type ActorExecutionParams = {
     /** Full name of the Actor (e.g., "apify/rag-web-browser") */
     actorFullName: string;
-    /** Actor's platform ID — echoed into telemetry on a platform input-validation error. */
+    /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
     input: Record<string, unknown>;
     apifyClient: ApifyClient;
-    /** Call options forwarded to apifyClient.actor(...).start(input, callOptions) */
-    callOptions: {
-        memory?: number;
-        timeout?: number;
-        build?: string;
-        maxItems?: number;
-        maxTotalChargeUsd?: number;
-    };
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
     /** Signal for aborting the execution */
