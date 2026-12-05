@@ -205,7 +205,7 @@ Use comments to guide reviewers:
         6. **Give the setup the reason depends on.** When the reason lies in other code (a dependency's side effect, a caller elsewhere), say what that code does, then why it is a problem here, then what this code does about it. One idea per sentence. Example: `ACCEPT_ANY_RESULT` in `src/mcp/client.ts`.
         7. **Link the source of copied/adapted code.** Paste a URL to the original.
         8. **Link external references where they help.** API endpoints, spec sections, algorithms — link the exact page (e.g. the matching `docs.apify.com/api/v2/...` slug), not a generic one.
-        9. **Comment bug fixes.** When a line exists to fix a bug or work around a defect, note it and link the issue (`// see apify/apify-mcp-server#637`).
+        9. **Comment bug fixes.** When a line exists to fix a bug or work around a defect, say what breaks without it. The issue link goes in the PR and the commit.
         10. **Mark incomplete work.** Use `TODO`/`FIXME` with concrete context and an issue link where one exists (e.g. `TODO(#675): ...`) — not a vague `// TODO: fix this`.
     * **No commented-out code.** Delete it; git history is the archive. Don't repeat the same comment across many lines — state it once (file- or block-level) or make the code self-explanatory.
 
