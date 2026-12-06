@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
+import log from '@apify/log';
+
 import { compileUntrustedSchema } from '../tools/actor_input_schema.js';
 import { parseActorFullName } from '../tools/actor_tool_naming.js';
 import type { ActorMcpTool, ToolEntry } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
+import { sanitizeMezmoMessage } from '../utils/logging.js';
 import {
     MAX_TOOL_NAME_LENGTH,
     MAX_TOOL_NAME_USERNAME_LENGTH,
@@ -53,14 +56,19 @@ export async function getMCPServerTools(
     serverUrl: string,
     actorFullName: string,
 ): Promise<ToolEntry[]> {
+    const listStartedAt = performance.now();
     const { tools } = await client.listTools();
+    const buildStartedAt = performance.now();
     const { escapedUsername, actorName } = parseActorFullName(actorFullName);
     // Keep sibling prefixes equal; see apify/apify-mcp-server#1277.
     const shouldCapUsername =
         escapedUsername !== null &&
         tools.some(({ name }) => `${escapedUsername}--${actorName}--${name}`.length > MAX_TOOL_NAME_LENGTH);
 
-    return tools.map((tool): ActorMcpTool => {
+    let slowestToolName: string | undefined;
+    let slowestToolBuildMillis = 0;
+    const toolEntries = tools.map((tool): ActorMcpTool => {
+        const toolStartedAt = performance.now();
         // AJV here is draft-07 only. A declared `$schema` makes compile throw
         // and drops every tool from this Actor. Copy first so the client object stays intact.
         const inputSchema = { ...tool.inputSchema };
@@ -68,17 +76,38 @@ export async function getMCPServerTools(
             delete (inputSchema as { $schema?: string }).$schema;
         }
         const compiled = compileUntrustedSchema(inputSchema, { actorName: actorFullName, toolName: tool.name });
+        const name = getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername);
+        const toolBuildMillis = performance.now() - toolStartedAt;
+        if (slowestToolName === undefined || toolBuildMillis > slowestToolBuildMillis) {
+            slowestToolName = name;
+            slowestToolBuildMillis = toolBuildMillis;
+        }
         return {
             type: TOOL_TYPE.ACTOR_MCP,
             actorId: actorID,
             actorFullName,
             serverUrl,
             originToolName: tool.name,
-            name: getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername),
+            name,
             description: tool.description || '',
             inputSchema: compiled.schema,
             ajvValidate: compiled.validate,
             annotations: tool.annotations,
         };
     });
+
+    // Actor and tool names can hold the word "error", which makes Mezmo raise the line to error level.
+    log.info('Loaded tools from MCP server', {
+        actorFullName: sanitizeMezmoMessage(actorFullName),
+        actorId: actorID,
+        toolCount: tools.length,
+        // Includes any synchronous work that held the event loop while the list was on its way.
+        listToolsMillis: Math.round(buildStartedAt - listStartedAt),
+        // Schema compilation is synchronous, so this is time the event loop was blocked.
+        buildToolsMillis: Math.round(performance.now() - buildStartedAt),
+        // The served name, which is capped in length.
+        slowestToolName: slowestToolName && sanitizeMezmoMessage(slowestToolName),
+        slowestToolBuildMillis: Math.round(slowestToolBuildMillis),
+    });
+    return toolEntries;
 }

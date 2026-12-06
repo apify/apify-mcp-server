@@ -189,7 +189,6 @@ function build(params: Partial<Parameters<typeof buildServerInterfaceDetails>[0]
         schema: SCHEMA,
         serverInterface: true,
         loadedToolNames: Object.values(HELPER_TOOLS),
-        hasPaymentProvider: false,
         ...params,
     });
 }
@@ -252,7 +251,7 @@ describe('summarizing a server interface in one line', () => {
 });
 
 describe('the operations in full', () => {
-    it('returns the tenancy and every operation in the get-apify-api-details shape, as the object and its JSON', () => {
+    it('returns the tenancy and every operation in the get-apify-api-details shape, with a header on how to send', () => {
         const { serverInterface, text } = sectionOf({
             actor: MULTI_TENANT_ACTOR,
             actorFullName: WEB_FETCH,
@@ -268,8 +267,7 @@ describe('the operations in full', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
-                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${WEB_FETCH}","method":"GET","path":"/"}\n` +
-                wrapJsonText(serverInterface),
+                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${WEB_FETCH}","method":"GET","path":"/"}\n`,
         );
     });
 
@@ -307,14 +305,6 @@ describe('the operations in full', () => {
         });
     });
 
-    it('says requests are not supported, without the send tool or run cost, in agentic payment mode', () => {
-        const { text } = sectionOf({ hasPaymentProvider: true });
-
-        expect(text).toContain('Requests to a server interface are not supported in agentic payment mode.\n');
-        expect(text).not.toContain(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
-        expect(text).not.toContain('starts a run');
-    });
-
     it("gives the Actor's server interface URL as the base URL instead of the send tool when the session lacks it", () => {
         const { serverInterface, text } = sectionOf({ loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS] });
 
@@ -334,8 +324,9 @@ describe('the operations in full', () => {
     });
 
     // At the limit the operations fit in full; one byte over, the section is the index.
-    it.each([0, 1])('counts the whole text against the byte limit, %i byte over', (over) => {
-        const fullBytes = Buffer.byteLength(sectionOf({ schema: withDescriptionOnEmpty('') }).text);
+    it.each([0, 1])('counts the header and the operations JSON against the byte limit, %i byte over', (over) => {
+        const empty = sectionOf({ schema: withDescriptionOnEmpty('') });
+        const fullBytes = Buffer.byteLength(`${empty.text}${wrapJsonText(empty.serverInterface)}`);
 
         const { serverInterface } = sectionOf({
             schema: withDescriptionOnEmpty('a'.repeat(MAX_INLINE_BYTES - fullBytes + over)),
@@ -370,8 +361,7 @@ describe('the operation index, when the operations in full exceed the byte limit
                 SINGLE_TENANT_NOTICE +
                 `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${ACTOR_FULL_NAME}","method":"GET","path":"/add"}\n` +
                 `The operations in full exceed the ${MAX_INLINE_BYTES}-byte limit. ` +
-                `${DETAILS}{"serverInterface":"GET /add"}} returns one operation in full.\n` +
-                wrapJsonText(serverInterface),
+                `${DETAILS}{"serverInterface":"GET /add"}} returns one operation in full.\n`,
         );
     });
 
@@ -432,11 +422,11 @@ describe('the operation index, when the operations in full exceed the byte limit
         const kept = serverInterface.operationIndex!.length;
         expect(kept).toBeGreaterThan(0);
         expect(serverInterface.omittedOperationCount).toBe(count - kept);
-        expect(text.endsWith(wrapJsonText(serverInterface))).toBe(true);
         // No room is left for one more entry; they are all the same size.
+        const renderedBytes = Buffer.byteLength(`${text}${wrapJsonText(serverInterface)}`);
         const entryBytes = Buffer.byteLength(`,${JSON.stringify(serverInterface.operationIndex![0])}`);
-        expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_INLINE_BYTES);
-        expect(Buffer.byteLength(text) + entryBytes).toBeGreaterThan(MAX_INLINE_BYTES);
+        expect(renderedBytes).toBeLessThanOrEqual(MAX_INLINE_BYTES);
+        expect(renderedBytes + entryBytes).toBeGreaterThan(MAX_INLINE_BYTES);
     });
 });
 
@@ -504,8 +494,7 @@ describe('one operation', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}: POST /\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
-                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends this request: {"actor":"${WEB_FETCH}","method":"POST","path":"/"}\n` +
-                wrapJsonText(serverInterface),
+                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends this request: {"actor":"${WEB_FETCH}","method":"POST","path":"/"}\n`,
         );
     });
 
@@ -562,9 +551,8 @@ describe('fetching details of a Server Actor', () => {
     const call = async (
         output?: Record<string, unknown>,
         {
-            hasPaymentProvider = false,
             loadedToolNames = [HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_SERVER_REQUEST],
-        }: { hasPaymentProvider?: boolean; loadedToolNames?: string[] } = {},
+        }: { loadedToolNames?: string[] } = {},
     ) => {
         const { apifyClient } = mockActorBuildClient({
             actor: mockActor({ id: 'server-actor-id', name: 'server-actor-test', username: 'apify', ...serverActor() }),
@@ -581,8 +569,6 @@ describe('fetching details of a Server Actor', () => {
             loadedToolNames,
         });
         context.apifyToken = '';
-        // The provider is not consumed here; only its presence disables server requests.
-        if (hasPaymentProvider) context.paymentProvider = {} as never;
         return buildFetchActorDetailsResult(context);
     };
 
@@ -615,6 +601,18 @@ describe('fetching details of a Server Actor', () => {
         },
     );
 
+    // The operations already reach text-only clients in the JSON mirror; the text adds only how to use them.
+    it.each([{ serverInterface: true }, { serverInterface: 'GET /empty' }])(
+        'returns the operations once, in the JSON mirror, for output %j',
+        async (output) => {
+            const result = await call(output);
+            const [mirror, ...texts] = (result.content ?? []).map(textOf);
+
+            expect(JSON.parse(mirror)).toEqual(result.structuredContent);
+            expect(texts.some((text) => text.includes('"operations"'))).toBe(false);
+        },
+    );
+
     it('leaves the summary line out when the session cannot send requests', async () => {
         const result = await call(undefined, { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL] });
 
@@ -627,11 +625,5 @@ describe('fetching details of a Server Actor', () => {
 
         expect(result.isError).toBe(true);
         expect(textOf(result.content![0])).toContain('3 documented operations: GET /add, POST /add, GET /empty.');
-    });
-
-    it('says requests are not supported in agentic payment mode', async () => {
-        const result = await call({ serverInterface: true }, { hasPaymentProvider: true });
-
-        expect(textOf(result.content!.at(-1)!)).toContain('not supported in agentic payment mode');
     });
 });

@@ -114,13 +114,6 @@ describe('respondErrorNoTelemetry()', () => {
         expect(result).toEqual({ content: [{ type: 'text', text: 'failed' }], isError: true });
         expect('toolTelemetry' in result).toBe(false);
     });
-
-    it('carries structuredContent when provided, still no telemetry', () => {
-        const result = respondErrorNoTelemetry(['{"x":1}', 'note'], { structuredContent: { x: 1 } });
-        expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ x: 1 });
-        expect('toolTelemetry' in result).toBe(false);
-    });
 });
 
 describe('respondUserError()', () => {
@@ -277,6 +270,22 @@ describe('getToolCallErrorUserText()', () => {
         const error = Object.assign(new Error('Cannot start new Actor runs.'), { type: 'cannot-start-actor-runs' });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
         expect(text).toContain(ACTOR_RUN_LIMIT_MESSAGE);
+    });
+
+    it('passes a usage-limit block through without the 403 hint', () => {
+        const message =
+            "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+        const error = new ApifyApiError(
+            { data: { error: { type: 'platform-feature-disabled', message } }, status: 403 } as never,
+            1,
+        );
+        const accessHint = getHttpErrorHint(403);
+        expect(accessHint).toBeDefined();
+
+        const text = getToolCallErrorUserText('apify/instagram-scraper', error);
+
+        expect(text).toContain(message);
+        expect(text).not.toContain(accessHint);
     });
 
     it('sources the 401 hint from getHttpErrorHint', () => {

@@ -11,6 +11,7 @@ import {
 import type { ActorDetailsResult } from '../../src/utils/actor_details.js';
 import { fetchActorDetails } from '../../src/utils/actor_details.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { FREE_ACTOR_TEXT } from '../../src/utils/pricing_info.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { mockApifyClient, mockUserInfo, stubToolCallContext, textOf } from './helpers/tool_context.js';
 
@@ -64,49 +65,69 @@ describe('buildActorDetailsTextResponse()', () => {
             readme: false,
         };
 
-        it('links the input schema to the Console Actor detail page (Console has no /input sub-page)', () => {
+        it('links to the Console Actor page for an input-schema-only result', () => {
             const { texts } = buildActorDetailsTextResponse({
                 details: MOCK_DETAILS,
                 output: inputSchemaOnlyOutput,
                 linkContext,
             });
 
-            expect(texts[0]).toContain('# [Input schema](https://console.apify.com/actors/actor-id-1)');
-            expect(texts[0]).not.toContain('/input)');
+            expect(texts.join('\n')).toContain('https://console.apify.com/actors/actor-id-1');
+            expect(texts).toContain(VERBATIM_LINKS_NUDGE);
         });
 
-        // Byte-identity guard for #937: the embedded ```json fence (formerly hand-rolled via
-        // ['```json', JSON.stringify(...), '```'].join('\n')) now comes from wrapJsonText — the
-        // exact same bytes. The fence must stay embedded in the text element, not become respondJson.
-        it('embeds the input schema in an unchanged ```json fence (R5)', () => {
+        it('appends the verbatim-links nudge as the last text when the Actor card is returned', () => {
             const { texts } = buildActorDetailsTextResponse({
                 details: MOCK_DETAILS,
-                output: inputSchemaOnlyOutput,
-                linkContext,
-            });
-            expect(texts[0]).toBe(
-                `# [Input schema](https://console.apify.com/actors/actor-id-1)\n\`\`\`json\n${JSON.stringify(MOCK_DETAILS.inputSchema)}\n\`\`\``,
-            );
-        });
-
-        it('appends the verbatim-links nudge as the last text', () => {
-            const { texts } = buildActorDetailsTextResponse({
-                details: MOCK_DETAILS,
-                output: inputSchemaOnlyOutput,
+                output: { ...inputSchemaOnlyOutput, metadata: true },
                 linkContext,
             });
 
             expect(texts.at(-1)).toBe(VERBATIM_LINKS_NUDGE);
         });
+    });
 
-        it('keeps the public /input link and omits the nudge without a link context', () => {
-            const { texts } = buildActorDetailsTextResponse({
+    describe('with facts the mirror alone does not state', () => {
+        const noOutput = {
+            ...actorDetailsOutputDefaults,
+            description: false,
+            stats: false,
+            pricing: false,
+            rating: false,
+            metadata: false,
+            inputSchema: false,
+            readme: false,
+        };
+
+        it('says runs are charged for platform usage when the pricing model is FREE', () => {
+            const details = {
+                ...MOCK_DETAILS,
+                actorCardStructured: { ...MOCK_DETAILS.actorCardStructured, pricing: { model: 'FREE' as const } },
+            };
+
+            const { texts } = buildActorDetailsTextResponse({ details, output: { ...noOutput, pricing: true } });
+
+            expect(texts).toContain(FREE_ACTOR_TEXT);
+        });
+
+        it('says the README is a summary when the summary is returned', () => {
+            const { texts, structuredContent } = buildActorDetailsTextResponse({
                 details: MOCK_DETAILS,
-                output: inputSchemaOnlyOutput,
+                output: { ...noOutput, readme: true },
             });
 
-            expect(texts[0]).toContain('# [Input schema](https://apify.com/apify/example-mcp-server/input)');
-            expect(texts.at(-1)).not.toBe(VERBATIM_LINKS_NUDGE);
+            expect(structuredContent.readme).toBe(MOCK_DETAILS.readmeSummary);
+            expect(texts).toHaveLength(1);
+        });
+
+        it('adds no README text when the full README is returned', () => {
+            const { texts, structuredContent } = buildActorDetailsTextResponse({
+                details: { ...MOCK_DETAILS, readmeSummary: undefined },
+                output: { ...noOutput, readme: true },
+            });
+
+            expect(structuredContent.readme).toBe(MOCK_DETAILS.readme);
+            expect(texts).toEqual([]);
         });
     });
 });
@@ -136,21 +157,17 @@ describe('buildFetchActorDetailsResult()', () => {
         const { content } = await callWithToken('apify_api_test');
 
         expect(getUserInfoCached).not.toHaveBeenCalled();
-        expect(content[0].text).toContain('https://apify.com/apify/example-mcp-server/input');
+        expect(content[1].text).toContain('https://apify.com/apify/example-mcp-server/input');
+        expect(content).toHaveLength(2);
     });
 
-    it('performs the lookup for Console UI tokens and mints Console links', async () => {
+    it('resolves the link context for Console UI tokens', async () => {
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
 
-        const { content } = await callWithToken('apify_ui_test');
+        await callWithToken('apify_ui_test');
 
         expect(getUserInfoCached).toHaveBeenCalledOnce();
-        // linkContext is forwarded to the card formatters.
-        expect(vi.mocked(fetchActorDetails).mock.calls[0][2]?.cardOptions).toMatchObject({
-            linkContext: {},
-        });
-        expect(content[0].text).toContain('# [Input schema](https://console.apify.com/actors/actor-id-1)');
-        expect(content.at(-1)?.text).toBe(VERBATIM_LINKS_NUDGE);
+        expect(vi.mocked(fetchActorDetails).mock.calls[0][2]?.cardOptions?.linkContext).toBeDefined();
     });
 
     // The direct buildActorNotFoundResponse() tests below cannot see whether this function
@@ -183,6 +200,18 @@ describe('buildFetchActorDetailsResult()', () => {
         );
 
         await expect(callWithToken('apify_api_test')).rejects.toMatchObject({ statusCode: 401 });
+    });
+
+    it('returns the Actor card through a single JSON text block', async () => {
+        const result = await buildFetchActorDetailsResult(
+            stubToolCallContext({ actor: 'apify/example-mcp-server', output: { metadata: true } }, mockApifyClient(), {
+                loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
+            }),
+        );
+        const content = (result.content ?? []).map(textOf);
+
+        expect(content).toHaveLength(1);
+        expect(JSON.parse(content[0])).toEqual(result.structuredContent);
     });
 
     it('appends not-runnable guidance when neither call-actor nor a dedicated tool is loaded', async () => {

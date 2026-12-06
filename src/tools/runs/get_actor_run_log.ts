@@ -22,7 +22,7 @@ export const getActorRunLog: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.ACTOR_RUNS_LOG,
     title: 'Get Actor run log',
     description: `Retrieve recent log lines for a specific Actor run.
-The results will include the last N lines of the run's log output (plain text).
+The results will include the last N lines of the run's log output as plain text in the \`log\` field.
 
 USAGE:
 - Use when you need to inspect recent logs to debug or monitor a run.
@@ -33,7 +33,6 @@ USAGE EXAMPLES:
     inputSchema: z.toJSONSchema(GetRunLogArgs) as ToolInputSchema,
     outputSchema: getActorRunLogToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(GetRunLogArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get Actor run log',
         readOnlyHint: true,
@@ -52,6 +51,7 @@ USAGE EXAMPLES:
             return respondUserError(`Run with ID '${parsed.runId}' not found.`);
         }
         const { text, note } = sliceLogTail(tail, parsed.lines);
-        return respondOk(note ? [text, note] : text, { structuredContent: { log: text } });
+        const structuredContent = { log: text };
+        return respondOk([JSON.stringify(structuredContent), ...(note ? [note] : [])], { structuredContent });
     },
 } as const);
