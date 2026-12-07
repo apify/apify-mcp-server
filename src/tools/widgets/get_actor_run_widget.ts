@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { logHttpError } from '../../utils/logging.js';
 import { respondAborted } from '../../utils/mcp.js';
 import { fetchActorRunData } from '../actors/actor_run_response.js';
@@ -42,9 +42,8 @@ export const getActorRunWidget: ToolEntry = Object.freeze({
     title: 'Get Actor run (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getActorRunWidgetArgsSchema) as ToolInputSchema,
+    ...buildZodToolInput(getActorRunWidgetArgsSchema),
     outputSchema: actorRunOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorRunWidgetArgsSchema)),
     _meta: {
         ...getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
         'openai/toolInvocation/invoking': 'Checking Actor run...',

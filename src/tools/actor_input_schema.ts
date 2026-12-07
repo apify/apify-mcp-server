@@ -133,33 +133,35 @@ export function compileUntrustedSchema<T extends object>(
     return compiled as CompiledSchema & { schema: T };
 }
 
-/**
- * Adds predefined nested properties to special-case object types so the agent can structure
- * object inputs correctly:
- * - proxy objects (type='object', editor='proxy') get a 'useApifyProxy' property.
- * - request list sources (type='array', editor='requestListSources') get URL structure on items.
- *
- * @param {Record<string, SchemaProperties>} properties - The input schema properties
- * @returns {Record<string, SchemaProperties>} Modified properties with nested properties
- */
+/** Per Console editor: the structure to spell out for the agent, and the item type `inferArrayItemType()` uses. */
+const EDITOR_RULES: Record<
+    string,
+    {
+        fieldType: 'object' | 'array';
+        addStructure?: (property: SchemaProperties) => SchemaProperties;
+        itemType?: string;
+    }
+> = {
+    proxy: { fieldType: 'object', addStructure: addProxyProperties },
+    requestListSources: { fieldType: 'array', addStructure: addRequestListSourcesProperties, itemType: 'object' },
+    pseudoUrls: { fieldType: 'array', addStructure: addPseudoUrlsProperties },
+    globs: { fieldType: 'array', addStructure: addGlobsProperties, itemType: 'object' },
+    keyValue: { fieldType: 'array', addStructure: addKeyValueProperties },
+    resourcePicker: { fieldType: 'array', addStructure: addArrayResourcePickerProperties },
+    stringList: { fieldType: 'array', itemType: 'string' },
+    json: { fieldType: 'array', itemType: 'object' },
+    select: { fieldType: 'array', itemType: 'string' },
+};
+
 export function buildApifySpecificProperties(
     properties: Record<string, SchemaProperties>,
 ): Record<string, SchemaProperties> {
     const clonedProperties = { ...properties };
 
     for (const [propertyName, property] of Object.entries(clonedProperties)) {
-        if (property.type === 'object' && property.editor === 'proxy') {
-            clonedProperties[propertyName] = addProxyProperties(property);
-        } else if (property.type === 'array' && property.editor === 'requestListSources') {
-            clonedProperties[propertyName] = addRequestListSourcesProperties(property);
-        } else if (property.type === 'array' && property.editor === 'pseudoUrls') {
-            clonedProperties[propertyName] = addPseudoUrlsProperties(property);
-        } else if (property.type === 'array' && property.editor === 'globs') {
-            clonedProperties[propertyName] = addGlobsProperties(property);
-        } else if (property.type === 'array' && property.editor === 'keyValue') {
-            clonedProperties[propertyName] = addKeyValueProperties(property);
-        } else if (property.type === 'array' && property.editor === 'resourcePicker') {
-            clonedProperties[propertyName] = addArrayResourcePickerProperties(property);
+        const rule = property.editor ? EDITOR_RULES[property.editor] : undefined;
+        if (rule?.addStructure && property.type === rule.fieldType) {
+            clonedProperties[propertyName] = rule.addStructure(property);
         }
     }
 
@@ -295,20 +297,9 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
         property.items?.type ||
         (Array.isArray(property.prefill) && property.prefill.length > 0 && typeof property.prefill[0]) ||
         (Array.isArray(property.default) && property.default.length > 0 && typeof property.default[0]) ||
-        (property.editor && getEditorItemType(property.editor)) ||
+        (property.editor && EDITOR_RULES[property.editor]?.itemType) ||
         null
     );
-
-    function getEditorItemType(editor: string): string | null {
-        const editorTypeMap: Record<string, string> = {
-            requestListSources: 'object',
-            stringList: 'string',
-            json: 'object',
-            globs: 'object',
-            select: 'string',
-        };
-        return editorTypeMap[editor] || null;
-    }
 }
 
 /**

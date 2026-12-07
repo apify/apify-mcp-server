@@ -5,9 +5,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondOk, respondServerError } from '../../utils/mcp.js';
 import { actorMcpToolListOutputSchema } from '../structured_output_schemas.js';
@@ -85,9 +85,8 @@ export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     title: 'Fetch Actor MCP tool list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(fetchActorMcpToolListArgs) as ToolInputSchema,
+    ...buildZodToolInput(fetchActorMcpToolListArgs),
     outputSchema: actorMcpToolListOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(fetchActorMcpToolListArgs)),
     actorInterface: 'mcp',
     annotations: {
         title: 'Fetch Actor MCP tool list',

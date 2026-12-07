@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
-import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { logHttpError } from '../../utils/logging.js';
 import { buildUsageMeta, respondAborted, respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
@@ -124,11 +124,8 @@ export const getActorRun: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.ACTOR_RUNS_GET,
     title: 'Get Actor run',
     description: GET_ACTOR_RUN_DESCRIPTION,
-    // `fixZodSchemaRequired` strips fields with a real `default` from `required` so MCP clients
-    // that read `tools/list` see `waitSecs` as optional (matching its runtime behavior).
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(getActorRunArgs)) as ToolInputSchema,
+    ...buildZodToolInput(getActorRunArgs),
     outputSchema: actorRunOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorRunArgs)),
     annotations: {
         title: 'Get Actor run',
         readOnlyHint: true,

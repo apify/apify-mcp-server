@@ -2,9 +2,9 @@ import type { ScheduleCreateOrUpdateData } from 'apify-client';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { scheduleOutputSchema } from '../structured_output_schemas.js';
 import {
@@ -81,9 +81,8 @@ export const createSchedule: ToolEntry = Object.freeze({
     title: 'Create schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(createScheduleArgs) as ToolInputSchema,
+    ...buildZodToolInput(createScheduleArgs),
     outputSchema: scheduleOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(createScheduleArgs)),
     redactArgs: (args: Record<string, unknown>) => redactScheduleToolArgs(args, Object.keys(createScheduleArgs.shape)),
     annotations: {
         title: 'Create schedule',

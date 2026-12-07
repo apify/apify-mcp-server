@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { apifyApiSearchOutputSchema } from '../structured_output_schemas.js';
 import { fetchApiOperationIndex, searchApiOperations } from './apify_api_spec.js';
@@ -60,9 +60,8 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
     title: 'Search Apify API',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(apifyApiSearchArgs)) as ToolInputSchema,
+    ...buildZodToolInput(apifyApiSearchArgs),
     outputSchema: apifyApiSearchOutputSchema,
-    ajvValidate: compileSchema(fixZodSchemaRequired(z.toJSONSchema(apifyApiSearchArgs))),
     annotations: {
         title: 'Search Apify API',
         readOnlyHint: true,

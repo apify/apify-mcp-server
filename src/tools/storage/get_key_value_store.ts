@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondUserError } from '../../utils/mcp.js';
@@ -47,9 +47,8 @@ export const getKeyValueStore: ToolEntry = Object.freeze({
     title: 'Get key-value store',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getKeyValueStoreArgs) as ToolInputSchema,
+    ...buildZodToolInput(getKeyValueStoreArgs),
     outputSchema: keyValueStoreOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreArgs)),
     annotations: {
         title: 'Get key-value store',
         readOnlyHint: true,

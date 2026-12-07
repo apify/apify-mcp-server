@@ -1,11 +1,10 @@
-import Ajv from 'ajv';
 import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { apifyApiCallOutputSchema } from '../structured_output_schemas.js';
 import { API_CALL_DESCRIPTION, apiCallArgsShape, callApi, redactApiCallArgs } from './apify_api_request.js';
 
@@ -44,12 +43,9 @@ export const apifyApiRead: ToolEntry = Object.freeze({
     title: 'Read Apify API',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(apifyApiReadArgs) as ToolInputSchema,
-    outputSchema: apifyApiCallOutputSchema,
     // The shared validator coerces a null query value to "", which is sent as ?name=.
-    ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
-        fixZodSchemaRequired(z.toJSONSchema(apifyApiReadArgs)),
-    ),
+    ...buildZodToolInput(apifyApiReadArgs, { coerceTypes: false }),
+    outputSchema: apifyApiCallOutputSchema,
     annotations: {
         title: 'Read Apify API',
         // The blocklist refuses the GETs that would write or start a run: the method query parameter and the

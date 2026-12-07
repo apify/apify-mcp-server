@@ -6,9 +6,9 @@ import type { ApifyClient } from '../../apify_client.js';
 import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { buildUrlOnOrigin } from '../../resources/api_resources.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleDatasetUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { parseCommaSeparatedList } from '../../utils/generic.js';
 import { logHttpError } from '../../utils/logging.js';
@@ -141,9 +141,8 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Retrieve results from dataset abc123
         - user_input: Get only metadata.url and title from dataset username~my-dataset`,
-    inputSchema: z.toJSONSchema(getDatasetItemsArgs) as ToolInputSchema,
+    ...buildZodToolInput(getDatasetItemsArgs),
     outputSchema: datasetItemsOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getDatasetItemsArgs)),
     annotations: {
         title: 'Get dataset items',
         readOnlyHint: true,

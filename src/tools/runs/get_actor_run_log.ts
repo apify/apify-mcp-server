@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { logLinesSchema, readLogTail, sliceLogTail } from '../../utils/log_tail.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { getActorRunLogToolOutputSchema } from '../structured_output_schemas.js';
@@ -30,9 +30,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Show last 20 lines of logs for run y2h7sK3Wc
 - user_input: Get logs for run y2h7sK3Wc`,
-    inputSchema: z.toJSONSchema(GetRunLogArgs) as ToolInputSchema,
+    ...buildZodToolInput(GetRunLogArgs),
     outputSchema: getActorRunLogToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(GetRunLogArgs)),
     annotations: {
         title: 'Get Actor run log',
         readOnlyHint: true,

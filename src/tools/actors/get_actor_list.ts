@@ -3,9 +3,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { actorListOutputSchema } from '../structured_output_schemas.js';
 import { toIsoString } from './actor_run_response.js';
@@ -81,11 +81,8 @@ export const getActorList: ToolEntry = Object.freeze({
     title: 'Get user Actors list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // `fixZodSchemaRequired` strips fields with a real `default` from `required` so MCP clients
-    // that read `tools/list` see every field as optional (matching its runtime behavior).
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(getActorListArgs)) as ToolInputSchema,
+    ...buildZodToolInput(getActorListArgs),
     outputSchema: actorListOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorListArgs)),
     annotations: {
         title: 'Get user Actors list',
         readOnlyHint: true,

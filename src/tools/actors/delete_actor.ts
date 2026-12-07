@@ -3,9 +3,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { deleteActorToolOutputSchema } from '../structured_output_schemas.js';
@@ -52,10 +52,8 @@ export const deleteActor: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Delete my Actor john/my-test-scraper
         - user_input: Remove Actor E2jjCZBezvAZnX8Rb`,
-    // `fixZodSchemaRequired` strips `abortRunningRuns` from `required` because it has a default.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs)) as ToolInputSchema,
+    ...buildZodToolInput(deleteActorArgs),
     outputSchema: deleteActorToolOutputSchema,
-    ajvValidate: compileSchema(fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs))),
     annotations: {
         title: 'Delete Actor',
         readOnlyHint: false,

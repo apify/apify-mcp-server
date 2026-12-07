@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { actorTaskOutputSchema } from '../structured_output_schemas.js';
 import { setTaskPublication, taskResult } from './task_helpers.js';
@@ -48,9 +48,8 @@ export const publishActorTask: ToolEntry = Object.freeze({
     title: 'Publish Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(publishActorTaskArgs) as ToolInputSchema,
+    ...buildZodToolInput(publishActorTaskArgs),
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(publishActorTaskArgs)),
     annotations: {
         title: 'Publish Actor task',
         readOnlyHint: false,

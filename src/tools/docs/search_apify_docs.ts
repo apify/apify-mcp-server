@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { DOCS_SOURCES, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { searchDocsBySource } from '../../utils/apify_docs.js';
 import { respondOk } from '../../utils/mcp.js';
 import { searchApifyDocsToolOutputSchema } from '../structured_output_schemas.js';
@@ -72,17 +72,14 @@ You can increase this limit if you need more results, but keep in mind that the 
 Use this to paginate through the search results. For example, if you want to get the next 5 results, set the offset to 5 and limit to 5.`),
 });
 
-const searchApifyDocsToolInputSchema = z.toJSONSchema(searchApifyDocsToolArgsSchema) as ToolInputSchema;
-
 export const searchApifyDocs: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.DOCS_SEARCH,
     title: 'Search Apify docs',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: searchApifyDocsToolInputSchema,
+    ...buildZodToolInput(searchApifyDocsToolArgsSchema),
     outputSchema: searchApifyDocsToolOutputSchema,
-    ajvValidate: compileSchema(searchApifyDocsToolInputSchema),
     annotations: {
         title: 'Search Apify docs',
         readOnlyHint: true,

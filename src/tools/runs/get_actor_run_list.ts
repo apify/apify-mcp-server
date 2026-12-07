@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getResourceByIdOrName } from '../../utils/apify_resource_id.js';
 import { respondRaw, respondUserError } from '../../utils/mcp.js';
 import { catchNotFound } from '../storage/storage_helpers.js';
@@ -61,9 +61,8 @@ USAGE EXAMPLES:
 - user_input: List my last 10 runs (newest first)
 - user_input: Show only SUCCEEDED runs
 - user_input: Show the latest run of apify/web-scraper`,
-    inputSchema: z.toJSONSchema(getUserRunsListArgs) as ToolInputSchema,
+    ...buildZodToolInput(getUserRunsListArgs),
     outputSchema: actorRunListOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getUserRunsListArgs)),
     annotations: {
         title: 'Get user runs list',
         readOnlyHint: true,

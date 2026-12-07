@@ -9,7 +9,6 @@ import type {
     InternalToolArgs,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import {
@@ -20,7 +19,7 @@ import {
     resolveActorReadme,
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleActorUrl, getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
@@ -352,9 +351,8 @@ export const fetchActorDetails: ToolEntry = Object.freeze({
     title: 'Fetch Actor details',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(fetchActorDetailsToolArgsSchema) as ToolInputSchema,
+    ...buildZodToolInput(fetchActorDetailsToolArgsSchema),
     outputSchema: actorDetailsOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsToolArgsSchema)),
     annotations: {
         title: 'Fetch Actor details',
         readOnlyHint: true,

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { scheduleDeleteOutputSchema } from '../structured_output_schemas.js';
 import { getScheduleByIdOrName } from './schedule_helpers.js';
@@ -40,9 +40,8 @@ export const deleteSchedule: ToolEntry = Object.freeze({
     title: 'Delete schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(deleteScheduleArgs) as ToolInputSchema,
+    ...buildZodToolInput(deleteScheduleArgs),
     outputSchema: scheduleDeleteOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(deleteScheduleArgs)),
     annotations: {
         title: 'Delete schedule',
         readOnlyHint: false,
