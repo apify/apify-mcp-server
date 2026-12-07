@@ -184,6 +184,16 @@ export const actorInfoSchema = {
             description: 'Actor categories',
         },
         pricing: pricingSchema,
+        defaultMemoryMbytes: {
+            type: 'number',
+            description:
+                'Memory in megabytes the platform gives a run started without one; absent when the Actor computes it from the input. Returned by fetch-actor-details only',
+        },
+        actorStartCostAtDefaultMemoryUsd: {
+            type: 'number',
+            description:
+                "Cost in USD of starting one run at `defaultMemoryMbytes`, for the user's tier: the Actor start price times the started GB of memory. Returned by fetch-actor-details only",
+        },
         stats: statsSchema,
         rating: {
             type: 'object' as const,
@@ -295,6 +305,24 @@ export const actorSearchOutputSchema = {
             type: 'string',
             enum: ['FREE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'],
             description: "The user's plan tier used to resolve the per-Actor pricing shown in the results",
+        },
+        storePriceBaseline: {
+            type: 'object' as const,
+            description: "Typical pay-per-event prices across Apify Store for the user's plan tier, in USD",
+            properties: {
+                description: { type: 'string' },
+                actorStartUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+                mainResultEventUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+            },
+            required: ['description', 'actorStartUsd', 'mainResultEventUsd'],
         },
         instructions: {
             type: 'string',

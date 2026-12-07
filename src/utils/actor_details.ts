@@ -1,4 +1,4 @@
-import type { Build } from 'apify-client';
+import type { ActorDefinition, Build } from 'apify-client';
 
 import type { ApifyClient } from '../apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../const.js';
@@ -61,6 +61,26 @@ type FetchActorDetailsOptions = {
     actorStore?: ActorStore;
 };
 
+/** The memory fields of a build's `actorDefinition`; apify-client's type omits `defaultMemoryMbytes`. */
+type ActorDefinitionMemory = Pick<ActorDefinition, 'minMemoryMbytes' | 'maxMemoryMbytes'> & {
+    /** A number, or an expression the platform evaluates against the run input. */
+    defaultMemoryMbytes?: number | string;
+};
+
+/**
+ * The memory the platform gives a run started without one: the build's `defaultMemoryMbytes` over the Actor's
+ * default run memory, kept within the build's minimum and maximum. Undefined when the build sets an expression,
+ * because the memory then depends on the input.
+ */
+export function getDefaultRunMemoryMbytes(actor: Actor, actorDefinition: ActorDefinitionMemory): number | undefined {
+    const { defaultMemoryMbytes, minMemoryMbytes, maxMemoryMbytes } = actorDefinition;
+    if (typeof defaultMemoryMbytes === 'string') return undefined;
+    const memoryMbytes = defaultMemoryMbytes ?? actor.defaultRunOptions.memoryMbytes;
+    if (minMemoryMbytes && memoryMbytes < minMemoryMbytes) return minMemoryMbytes;
+    if (maxMemoryMbytes && memoryMbytes > maxMemoryMbytes) return maxMemoryMbytes;
+    return memoryMbytes;
+}
+
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
     actorName: string,
@@ -102,8 +122,13 @@ export async function fetchActorDetails(
         }) as ActorInputSchema;
         inputSchema.properties = filterSchemaProperties(inputSchema.properties);
         inputSchema.properties = shortenProperties(inputSchema.properties);
-        const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions);
-        const actorCardStructured = formatActorToStructuredCard(actorInfoWithPicture, cardOptions);
+        const defaultRunMemoryMbytes = getDefaultRunMemoryMbytes(actorInfo, buildInfo.actorDefinition);
+        const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions, defaultRunMemoryMbytes);
+        const actorCardStructured = formatActorToStructuredCard(
+            actorInfoWithPicture,
+            cardOptions,
+            defaultRunMemoryMbytes,
+        );
         return {
             actorInfo: actorInfoWithPicture,
             actorCard,

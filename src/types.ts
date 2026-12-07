@@ -754,6 +754,10 @@ export type StructuredActorCard = {
     description: string;
     categories: string[];
     pricing?: StructuredPricingInfo;
+    /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
+    defaultMemoryMbytes?: number;
+    /** Cost of starting one run at `defaultMemoryMbytes`, for the user's tier. */
+    actorStartCostAtDefaultMemoryUsd?: number;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
