@@ -103,10 +103,8 @@ describe('fetch-actor-details-widget response', () => {
 
     it('carries widget _meta on the tool definition', () => {
         const tool = fetchActorDetailsWidget as HelperTool;
-        const meta = tool._meta as { ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown } };
-        expect(meta.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
-        expect(meta.ui?.visibility).toEqual(['model', 'app']);
-        expect(meta.ui?.csp).toBeDefined();
+        // MCP Apps puts `csp` and `prefersBorder` on the UI resource only, so the tool carries neither.
+        expect(tool._meta?.ui).toEqual({ resourceUri: WIDGET_URIS.SEARCH_ACTORS, visibility: ['model', 'app'] });
     });
 
     it('carries Actor-details status text on the tool definition, not the search status text', () => {

@@ -177,6 +177,17 @@ export function getWidgetConfig(uri: string): WidgetConfig | undefined {
 }
 
 /**
+ * Widget `_meta` for a tool definition. MCP Apps keeps `csp` and `prefersBorder` on the UI resource:
+ * hosts ignore them on a tool, and the spec's `McpUiToolMeta` types tool `csp` as `never`.
+ */
+export function getWidgetToolMeta(uri: string): NonNullable<Resource['_meta']> | undefined {
+    const meta = getWidgetConfig(uri)?.meta;
+    if (!meta) return undefined;
+    const { resourceUri, visibility } = meta.ui;
+    return { ...meta, ui: { resourceUri, visibility } };
+}
+
+/**
  * Actor-run widget `_meta`, with a per-run `openai/widgetDescription` merged in.
  * Shared by `buildStartRunWidgetResponse` and `buildGetActorRunWidgetResponse`.
  */

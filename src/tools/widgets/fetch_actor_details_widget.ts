@@ -2,7 +2,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
-import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetConfig, getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildActorDetailsForWidget, buildCardOptions, fetchActorDetails } from '../../utils/actor_details.js';
@@ -62,7 +62,7 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
     outputSchema: actorDetailsWidgetOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsWidgetArgsSchema)),
     _meta: {
-        ...widgetConfig?.meta,
+        ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
         'openai/toolInvocation/invoking': 'Fetching Actor details...',
         'openai/toolInvocation/invoked': 'Actor details loaded',
     },
