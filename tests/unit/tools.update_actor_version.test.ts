@@ -525,7 +525,7 @@ describe('update-actor-version', () => {
             ['edits that are not objects', { operations: [{ type: 'edit', path: 'a.js', edits: [SECRET, null] }] }],
             ['a path that is not a string', { operations: [{ type: 'write', path: { text: SECRET } }] }],
             ['content that is not a string', { operations: [{ type: 'write', path: 'a.js', content: [SECRET] }] }],
-            ['an actor that is not a string', { actor: { name: SECRET }, operations: [] }],
+            ['an actorId that is not a string', { actorId: { name: SECRET }, operations: [] }],
         ])('accept %s without throwing or logging their values', (_, args) => {
             const argsBefore = structuredClone(args);
 

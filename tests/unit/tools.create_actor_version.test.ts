@@ -214,7 +214,7 @@ describe('create-actor-version', () => {
             ['files that are not objects', { files: [SECRET, null, 1, [SECRET]] }],
             ['a path that is not a string', { files: [{ path: { text: SECRET }, content: 'x' }] }],
             ['content that is not a string', { files: [{ path: 'a.js', content: { text: SECRET } }] }],
-            ['an actor that is not a string', { actor: { name: SECRET }, files: [] }],
+            ['an actorId that is not a string', { actorId: { name: SECRET }, files: [] }],
         ])('accept %s without throwing or logging their values', (_, args) => {
             const argsBefore = structuredClone(args);
 

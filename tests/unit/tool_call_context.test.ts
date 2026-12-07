@@ -27,7 +27,7 @@ function makeTool(): HelperTool {
         name: 'call-actor',
         description: 'Call an Actor',
         type: TOOL_TYPE.INTERNAL,
-        inputSchema: { type: 'object', properties: { actor: { type: 'string' } } },
+        inputSchema: { type: 'object', properties: { actorId: { type: 'string' } } },
         ajvValidate: vi.fn(() => true) as never,
         call: vi.fn(async () => respondRaw({ content: [] })),
     };

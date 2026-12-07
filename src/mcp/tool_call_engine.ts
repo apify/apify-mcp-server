@@ -223,7 +223,7 @@ function renameArgumentAliases(
         }
         renamed[current] = renamed[alias];
         delete renamed[alias];
-        // Shows when few enough clients send the old name to drop it.
+        // The count of these logs shows when few enough clients send the old name to remove the alias.
         log.info('Deprecated tool argument used', { toolName: tool.name, argument: alias, mcpSessionId });
     }
     return { args: renamed };
