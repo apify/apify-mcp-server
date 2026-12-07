@@ -386,7 +386,7 @@ describe('get-key-value-store-record', () => {
         expect(structuredContent).toMatchObject({ value: MOCK_RECORD.value });
     });
 
-    it('omits the value in a normal result for a missing key in an existing store', async () => {
+    it('returns a null value in a normal result for a missing key in an existing store', async () => {
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'MISSING' },
@@ -400,6 +400,7 @@ describe('get-key-value-store-record', () => {
         expect(result.structuredContent).toEqual({
             keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
             key: 'MISSING',
+            value: null,
             summary: expect.any(String),
         });
     });
@@ -546,7 +547,7 @@ describe('get-key-value-store-record', () => {
             await client.close();
         });
 
-        it('accepts a result without a value for a missing key', async () => {
+        it('accepts a result with a null value for a missing key', async () => {
             const client = await connectClientForRecord({ record: undefined, store: MOCK_STORE });
             const result = await client.callTool({
                 name: tool.name,
@@ -555,7 +556,7 @@ describe('get-key-value-store-record', () => {
 
             expect(result.isError).not.toBe(true);
             expect(result.structuredContent).toMatchObject({ key: 'CHECKPOINT' });
-            expect(result.structuredContent).not.toHaveProperty('value');
+            expect(result.structuredContent).toHaveProperty('value', null);
             await client.close();
         });
 

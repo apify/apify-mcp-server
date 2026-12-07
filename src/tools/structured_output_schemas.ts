@@ -1145,7 +1145,7 @@ export const keyValueStoreRecordOutputSchema = {
         key: { type: 'string', description: 'Record key' },
         value: {
             ...anyJsonValueSchema,
-            description: 'The stored value (JSON, text, or binary). Absent when the key is missing.',
+            description: 'The stored value (JSON, text, or binary). Null when the key is missing.',
         },
         contentType: { type: 'string', description: 'MIME type of the stored value' },
         summary: summaryProperty,

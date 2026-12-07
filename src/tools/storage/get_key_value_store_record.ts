@@ -82,7 +82,9 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             );
             if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreId));
             return buildStorageResponse({
-                structuredContent: { keyValueStoreId, key: recordKey },
+                // Clients that listed tools before this release cached a schema that requires `value`.
+                // Remove the null in the next release; then a missing key has no `value`.
+                structuredContent: { keyValueStoreId, key: recordKey, value: null },
                 summary: `No record named '${recordKey}' in this store.`,
                 apifyConsoleUrl: buildConsoleKeyValueStoreUrl(
                     await getConsoleLinkContext(apifyToken, client),
