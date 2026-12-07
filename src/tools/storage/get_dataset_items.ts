@@ -164,8 +164,8 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             storageId: parsed.datasetId,
             runId: parsed.runId,
         });
-        if ('error' in target) return respondUserError(target.error);
-        const datasetId = target.storageId;
+        if (typeof target !== 'string' && 'error' in target) return respondUserError(target.error);
+        const datasetId = typeof target === 'string' ? target : target.id;
         const params = {
             clean: parsed.clean,
             offset: parsed.offset,
@@ -175,13 +175,11 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             desc: parsed.desc,
             flatten,
         };
-        const found = await fetchStorageByIdOrName(
-            datasetId,
-            async (safeId) => fetchDatasetItemsUnderCap(client, safeId, params),
-            { isIdOnly: target.isIdOnly },
+        const found = await fetchStorageByIdOrName(target, async (safeId) =>
+            fetchDatasetItemsUnderCap(client, safeId, params),
         );
         if (!found) {
-            return respondUserError(storageNotFoundText('dataset', datasetId, { isIdOnly: target.isIdOnly }));
+            return respondUserError(storageNotFoundText('dataset', target));
         }
         const { result: v, safeId } = found;
         if (v.isOverLimit) {

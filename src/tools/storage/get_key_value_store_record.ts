@@ -84,24 +84,20 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             storageId: parsed.keyValueStoreId,
             runId: parsed.runId,
         });
-        if ('error' in target) return respondUserError(target.error);
-        const keyValueStoreId = target.storageId;
+        if (typeof target !== 'string' && 'error' in target) return respondUserError(target.error);
+        const keyValueStoreId = typeof target === 'string' ? target : target.id;
         const recordKey = normalizeRecordKey(parsed.recordKey);
-        const found = await fetchStorageByIdOrName(
-            keyValueStoreId,
-            async (safeId) => fetchRecordUnderCap(client, safeId, recordKey),
-            { isIdOnly: target.isIdOnly },
+        const found = await fetchStorageByIdOrName(target, async (safeId) =>
+            fetchRecordUnderCap(client, safeId, recordKey),
         );
         if (!found) {
             // The read is undefined for both missing-store and missing-key; disambiguate.
-            const storeInfo = await fetchStorageByIdOrName(
-                keyValueStoreId,
-                async (safeId) => client.keyValueStore(safeId).get(),
-                { isIdOnly: target.isIdOnly },
+            const storeInfo = await fetchStorageByIdOrName(target, async (safeId) =>
+                client.keyValueStore(safeId).get(),
             );
             const text = storeInfo
                 ? `Record '${recordKey}' not found in key-value store '${keyValueStoreId}'.`
-                : storageNotFoundText('keyValueStore', keyValueStoreId, { isIdOnly: target.isIdOnly });
+                : storageNotFoundText('keyValueStore', target);
             return respondUserError(text);
         }
         const { result: record, safeId } = found;

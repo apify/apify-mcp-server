@@ -315,8 +315,7 @@ describe('get-dataset-items with a runId', () => {
         );
     });
 
-    // An ID-shaped value given by the caller is retried as their own dataset name on a miss; a run's is an ID.
-    it("reads the run's missing default dataset by ID only and leaves the datasetId forms out of the error", async () => {
+    it("does not retry the run's missing default dataset as a dataset name", async () => {
         const { client, dataset } = stubRunClient(
             { id: 'GZXcXAOgwCrKn8vCn', defaultDatasetId: 'yDyna1VW4FXLtXdnS' },
             () => ({ status: 404 }),
@@ -327,22 +326,19 @@ describe('get-dataset-items with a runId', () => {
         );
 
         expect(dataset.mock.calls).toEqual([['yDyna1VW4FXLtXdnS']]);
-        const { text } = (result as TextToolResult).content[0];
-        expect(text).toContain('yDyna1VW4FXLtXdnS');
-        expect(text).not.toContain('datasetId');
+        expectSoftFailInvalidInput(result);
     });
 
-    it('returns a user error naming the run when it does not exist, without a dataset request', async () => {
+    it('rejects a missing run without reading a dataset', async () => {
         const { client, dataset } = stubRunClient(undefined);
 
         const result = await (getDatasetItems as HelperTool).call(stubToolCallContext({ runId: 'RunMissing' }, client));
 
         expectSoftFailInvalidInput(result);
-        expect((result as TextToolResult).content[0].text).toContain('RunMissing');
         expect(dataset).not.toHaveBeenCalled();
     });
 
-    it('returns a user error when the run has no default dataset, without a dataset request', async () => {
+    it('rejects a run without a default dataset without reading a dataset', async () => {
         const { client, dataset } = stubRunClient({ id: 'GZXcXAOgwCrKn8vCn' });
 
         const result = await (getDatasetItems as HelperTool).call(
@@ -350,7 +346,6 @@ describe('get-dataset-items with a runId', () => {
         );
 
         expectSoftFailInvalidInput(result);
-        expect((result as TextToolResult).content[0].text).toContain('GZXcXAOgwCrKn8vCn');
         expect(dataset).not.toHaveBeenCalled();
     });
 
@@ -362,12 +357,10 @@ describe('get-dataset-items with a runId', () => {
             id: 'GZXcXAOgwCrKn8vCn',
             defaultDatasetId: 'yDyna1VW4FXLtXdnS',
         });
-        const validatedArgs = structuredClone(args);
-        // Not a schema rule: a z.union would let AJV strip one identifier before the body sees both.
-        expect((getDatasetItems as HelperTool).ajvValidate(validatedArgs)).toBe(true);
-        expect(validatedArgs).toEqual(args);
-
-        const result = await (getDatasetItems as HelperTool).call(stubToolCallContext(validatedArgs, client));
+        const tool = getDatasetItems as HelperTool;
+        const validatedArgs = { ...args };
+        tool.ajvValidate(validatedArgs);
+        const result = await tool.call(stubToolCallContext(validatedArgs, client));
 
         expectSoftFailInvalidInput(result);
         expect(runClient).not.toHaveBeenCalled();

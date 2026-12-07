@@ -86,6 +86,8 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   - `runs/` — get/abort runs, run logs, run list. The run and build log tools read the log through
     `readLogTail` (`../utils/log_tail.ts`), which streams it and keeps only its last `MAX_INLINE_BYTES`.
   - `storage/` — dataset and key-value-store tools plus `storage_helpers.ts`.
+    `get-dataset-items` and `get-key-value-store-record` accept `runId` in place of a storage identifier.
+    They read the run's default storage by ID without retrying a miss as a name.
     `get-key-value-store-record` reads a record through `fetchRecordUnderCap` (`sendApifyApiRequest`), not
     `getRecord()`, which buffers a record of any size whole: over `MAX_INLINE_BYTES` the download stops and
     the tool returns a link, whatever the content type. `get-dataset-items` and `get-dataset-schema` read

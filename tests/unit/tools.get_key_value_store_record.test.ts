@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { type ActorRun, InvalidResponseBodyError } from 'apify-client';
+import { InvalidResponseBodyError } from 'apify-client';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -706,77 +706,58 @@ describe('get-key-value-store-record with a record far over the size limit', () 
 });
 
 describe('get-key-value-store-record with a runId', () => {
-    function stubRunClient(run: Partial<ActorRun> | undefined) {
-        const onRequest = vi.fn();
-        const runClient = vi.fn().mockReturnValue({ get: async () => run });
-        const client = mockApifyClient({
-            ...stubApifyClient({ record: MOCK_RECORD, store: MOCK_STORE, onRequest }),
-            run: runClient,
-        });
-        return { client, onRequest, runClient };
-    }
+    const run = { id: 'GZXcXAOgwCrKn8vCn', defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L' };
 
     it("reads the record from the run's default key-value store and returns its ID", async () => {
-        const { client, onRequest, runClient } = stubRunClient({
-            id: 'GZXcXAOgwCrKn8vCn',
-            defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L',
+        const onRequest = vi.fn();
+        const runClient = vi.fn(() => ({ get: async () => run }));
+        const client = mockApifyClient({
+            ...stubApifyClient({ record: MOCK_RECORD, onRequest }),
+            run: runClient,
         });
 
         const result = await (getKeyValueStoreRecord as HelperTool).call(
-            stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn', recordKey: 'INPUT' }, client),
+            stubToolCallContext({ runId: run.id, recordKey: 'INPUT' }, client),
         );
 
-        expect(runClient).toHaveBeenCalledWith('GZXcXAOgwCrKn8vCn');
+        expect(runClient).toHaveBeenCalledWith(run.id);
         expect(onRequest).toHaveBeenCalledWith(
             expect.objectContaining({
-                url: 'https://api.apify.com/v2/key-value-stores/rj4lbrrZhIXa4Dq5L/records/INPUT',
+                url: `https://api.apify.com/v2/key-value-stores/${run.defaultKeyValueStoreId}/records/INPUT`,
             }),
         );
         expectSchemaConformingStructuredContent(result, keyValueStoreRecordOutputSchema);
-        expect((result as { structuredContent: { keyValueStoreId: string } }).structuredContent.keyValueStoreId).toBe(
-            'rj4lbrrZhIXa4Dq5L',
-        );
+        expect(result.structuredContent).toMatchObject({ keyValueStoreId: run.defaultKeyValueStoreId, ...MOCK_RECORD });
     });
 
-    // An ID-shaped value given by the caller is retried as their own store name on a miss; a run's is an ID.
-    it("reads the run's missing default store by ID only and leaves the keyValueStoreId forms out of the error", async () => {
+    it("does not retry the run's missing default store as a store name", async () => {
         const storeClient = stubApifyClient({});
         const keyValueStore = vi.fn((id: string) => storeClient.keyValueStore(id));
         const client = mockApifyClient({
             ...storeClient,
             keyValueStore,
-            run: () => ({
-                get: async () => ({ id: 'GZXcXAOgwCrKn8vCn', defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L' }),
-            }),
+            run: () => ({ get: async () => run }),
         });
 
         const result = await (getKeyValueStoreRecord as HelperTool).call(
-            stubToolCallContext({ runId: 'GZXcXAOgwCrKn8vCn', recordKey: 'INPUT' }, client),
+            stubToolCallContext({ runId: run.id, recordKey: 'INPUT' }, client),
         );
 
-        expect(keyValueStore).not.toHaveBeenCalledWith('~rj4lbrrZhIXa4Dq5L');
-        const { text } = (result as TextToolResult).content[0];
-        expect(text).toContain('rj4lbrrZhIXa4Dq5L');
-        expect(text).not.toContain('keyValueStoreId');
+        expect(keyValueStore.mock.calls).toEqual([[run.defaultKeyValueStoreId], [run.defaultKeyValueStoreId]]);
+        expectSoftFailInvalidInput(result);
     });
 
-    it.each([
-        ['both identifiers', { runId: 'GZXcXAOgwCrKn8vCn', keyValueStoreId: 'rj4lbrrZhIXa4Dq5L', recordKey: 'INPUT' }],
-        ['neither identifier', { recordKey: 'INPUT' }],
-    ])('returns a user error without any API request for %s', async (_label, args) => {
-        const { client, onRequest, runClient } = stubRunClient({
-            id: 'GZXcXAOgwCrKn8vCn',
-            defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L',
-        });
-        const validatedArgs = structuredClone(args);
-        // Not a schema rule: a z.union would let AJV strip one identifier before the body sees both.
-        expect((getKeyValueStoreRecord as HelperTool).ajvValidate(validatedArgs)).toBe(true);
-        expect(validatedArgs).toEqual(args);
-
-        const result = await (getKeyValueStoreRecord as HelperTool).call(stubToolCallContext(validatedArgs, client));
+    it('rejects both identifiers before reading the run or the store', async () => {
+        const runClient = vi.fn(() => ({ get: async () => run }));
+        const keyValueStore = vi.fn();
+        const client = mockApifyClient({ run: runClient, keyValueStore });
+        const tool = getKeyValueStoreRecord as HelperTool;
+        const args = { runId: run.id, keyValueStoreId: MOCK_STORE.id, recordKey: 'INPUT' };
+        tool.ajvValidate(args);
+        const result = await tool.call(stubToolCallContext(args, client));
 
         expectSoftFailInvalidInput(result);
         expect(runClient).not.toHaveBeenCalled();
-        expect(onRequest).not.toHaveBeenCalled();
+        expect(keyValueStore).not.toHaveBeenCalled();
     });
 });

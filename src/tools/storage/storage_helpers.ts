@@ -31,22 +31,21 @@ export async function catchNotFound<T>(promise: Promise<T>): Promise<T | null> {
     }
 }
 
+type StorageTarget = string | { id: string };
+
 /**
- * Runs `fetch` against a storage given by ID, name, or `username~name`, where a name alone means one of
- * the caller's own (see `getResourceByIdOrName`), and reads a 404 as a miss. Returns the result with the
- * API-safe id it was found under, or `undefined` when there is no such storage. With `isIdOnly`, the value is
- * read as an ID only: a miss is not retried as the caller's own storage name.
+ * Resolves a caller-supplied ID or name and reads a 404 as a miss.
+ * Pass `{ id }` for a known ID to skip the name fallback.
  */
 export async function fetchStorageByIdOrName<T>(
-    idOrName: string,
+    target: StorageTarget,
     fetch: (safeId: string) => Promise<T | undefined>,
-    { isIdOnly = false }: { isIdOnly?: boolean } = {},
 ): Promise<{ result: T; safeId: string } | undefined> {
     const fetchAt = async (safeId: string) => {
         const result = (await catchNotFound(fetch(safeId))) ?? undefined;
         return result === undefined ? undefined : { result, safeId };
     };
-    return isIdOnly ? fetchAt(idOrName) : getResourceByIdOrName(idOrName, fetchAt);
+    return typeof target === 'string' ? getResourceByIdOrName(target, fetchAt) : fetchAt(target.id);
 }
 
 /**
@@ -78,45 +77,30 @@ export function storageIdArgDescription(kind: keyof typeof STORAGE_ARG): string 
     return `${noun} ID, name (resolved against your own ${plural}), or full name as username~name.`;
 }
 
-/**
- * The not-found error for a storage id argument, naming the forms it takes. With `isIdOnly`, the ID is a run's
- * default storage, not a value the caller gave as the argument, so the forms are left out.
- */
-export function storageNotFoundText(
-    kind: keyof typeof STORAGE_ARG,
-    idOrName: string,
-    { isIdOnly = false }: { isIdOnly?: boolean } = {},
-): string {
+/** Include the accepted identifier forms when the caller supplied the storage argument. */
+export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, target: StorageTarget): string {
     const { noun, arg, plural } = STORAGE_ARG[kind];
-    const notFoundText = `${noun} '${idOrName}' not found.`;
-    if (isIdOnly) return notFoundText;
-    return `${notFoundText} The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
+    if (typeof target !== 'string') return `${noun} '${target.id}' not found.`;
+    return `${noun} '${target}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
 }
 
-/**
- * The storage a read targets: the given storage ID or name, or the default storage of the given run.
- * Exactly one of the two must be given. A run without that default storage is an error, not a name lookup.
- * A run's default storage is an ID, so `isIdOnly` tells the read not to retry it as a storage name.
- */
+/** Resolve the storage argument or look up the run's default storage ID. */
 export async function resolveStorageTarget(
     client: ApifyClient,
     kind: keyof typeof STORAGE_ARG,
     { storageId, runId }: { storageId: string | undefined; runId: string | undefined },
-): Promise<{ storageId: string; isIdOnly: boolean } | { error: string }> {
+): Promise<StorageTarget | { error: string }> {
     const { noun, arg, runField } = STORAGE_ARG[kind];
-    const exactlyOneText = `Provide exactly one of ${arg} or runId.`;
-    if (runId === undefined) {
-        return storageId === undefined
-            ? { error: exactlyOneText }
-            : { storageId: stripQuoteWrappers(storageId), isIdOnly: false };
+    if (storageId !== undefined && runId === undefined) return stripQuoteWrappers(storageId);
+    if (storageId !== undefined || runId === undefined) {
+        return { error: `Provide exactly one of ${arg} or runId.` };
     }
-    if (storageId !== undefined) return { error: exactlyOneText };
     const safeRunId = stripQuoteWrappers(runId);
     const run = await client.run(safeRunId).get();
     if (!run) return { error: `Actor run '${safeRunId}' not found.` };
     const defaultStorageId = run[runField];
     if (!defaultStorageId) return { error: `Actor run '${safeRunId}' has no default ${noun.toLowerCase()}.` };
-    return { storageId: defaultStorageId, isIdOnly: true };
+    return { id: defaultStorageId };
 }
 
 function suggestTool(toolName: string, loadedToolNames: readonly string[]): string | undefined {

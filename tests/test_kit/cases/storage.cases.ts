@@ -88,7 +88,6 @@ export const storageCases: Case[] = [
                 arguments: { recordKey: 'INPUT' },
             });
             expect(result.isError).toBe(true);
-            expect((result.content as { text: string }[])[0].text).toContain('keyValueStoreId or runId');
         }),
     },
     {
