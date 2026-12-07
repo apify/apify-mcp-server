@@ -243,7 +243,8 @@ export function getActorStartCostUsd(
     const event = pricingInfo.pricingPerEvent?.actorChargeEvents?.[ACTOR_START_EVENT_NAME];
     const priceUsd = event && resolveEventPrice(event, userTier)?.priceUsd;
     if (priceUsd === undefined) return undefined;
-    return priceUsd * Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES);
+    // Rounding drops floating-point noise (0.1 * 3 is 0.30000000000000004) and keeps every digit a real price has.
+    return Number((priceUsd * Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES)).toFixed(10));
 }
 
 /** Complete text contract used by `fetch-actor-details`. */
