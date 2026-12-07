@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
@@ -20,7 +20,7 @@ import {
 import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 
 /**
- * Widget-only input: `actor` + `input` + optional `callOptions`.
+ * Widget-only input: `actorId` + `input` + optional `callOptions`.
  *
  * This schema is declared as `.strict()` so the widget tool's contract excludes stray keys.
  * AJV may also remove unknown properties at the server boundary, but any non-AJV execution
@@ -29,7 +29,7 @@ import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_
  */
 const callActorWidgetArgsSchema = z
     .object({
-        actor: z
+        actorId: z
             .string()
             .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
             .describe('The name of the Actor to call. Format: "username/name" (e.g., "apify/rag-web-browser").'),
@@ -83,6 +83,7 @@ export const callActorWidget: ToolEntry = Object.freeze({
     // Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
     ajvValidate: compileSchema(z.toJSONSchema(callActorWidgetArgsSchema)),
     actorInterface: 'input',
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     redactArgs: (args: Record<string, unknown>) =>
         redactCallActorArgs(args, Object.keys(callActorWidgetArgsSchema.shape)),
     _meta: getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
@@ -99,7 +100,7 @@ export const callActorWidget: ToolEntry = Object.freeze({
             return preResult.earlyResponse;
         }
 
-        const { actor: actorName, input, callOptions } = preResult.parsed;
+        const { actorId: actorName, input, callOptions } = preResult.parsed;
 
         let resolvedActorId: string | undefined;
         let resolvedInputSchema: ToolInputSchema | undefined;

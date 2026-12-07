@@ -18,13 +18,13 @@ import type { ToolEntry } from '../../src/types.js';
 
 describe('Actor and storage ID-or-name arguments have a maximum length', () => {
     it.each<{ tool: ToolEntry; field: string; otherArgs: Record<string, unknown> }>([
-        { tool: callActor, field: 'actor', otherArgs: { input: {} } },
-        { tool: callActorWidget, field: 'actor', otherArgs: { input: {} } },
-        { tool: fetchActorDetails, field: 'actor', otherArgs: {} },
-        { tool: fetchActorDetailsWidget, field: 'actor', otherArgs: {} },
-        { tool: callActorMcpTool, field: 'actor', otherArgs: { tool: 'add' } },
-        { tool: fetchActorMcpToolList, field: 'actor', otherArgs: {} },
-        { tool: sendServerActorRequest, field: 'actor', otherArgs: { method: 'GET', path: '/' } },
+        { tool: callActor, field: 'actorId', otherArgs: { input: {} } },
+        { tool: callActorWidget, field: 'actorId', otherArgs: { input: {} } },
+        { tool: fetchActorDetails, field: 'actorId', otherArgs: {} },
+        { tool: fetchActorDetailsWidget, field: 'actorId', otherArgs: {} },
+        { tool: callActorMcpTool, field: 'actorId', otherArgs: { tool: 'add' } },
+        { tool: fetchActorMcpToolList, field: 'actorId', otherArgs: {} },
+        { tool: sendServerActorRequest, field: 'actorId', otherArgs: { method: 'GET', path: '/' } },
         { tool: getDataset, field: 'datasetId', otherArgs: {} },
         { tool: getDatasetItems, field: 'datasetId', otherArgs: {} },
         { tool: getDatasetSchema, field: 'datasetId', otherArgs: {} },

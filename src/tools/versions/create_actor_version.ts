@@ -3,7 +3,7 @@ import { ActorSourceType } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS, HELPER_TOOLS } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
@@ -21,7 +21,7 @@ import {
 } from './source_helpers.js';
 
 const createActorVersionArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .describe(
@@ -112,6 +112,7 @@ export const createActorVersion: ToolEntry = Object.freeze({
     inputSchema: fixZodSchemaRequired(z.toJSONSchema(createActorVersionArgs)) as ToolInputSchema,
     outputSchema: createActorVersionToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(createActorVersionArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Create Actor version',
         readOnlyHint: false,
@@ -124,7 +125,7 @@ export const createActorVersion: ToolEntry = Object.freeze({
     },
     redactArgs: (args: Record<string, unknown>) =>
         redactSourceToolArgs(args, {
-            keys: ['actor', 'versionNumber', 'copyFromVersion', 'buildTag', 'autoBuild'],
+            keys: ['actorId', 'versionNumber', 'copyFromVersion', 'buildTag', 'autoBuild'],
             listKey: 'files',
             entryKeys: ['path', 'encoding'],
         }),
@@ -138,7 +139,7 @@ export const createActorVersion: ToolEntry = Object.freeze({
         // Set before the POST, so the reply to a retried POST can name them.
         let secretNames: (string | undefined)[] = [];
         try {
-            const { actor, fullName } = await fetchActor(client, parsed.actor);
+            const { actor, fullName } = await fetchActor(client, parsed.actorId);
             // TODO: The Apify API has no endpoint that copies a version, so a copy reads every file of the other version
             // from the Actor GET and sends them all back in the POST below. Once the API has one, let the platform make
             // the copy.
@@ -147,7 +148,7 @@ export const createActorVersion: ToolEntry = Object.freeze({
             if (copyFromVersion === undefined) {
                 sourceFiles = buildSourceFileEntries(files);
             } else {
-                copied = resolveVersion(actor, copyFromVersion, parsed.actor);
+                copied = resolveVersion(actor, copyFromVersion, parsed.actorId);
                 sourceFiles = extractSourceFiles(copied, `Version ${copied.versionNumber} of ${fullName}`);
             }
             secretNames = copied?.envVars?.filter(({ isSecret }) => isSecret).map(({ name }) => name) ?? [];

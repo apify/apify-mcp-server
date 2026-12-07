@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
@@ -19,7 +19,7 @@ import {
 } from './build_helpers.js';
 
 const buildActorArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .describe(
@@ -68,6 +68,7 @@ export const buildActor: ToolEntry = Object.freeze({
     inputSchema: fixZodSchemaRequired(z.toJSONSchema(buildActorArgs)) as ToolInputSchema,
     outputSchema: buildActorToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(buildActorArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Build Actor',
         readOnlyHint: false,
@@ -79,20 +80,20 @@ export const buildActor: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient: client, apifyToken, loadedToolNames, signal, progressTracker } = toolArgs;
         const parsed = buildActorArgs.parse(args);
-        const actor = await getResourceByIdOrName(parsed.actor, async (safeId) => client.actor(safeId).get());
+        const actor = await getResourceByIdOrName(parsed.actorId, async (safeId) => client.actor(safeId).get());
         // Extra path segments, such as username/name/runs/last, reach a sub-resource that is not an Actor.
         if (!actor || typeof actor.name !== 'string' || typeof actor.username !== 'string') {
             return respondUserError(
-                `Actor '${parsed.actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                `Actor '${parsed.actorId}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
             );
         }
         const versionNumbers = listVersionNumbers(actor);
         if (versionNumbers.length === 0) {
-            return respondUserError(`Actor '${parsed.actor}' has no versions to build.`);
+            return respondUserError(`Actor '${parsed.actorId}' has no versions to build.`);
         }
         if (parsed.versionNumber !== undefined && !versionNumbers.includes(parsed.versionNumber)) {
             return respondUserError(
-                `Actor '${parsed.actor}' has no version ${parsed.versionNumber}; available versions: ${versionNumbers.join(', ')}.`,
+                `Actor '${parsed.actorId}' has no version ${parsed.versionNumber}; available versions: ${versionNumbers.join(', ')}.`,
             );
         }
         if (parsed.versionNumber === undefined && versionNumbers.length !== 1) {

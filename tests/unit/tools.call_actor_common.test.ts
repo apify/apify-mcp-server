@@ -456,7 +456,7 @@ describe('call_actor_common', () => {
     });
 
     describe('callActorArgs.callOptions', () => {
-        const baseArgs = { actor: 'apify/rag-web-browser', input: { query: 'hello' } };
+        const baseArgs = { actorId: 'apify/rag-web-browser', input: { query: 'hello' } };
 
         it.each([
             ['memory', { memory: 1024 }],

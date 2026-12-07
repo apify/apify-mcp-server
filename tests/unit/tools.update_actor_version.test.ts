@@ -94,14 +94,14 @@ function apiError(status: number, message: string, type = 'some-error', attempt 
 }
 
 async function callTool(args: Record<string, unknown>, signal?: AbortSignal): Promise<UpdateResult> {
-    const context = stubToolCallContext({ actor: 'john/my-actor', ...args }, stubClient);
+    const context = stubToolCallContext({ actorId: 'john/my-actor', ...args }, stubClient);
     const withSignal = signal === undefined ? context : { ...context, signal };
     return (await (updateActorVersion as HelperTool).call(withSignal)) as UpdateResult;
 }
 
 /** A call from an Apify Console session, whose UI token gets Console links. */
 async function callToolInConsole(args: Record<string, unknown>, signal?: AbortSignal): Promise<UpdateResult> {
-    const context = stubToolCallContext({ actor: 'john/my-actor', ...args }, stubClient);
+    const context = stubToolCallContext({ actorId: 'john/my-actor', ...args }, stubClient);
     const withSignal = signal === undefined ? context : { ...context, signal };
     return (await (updateActorVersion as HelperTool).call({
         ...withSignal,
@@ -130,7 +130,7 @@ type VersionRead = {
 
 async function readVersion(args: Record<string, unknown> = {}): Promise<VersionRead> {
     const result = (await (getActorVersion as HelperTool).call(
-        stubToolCallContext({ actor: 'john/my-actor', ...args }, stubClient),
+        stubToolCallContext({ actorId: 'john/my-actor', ...args }, stubClient),
     )) as { structuredContent: VersionRead };
     return result.structuredContent;
 }
@@ -230,14 +230,14 @@ describe('update-actor-version', () => {
         };
 
         it('requires only actor and operations', () => {
-            expect((updateActorVersion as HelperTool).inputSchema.required).toEqual(['actor', 'operations']);
+            expect((updateActorVersion as HelperTool).inputSchema.required).toEqual(['actorId', 'operations']);
         });
 
         it.each(['write', 'edit', 'delete'])(
             'keeps every field of an operation of type %s, the fields of the other types included, and strips unknown keys',
             (type) => {
                 const args = {
-                    actor: 'john/my-actor',
+                    actorId: 'john/my-actor',
                     operations: [{ ...fullOperation, type, extra: 1 }],
                     expectedRevision: 'abc',
                     autoBuild: true,
@@ -246,7 +246,7 @@ describe('update-actor-version', () => {
 
                 expect(validate(args)).toBe(true);
                 expect(args).toStrictEqual({
-                    actor: 'john/my-actor',
+                    actorId: 'john/my-actor',
                     operations: [{ ...fullOperation, type }],
                     expectedRevision: 'abc',
                     autoBuild: true,
@@ -256,34 +256,34 @@ describe('update-actor-version', () => {
 
         it.each<[string, Record<string, unknown>]>([
             ['no actor', { operations: [] }],
-            ['an empty actor', { actor: '', operations: [] }],
-            ['no operations', { actor: 'john/my-actor' }],
-            ['an unknown operation type', { actor: 'a', operations: [{ type: 'rename', path: 'a.js' }] }],
-            ['an operation without a type', { actor: 'a', operations: [{ path: 'a.js', content: 'x' }] }],
-            ['an empty path', { actor: 'a', operations: [{ type: 'write', path: '', content: 'x' }] }],
-            ['an operation without a path', { actor: 'a', operations: [{ type: 'write', content: 'x' }] }],
+            ['an empty actor', { actorId: '', operations: [] }],
+            ['no operations', { actorId: 'john/my-actor' }],
+            ['an unknown operation type', { actorId: 'a', operations: [{ type: 'rename', path: 'a.js' }] }],
+            ['an operation without a type', { actorId: 'a', operations: [{ path: 'a.js', content: 'x' }] }],
+            ['an empty path', { actorId: 'a', operations: [{ type: 'write', path: '', content: 'x' }] }],
+            ['an operation without a path', { actorId: 'a', operations: [{ type: 'write', content: 'x' }] }],
             [
                 'an unknown encoding',
-                { actor: 'a', operations: [{ type: 'write', path: 'a', content: 'x', encoding: 'hex' }] },
+                { actorId: 'a', operations: [{ type: 'write', path: 'a', content: 'x', encoding: 'hex' }] },
             ],
-            ['empty edits', { actor: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [] }] }],
+            ['empty edits', { actorId: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [] }] }],
             [
                 'an empty oldText',
-                { actor: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [{ oldText: '', newText: 'b' }] }] },
+                { actorId: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [{ oldText: '', newText: 'b' }] }] },
             ],
             [
                 'an edit without newText',
-                { actor: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [{ oldText: 'a' }] }] },
+                { actorId: 'a', operations: [{ type: 'edit', path: 'a.js', edits: [{ oldText: 'a' }] }] },
             ],
         ])('rejects %s', (_, args) => {
             expect(validate(args)).toBe(false);
         });
 
         it('accepts no operations and an empty newText', () => {
-            expect(validate({ actor: 'a', operations: [] })).toBe(true);
+            expect(validate({ actorId: 'a', operations: [] })).toBe(true);
             expect(
                 validate({
-                    actor: 'a',
+                    actorId: 'a',
                     operations: [{ type: 'edit', path: 'a.js', edits: [{ oldText: 'a', newText: '' }] }],
                 }),
             ).toBe(true);
@@ -310,7 +310,7 @@ describe('update-actor-version', () => {
         it('takes 100 operations', async () => {
             const operations = writes(100);
 
-            expect((updateActorVersion as HelperTool).ajvValidate({ actor: 'a', operations })).toBe(true);
+            expect((updateActorVersion as HelperTool).ajvValidate({ actorId: 'a', operations })).toBe(true);
             await callTool({ operations });
             expect(getPutFiles()).toHaveLength(104);
         });
@@ -318,7 +318,7 @@ describe('update-actor-version', () => {
         it('refuses 101 operations without reading or writing the version', async () => {
             const operations = writes(101);
 
-            expect((updateActorVersion as HelperTool).ajvValidate({ actor: 'a', operations })).toBe(false);
+            expect((updateActorVersion as HelperTool).ajvValidate({ actorId: 'a', operations })).toBe(false);
             await expect(callTool({ operations })).rejects.toThrow();
             expect(actorGetMock).not.toHaveBeenCalled();
             expect(versionUpdateMock).not.toHaveBeenCalled();
@@ -479,7 +479,7 @@ describe('update-actor-version', () => {
 
         it('keep the paths, operation types, and hashes, and replace content and edit texts with a marker', () => {
             const args = {
-                actor: 'john/my-actor',
+                actorId: 'john/my-actor',
                 versionNumber: '0.1',
                 expectedRevision: 'abc',
                 autoBuild: true,
@@ -499,7 +499,7 @@ describe('update-actor-version', () => {
 
             expect(JSON.stringify(logged)).not.toContain(SECRET);
             expect(logged).toStrictEqual({
-                actor: 'john/my-actor',
+                actorId: 'john/my-actor',
                 versionNumber: '0.1',
                 expectedRevision: 'abc',
                 autoBuild: true,
@@ -2153,7 +2153,7 @@ describe('update-actor-version', () => {
 
         it('takes a null versionNumber, expectedRevision, and expectedHash as not given', async () => {
             const args = {
-                actor: 'john/my-actor',
+                actorId: 'john/my-actor',
                 versionNumber: null,
                 expectedRevision: null,
                 operations: [write('b.js', 'b', { expectedHash: null })],
@@ -2183,7 +2183,7 @@ describe('update-actor-version', () => {
         ])(
             'refuses a %s of an existing file with a null expectedHash as one without it',
             async (_, operation, message) => {
-                const args = { actor: 'john/my-actor', operations: [operation] };
+                const args = { actorId: 'john/my-actor', operations: [operation] };
 
                 expect((updateActorVersion as HelperTool).ajvValidate(args)).toBe(true);
                 const text = await callToolExpectingUserError(args);
@@ -2256,7 +2256,7 @@ describe('update-actor-version', () => {
         it.each(['qGXMy0NAkWsIIb9LZ', 'john~my-actor'])(
             'names the Actor by the full name in its document when given as %s',
             async (actor) => {
-                const result = await callTool({ actor, operations: [write('a.js', 'a')] });
+                const result = await callTool({ actorId: actor, operations: [write('a.js', 'a')] });
 
                 expect(actorMock.mock.calls).toEqual([[actor], ['actor-1']]);
                 expect(result.content[1].text).toBe(
@@ -2274,11 +2274,11 @@ describe('update-actor-version', () => {
         it('reports a missing Actor', async () => {
             actorGetMock.mockResolvedValue(undefined);
 
-            const text = await callToolExpectingUserError({ actor: 'my-actor', operations: [write('a.js', 'a')] });
+            const text = await callToolExpectingUserError({ actorId: 'my-actor', operations: [write('a.js', 'a')] });
 
             expect(actorMock.mock.calls).toEqual([['~my-actor']]);
             expect(text).toBe(
-                "Actor 'my-actor' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
+                "Actor 'my-actor' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
             );
         });
 
@@ -2293,11 +2293,11 @@ describe('update-actor-version', () => {
             async (_, actor, document) => {
                 actorGetMock.mockResolvedValue(document);
 
-                const result = await callTool({ actor, autoBuild: true, operations: [write('a.js', 'a')] });
+                const result = await callTool({ actorId: actor, autoBuild: true, operations: [write('a.js', 'a')] });
 
                 expectSoftFailInvalidInput(result);
                 expect(result.content[0].text).toBe(
-                    `Actor '${actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                    `Actor '${actor}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
                 );
                 expect(versionMock).not.toHaveBeenCalled();
                 expect(buildMock).not.toHaveBeenCalled();
@@ -2504,7 +2504,7 @@ describe('update-actor-version', () => {
                 (name) => name !== HELPER_TOOLS.ACTOR_VERSION_GET,
             );
             const context = stubToolCallContext(
-                { actor: 'john/my-actor', operations: [write('b.js', 'b')] },
+                { actorId: 'john/my-actor', operations: [write('b.js', 'b')] },
                 stubClient,
                 { loadedToolNames },
             );
@@ -2616,7 +2616,7 @@ describe('update-actor-version', () => {
         it('says the build is still running without naming get-actor-build when the session lacks it', async () => {
             const loadedToolNames = Object.values(HELPER_TOOLS).filter((name) => name !== HELPER_TOOLS.ACTOR_BUILD_GET);
             const context = stubToolCallContext(
-                { actor: 'john/my-actor', autoBuild: true, operations: [write('b.js', 'b')] },
+                { actorId: 'john/my-actor', autoBuild: true, operations: [write('b.js', 'b')] },
                 stubClient,
                 { loadedToolNames },
             );

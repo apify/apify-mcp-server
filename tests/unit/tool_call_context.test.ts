@@ -35,7 +35,7 @@ function makeTool(): HelperTool {
 
 describe('argument copies', () => {
     it('keeps logSafeArgs intact when AJV strips a key from toolArgs in place', () => {
-        const args = { actor: 'apify/rag-web-browser', unknownExtra: 'should-be-stripped' };
+        const args = { actorId: 'apify/rag-web-browser', unknownExtra: 'should-be-stripped' };
         const result = prepareToolCallContext({
             tool: makeTool(),
             args,
@@ -46,19 +46,22 @@ describe('argument copies', () => {
         // What AJV's removeAdditional does to the copy it validates.
         delete result.toolArgs.unknownExtra;
 
-        expect(result.toolArgsRedacted).toEqual({ actor: 'apify/rag-web-browser', unknownExtra: 'should-be-stripped' });
+        expect(result.toolArgsRedacted).toEqual({
+            actorId: 'apify/rag-web-browser',
+            unknownExtra: 'should-be-stripped',
+        });
     });
 
     it("applies the tool's redactArgs to logSafeArgs", () => {
-        const args = { actor: 'apify/rag-web-browser', secret: 'hide-me' };
+        const args = { actorId: 'apify/rag-web-browser', secret: 'hide-me' };
         const tool = {
             ...makeTool(),
             redactArgs: (toolArgs: Record<string, unknown>) => ({ ...toolArgs, secret: '[REDACTED]' }),
         };
         const result = prepareToolCallContext({ tool, args, apifyToken: MOCK_APIFY_TOKEN });
 
-        expect(result.toolArgsRedacted).toEqual({ actor: 'apify/rag-web-browser', secret: '[REDACTED]' });
-        expect(result.toolArgs).toEqual({ actor: 'apify/rag-web-browser', secret: 'hide-me' });
+        expect(result.toolArgsRedacted).toEqual({ actorId: 'apify/rag-web-browser', secret: '[REDACTED]' });
+        expect(result.toolArgs).toEqual({ actorId: 'apify/rag-web-browser', secret: 'hide-me' });
     });
 });
 
@@ -67,22 +70,22 @@ describe('the logged Actor name', () => {
     it('is replaced when the argument is not an Actor ID or name', () => {
         const result = prepareToolCallContext({
             tool: makeTool(),
-            args: { actor: '--header "Authorization: Bearer secret-value"', input: {} },
+            args: { actorId: '--header "Authorization: Bearer secret-value"', input: {} },
             apifyToken: MOCK_APIFY_TOKEN,
         });
 
-        expect(result.toolArgsRedacted).toEqual({ actor: REDACTION_PLACEHOLDER, input: {} });
+        expect(result.toolArgsRedacted).toEqual({ actorId: REDACTION_PLACEHOLDER, input: {} });
     });
 
     it("is replaced in the copy the tool's redactArgs returns", () => {
-        const tool = { ...makeTool(), redactArgs: (args: Record<string, unknown>) => ({ actor: args.actor }) };
+        const tool = { ...makeTool(), redactArgs: (args: Record<string, unknown>) => ({ actorId: args.actorId }) };
         const result = prepareToolCallContext({
             tool,
-            args: { actor: 'Bearer secret-value' },
+            args: { actorId: 'Bearer secret-value' },
             apifyToken: MOCK_APIFY_TOKEN,
         });
 
-        expect(result.toolArgsRedacted).toEqual({ actor: REDACTION_PLACEHOLDER });
+        expect(result.toolArgsRedacted).toEqual({ actorId: REDACTION_PLACEHOLDER });
     });
 });
 

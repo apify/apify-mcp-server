@@ -111,7 +111,7 @@ async function readCreatedVersion(): Promise<{ revision: string; files: unknown[
         versions: buildStoredVersions(body),
     });
     const read = (await (getActorVersion as HelperTool).call(
-        stubToolCallContext({ actor: 'john/my-actor' }, stubClient),
+        stubToolCallContext({ actorId: 'john/my-actor' }, stubClient),
     )) as { structuredContent: { revision: string; files: unknown[] } };
     return read.structuredContent;
 }
@@ -376,7 +376,7 @@ describe('create-actor', () => {
             versions: buildStoredVersions(body),
         });
         const read = (await (getActorVersion as HelperTool).call(
-            stubToolCallContext({ actor: 'john/my-actor' }, stubClient),
+            stubToolCallContext({ actorId: 'john/my-actor' }, stubClient),
         )) as { structuredContent: { revision: string; files: unknown[] } };
 
         expect(result.structuredContent.files[0]).toEqual({

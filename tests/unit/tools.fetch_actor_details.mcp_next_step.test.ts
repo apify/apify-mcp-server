@@ -25,10 +25,14 @@ async function callDetails(
     const { apifyClient } = mockActorBuildClient({ actor, defaultBuild: mockBuild(DEFAULT_BUILD_ID, definition) });
     // inputSchema only: no pricing, so no users/me lookup.
     const result = await (fetchActorDetails as HelperTool).call(
-        stubToolCallContext({ actor: `${actor.username}/${actor.name}`, output: { inputSchema: true } }, apifyClient, {
-            loadedToolNames,
-            loadedActorIds,
-        }),
+        stubToolCallContext(
+            { actorId: `${actor.username}/${actor.name}`, output: { inputSchema: true } },
+            apifyClient,
+            {
+                loadedToolNames,
+                loadedActorIds,
+            },
+        ),
     );
     return {
         result,

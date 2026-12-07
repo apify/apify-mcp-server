@@ -76,7 +76,7 @@ describe('call-actor-widget response', () => {
         const apifyClient = stubApifyClient(startSpy);
 
         const result = await (callActorWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/rag-web-browser', input: { query: 'test' } }, apifyClient),
+            stubToolCallContext({ actorId: 'apify/rag-web-browser', input: { query: 'test' } }, apifyClient),
         );
 
         const { structuredContent, content, _meta } = result as {
@@ -142,13 +142,13 @@ describe('call-actor-widget response', () => {
             required?: string[];
         };
         expect(schema.additionalProperties).toBe(false);
-        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['actor', 'callOptions', 'input']);
-        expect(schema.required?.sort()).toEqual(['actor', 'input']);
+        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['actorId', 'callOptions', 'input']);
+        expect(schema.required?.sort()).toEqual(['actorId', 'input']);
 
         // Runtime: AJV is configured with `removeAdditional: true`, so stray root keys are
         // silently stripped — callers can't smuggle async/previewOutput into the widget tool.
         const input: Record<string, unknown> = {
-            actor: 'apify/rag-web-browser',
+            actorId: 'apify/rag-web-browser',
             input: { query: 'test' },
             async: true,
             previewOutput: true,
@@ -161,7 +161,7 @@ describe('call-actor-widget response', () => {
 
     it('accepts a minimal actor+input payload', () => {
         const tool = callActorWidget as HelperTool;
-        const ok = tool.ajvValidate({ actor: 'apify/rag-web-browser', input: { query: 'test' } });
+        const ok = tool.ajvValidate({ actorId: 'apify/rag-web-browser', input: { query: 'test' } });
         expect(ok).toBe(true);
     });
 });

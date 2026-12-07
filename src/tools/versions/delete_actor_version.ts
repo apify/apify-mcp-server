@@ -3,7 +3,7 @@ import { ActorSourceType, ApifyApiError } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { APIFY_ERROR_TYPE_TOO_FEW_VERSIONS, HELPER_TOOLS } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, APIFY_ERROR_TYPE_TOO_FEW_VERSIONS, HELPER_TOOLS } from '../../const.js';
 import { UserInputError } from '../../errors.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -14,7 +14,7 @@ import { buildFilesManifest, buildFilesRevision } from './source_files.js';
 import { extractSourceFiles, fetchActor, resolveVersion, respondToSourceToolError } from './source_helpers.js';
 
 const deleteActorVersionArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .describe(
@@ -86,6 +86,7 @@ export const deleteActorVersion: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(deleteActorVersionArgs) as ToolInputSchema,
     outputSchema: deleteActorVersionToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(deleteActorVersionArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Delete Actor version',
         readOnlyHint: false,
@@ -97,8 +98,8 @@ export const deleteActorVersion: ToolEntry = Object.freeze({
         const { args, apifyClient: client, signal, loadedToolNames } = toolArgs;
         const parsed = deleteActorVersionArgs.parse(args);
         try {
-            const { actor, fullName } = await fetchActor(client, parsed.actor);
-            const version = resolveVersion(actor, parsed.versionNumber, parsed.actor);
+            const { actor, fullName } = await fetchActor(client, parsed.actorId);
+            const version = resolveVersion(actor, parsed.versionNumber, parsed.actorId);
             const { versionNumber } = version;
             // AJV turns a null expectedRevision into an empty string, which no version has, so it counts as not given.
             if (parsed.expectedRevision) validateRevision(version, fullName, parsed.expectedRevision);

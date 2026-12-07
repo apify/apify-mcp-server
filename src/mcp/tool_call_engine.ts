@@ -464,7 +464,7 @@ export async function prepareToolCall(params: {
             };
         }
 
-        const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
+        const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actorId, Array.from(tools.keys()));
 
         return {
             tool,

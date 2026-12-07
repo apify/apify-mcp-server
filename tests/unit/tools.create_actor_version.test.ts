@@ -107,7 +107,7 @@ function apiError(status: number, message: string, type = 'some-error', attempt 
 }
 
 async function callTool(args: Record<string, unknown>, signal?: AbortSignal): Promise<CreateVersionResult> {
-    const context = stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.2', ...args }, stubClient);
+    const context = stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.2', ...args }, stubClient);
     const withSignal = signal === undefined ? context : { ...context, signal };
     return (await (createActorVersion as HelperTool).call(withSignal)) as CreateVersionResult;
 }
@@ -159,11 +159,11 @@ describe('create-actor-version', () => {
     it('requires the actor and versionNumber, and refuses an empty files list or copyFromVersion', () => {
         const tool = createActorVersion as HelperTool;
 
-        expect(tool.inputSchema.required).toEqual(['actor', 'versionNumber']);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', copyFromVersion: '0.1' })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', versionNumber: '0.2', files: [] })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '' })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1' })).toBe(true);
+        expect(tool.inputSchema.required).toEqual(['actorId', 'versionNumber']);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', copyFromVersion: '0.1' })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', versionNumber: '0.2', files: [] })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '' })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1' })).toBe(true);
     });
 
     describe('logged arguments', () => {
@@ -173,7 +173,7 @@ describe('create-actor-version', () => {
 
         it('keep the paths and other metadata, and replace file content with a marker', () => {
             const args = {
-                actor: 'john/my-actor',
+                actorId: 'john/my-actor',
                 versionNumber: '0.2',
                 buildTag: 'beta',
                 autoBuild: true,
@@ -190,7 +190,7 @@ describe('create-actor-version', () => {
             expect(JSON.stringify(logged)).not.toContain(SECRET);
             expect(JSON.stringify(logged)).not.toContain(Buffer.from(SECRET).toString('base64'));
             expect(logged).toStrictEqual({
-                actor: 'john/my-actor',
+                actorId: 'john/my-actor',
                 versionNumber: '0.2',
                 buildTag: 'beta',
                 autoBuild: true,
@@ -203,7 +203,7 @@ describe('create-actor-version', () => {
         });
 
         it('keep the arguments of a copy as they are', () => {
-            const args = { actor: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1', autoBuild: false };
+            const args = { actorId: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1', autoBuild: false };
 
             expect(getLoggedArgs(args)).toStrictEqual(args);
         });
@@ -251,7 +251,7 @@ describe('create-actor-version', () => {
         it('returns the manifest and revision get-actor-version gives, with no content', async () => {
             const result = await callTool({ copyFromVersion: '0.1' });
             const read = (await (getActorVersion as HelperTool).call(
-                stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.1' }, stubClient),
+                stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.1' }, stubClient),
             )) as { structuredContent: { revision: string; files: unknown[] } };
 
             // The last entry for a path wins, as the build writes them in order.
@@ -510,7 +510,7 @@ describe('create-actor-version', () => {
                 ],
             });
             const read = (await (getActorVersion as HelperTool).call(
-                stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.2' }, stubClient),
+                stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.2' }, stubClient),
             )) as { structuredContent: { revision: string; files: unknown[] } };
 
             const files = [
@@ -666,8 +666,8 @@ describe('create-actor-version', () => {
         it('reports a missing Actor', async () => {
             actorGetMock.mockResolvedValue(undefined);
 
-            expect(await callToolExpectingUserError({ actor: 'my-actor', files: [ACTOR_JSON] })).toBe(
-                "Actor 'my-actor' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
+            expect(await callToolExpectingUserError({ actorId: 'my-actor', files: [ACTOR_JSON] })).toBe(
+                "Actor 'my-actor' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
             );
         });
 
@@ -777,7 +777,7 @@ describe('create-actor-version', () => {
                 (name) => name !== HELPER_TOOLS.ACTOR_VERSION_GET,
             );
             const context = stubToolCallContext(
-                { actor: 'john/my-actor', versionNumber: '0.2', files: [ACTOR_JSON] },
+                { actorId: 'john/my-actor', versionNumber: '0.2', files: [ACTOR_JSON] },
                 stubClient,
                 { loadedToolNames },
             );
@@ -841,7 +841,7 @@ describe('create-actor-version', () => {
 
             const result = await (createActorVersion as HelperTool).call({
                 ...stubToolCallContext(
-                    { actor: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1', autoBuild: true },
+                    { actorId: 'john/my-actor', versionNumber: '0.2', copyFromVersion: '0.1', autoBuild: true },
                     stubClient,
                 ),
                 // A Console session's UI token is what makes the call look up the Console link.

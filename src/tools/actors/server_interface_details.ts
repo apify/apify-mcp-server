@@ -65,7 +65,7 @@ function formatOperationCount(operations: ServerOperation[]): string {
 }
 
 function formatDetailsCall(actorFullName: string, serverInterface: true | string): string {
-    return `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorFullName, output: { serverInterface } })}`;
+    return `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actorId: actorFullName, output: { serverInterface } })}`;
 }
 
 /**
@@ -161,7 +161,7 @@ export function formatTenancyBilling({
 }
 
 function formatSendExample(actorFullName: string, lead: string, { method, path }: ServerOperation): string {
-    return `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends ${lead}: ${JSON.stringify({ actor: actorFullName, method, path })}\n`;
+    return `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends ${lead}: ${JSON.stringify({ actorId: actorFullName, method, path })}\n`;
 }
 
 /** What the tiers that list operations share. */

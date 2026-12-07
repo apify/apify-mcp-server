@@ -3,7 +3,7 @@ import { ErrorCode, ListToolsResultSchema, McpError } from '@modelcontextprotoco
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
@@ -17,7 +17,7 @@ import { runOnActorMcpServer } from './call_actor_mcp_tool.js';
 export const MAX_TOOL_LIST_PAGES = 100;
 
 const fetchActorMcpToolListArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
@@ -51,9 +51,9 @@ function buildToolListResponse(tools: Tool[]): ToolResponse {
 }
 
 export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): Promise<ToolResponse> {
-    const { actor } = fetchActorMcpToolListArgs.parse(toolArgs.args);
+    const { actorId } = fetchActorMcpToolListArgs.parse(toolArgs.args);
     return runOnActorMcpServer(toolArgs, {
-        actor,
+        actor: actorId,
         operation: 'list the MCP tools',
         run: async (client) => {
             const tools: Tool[] = [];
@@ -88,6 +88,7 @@ export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(fetchActorMcpToolListArgs) as ToolInputSchema,
     outputSchema: actorMcpToolListOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(fetchActorMcpToolListArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     actorInterface: 'mcp',
     annotations: {
         title: 'Fetch Actor MCP tool list',

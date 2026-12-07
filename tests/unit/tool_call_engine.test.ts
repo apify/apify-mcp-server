@@ -209,7 +209,7 @@ describe('prepareToolCall()', () => {
                 return telemetryData;
             };
 
-            const serverCall = await prepare(HELPER_TOOLS.ACTOR_SERVER_REQUEST, { actor: 'apify/server-actor-test' });
+            const serverCall = await prepare(HELPER_TOOLS.ACTOR_SERVER_REQUEST, { actorId: 'apify/server-actor-test' });
             expect(serverCall.actor_interface).toBe('server');
             expect(await prepare('recorder-tool', {})).not.toHaveProperty('actor_interface');
         });

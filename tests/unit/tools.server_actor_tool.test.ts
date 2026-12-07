@@ -599,7 +599,7 @@ describe('the operations in a Server Actor tool description', () => {
             '- GET /empty: Return no content.';
 
         expect(tool.buildDescription?.(only(HELPER_TOOLS.ACTOR_GET_DETAILS))).toContain(
-            `${lines}\n${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actor":"acme/server-actor-${actorCount}","output":{"serverInterface":"GET /add"}} returns one operation in full.`,
+            `${lines}\n${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actorId":"acme/server-actor-${actorCount}","output":{"serverInterface":"GET /add"}} returns one operation in full.`,
         );
         expect(tool.buildDescription?.(only()).endsWith(lines)).toBe(true);
     });

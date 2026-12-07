@@ -17,7 +17,7 @@ import {
 
 const ACTOR_FULL_NAME = 'apify/server-actor-test';
 const SERVER_URL = 'https://server-actor-test.apify.actor';
-const DETAILS = `${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actor":"${ACTOR_FULL_NAME}","output":`;
+const DETAILS = `${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actorId":"${ACTOR_FULL_NAME}","output":`;
 const SUMMARY = 'Server interface: enabled, single-tenant, 3 documented operations: GET /add, POST /add, GET /empty.';
 const LISTS_THEM = `${DETAILS}{"serverInterface":true}} lists them.`;
 const SIZE_ERROR = `Actor '${ACTOR_FULL_NAME}' server-interface output exceeds the ${MAX_INLINE_BYTES}-byte limit and was not returned. A smaller operation may fit.`;
@@ -267,7 +267,7 @@ describe('the operations in full', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
-                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${WEB_FETCH}","method":"GET","path":"/"}\n`,
+                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actorId":"${WEB_FETCH}","method":"GET","path":"/"}\n`,
         );
     });
 
@@ -359,7 +359,7 @@ describe('the operation index, when the operations in full exceed the byte limit
         expect(text).toBe(
             `# Server interface of ${ACTOR_FULL_NAME}\n` +
                 SINGLE_TENANT_NOTICE +
-                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${ACTOR_FULL_NAME}","method":"GET","path":"/add"}\n` +
+                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actorId":"${ACTOR_FULL_NAME}","method":"GET","path":"/add"}\n` +
                 `The operations in full exceed the ${MAX_INLINE_BYTES}-byte limit. ` +
                 `${DETAILS}{"serverInterface":"GET /add"}} returns one operation in full.\n`,
         );
@@ -494,7 +494,7 @@ describe('one operation', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}: POST /\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
-                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends this request: {"actor":"${WEB_FETCH}","method":"POST","path":"/"}\n`,
+                `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends this request: {"actorId":"${WEB_FETCH}","method":"POST","path":"/"}\n`,
         );
     });
 
@@ -565,7 +565,7 @@ describe('fetching details of a Server Actor', () => {
                 list: async () => ({ total: 0, count: 0, offset: 0, limit: 10, desc: false, items: [] }),
             }),
         });
-        const context = stubToolCallContext({ actor: ACTOR_FULL_NAME, ...(output && { output }) }, client, {
+        const context = stubToolCallContext({ actorId: ACTOR_FULL_NAME, ...(output && { output }) }, client, {
             loadedToolNames,
         });
         context.apifyToken = '';

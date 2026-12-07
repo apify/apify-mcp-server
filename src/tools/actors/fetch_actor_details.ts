@@ -1,7 +1,13 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import {
+    ACTOR_ID_ARGUMENT_ALIASES,
+    APIFY_STORE_URL,
+    HELPER_TOOLS,
+    MAX_INLINE_BYTES,
+    RESOURCE_ID_OR_NAME_MAX_LENGTH,
+} from '../../const.js';
 import type {
     ConsoleLinkContext,
     DatasetItemsSchema,
@@ -105,11 +111,11 @@ export function resolveOutputOptions(output?: z.infer<typeof actorDetailsOutputO
 
 /**
  * Zod schema for fetch-actor-details arguments — used by the mode-independent
- * base tool. The `-widget` sibling has its own `actor`-only schema in
+ * base tool. The `-widget` sibling has its own `actorId`-only schema in
  * `src/tools/widgets/fetch_actor_details_widget.ts`.
  */
 export const fetchActorDetailsToolArgsSchema = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
@@ -288,7 +294,7 @@ export function buildActorDetailsTextResponse(options: {
 export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): Promise<ToolResponse> {
     const { args, apifyToken, apifyClient, actorStore, loadedToolNames, loadedActorIds } = toolArgs;
     const parsed = fetchActorDetailsToolArgsSchema.parse(args);
-    const actorName = fixActorNameInput(parsed.actor);
+    const actorName = fixActorNameInput(parsed.actorId);
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
@@ -323,7 +329,7 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
         nextStep,
     });
 
-    // Resolved Actor ID, not the raw `actor` input — that may itself be an ID.
+    // Resolved Actor ID, not the raw `actorId` input — that may itself be an ID.
     const runnableGuidance = nextStep
         ? ''
         : buildActorNotRunnableGuidance(details.actorInfo.id, loadedToolNames, loadedActorIds);
@@ -341,6 +347,7 @@ export const fetchActorDetails: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(fetchActorDetailsToolArgsSchema) as ToolInputSchema,
     outputSchema: actorDetailsOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsToolArgsSchema)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Fetch Actor details',
         readOnlyHint: true,

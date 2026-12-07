@@ -144,7 +144,7 @@ describe('buildFetchActorDetailsResult()', () => {
     const callWithToken = async (apifyToken: string) => {
         const result = await buildFetchActorDetailsResult({
             ...stubToolCallContext(
-                { actor: 'apify/example-mcp-server', output: { inputSchema: true } },
+                { actorId: 'apify/example-mcp-server', output: { inputSchema: true } },
                 mockApifyClient(),
                 { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL] },
             ),
@@ -176,7 +176,7 @@ describe('buildFetchActorDetailsResult()', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue(null as unknown as ActorDetailsResult);
 
         // output narrowed as in callWithToken above: pricing: false skips the users/me lookup.
-        const notFoundArgs = { actor: 'jane.doe/typo', output: { inputSchema: true } };
+        const notFoundArgs = { actorId: 'jane.doe/typo', output: { inputSchema: true } };
         const served = await buildFetchActorDetailsResult(
             stubToolCallContext(notFoundArgs, mockApifyClient(), { loadedToolNames: [HELPER_TOOLS.STORE_SEARCH] }),
         );
@@ -204,9 +204,13 @@ describe('buildFetchActorDetailsResult()', () => {
 
     it('returns the Actor card through a single JSON text block', async () => {
         const result = await buildFetchActorDetailsResult(
-            stubToolCallContext({ actor: 'apify/example-mcp-server', output: { metadata: true } }, mockApifyClient(), {
-                loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
-            }),
+            stubToolCallContext(
+                { actorId: 'apify/example-mcp-server', output: { metadata: true } },
+                mockApifyClient(),
+                {
+                    loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
+                },
+            ),
         );
         const content = (result.content ?? []).map(textOf);
 
@@ -217,7 +221,7 @@ describe('buildFetchActorDetailsResult()', () => {
     it('appends not-runnable guidance when neither call-actor nor a dedicated tool is loaded', async () => {
         const result = await buildFetchActorDetailsResult(
             stubToolCallContext(
-                { actor: 'apify/example-mcp-server', output: { inputSchema: true } },
+                { actorId: 'apify/example-mcp-server', output: { inputSchema: true } },
                 mockApifyClient(),
                 { loadedToolNames: [] },
             ),
@@ -230,7 +234,7 @@ describe('buildFetchActorDetailsResult()', () => {
     it('omits not-runnable guidance when call-actor is loaded', async () => {
         const result = await buildFetchActorDetailsResult(
             stubToolCallContext(
-                { actor: 'apify/example-mcp-server', output: { inputSchema: true } },
+                { actorId: 'apify/example-mcp-server', output: { inputSchema: true } },
                 mockApifyClient(),
                 { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL] },
             ),
@@ -243,7 +247,7 @@ describe('buildFetchActorDetailsResult()', () => {
     it('omits not-runnable guidance when the Actor has its own dedicated tool loaded', async () => {
         const result = await buildFetchActorDetailsResult(
             stubToolCallContext(
-                { actor: 'apify/example-mcp-server', output: { inputSchema: true } },
+                { actorId: 'apify/example-mcp-server', output: { inputSchema: true } },
                 mockApifyClient(),
                 { loadedToolNames: [], loadedActorIds: [MOCK_DETAILS.actorInfo.id] },
             ),

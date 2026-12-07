@@ -280,8 +280,8 @@ export type HelperTool = ToolBase & {
      */
     argumentAliases?: Readonly<Record<string, string>>;
     /**
-     * The interface of the Actor in `args.actor` that the tool calls through, for telemetry; `extractActorInterface`
-     * reads an `actor:toolName` argument as `mcp`.
+     * The interface of the Actor in `args.actorId` that the tool calls through, for telemetry; `extractActorInterface`
+     * reads an `actorId` of the form `actor:toolName` as `mcp`.
      */
     actorInterface?: ActorInterfaceName;
 };

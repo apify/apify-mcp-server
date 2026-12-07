@@ -90,7 +90,7 @@ describe('build-actor', () => {
     });
 
     it('builds the only version when versionNumber is omitted and returns the allowlisted build fields', async () => {
-        const { content, structuredContent } = await callTool({ actor: 'john/my-actor' });
+        const { content, structuredContent } = await callTool({ actorId: 'john/my-actor' });
 
         expect(actorMock).toHaveBeenCalledWith('john/my-actor');
         // The build call uses the resolved Actor ID, not the user-supplied selector.
@@ -117,14 +117,14 @@ describe('build-actor', () => {
     it('builds the requested version when it exists', async () => {
         getMock.mockResolvedValue(mockActor(['0.1', '0.2']));
 
-        const { content } = await callTool({ actor: 'actor-1', versionNumber: '0.2' });
+        const { content } = await callTool({ actorId: 'actor-1', versionNumber: '0.2' });
 
         expect(buildMock).toHaveBeenCalledWith('0.2', expect.anything());
         expect(content[1].text).toContain('(version 0.2)');
     });
 
     it('forwards tag, useCache and waitSecs to the build call', async () => {
-        await callTool({ actor: 'actor-1', tag: 'beta', useCache: false, waitSecs: 10 });
+        await callTool({ actorId: 'actor-1', tag: 'beta', useCache: false, waitSecs: 10 });
 
         expect(buildMock).toHaveBeenCalledWith('0.1', { tag: 'beta', useCache: false });
         expect(buildGetMock).toHaveBeenCalledWith({ waitForFinish: 10 });
@@ -134,7 +134,7 @@ describe('build-actor', () => {
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
 
         const result = (await (buildActor as HelperTool).call({
-            ...stubToolCallContext({ actor: 'actor-1' }, stubClient),
+            ...stubToolCallContext({ actorId: 'actor-1' }, stubClient),
             apifyToken: 'apify_ui_test',
         })) as TextToolResult;
         const { content, structuredContent } = result;
@@ -149,7 +149,7 @@ describe('build-actor', () => {
     it('emits structuredContent that validates against the outputSchema', async () => {
         buildGetMock.mockResolvedValue(mockBuild({ status: 'RUNNING', finishedAt: undefined }));
 
-        const result = await callTool({ actor: 'actor-1' });
+        const result = await callTool({ actorId: 'actor-1' });
 
         expect((buildActor as HelperTool).outputSchema).toBe(buildActorToolOutputSchema);
         expectSchemaConformingStructuredContent(result, buildActorToolOutputSchema);
@@ -157,7 +157,7 @@ describe('build-actor', () => {
 
     describe('Actor lookup', () => {
         it('looks up a bare name once, as the name of one of your own Actors', async () => {
-            await callTool({ actor: 'my-actor' });
+            await callTool({ actorId: 'my-actor' });
 
             // The second call starts the build by the resolved Actor ID.
             expect(actorMock.mock.calls).toEqual([['~my-actor'], ['actor-1']]);
@@ -167,7 +167,7 @@ describe('build-actor', () => {
         it('looks up a bare value shaped like an ID as a name when no Actor has that ID', async () => {
             getMock.mockResolvedValueOnce(undefined).mockResolvedValueOnce(mockActor());
 
-            await callTool({ actor: 'myscraperversion2' });
+            await callTool({ actorId: 'myscraperversion2' });
 
             expect(actorMock.mock.calls).toEqual([['myscraperversion2'], ['~myscraperversion2'], ['actor-1']]);
             expect(buildMock).toHaveBeenCalledTimes(1);
@@ -176,7 +176,7 @@ describe('build-actor', () => {
         it.each(['qGXMy0NAkWsIIb9LZ', 'john/my-actor', 'john~my-actor'])(
             'looks up %s once, as given',
             async (actor) => {
-                await callTool({ actor });
+                await callTool({ actorId: actor });
 
                 expect(actorMock.mock.calls).toEqual([[actor], ['actor-1']]);
             },
@@ -190,11 +190,11 @@ describe('build-actor', () => {
         ])('returns a not-found error for %s that matches no Actor', async (_, actor, lookups) => {
             getMock.mockResolvedValue(undefined);
 
-            const { text, structuredContent } = await callToolExpectingUserError({ actor });
+            const { text, structuredContent } = await callToolExpectingUserError({ actorId: actor });
 
             expect(actorMock.mock.calls).toEqual(lookups.map((lookup) => [lookup]));
             expect(text).toBe(
-                `Actor '${actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                `Actor '${actor}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
             );
             expect(structuredContent).toBeUndefined();
             expect(buildMock).not.toHaveBeenCalled();
@@ -209,10 +209,10 @@ describe('build-actor', () => {
         ])('reports %s, reached by extra path segments, as a missing Actor', async (_, actor, document) => {
             getMock.mockResolvedValue(document);
 
-            const { text, structuredContent } = await callToolExpectingUserError({ actor });
+            const { text, structuredContent } = await callToolExpectingUserError({ actorId: actor });
 
             expect(text).toBe(
-                `Actor '${actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                `Actor '${actor}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
             );
             expect(structuredContent).toBeUndefined();
             expect(buildMock).not.toHaveBeenCalled();
@@ -222,7 +222,7 @@ describe('build-actor', () => {
     it('returns an error when the Actor has no versions', async () => {
         getMock.mockResolvedValue(mockActor([]));
 
-        const { text } = await callToolExpectingUserError({ actor: 'actor-1' });
+        const { text } = await callToolExpectingUserError({ actorId: 'actor-1' });
 
         expect(text).toBe("Actor 'actor-1' has no versions to build.");
         expect(buildMock).not.toHaveBeenCalled();
@@ -231,7 +231,7 @@ describe('build-actor', () => {
     it('asks for versionNumber when the Actor has several versions', async () => {
         getMock.mockResolvedValue(mockActor(['0.1', '0.2']));
 
-        const { text } = await callToolExpectingUserError({ actor: 'actor-1' });
+        const { text } = await callToolExpectingUserError({ actorId: 'actor-1' });
 
         expect(text).toBe('Specify versionNumber; this Actor has versions: 0.1, 0.2.');
         expect(buildMock).not.toHaveBeenCalled();
@@ -240,7 +240,7 @@ describe('build-actor', () => {
     it('lists the available versions when the requested one does not exist', async () => {
         getMock.mockResolvedValue(mockActor(['0.1', '0.2']));
 
-        const { text } = await callToolExpectingUserError({ actor: 'actor-1', versionNumber: '1.0' });
+        const { text } = await callToolExpectingUserError({ actorId: 'actor-1', versionNumber: '1.0' });
 
         expect(text).toBe("Actor 'actor-1' has no version 1.0; available versions: 0.1, 0.2.");
         expect(buildMock).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('build-actor', () => {
     it.each(['0.1.5', 'latest'])(
         'soft-fails versionNumber %s because it is not a MAJOR.MINOR version',
         async (versionNumber) => {
-            const { text } = await callToolExpectingUserError({ actor: 'actor-1', versionNumber });
+            const { text } = await callToolExpectingUserError({ actorId: 'actor-1', versionNumber });
 
             expect(text).toBe(`Actor 'actor-1' has no version ${versionNumber}; available versions: 0.1.`);
             expect(buildMock).not.toHaveBeenCalled();
@@ -260,13 +260,13 @@ describe('build-actor', () => {
 
     it('rejects waitSecs above the cap and an empty actor via ajv validation', () => {
         const tool = buildActor as HelperTool;
-        expect(tool.ajvValidate({ actor: 'actor-1', waitSecs: WAIT_SECS_MAX + 1 })).toBe(false);
-        expect(tool.ajvValidate({ actor: '' })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'actor-1' })).toBe(true);
+        expect(tool.ajvValidate({ actorId: 'actor-1', waitSecs: WAIT_SECS_MAX + 1 })).toBe(false);
+        expect(tool.ajvValidate({ actorId: '' })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'actor-1' })).toBe(true);
     });
 
     it('marks useCache and waitSecs optional in the input schema because they have defaults', () => {
-        expect((buildActor as HelperTool).inputSchema.required).toEqual(['actor']);
+        expect((buildActor as HelperTool).inputSchema.required).toEqual(['actorId']);
     });
 
     it('returns the empty aborted response when the request signal is already aborted', async () => {
@@ -275,7 +275,7 @@ describe('build-actor', () => {
         controller.abort();
 
         const result = await (buildActor as HelperTool).call({
-            ...stubToolCallContext({ actor: 'actor-1' }, stubClient),
+            ...stubToolCallContext({ actorId: 'actor-1' }, stubClient),
             apifyToken: 'apify_ui_test',
             signal: controller.signal,
         });
@@ -298,7 +298,7 @@ describe('build-actor', () => {
         });
 
         const result = await (buildActor as HelperTool).call({
-            ...stubToolCallContext({ actor: 'actor-1' }, stubClient),
+            ...stubToolCallContext({ actorId: 'actor-1' }, stubClient),
             signal: controller.signal,
         });
 
@@ -312,7 +312,7 @@ describe('build-actor', () => {
         buildAbortMock.mockRejectedValue(new Error('boom'));
 
         const result = await (buildActor as HelperTool).call({
-            ...stubToolCallContext({ actor: 'actor-1' }, stubClient),
+            ...stubToolCallContext({ actorId: 'actor-1' }, stubClient),
             signal: controller.signal,
         });
 
@@ -323,7 +323,7 @@ describe('build-actor', () => {
         const progressTracker = { updateProgress: vi.fn(), startActorBuildUpdates: vi.fn(), stop: vi.fn() };
 
         await (buildActor as HelperTool).call({
-            ...stubToolCallContext({ actor: 'actor-1' }, stubClient),
+            ...stubToolCallContext({ actorId: 'actor-1' }, stubClient),
             progressTracker: progressTracker as unknown as InternalToolArgs['progressTracker'],
         });
 
@@ -339,7 +339,7 @@ describe('build-actor', () => {
     });
 
     it('returns the started build without waiting when waitSecs is 0', async () => {
-        const { structuredContent } = await callTool({ actor: 'actor-1', waitSecs: 0 });
+        const { structuredContent } = await callTool({ actorId: 'actor-1', waitSecs: 0 });
 
         expect(buildGetMock).not.toHaveBeenCalled();
         expect(structuredContent).toMatchObject({ build: { id: 'build-1', status: 'RUNNING' } });
@@ -357,7 +357,7 @@ describe('build-actor', () => {
         const summary = 'Started build 0.1.12 of Actor actor-1 (version 0.1); status';
 
         it('points a SUCCEEDED build at call-actor with the build number when that tool is loaded', async () => {
-            const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_CALL]);
+            const { content } = await callTool({ actorId: 'actor-1' }, [HELPER_TOOLS.ACTOR_CALL]);
 
             expect(content[1].text).toBe(
                 `${summary} SUCCEEDED.\nRun the Actor with ${HELPER_TOOLS.ACTOR_CALL} and set callOptions.build to 0.1.12.`,
@@ -366,7 +366,7 @@ describe('build-actor', () => {
 
         // The shared helper names the build number, not the tag; call-actor accepts either as callOptions.build.
         it('names the build number, not the tag, for a SUCCEEDED build that was tagged', async () => {
-            const { content } = await callTool({ actor: 'actor-1', tag: 'latest' }, [HELPER_TOOLS.ACTOR_CALL]);
+            const { content } = await callTool({ actorId: 'actor-1', tag: 'latest' }, [HELPER_TOOLS.ACTOR_CALL]);
 
             expect(content[1].text).toBe(
                 `${summary} SUCCEEDED.\nRun the Actor with ${HELPER_TOOLS.ACTOR_CALL} and set callOptions.build to 0.1.12.`,
@@ -375,7 +375,7 @@ describe('build-actor', () => {
         });
 
         it('names no tool for a SUCCEEDED build when call-actor is not loaded', async () => {
-            const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD]);
+            const { content } = await callTool({ actorId: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD]);
 
             expect(content[1].text).toBe(`${summary} SUCCEEDED.\nThe Actor is ready to run with build 0.1.12.`);
             expect(content[1].text).not.toContain(HELPER_TOOLS.ACTOR_CALL);
@@ -386,7 +386,7 @@ describe('build-actor', () => {
             async (status) => {
                 buildGetMock.mockResolvedValue(mockBuild({ status }));
 
-                const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD_LOG]);
+                const { content } = await callTool({ actorId: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD_LOG]);
 
                 expect(content[1].text).toBe(
                     `${summary} ${status}.\nRead the build log with ${HELPER_TOOLS.ACTOR_BUILD_LOG} using buildId build-1; pass lines 0 for the whole log, up to its last ${MAX_INLINE_BYTES} bytes.`,
@@ -400,7 +400,7 @@ describe('build-actor', () => {
                 buildGetMock.mockResolvedValue(mockBuild({ status }));
 
                 // get-actor-build is loaded but is not the log tool; the hint must not fall back to it.
-                const { content } = await callTool({ actor: 'actor-1' }, [
+                const { content } = await callTool({ actorId: 'actor-1' }, [
                     HELPER_TOOLS.ACTOR_BUILD,
                     HELPER_TOOLS.ACTOR_BUILD_GET,
                 ]);
@@ -416,7 +416,7 @@ describe('build-actor', () => {
         it('points a still-running build at get-actor-build when that tool is loaded', async () => {
             buildGetMock.mockResolvedValue(mockBuild({ status: 'RUNNING', finishedAt: undefined }));
 
-            const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD_GET]);
+            const { content } = await callTool({ actorId: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD_GET]);
 
             expect(content[1].text).toBe(
                 `${summary} RUNNING.\nCheck progress with ${HELPER_TOOLS.ACTOR_BUILD_GET} using buildId build-1 (it waits up to ${WAIT_SECS_MAX} seconds per call).`,
@@ -426,7 +426,7 @@ describe('build-actor', () => {
         it('names no tool for a still-running build when get-actor-build is not loaded', async () => {
             buildGetMock.mockResolvedValue(mockBuild({ status: 'RUNNING', finishedAt: undefined }));
 
-            const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD]);
+            const { content } = await callTool({ actorId: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD]);
 
             expect(content[1].text).toBe(
                 `${summary} RUNNING.\nThe build is still running; check its status again in a few seconds.`,

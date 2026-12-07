@@ -47,7 +47,7 @@ export function buildActorFields(
 
 /**
  * Extract actor name for telemetry from the tool entry or call-actor args.
- * For actor tools, read from the tool entry. For call-actor, parse from the `actor` arg.
+ * For actor tools, read from the tool entry. For call-actor, parse from the `actorId` arg.
  * Returns undefined for other internal tools or when the arg is missing/invalid. A value that is not shaped like an
  * Actor ID or name can be a pasted secret, so it is not returned. The check is on shape only: a bare secret made of
  * the same characters passes.
@@ -57,7 +57,7 @@ export function extractActorName(tool: ToolEntry, args?: Record<string, unknown>
 
     // A legacy "username/name:toolName" value is logged by its Actor name. The args are read before validation,
     // so a value longer than the argument limit is skipped.
-    const actorArg = args?.actor;
+    const actorArg = args?.actorId;
     if (typeof actorArg !== 'string' || actorArg.length > RESOURCE_ID_OR_NAME_MAX_LENGTH) return undefined;
     const actorName = fixActorNameInput(actorArg);
     return isValidResourceId(actorName) ? actorName : undefined;
@@ -73,7 +73,7 @@ export function extractActorInterface(tool: ToolEntry, args?: Record<string, unk
     if (tool.type === TOOL_TYPE.ACTOR_MCP) return 'mcp';
     if (tool.type === TOOL_TYPE.ACTOR_SERVER) return 'server';
     if (tool.actorInterface !== 'input') return tool.actorInterface;
-    return typeof args?.actor === 'string' && args.actor.includes(':') ? 'mcp' : 'input';
+    return typeof args?.actorId === 'string' && args.actorId.includes(':') ? 'mcp' : 'input';
 }
 
 type ToolPublicFieldOptions = {

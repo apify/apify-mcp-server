@@ -5,6 +5,7 @@ import log from '@apify/log';
 
 import { ApifyClient } from '../../apify_client.js';
 import {
+    ACTOR_ID_ARGUMENT_ALIASES,
     APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
     APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED,
     APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
@@ -317,7 +318,7 @@ export const callOptionsSchema = z.object({
 
 /** Zod schema for call-actor arguments — shared between default and apps variants. */
 export const callActorArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
         .describe(
@@ -385,7 +386,7 @@ export function buildLegacyMcpSyntaxRejection(
     if (toolName !== HELPER_TOOLS.ACTOR_CALL && toolName !== HELPER_TOOLS.ACTOR_CALL_WIDGET) return null;
     if (typeof actor !== 'string' || getMcpToolNameSuffixIndex(normalizeActorNameInput(actor)) === -1) return null;
     const replacement = loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL)
-        ? ` Use ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} with separate actor and tool arguments.`
+        ? ` Use ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} with separate actorId and tool arguments.`
         : ` MCP tools cannot be called in this configuration. To use them, ${getOwnServerRemedy()}`;
     return respondUserError(`The "actor:tool" syntax is no longer supported by ${toolName}.${replacement}`, {
         detail: 'legacy MCP call syntax',
@@ -487,7 +488,7 @@ export async function resolveAndValidateActor(params: {
  * Performs the pre-execution checks common to both modes: parses args and rejects an Actor that `call-actor`
  * cannot run (a standby Actor with neither an MCP server nor an input schema, or an MCP server with no input schema).
  *
- * Applies the same `actor` string normalization as `getActorsAsTools` **before** routing so clients cannot pass a
+ * Applies the same `actorId` string normalization as `getActorsAsTools` **before** routing so clients cannot pass a
  * clean-enough id for definition fetch but a dirty id to `apifyClient.actor()` (see Mezmo: e.g. trailing `` ` ``
  * on `apify/rag-web-browser`).
  */
@@ -497,9 +498,9 @@ export async function callActorPreExecute(
 ): Promise<{ earlyResponse: ToolResponse } | { parsed: CallActorParsedArgs }> {
     const { args, apifyToken, mcpSessionId, loadedToolNames } = toolArgs;
     const parsedArgs = callActorArgs.parse(args);
-    const legacyRejection = buildLegacyMcpSyntaxRejection(options.route, parsedArgs.actor, loadedToolNames);
+    const legacyRejection = buildLegacyMcpSyntaxRejection(options.route, parsedArgs.actorId, loadedToolNames);
     if (legacyRejection) return { earlyResponse: legacyRejection };
-    const actorName = fixActorNameInput(parsedArgs.actor);
+    const actorName = fixActorNameInput(parsedArgs.actorId);
     if (!actorName) return { earlyResponse: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
 
     const apifyClientForDefinition = new ApifyClient({ token: apifyToken });
@@ -518,7 +519,7 @@ export async function callActorPreExecute(
     if (resolution?.toolMode === ACTOR_TOOL_MODE.MCP) {
         return { earlyResponse: respondMcpServerActor(resolution.actorFullName, loadedToolNames) };
     }
-    return { parsed: { ...parsedArgs, actor: actorName } };
+    return { parsed: { ...parsedArgs, actorId: actorName } };
 }
 
 /**
@@ -532,7 +533,7 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
     }
 
     const { parsed } = preResult;
-    const { actor: actorName, input, callOptions } = parsed;
+    const { actorId: actorName, input, callOptions } = parsed;
     // Task mode waits until terminal (waitSecs=undefined uses SDK default ~999999s); caller's waitSecs is ignored.
     // Non-task mode: pass waitSecs so the SDK blocks up to that many seconds before returning.
     const waitSecs = toolArgs.taskMode ? undefined : parsed.waitSecs;
@@ -619,6 +620,7 @@ export const callActor: ToolEntry = Object.freeze({
     outputSchema: actorRunOutputSchema,
     ajvValidate: callActorAjvValidate,
     actorInterface: 'input',
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorArgs.shape)),
     annotations: {
         title: 'Call Actor',

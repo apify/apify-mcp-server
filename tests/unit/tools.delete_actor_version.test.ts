@@ -58,7 +58,7 @@ function apiError(status: number, message: string, type = 'some-error'): ApifyAp
 }
 
 async function callTool(args: Record<string, unknown>, signal?: AbortSignal): Promise<DeleteResult> {
-    const context = stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.2', ...args }, stubClient);
+    const context = stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.2', ...args }, stubClient);
     const withSignal = signal === undefined ? context : { ...context, signal };
     return (await (deleteActorVersion as HelperTool).call(withSignal)) as DeleteResult;
 }
@@ -73,7 +73,7 @@ async function callToolExpectingUserError(args: Record<string, unknown>) {
 /** The revision get-actor-version returns for version 0.2. */
 async function readRevision(): Promise<string> {
     const result = (await (getActorVersion as HelperTool).call(
-        stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.2' }, stubClient),
+        stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.2' }, stubClient),
     )) as { structuredContent: { revision: string } };
     return result.structuredContent.revision;
 }
@@ -120,10 +120,10 @@ describe('delete-actor-version', () => {
     it('requires the actor and versionNumber, so it never picks a version itself', () => {
         const tool = deleteActorVersion as HelperTool;
 
-        expect(tool.inputSchema.required).toEqual(['actor', 'versionNumber']);
-        expect(tool.ajvValidate({ actor: 'john/my-actor' })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', versionNumber: '' })).toBe(false);
-        expect(tool.ajvValidate({ actor: 'john/my-actor', versionNumber: '0.2' })).toBe(true);
+        expect(tool.inputSchema.required).toEqual(['actorId', 'versionNumber']);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor' })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', versionNumber: '' })).toBe(false);
+        expect(tool.ajvValidate({ actorId: 'john/my-actor', versionNumber: '0.2' })).toBe(true);
     });
 
     it.each([
@@ -232,7 +232,7 @@ describe('delete-actor-version', () => {
 
     it('names build-actor in the note about the build tag only when the session has it', async () => {
         const loadedToolNames = Object.values(HELPER_TOOLS).filter((name) => name !== HELPER_TOOLS.ACTOR_BUILD);
-        const context = stubToolCallContext({ actor: 'john/my-actor', versionNumber: '0.1' }, stubClient, {
+        const context = stubToolCallContext({ actorId: 'john/my-actor', versionNumber: '0.1' }, stubClient, {
             loadedToolNames,
         });
 
@@ -301,7 +301,7 @@ describe('delete-actor-version', () => {
     });
 
     it.each(['0.1', '0.2'])('takes a null expectedRevision as not given for version %s', async (versionNumber) => {
-        const args = { actor: 'john/my-actor', versionNumber, expectedRevision: null };
+        const args = { actorId: 'john/my-actor', versionNumber, expectedRevision: null };
 
         expect((deleteActorVersion as HelperTool).ajvValidate(args)).toBe(true);
         expect(args.expectedRevision).toBe('');
@@ -324,8 +324,8 @@ describe('delete-actor-version', () => {
     it('reports a missing Actor', async () => {
         actorGetMock.mockResolvedValue(undefined);
 
-        expect(await callToolExpectingUserError({ actor: 'my-actor' })).toBe(
-            "Actor 'my-actor' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
+        expect(await callToolExpectingUserError({ actorId: 'my-actor' })).toBe(
+            "Actor 'my-actor' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.",
         );
         expect(actorMock.mock.calls).toEqual([['~my-actor']]);
         expect(versionMock).not.toHaveBeenCalled();

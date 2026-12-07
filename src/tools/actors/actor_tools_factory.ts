@@ -223,7 +223,7 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             },
             redactArgs: redactServerActorRequestArgs,
             call: async (toolArgs) =>
-                executeSendServerActorRequest({ ...toolArgs, args: { ...toolArgs.args, actor: actorFullName } }),
+                executeSendServerActorRequest({ ...toolArgs, args: { ...toolArgs.args, actorId: actorFullName } }),
         });
     }
     return tools;
@@ -285,7 +285,7 @@ export async function getMCPServersAsTools(
 }
 
 export const EMPTY_ACTOR_NAME_MESSAGE =
-    '"actor" must not be empty. Give the Actor ID or its name in the "username/name" form.';
+    '"actorId" must not be empty. Give the Actor ID or its name in the "username/name" form.';
 
 export type ActorsAsToolsResult = {
     tools: ToolEntry[];

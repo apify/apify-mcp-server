@@ -83,7 +83,7 @@ export async function fetchActor(
     // Extra path segments, such as username/name/runs/last, reach a sub-resource that is not an Actor.
     if (!actor || typeof actor.name !== 'string' || typeof actor.username !== 'string') {
         throw new UserInputError(
-            `Actor '${actorSelector}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+            `Actor '${actorSelector}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
         );
     }
     return { actor, fullName: `${actor.username}/${actor.name}` };
