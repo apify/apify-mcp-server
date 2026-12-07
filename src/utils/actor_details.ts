@@ -3,7 +3,7 @@ import type { ActorClient, ActorDefinition, Build } from 'apify-client';
 import type { ApifyClient } from '../apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../const.js';
 import { getActorMCPServerPath } from '../mcp/actors.js';
-import { filterSchemaProperties, shortenProperties } from '../tools/actor_input_schema.js';
+import { buildActorInputSchema, omitHiddenProperties } from '../tools/actor_input_schema.js';
 import { getDeclaredDatasetItemsSchema, resolveServerInterfaceDefinition } from '../tools/actors/actor_definition.js';
 import type {
     Actor,
@@ -99,6 +99,17 @@ async function getDefaultBuild(actor: ActorClient): Promise<Build | undefined> {
     }
 }
 
+function buildDetailsInputSchema(actorInfo: Actor, actorDefinition: ActorDefinition): ActorInputSchema {
+    // `actorName` may be an Actor ID, which has no username to build the `$id` from.
+    const { $id: _toolSchemaId, ...inputSchema } = omitHiddenProperties(
+        buildActorInputSchema(
+            `${actorInfo.username}/${actorInfo.name}`,
+            actorDefinition.input as ActorInputSchema | undefined,
+        ).inputSchema,
+    );
+    return inputSchema;
+}
+
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
     actorName: string,
@@ -143,12 +154,8 @@ export async function fetchActorDetails(
             pictureUrl?: string;
         };
 
-        const inputSchema = actorDefinition
-            ? ((actorDefinition.input || { type: 'object', properties: {} }) as ActorInputSchema)
-            : undefined;
-        if (inputSchema) {
-            inputSchema.properties = shortenProperties(filterSchemaProperties(inputSchema.properties));
-        }
+        // What `call-actor` is served for this Actor, without the tool's `$id`.
+        const inputSchema = actorDefinition && buildDetailsInputSchema(actorInfo, actorDefinition);
         const defaultRunMemoryMbytes = actorDefinition && getDefaultRunMemoryMbytes(actorInfo, actorDefinition);
         const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions, defaultRunMemoryMbytes);
         const actorCardStructured = formatActorToStructuredCard(

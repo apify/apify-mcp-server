@@ -168,35 +168,6 @@ export function buildApifySpecificProperties(
 }
 
 /**
- * Filters schema properties to include only the necessary fields.
- * This is done to reduce the size of the input schema and to make it more readable.
- *
- * Only copies a whitelisted key when the upstream property actually declares it, so
- * unset fields (e.g. no `default`) aren't turned into phantom `default: undefined` keys.
- *
- * @param properties
- */
-export function filterSchemaProperties(properties: { [key: string]: SchemaProperties }): {
-    [key: string]: SchemaProperties;
-} {
-    const filteredProperties: { [key: string]: SchemaProperties } = {};
-    for (const [key, property] of Object.entries(properties)) {
-        filteredProperties[key] = {
-            title: property.title,
-            description: property.description,
-            type: property.type,
-            ...(property.enum !== undefined && { enum: property.enum }),
-            ...(property.default !== undefined && { default: property.default }),
-            ...(property.prefill !== undefined && { prefill: property.prefill }),
-            ...(property.properties !== undefined && { properties: property.properties }),
-            ...(property.items !== undefined && { items: property.items }),
-            ...(property.required !== undefined && { required: property.required }),
-        };
-    }
-    return filteredProperties;
-}
-
-/**
  * For array properties missing items.type, infers and sets the type using inferArrayItemType.
  * @param properties
  */
@@ -244,46 +215,31 @@ export function markInputPropertiesAsRequired(input: ActorInputSchema): Record<s
 }
 
 /**
- * Builds the final Actor input schema for MCP tool usage.
+ * Builds the Actor input schema an Actor tool validates its input against; `omitHiddenProperties()` derives what an
+ * agent is shown from it.
  */
-export function buildActorInputSchema(actorFullName: string, input: ActorInputSchema | undefined) {
-    if (!input) {
-        return {
-            inputSchema: {
-                $id: getToolSchemaID(actorFullName),
-                type: 'object',
-                properties: {},
-                required: [],
-            },
-        };
+export function buildActorInputSchema(
+    actorFullName: string,
+    input: ActorInputSchema | undefined,
+): { inputSchema: ActorInputSchema } {
+    // `fixZodSchemaRequired()` drops `$schema` and makes a required property with a default optional, since the
+    // platform fills it in. `schemaVersion` broke Gemini CLI, and AJV cannot resolve a `$ref`.
+    const {
+        schemaVersion: _schemaVersion,
+        $ref: _ref,
+        ...schema
+    } = fixZodSchemaRequired(input ?? { type: 'object', properties: {}, required: [] }) as ActorInputSchema & {
+        $ref?: string;
+    };
+    // A `__proto__` field can be neither validated (Ajv skips it) nor sent (Zod strips it from arguments), and a
+    // client that merges schemas naively would take it as a prototype.
+    if (schema.properties) {
+        schema.properties = Object.fromEntries(
+            Object.entries(transformActorInputSchemaProperties(schema)).filter(([name]) => name !== '__proto__'),
+        );
     }
-
-    // A required property with a default is optional: the platform fills it in (see apify/apify-mcp-server#1513).
-    const working = fixZodSchemaRequired(structuredClone(input)) as ActorInputSchema;
-
-    if (working && typeof working === 'object' && 'properties' in working && working.properties) {
-        working.properties = transformActorInputSchemaProperties(working);
-    }
-
-    // Remove the schemaVersion field if present
-    // since it was causing issues with Gemini CLI
-    // https://github.com/apify/apify-mcp-server/issues/295
-    if (working.schemaVersion) {
-        delete working.schemaVersion;
-    }
-
-    // Remove $ref and $schema fields if present
-    // since AJV cannot resolve external schema references
-    // $ref and $schema are present in apify/website-content-crawler input schema
-    if ('$ref' in working) {
-        delete (working as { $ref?: string }).$ref;
-    }
-    if ('$schema' in working) {
-        delete (working as { $schema?: string }).$schema;
-    }
-
-    working.$id = getToolSchemaID(actorFullName);
-    return { inputSchema: working };
+    if (Array.isArray(schema.required)) schema.required = schema.required.filter((name) => name !== '__proto__');
+    return { inputSchema: { ...schema, $id: getToolSchemaID(actorFullName) } };
 }
 
 /**
@@ -303,17 +259,19 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
 
 /**
  * Adds prefill/default values to descriptions as examples, for clients that ignore JSON Schema
- * `examples`. Never duplicates `enum` here — a kept enum already carries its values in the
- * schema; only `shortenProperties()`'s dropped-enum note needs to spell them out in text.
+ * `examples`, and to `examples` unless the Actor declares its own. Never duplicates `enum` here — a kept enum already
+ * carries its values in the schema; only `shortenProperties()`'s dropped-enum note needs to spell them out in text.
  */
-export function addExampleValuesToDescriptions(
+export function moveExampleValuesToDescriptions(
     properties: Record<string, SchemaProperties>,
 ): Record<string, SchemaProperties> {
     for (const property of Object.values(properties)) {
         const value = property.prefill ?? property.default;
         if (value && !(Array.isArray(value) && value.length === 0)) {
-            property.examples = Array.isArray(value) ? value : [value];
+            property.examples ??= Array.isArray(value) ? value : [value];
             property.description = `${property.description}\nExample values: ${JSON.stringify(value)}`;
+            delete property.prefill;
+            if (JSON.stringify(property.example) === JSON.stringify(value)) delete property.example;
         }
     }
     return properties;
@@ -332,14 +290,14 @@ function buildEnumDroppedNote(rawValues: string[]): string {
 }
 
 /**
- * Blanks removed, kept whole if it fits ACTOR_ENUM_MAX_LENGTH; otherwise dropped entirely
- * — a partially-cut enum falsely implies exhaustiveness to both the LLM and AJV.
+ * Whether a value list is kept whole; a list over the limit is dropped, never cut, because a cut list falsely implies
+ * exhaustiveness to the LLM and AJV.
  */
-function getEnumIfFits(enumList: string[]): string[] | undefined {
-    const nonEmpty = enumList.filter((value) => value !== '');
-    if (nonEmpty.length === 0) return undefined;
-    const charCount = nonEmpty.reduce((sum, value) => sum + value.length, 0);
-    return charCount <= ACTOR_ENUM_MAX_LENGTH ? nonEmpty : undefined;
+function isWithinEnumLimit(values: unknown): boolean {
+    return (
+        Array.isArray(values) &&
+        values.reduce((sum: number, value) => sum + String(value).length, 0) <= ACTOR_ENUM_MAX_LENGTH
+    );
 }
 
 /** Cut at the last complete sentence in the cap, or the last complete word if there is none. */
@@ -356,19 +314,22 @@ function shortenDescription(description: string): string {
     return `${shortened}\n\n[Description truncated]`;
 }
 
-function applyEnumLimit(holder: { enum?: string[] }, descriptionHost: SchemaProperties, rawEnum: string[]): void {
-    const enumValues = getEnumIfFits(rawEnum);
-    if (enumValues) {
-        holder.enum = enumValues;
-        return;
+/** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */
+function applyEnumLimits(holder: SchemaProperties, descriptionHost: SchemaProperties): void {
+    // An `enum` that is not a list is left for AJV to reject.
+    if (Array.isArray(holder.enum) && !isWithinEnumLimit(holder.enum)) {
+        descriptionHost.description += buildEnumDroppedNote(holder.enum);
+        delete holder.enum;
     }
-    delete holder.enum;
-    if (rawEnum.some((value) => value !== '')) {
-        descriptionHost.description += buildEnumDroppedNote(rawEnum);
+    if (holder.enumSuggestedValues && !isWithinEnumLimit(holder.enumSuggestedValues)) {
+        delete holder.enumSuggestedValues;
+    }
+    if (holder.enumTitles && ((!holder.enum && !holder.enumSuggestedValues) || !isWithinEnumLimit(holder.enumTitles))) {
+        delete holder.enumTitles;
     }
 }
 
-/** Caps description length; drops (not truncates) an oversized enum/items.enum, noting examples instead. */
+/** Caps description length; drops (not truncates) oversized value lists, noting examples instead of a dropped enum. */
 export function shortenProperties(properties: { [key: string]: SchemaProperties }): {
     [key: string]: SchemaProperties;
 } {
@@ -376,14 +337,8 @@ export function shortenProperties(properties: { [key: string]: SchemaProperties 
         if (property.description.length > ACTOR_MAX_DESCRIPTION_LENGTH) {
             property.description = shortenDescription(property.description);
         }
-
-        if (property.enum && property.enum.length > 0) {
-            applyEnumLimit(property, property, property.enum);
-        }
-
-        if (property.items?.enum && property.items.enum.length > 0) {
-            applyEnumLimit(property.items, property, property.items.enum);
-        }
+        applyEnumLimits(property, property);
+        if (property.items) applyEnumLimits(property.items, property);
     }
 
     return properties;
@@ -426,15 +381,69 @@ export function decodeDotPropertyNames(properties: Record<string, unknown>): Rec
     return decodedProperties;
 }
 
+/**
+ * The tool still validates a hidden field against the full schema and passes it on. A required hidden field has lost
+ * its marker in `removeAgentOmittedFields()`, so it stays: the run needs a value for it. Returns `schema` itself when
+ * nothing is hidden, so sessions keep sharing the cached object.
+ */
+export function omitHiddenProperties<T extends { properties?: Record<string, unknown> }>(schema: T): T {
+    const isOmitted = ([, property]: [string, unknown]) =>
+        typeof property === 'object' && property !== null && 'editor' in property && property.editor === 'hidden';
+    if (!schema.properties || !Object.entries(schema.properties).some(isOmitted)) return schema;
+    return {
+        ...schema,
+        properties: Object.fromEntries(Object.entries(schema.properties).filter((entry) => !isOmitted(entry))),
+    };
+}
+
+/**
+ * Fields an agent gets nothing from: Console layout and widgets, deprecated Console-only regexes, and `$ref`/`$id`
+ * in an input property, which cannot be resolved and would turn off local validation of the whole tool
+ * (`findExceededCompileLimit()`).
+ */
+const AGENT_OMITTED_FIELDS = [
+    'editor',
+    'sectionCaption',
+    'sectionDescription',
+    'groupCaption',
+    'groupDescription',
+    'placeholderKey',
+    'placeholderValue',
+    'patternKey',
+    'patternValue',
+    'resourcePermissions',
+    'mcpServers',
+    '$ref',
+    '$id',
+] as const;
+
+/**
+ * Runs after every step that reads `editor`. `editor: 'hidden'` stays only where `omitHiddenProperties()` reads it: on
+ * an optional top-level field.
+ */
+function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false): void {
+    if (typeof property !== 'object' || property === null || Array.isArray(property)) return;
+    for (const field of AGENT_OMITTED_FIELDS) {
+        const isHiddenMarker = field === 'editor' && 'editor' in property && property.editor === 'hidden';
+        if (!(isHiddenMarker && isHiddenMarkerKept)) Reflect.deleteProperty(property, field);
+    }
+    if ('items' in property) removeAgentOmittedFields(property.items);
+    if ('properties' in property && typeof property.properties === 'object' && property.properties !== null) {
+        for (const nested of Object.values(property.properties)) removeAgentOmittedFields(nested);
+    }
+}
+
 export function transformActorInputSchemaProperties(input: Readonly<ActorInputSchema>): ActorInputSchemaProperties {
     // Deep clone input to avoid mutating the original object
     const inputClone: ActorInputSchema = structuredClone(input);
     let transformedProperties = markInputPropertiesAsRequired(inputClone);
     transformedProperties = buildApifySpecificProperties(transformedProperties);
     transformedProperties = inferArrayItemsTypeIfMissing(transformedProperties);
-    transformedProperties = filterSchemaProperties(transformedProperties);
     transformedProperties = shortenProperties(transformedProperties);
-    transformedProperties = addExampleValuesToDescriptions(transformedProperties);
+    transformedProperties = moveExampleValuesToDescriptions(transformedProperties);
+    for (const [name, property] of Object.entries(transformedProperties)) {
+        removeAgentOmittedFields(property, !inputClone.required?.includes(name));
+    }
     transformedProperties = encodeDotPropertyNames(transformedProperties);
     return transformedProperties;
 }

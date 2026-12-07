@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
+import type { ActorLoadError } from '../../src/errors.js';
 import { ACTOR_LOAD_ERROR_KIND } from '../../src/errors.js';
 import { getActorsAsTools, getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import type { ActorInfo, SchemaProperties } from '../../src/types.js';
@@ -156,6 +157,41 @@ describe('getNormalActorsAsTools()', () => {
             expect(tool.ajvValidate({ url: 'https://example.com', waitUntil: 'load', proxy: 'not-an-object' })).toBe(
                 false,
             );
+        });
+
+        it('hides a hidden field from the served schema but validates and keeps a supplied value', async () => {
+            const info = createMockActorInfo('someone/hidden', {
+                inputProperties: { internal: { type: 'string', editor: 'hidden' } },
+            });
+            Object.assign(info.definition.input!, { additionalProperties: false });
+            const [tool] = await getNormalActorsAsTools([info]);
+
+            expect(tool.inputSchema.properties).not.toHaveProperty('internal');
+            const args = { url: 'https://example.com', internal: 'x' };
+            expect(tool.ajvValidate(args)).toBe(true);
+            expect(args).toEqual({ url: 'https://example.com', internal: 'x' });
+            expect(tool.ajvValidate({ internal: {} })).toBe(false);
+        });
+
+        // A malformed Actor schema is the Actor's problem: only its tool is skipped.
+        it('loads the other Actors when one input schema cannot be transformed', async () => {
+            // Every field must have a description.
+            const malformed = { type: 'string', description: undefined } as unknown as SchemaProperties;
+            const loadErrors: ActorLoadError[] = [];
+
+            const tools = await getNormalActorsAsTools(
+                [
+                    createMockActorInfo('someone/good'),
+                    createMockActorInfo('someone/malformed', { inputProperties: { choice: malformed } }),
+                    createMockActorInfo('someone/other'),
+                ],
+                { loadErrors },
+            );
+
+            expect(tools.map((tool) => tool.name)).toEqual(['someone--good', 'someone--other']);
+            expect(loadErrors).toMatchObject([
+                { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/malformed' },
+            ]);
         });
     });
 

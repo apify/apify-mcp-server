@@ -38,6 +38,7 @@ export const ACTOR_LOAD_ERROR_KIND = {
     NOT_FOUND: 'not-found',
     LOAD_FAILED: 'load-failed',
     SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED: 'server-actor-without-mcp-not-supported',
+    INVALID_INPUT_SCHEMA: 'invalid-input-schema',
 } as const;
 export type ActorLoadErrorKind = (typeof ACTOR_LOAD_ERROR_KIND)[keyof typeof ACTOR_LOAD_ERROR_KIND];
 
@@ -86,6 +87,15 @@ export class ActorLoadError extends Error {
             ACTOR_LOAD_ERROR_KIND.SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED,
             actorName,
             `Actor "${actorName}" has no MCP tools or input interface.`,
+        );
+    }
+
+    static invalidInputSchema(actorName: string): ActorLoadError {
+        return new ActorLoadError(
+            ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA,
+            actorName,
+            `Actor "${actorName}" is broken and could not be loaded: its input schema is invalid or too large. ` +
+                'This is a problem with the Actor, not with your request, so retrying will not help. Use a different Actor.',
         );
     }
 }
