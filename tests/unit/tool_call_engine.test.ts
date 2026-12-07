@@ -11,7 +11,7 @@ import {
     WEB_SEARCH,
 } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import type { InvalidToolCall, PreparedCall } from '../../src/mcp/tool_call_engine.js';
+import type { InvalidToolCall, PreparedCall, PreparedCallError } from '../../src/mcp/tool_call_engine.js';
 import {
     buildPreflightFailureOutcome,
     classifyToolCallError,
@@ -125,56 +125,6 @@ describe('prepareToolCall()', () => {
         expect(message).not.toContain(actorNameToToolName(WEB_SEARCH));
     });
 
-    it('rejects a denied direct-Actor input as a tool execution error', async () => {
-        const schema = { type: 'object', properties: {} };
-        const tool: ToolEntry = {
-            type: TOOL_TYPE.ACTOR,
-            name: actorNameToToolName('apify/website-content-crawler'),
-            description: 'crawls websites',
-            inputSchema: schema as ToolInputSchema,
-            ajvValidate: compileSchema(schema),
-            actorId: 'actor-id-1',
-            actorFullName: 'apify/website-content-crawler',
-        };
-        const result = await prepareToolCall({
-            tools: new Map([[tool.name, tool]]),
-            apifyToken: 'fake-token',
-            name: tool.name,
-            // Denied by the Actor's direct-tool policy in actor_tool_contract.ts.
-            args: { pageFunction: 'async () => {}' },
-            meta: undefined,
-            isTaskRequest: false,
-            mcpSessionId: 's1',
-            telemetryData: null,
-            clientContext: undefined,
-        });
-
-        expect((result as InvalidToolCall).isToolExecutionError).toBe(true);
-    });
-
-    it('checks task support before the arguments of a task-augmented call', async () => {
-        // A task-augmented call with invalid arguments gets its error in a new task, and a tool without task support
-        // must not get a task.
-        const { tool } = makeRecorderTool(HELPER_TOOLS.DATASET_GET_ITEMS);
-        const schema = { type: 'object', properties: { datasetId: { type: 'string' } }, required: ['datasetId'] };
-        tool.inputSchema = schema as ToolInputSchema;
-        tool.ajvValidate = compileSchema(schema);
-        const result = await prepareToolCall({
-            tools: new Map([[tool.name, tool]]),
-            apifyToken: 'fake-token',
-            name: tool.name,
-            args: {},
-            meta: undefined,
-            isTaskRequest: true,
-            mcpSessionId: 's1',
-            telemetryData: null,
-            clientContext: undefined,
-        });
-
-        expect(result).toMatchObject({ isTaskUnsupported: true });
-        expect((result as InvalidToolCall).isToolExecutionError).toBeUndefined();
-    });
-
     it('returns a PreparedCall and updates telemetry tool_name for a valid call', async () => {
         await withServer(async (server) => {
             const { tool } = makeRecorderTool('recorder-tool');
@@ -194,7 +144,6 @@ describe('prepareToolCall()', () => {
             expect('message' in result).toBe(false);
             const prepared = result as PreparedCall;
             expect(prepared.tool.name).toBe('recorder-tool');
-            expect(prepared.standbyRejection).toBeNull();
             expect(telemetryData.tool_name).toBe('recorder-tool');
         });
     });
@@ -314,8 +263,8 @@ describe('prepareToolCall()', () => {
                 telemetryData: null,
                 clientContext: undefined,
             });
-            expect('message' in result).toBe(true);
-            return (result as InvalidToolCall).message;
+            const content = (result as PreparedCallError).result.content as { text: string }[];
+            return content[0].text;
         }
 
         it('gives a non-Actor tool with invalid arguments no schema pointer', async () => {
@@ -370,7 +319,8 @@ describe('prepareToolCall()', () => {
                 telemetryData: null,
                 clientContext: undefined,
             });
-            return (result as InvalidToolCall).message;
+            const content = (result as PreparedCallError).result.content as { text: string }[];
+            return content[0].text;
         }
 
         it('lists the allowed values for an invalid enum', async () => {

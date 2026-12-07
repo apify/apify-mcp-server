@@ -66,19 +66,6 @@ function makeActorMcpTool(): ToolEntry {
     } as ToolEntry;
 }
 
-/** An internal tool whose input schema requires `x`. */
-function makeStrictSchemaTool(): ToolEntry {
-    const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
-    return {
-        type: TOOL_TYPE.INTERNAL,
-        name: 'strict-schema-tool',
-        description: 'requires x',
-        inputSchema: schema as ToolInputSchema,
-        ajvValidate: compileSchema(schema),
-        call: async () => respondRaw({ content: [] }),
-    } as ToolEntry;
-}
-
 /**
  * A proxied MCP client that relays `notifications` through the notification handlers the dispatch
  * registered on it, then answers with `result` — the only way a remote Actor-MCP notification
@@ -431,15 +418,19 @@ describe('createStatelessServer() tools/call', () => {
     });
 
     it.each([{}, undefined])('returns an isError result for invalid or omitted arguments (%j)', async (args) => {
-        const tool = makeStrictSchemaTool();
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const name = HELPER_TOOLS.ACTOR_CALL;
 
-        await withStatelessServer(async ({ server, call }) => {
-            await loadSource(server, [tool]);
-
-            const response = await call('tools/call', { name: tool.name, arguments: args });
-
-            expect(response.result?.isError).toBe(true);
-        });
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [], { tools: [name, HELPER_TOOLS.PROBLEM_REPORT] });
+                const { result } = await call('tools/call', { name, arguments: args });
+                expect(result?.isError).toBe(true);
+                const content = result?.content as { text: string }[];
+                expect(content[1]?.text).toBe(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
     });
 
     it('executes a tool with no required fields when arguments are omitted', async () => {
@@ -454,24 +445,6 @@ describe('createStatelessServer() tools/call', () => {
             const explicit = await call('tools/call', { name: tool.name, arguments: {} });
             expect(response.result).toEqual(explicit.result);
         });
-    });
-
-    it('appends the input-error report-problem sentence to arguments failing the input schema', async () => {
-        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
-        const tool = makeStrictSchemaTool();
-
-        // report-problem is served only with telemetry on; no token skips the telemetry user lookup.
-        await withStatelessServer(
-            async ({ server, call }) => {
-                await loadSource(server, [tool], { tools: [HELPER_TOOLS.PROBLEM_REPORT] });
-
-                const response = await call('tools/call', { name: tool.name, arguments: {} });
-
-                const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
-                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
-            },
-            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
-        );
     });
 
     it('answers an unknown tool name with an invalid-params protocol error', async () => {

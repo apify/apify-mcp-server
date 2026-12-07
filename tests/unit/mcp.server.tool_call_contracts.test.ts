@@ -267,10 +267,18 @@ describe('CallToolRequestSchema handler', () => {
         });
     });
 
-    it('rejects a task-augmented call to a tool without taskSupport before dispatch', async () => {
+    function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
+        const recorder = makeRecorderTool('strict-schema-tool', options);
+        const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+        recorder.tool.inputSchema = schema as ToolInputSchema;
+        recorder.tool.ajvValidate = compileSchema(schema);
+        return recorder;
+    }
+
+    it("rejects task augmentation before validating an unsupported tool's arguments", async () => {
         await withServer(async (server) => {
             silenceLogs();
-            const { tool, received } = makeRecorderTool('no-task-support-tool');
+            const { tool, received } = makeStrictSchemaTool();
             server.upsertTools([tool]);
             // failInvalidParams awaits sendLoggingMessage before throwing McpError; the harness has
             // no transport (notification would throw "Not connected"), so stub it to observe the
@@ -282,7 +290,7 @@ describe('CallToolRequestSchema handler', () => {
                     {
                         method: 'tools/call',
                         params: {
-                            name: 'no-task-support-tool',
+                            name: tool.name,
                             arguments: {},
                             _meta: { mcpSessionId: 's1' },
                             task: { ttl: 60_000 },
@@ -296,63 +304,23 @@ describe('CallToolRequestSchema handler', () => {
     });
 
     describe('arguments failing the input schema', () => {
-        function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
-            const recorder = makeRecorderTool('strict-schema-tool', options);
-            const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
-            recorder.tool.inputSchema = schema as ToolInputSchema;
-            recorder.tool.ajvValidate = compileSchema(schema);
-            return recorder;
-        }
-
-        it.each([{}, undefined])('returns an isError result for invalid or omitted arguments (%j)', async (args) => {
-            // The MCP spec classifies input-validation errors as tool execution errors (SEP-1303).
-            await withServer(async (server) => {
-                silenceLogs();
-                const { tool, received } = makeStrictSchemaTool();
-                server.upsertTools([tool]);
-                vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
-                const result = await getRequestHandler(server, 'tools/call')(
-                    {
-                        method: 'tools/call',
-                        params: { name: tool.name, arguments: args, _meta: { mcpSessionId: 's1' } },
-                    },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
-                expect(result.isError).toBe(true);
-                expect(received.called).toBe(false);
-            });
-        });
-
-        it('appends the input-error report-problem sentence when report-problem is served', async () => {
-            await withServer(async (server) => {
-                silenceLogs();
-                const { tool } = makeStrictSchemaTool();
-                // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
-                server.upsertTools([tool, { ...reportProblem }]);
-                const result = await getRequestHandler(server, 'tools/call')(
-                    { method: 'tools/call', params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } } },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
-                const texts = (result.content as { text: string }[]).map((c) => c.text);
-                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
-            });
-        });
-
-        it('returns the same isError result from tasks/result for a failed task for a task-augmented call', async () => {
-            // The 2025-11-25 tasks spec returns a task's tool result through tasks/result, so a task-augmented call
-            // gets the tool execution error a call without a task gets, report-problem sentence included.
+        it('returns the same validation error with and without a task', async () => {
             await withServer(async (server) => {
                 silenceLogs();
                 vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
                 const { tool, received } = makeStrictSchemaTool({ taskSupport: 'optional' });
                 server.upsertTools([tool, { ...reportProblem }]);
                 const handler = getRequestHandler(server, 'tools/call');
-                const params = { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } };
+                const params = { name: tool.name, _meta: { mcpSessionId: 's1' } };
                 const extra = { signal: { aborted: false }, sendNotification: vi.fn() };
 
                 const syncResult = await handler({ method: 'tools/call', params }, extra);
+                expect(syncResult.isError).toBe(true);
+                const [diagnostic, nudge] = syncResult.content as { text: string }[];
+                expect(diagnostic.text).toContain(tool.name);
+                expect(nudge.text).toBe(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
                 const taskResult = (await handler(
-                    { method: 'tools/call', params: { ...params, task: { ttl: 60_000 } } },
+                    { method: 'tools/call', params: { ...params, arguments: {}, task: { ttl: 60_000 } } },
                     extra,
                 )) as { task: { taskId: string; status: string } };
 
@@ -362,7 +330,7 @@ describe('CallToolRequestSchema handler', () => {
                     { method: 'tasks/get', params: { taskId, _meta: params._meta } },
                     extra,
                 );
-                expect(task.statusMessage).toBe((syncResult.content as { text: string }[])[0].text);
+                expect(task.statusMessage).toBe(diagnostic.text);
                 const result = await getRequestHandler(server, 'tasks/result')(
                     { method: 'tasks/result', params: { taskId, _meta: params._meta } },
                     extra,

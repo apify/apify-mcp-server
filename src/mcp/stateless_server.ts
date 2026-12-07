@@ -29,7 +29,6 @@ import { TOOL_STATUS } from '../const.js';
 import type { createPromptService } from '../prompts/prompt_service.js';
 import type { createResourceService } from '../resources/resource_service.js';
 import { getServerInfo } from '../server_card.js';
-import { withReportProblemNudge } from '../tools/dev/report_problem.js';
 import type {
     ActorsMcpServerOptions,
     ActorStore,
@@ -246,22 +245,7 @@ class StatelessMcpServer {
                     log.softFail(prepared.message, {
                         failureCategory: prepared.callDiagnostics.failure_category,
                         actorName: prepared.callDiagnostics.actor_name,
-                        validationKeyword: prepared.callDiagnostics.validation_keyword,
-                        validationPath: prepared.callDiagnostics.validation_path,
-                        validationMissingProperty: prepared.callDiagnostics.validation_missing_property,
-                        validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
-                        ...prepared.logFields,
                     });
-                    if (prepared.isToolExecutionError) {
-                        const result = withReportProblemNudge({
-                            result: { content: [{ type: 'text', text: prepared.message }], isError: true },
-                            tools: snapshot.tools,
-                            failingToolName: resolvedToolName,
-                            failureCategory: callDiagnostics.failure_category,
-                        });
-                        toolResult = result;
-                        return this.projectResult(result, outputSchema);
-                    }
                     throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
                 }
 

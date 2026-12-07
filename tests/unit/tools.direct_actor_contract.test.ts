@@ -138,18 +138,21 @@ describe('direct tool call', () => {
                     { url: 'https://example.com', [field]: 'sensitive-value' },
                     additionalProperties,
                 );
-                if (!('message' in result)) throw new Error('Denied input passed validation');
-                expect(result.message).toContain(`"${field}" is not accepted by this tool`);
-                expect(result.message).not.toContain('sensitive-value');
-                expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+                if (!('result' in result)) throw new Error('Denied input passed validation');
+                expect(result.result.isError).toBe(true);
+                const [{ text }] = result.result.content as { text: string }[];
+                expect(text).toContain(`"${field}" is not accepted by this tool`);
+                expect(text).not.toContain('sensitive-value');
+                expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
             }
         },
     );
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {
         const result = await prepareDirectToolCall({});
-        if (!('message' in result)) throw new Error('Invalid input passed validation');
-        expect(result.message).toContain('in tools/list');
-        expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        if (!('result' in result)) throw new Error('Invalid input passed validation');
+        const [{ text }] = result.result.content as { text: string }[];
+        expect(text).toContain('in tools/list');
+        expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 });
