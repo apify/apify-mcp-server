@@ -692,14 +692,16 @@ describe('default memory and Actor Start charge', () => {
 
         expect(formatActorToStructuredCard(actor, options, 4096)).toMatchObject({
             defaultMemoryMbytes: 4096,
-            startCostAtDefaultMemoryUsd: 0.32,
+            actorStartCostAtDefaultMemoryUsd: 0.32,
         });
     });
 
     it('charges a flat Actor Start price once for a run of up to 1 GB', () => {
         const actor = buildPayPerEventActor({ eventTitle: 'Actor Start', eventPriceUsd: 0.5 });
 
-        expect(formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 256).startCostAtDefaultMemoryUsd).toBe(0.5);
+        expect(formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 256).actorStartCostAtDefaultMemoryUsd).toBe(
+            0.5,
+        );
     });
 
     it('shows the run memory without a start charge when the Actor has no Actor Start event', () => {
@@ -707,7 +709,7 @@ describe('default memory and Actor Start charge', () => {
         const card = formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 1024);
 
         expect(card.defaultMemoryMbytes).toBe(1024);
-        expect(card.startCostAtDefaultMemoryUsd).toBeUndefined();
+        expect(card.actorStartCostAtDefaultMemoryUsd).toBeUndefined();
     });
 
     it('shows no run memory when none was resolved', () => {

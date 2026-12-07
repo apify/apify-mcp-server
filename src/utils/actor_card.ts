@@ -2,8 +2,7 @@ import { APIFY_STORE_URL, MAX_INPUT_FIELDS_IN_ACTOR_CARD, OFFICIAL_APIFY_USERNAM
 import type { Actor, ActorCardOptions, ActorStoreInputSchema, ActorStoreList, StructuredActorCard } from '../types.js';
 import { buildConsoleActorUrl } from './console_link.js';
 import {
-    type ActorStartCharge,
-    getActorStartCharge,
+    getActorStartCostUsd,
     getCurrentPricingInfo,
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -99,7 +98,7 @@ type ExtractedActorData = {
     /** Only when the caller resolved the run memory from the Actor and its build; Store listings have neither. */
     defaultMemory?: {
         memoryMbytes: number;
-        startCharge?: ActorStartCharge;
+        actorStartCostUsd?: number;
     };
     stats?: {
         totalUsers: number;
@@ -145,7 +144,11 @@ function extractActorData(
     if (options.includePricing && defaultRunMemoryMbytes) {
         data.defaultMemory = {
             memoryMbytes: defaultRunMemoryMbytes,
-            startCharge: getActorStartCharge(data.pricingInfo, defaultRunMemoryMbytes, options.userTier ?? 'FREE'),
+            actorStartCostUsd: getActorStartCostUsd(
+                data.pricingInfo,
+                defaultRunMemoryMbytes,
+                options.userTier ?? 'FREE',
+            ),
         };
     }
 
@@ -195,13 +198,11 @@ function extractActorData(
 
 function formatDefaultMemoryLine({
     memoryMbytes,
-    startCharge,
+    actorStartCostUsd,
 }: NonNullable<ExtractedActorData['defaultMemory']>): string {
     const line = `- **Default memory:** ${memoryMbytes} MB.`;
-    if (!startCharge) return line;
-    const { eventCount, eventTitle, totalPriceUsd } = startCharge;
-    const events = `${eventCount} ${eventTitle} event${eventCount === 1 ? '' : 's'}`;
-    return `${line} Each run at this memory is charged ${events}: $${totalPriceUsd}.`;
+    if (actorStartCostUsd === undefined) return line;
+    return `${line} Starting a run at this memory costs $${actorStartCostUsd}.`;
 }
 
 /**
@@ -303,7 +304,7 @@ export function formatActorToStructuredCard(
         pricing,
         ...(data.defaultMemory && {
             defaultMemoryMbytes: data.defaultMemory.memoryMbytes,
-            startCostAtDefaultMemoryUsd: data.defaultMemory.startCharge?.totalPriceUsd,
+            actorStartCostAtDefaultMemoryUsd: data.defaultMemory.actorStartCostUsd,
         }),
         stats: data.stats,
         rating: data.rating,

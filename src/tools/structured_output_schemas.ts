@@ -189,10 +189,10 @@ export const actorInfoSchema = {
             description:
                 'Memory in megabytes the platform gives a run started without one; absent when the Actor computes it from the input. Returned by fetch-actor-details only',
         },
-        startCostAtDefaultMemoryUsd: {
+        actorStartCostAtDefaultMemoryUsd: {
             type: 'number',
             description:
-                "Price in USD of the Actor Start events one run is charged at the default memory, for the user's tier. Returned by fetch-actor-details only",
+                "Cost in USD of starting one run at `defaultMemoryMbytes`, for the user's tier: the Actor start price times the started GB of memory. Returned by fetch-actor-details only",
         },
         stats: statsSchema,
         rating: {
