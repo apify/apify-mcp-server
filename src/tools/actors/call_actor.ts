@@ -151,7 +151,7 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
         ...(hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST) ? [buildCallActorServerActorSection(ctx)] : []),
         dedent`
             IMPORTANT:
-            - Waits up to waitSecs (default 30s) for completion; returns run status and storage IDs, and with waitSecs > 0 also reports dataset field metadata
+            - Waits up to waitSecs (default 30s) for completion; returns run status, storage IDs and any output links, and with waitSecs > 0 also reports dataset field metadata
             - Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with the datasetId to fetch results; non-terminal runs include a nextStep with polling instructions
         `,
         buildCallActorUsageSection(),

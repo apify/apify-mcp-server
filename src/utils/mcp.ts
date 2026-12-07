@@ -130,8 +130,9 @@ function toTexts(texts: string | string[]): string[] {
 }
 
 /**
- * Success response carrying caller-supplied text. `content[0]` is the raw text verbatim — bare JSON
- * stays bare (the raw-JSON mirror channel), so use this (not `respondJson`) for unfenced JSON payloads.
+ * Clients that only read `content` can parse the JSON mirror of `structuredContent` in `content[0]`.
+ * For example, Actor details, docs, and run and build logs pass `JSON.stringify(structuredContent)` here.
+ * Use `respondJson` when the caller expects a Markdown code fence.
  */
 export function respondOk(
     texts: string | string[],

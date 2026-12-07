@@ -21,24 +21,12 @@ import type { RemoteMcpCallOutcome } from './remote_tool_call.js';
 import { withRemoteMcpClient } from './remote_tool_call.js';
 
 /**
- * Runs a validated tool call through the single tool-type dispatch switch and returns the raw
- * result plus derived telemetry. The exhaustive switch turns a future 4th TOOL_TYPE into a compile
- * error (same `satisfies never` idiom as getToolFullName) instead of a silent runtime fall-through.
- * Both the sync `CallToolRequestSchema` handler and `executeToolAndUpdateTask` call this after their
- * own pre-dispatch validation and keep their own try/catch + buildToolCallErrorResult around it.
- * INTERNAL and ACTOR execution errors propagate to the caller's catch; the ACTOR_MCP case keeps its
- * own inner catch and returns a soft-fail result instead of throwing — except on abort, which
- * returns an empty result like ACTOR.
+ * The sync and task callers map thrown errors at their own boundaries. Remote MCP failures already
+ * carry `isError` in the result, so the task caller stores them as completed results.
  *
- * `extractToolTelemetry` (via `applyToolTelemetry`) runs once here, in the INTERNAL and ACTOR
- * cases, and strips `toolTelemetry` in place, so callers must not re-strip. ACTOR_MCP sets
- * telemetry manually instead. The caller constructs `progressTracker`; dispatch consumes it and stops
- * it in the branch `finally`. The abort source is the `signal` param: the request signal for sync; the
- * task caller passes the cancel watcher's signal, so a client disconnect never cancels a task.
- * `shouldForwardNotifications` gates only the ACTOR_MCP raw-notification forwarder (true for sync,
- * false for task, whose originating request is already answered). `taskMode` is a passthrough to
- * `tool.call` / `executeActorTool`, never a dispatch selector. `emitLog` (required) is the
- * side-channel for ACTOR_MCP connect failures; shells without a transport may pass a no-op.
+ * Dispatch removes embedded telemetry before returning, so callers use the returned diagnostics.
+ * Task callers pass the cancellation watcher's signal so a client disconnect cannot cancel a task.
+ * They suppress remote MCP notification forwarding because the original request has already ended.
  */
 export async function dispatchToolCall(params: {
     tool: ToolEntry;
