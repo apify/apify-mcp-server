@@ -14,6 +14,7 @@ import {
     skipOnStatefulEra,
     skipUnlessLegacyHttp,
     skipUnlessStatefulEra,
+    validateStructuredOutputForTool,
     withClient,
 } from '../helpers.js';
 import type { Case } from '../types.js';
@@ -42,14 +43,14 @@ export const toolsCases: Case[] = [
         run: withClient(undefined, async (client) => {
             const response = await client.listTools();
 
-            // Find a tool with outputSchema (e.g., search-actors)
-            const searchActorsTool = response.tools.find((tool) => tool.name === 'search-actors');
-            expect(searchActorsTool).toBeDefined();
+            // Find a tool with outputSchema (e.g., search-apify-docs)
+            const searchApiifyDocsTool = response.tools.find((tool) => tool.name === 'search-apify-docs');
+            expect(searchApiifyDocsTool).toBeDefined();
 
             // Verify that outputSchema is present
-            expect(typeof searchActorsTool?.outputSchema).toBe('object');
-            expect(searchActorsTool?.outputSchema).toHaveProperty('type');
-            expect(searchActorsTool?.outputSchema).toHaveProperty('properties');
+            expect(typeof searchApiifyDocsTool?.outputSchema).toBe('object');
+            expect(searchApiifyDocsTool?.outputSchema).toHaveProperty('type');
+            expect(searchApiifyDocsTool?.outputSchema).toHaveProperty('properties');
         }),
     },
     {
@@ -71,6 +72,97 @@ export const toolsCases: Case[] = [
             expect(callResult.content).toEqual(buildExampleMcpServerAddToolContent(2, 3));
             expect(callResult.isError ?? false).toBe(false);
             expect(callResult).not.toHaveProperty('structuredContent.runId');
+        }),
+    },
+    {
+        name: 'should search Apify documentation',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const toolName = 'search-apify-docs';
+            const query = 'standby actor';
+            const result = await client.callTool({ name: toolName, arguments: { query, limit: 5, offset: 0 } });
+
+            const content = result.content as { text: string }[];
+            expect(content.length).toBeGreaterThan(0);
+            // Should contain at least one apify docs url
+            const standbyDocUrl = 'https://docs.apify.com';
+            expect(content.some((item) => item.text.includes(standbyDocUrl))).toBe(true);
+        }),
+    },
+    {
+        name: 'should fetch Apify documentation page',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const documentUrl = 'https://docs.apify.com/academy/getting-started/creating-actors';
+            const result = await client.callTool({ name: 'fetch-apify-docs', arguments: { url: documentUrl } });
+
+            expect(result.isError).not.toBe(true);
+            const content = result.content as { text: string }[];
+            expect(content.length).toBeGreaterThan(0);
+            expect(content[0].text).toContain(documentUrl);
+        }),
+    },
+    {
+        name: 'should reject fetch-apify-docs with forbidden URL (not from allowed domains)',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const forbiddenUrl = 'https://example.com/some-page';
+            const result = await client.callTool({ name: 'fetch-apify-docs', arguments: { url: forbiddenUrl } });
+
+            const content = result.content as { text: string; isError?: boolean }[];
+            expect(content.length).toBeGreaterThan(0);
+            // Verify it's an error response
+            expect(result.isError).toBe(true);
+            // Verify the error message contains helpful information
+            expect(content[0].text).toContain('Invalid URL');
+            expect(content[0].text).toContain('https://docs.apify.com');
+            expect(content[0].text).toContain('https://crawlee.dev');
+        }),
+    },
+    {
+        name: 'should allow fetch-apify-docs from Crawlee domain (https://crawlee.dev)',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const crawleeDocsUrl = 'https://crawlee.dev/js/docs/quick-start';
+            const result = await client.callTool({ name: 'fetch-apify-docs', arguments: { url: crawleeDocsUrl } });
+
+            // Should not have error status
+            expect(result.isError).not.toBe(true);
+            const content = result.content as { text: string }[];
+            expect(content.length).toBeGreaterThan(0);
+            // content[0] mirrors structuredContent, which names the URL we fetched
+            expect(JSON.parse(content[0].text)).toMatchObject({ url: crawleeDocsUrl });
+        }),
+    },
+    {
+        name: 'should return structured output for search-apify-docs matching outputSchema',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const toolName = 'search-apify-docs';
+            const query = 'standby actor';
+            const result = await client.callTool({ name: toolName, arguments: { query, limit: 5, offset: 0 } });
+
+            const content = result.content as { text: string; isError?: boolean }[];
+            expect(content.length).toBeGreaterThan(0);
+
+            validateStructuredOutputForTool(result, 'search-apify-docs', 'default');
+        }),
+    },
+    {
+        name: 'should return structured output for fetch-apify-docs matching outputSchema',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['docs'] }, async (client) => {
+            const toolName = 'fetch-apify-docs';
+            const result = await client.callTool({
+                name: toolName,
+                arguments: { url: 'https://docs.apify.com/platform/actors/development' },
+            });
+
+            expect(result.isError).not.toBe(true);
+            const content = result.content as { text: string; isError?: boolean }[];
+            expect(content.length).toBeGreaterThan(0);
+
+            validateStructuredOutputForTool(result, 'fetch-apify-docs', 'default');
         }),
     },
     {

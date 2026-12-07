@@ -116,7 +116,7 @@ type ExtractedActorData = {
     };
     categories: string[];
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
 };
 
 /**
@@ -140,7 +140,6 @@ function extractActorData(
         pricingInfo: options.includePricing ? getActorPricingInfo(actor) : null,
         developer: { username: '', isOfficialApify: false, url: '' },
         categories: [],
-        isDeprecated: false,
     };
 
     if (options.includePricing && defaultRunMemoryMbytes) {
@@ -207,7 +206,7 @@ function formatDefaultMemoryLine({
 
 /**
  * Formats Actor details into a markdown Actor card.
- * Used in both default (text-only) and OpenAI (widget) modes as the LLM-facing text content.
+ * Used for Actor search text and the Actor details widget.
  * `defaultRunMemoryMbytes` comes from `getDefaultRunMemoryMbytes`; without it the card shows no run memory.
  */
 export function formatActorToActorCard(
@@ -281,9 +280,13 @@ export function formatActorToStructuredCard(
     const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
-    const pricing = options.simplifyPricingForUserTier
-        ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier)
-        : pricingInfoToStructured(data.pricingInfo, userTier);
+    // Excluded pricing has no pricing info, which the converters would report as a free Actor.
+    let pricing: StructuredActorCard['pricing'];
+    if (options.includePricing) {
+        pricing = options.simplifyPricingForUserTier
+            ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier)
+            : pricingInfoToStructured(data.pricingInfo, userTier);
+    }
     const inputSchema = getInputSchema(actor);
     const inputFieldsTotalCount = inputSchema ? Object.keys(inputSchema.properties).length : 0;
     const isInputFieldsTruncated = inputFieldsTotalCount > MAX_INPUT_FIELDS_IN_ACTOR_CARD;

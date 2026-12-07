@@ -14,6 +14,9 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
   category (`ALL_WIDGET_TOOLS`, `UNCATEGORIZED_TOOLS`).
 - `structured_output_schemas.ts` — shared JSON-schema definitions for structured
   output across tools.
+- `fetch-actor-details`, `fetch-apify-docs`, `get-actor-run-log`, and `get-actor-build-log` put serialized
+  `structuredContent` in the first text block for clients that only read `content`. Additional blocks carry
+  links, guidance, or truncation notices. The Actor details widget uses a short text pointer.
 - `utils.ts` — shared tool helpers (schema property shaping, AJV compile).
 - `actor_tool_naming.ts` — Actor tool names and `resolveActorInterfaces`, the one rule for which interfaces an
   Actor has: `input` (a run tool through its input schema), `mcp` (its MCP server) and `server` (its HTTP API,
@@ -46,8 +49,8 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     `itemsSchema` in its `outputSchema`, which a run result does not repeat),
     `server_interface_schema.ts` (the operations a Server Actor's `webServerSchema` documents, in the
     `get-apify-api-details` shape through the API tools' `dereference`; no prose),
-    `server_interface_details.ts` (the server-interface section of `fetch-actor-details`: the
-    `structuredContent.serverInterface` object, and the text derived from it; the summary is served only with
+    `server_interface_details.ts` (the server-interface section of `fetch-actor-details`: operations and calling
+    guidance. The summary is served only with
     `send-server-actor-request`, and the operations in full give way to `operationIndex` over `MAX_INLINE_BYTES`,
     with a byte budget on reference expansion since a creator schema can expand exponentially; also a selected
     Server Actor's tool description, within `CLIENT_DESCRIPTION_MAX_LENGTH` (4,096 characters, the Claude Code cut):
@@ -145,7 +148,7 @@ direct actor tools, `search-actors`, `fetch-actor-details`) is mode-agnostic.
     The details and call tools log their arguments through `redactApiCallArgs` (`redactArgs`): an
     allowlist of path, method, query, and body, with the body and the `token`, `signature`, and
     `webhooks` query values redacted, and a query written into the path cut to `?[REDACTED]`.
-  - `docs/` — search and fetch Apify docs. Not registered in any category and not served; selectors for them are retired.
+  - `docs/` — search and fetch Apify docs.
   - `dev/` — the `report-problem` tool for reporting a problem with a tool or Actor.
   - `widgets/` — the `*-widget` tool variants (apps mode only).
   - `searchActorsBaseArgsSchema` has an optional `useCase` (Store search context). `withoutUseCaseField` in `utils/tools_loader.ts` removes it from the served schema; `ActorsMcpServer.composeToolsForClient` applies that for clients `isStoreUseCaseServable` does not allow. The call passes it to `searchAgentSafeActors`, which sanitizes it.

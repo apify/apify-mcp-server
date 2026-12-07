@@ -105,10 +105,9 @@ export type HelperToolName = (typeof HELPER_TOOLS)[keyof typeof HELPER_TOOLS];
 /**
  * Tool selectors that no longer name a category or a tool: `add-actor` and `experimental` went with
  * the stateless migration, `preview` was deprecated, `get-actor-log` became `get-actor-run-log` and
- * `source` became `versions`, and the `docs` tools were withdrawn and are not served at all. Old
- * configs still send them, so they are dropped before selection and never read as Actor IDs. The
- * token gate drops them before its emptiness check, so `search-actors,add-actor` needs no token
- * while an all-retired list needs one, like an empty list.
+ * `source` became `versions`. Old configs still send them, so they are dropped before selection and
+ * never read as Actor IDs. The token gate drops them before its emptiness check, so `docs,add-actor`
+ * needs no token while an all-retired list needs one, like an empty list.
  */
 export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'add-actor',
@@ -116,9 +115,6 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'preview',
     'get-actor-log',
     'source',
-    'docs',
-    HELPER_TOOLS.DOCS_SEARCH,
-    HELPER_TOOLS.DOCS_FETCH,
 ]);
 
 /**
