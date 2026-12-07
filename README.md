@@ -200,7 +200,7 @@ A typical task follows four steps:
 
 1. `search-actors` finds candidate Actors in Apify Store for the task.
 2. `fetch-actor-details` returns the Actor's input schema, README, and pricing, plus its output schema on request.
-3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status and storage IDs**; the scraped items stay in the run's dataset.
+3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status, storage IDs and any `output` links**; the scraped items stay in the run's dataset.
 4. `get-dataset-items` reads the results from the run's dataset, with `limit` and `offset` for pagination.
 
 The server adds `get-dataset-items`, `get-key-value-store-record`, `get-actor-run`, and `abort-actor-run` whenever `call-actor` or an Actor tool is loaded, so the agent can always read results and check on long runs that outlast the wait.
@@ -248,13 +248,13 @@ Legend for the **Enabled by default** column:
 | :--- | :--- | :--- | :---: |
 | `search-actors` | actors | Search for Actors in Apify Store. | ✅ |
 | `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. | ✅ |
-| `call-actor` | actors | Run an Actor and return its run status and storage IDs. Use `fetch-actor-details` first to get the input schema. | ✅ |
+| `call-actor` | actors | Run an Actor and return its run status, storage IDs and any `output` links. Use `fetch-actor-details` first to get the input schema. | ✅ |
 | `fetch-actor-mcp-tool-list` | actors | List the tools of an Actor that runs an MCP server, with their schemas, annotations, and metadata. | ✅ |
 | `call-actor-mcp-tool` | actors | Call one tool on an Actor's MCP server and return its result. | ✅ |
 | `send-server-actor-request` | actors | Send one HTTP request to a Server Actor's API, as documented by its API schema, and return the response. | ✅ |
 | `get-actor-run` | runs | Get details about an Actor run. | ⚡ |
 | `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. | ⚡ |
-| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. | ⚡ |
+| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. A missing key in an existing store returns a normal result with `value: null`. | ⚡ |
 | `abort-actor-run` | runs | Abort a running Actor run, optionally gracefully. | ⚡ |
 | `search-apify-docs` | docs | Search the Apify and Crawlee documentation for relevant pages. | ✅ |
 | `fetch-apify-docs` | docs | Fetch the full content of a documentation page by its URL. | ✅ |
