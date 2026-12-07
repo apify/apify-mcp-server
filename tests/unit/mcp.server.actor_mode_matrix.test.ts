@@ -262,5 +262,25 @@ describe('Actor run/standby mode decision table', () => {
                 failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
             });
         });
+
+        it('says the Actor is broken, not missing, when its input schema cannot be compiled', async () => {
+            const broken = 'acme/broken-schema';
+            // Ajv rejects the schema: `examples` must be a list.
+            seedActor(broken, {
+                input: { type: 'object', properties: { query: { type: 'string', examples: 'pizza' } } },
+            });
+
+            const response = await executeCallActor(
+                stubToolCallContext({ actor: broken, input: { query: 'a' } }, new ApifyClient({ token: 'test-token' })),
+            );
+
+            const text = firstText(response);
+            expect(text).toContain(`Actor "${broken}" is broken and could not be loaded`);
+            expect(text).not.toContain('not found');
+            expect(response.toolTelemetry).toMatchObject({
+                toolStatus: TOOL_STATUS.SOFT_FAIL,
+                failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+            });
+        });
     });
 });
