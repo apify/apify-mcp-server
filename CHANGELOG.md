@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.23.5 - **not yet released**
+
+### 🚀 Features
+
+- Show run cost and Store price context in Actor details and search ([#1988](https://github.com/apify/apify-mcp-server/pull/1988)) ([bd94d3c](https://github.com/apify/apify-mcp-server/commit/bd94d3c1f103cccabc9a305c31bcfb37f66ea4e6)) by [@MQ37](https://github.com/MQ37)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.23.4](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.4) (2026-12-07)
 
 ### 🚀 Features
