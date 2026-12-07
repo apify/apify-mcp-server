@@ -1,4 +1,4 @@
-import type { Build } from 'apify-client';
+import type { ActorDefinition, Build } from 'apify-client';
 
 import type { ApifyClient } from '../apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../const.js';
@@ -16,6 +16,7 @@ import type {
 } from '../types.js';
 import { formatActorForWidget, formatActorToActorCard, formatActorToStructuredCard } from './actor_card.js';
 import { searchActorsByKeywords } from './actor_search.js';
+import { getApifyErrorType } from './apify_errors.js';
 import { isValidResourceId } from './apify_resource_id.js';
 import { getHttpStatusCode, logHttpError } from './logging.js';
 import type { PricingTier } from './pricing_info.js';
@@ -32,8 +33,8 @@ const ACTOR_DETAILS_PICTURE_SEARCH_LIMIT = 5;
 export function resolveReadmeContent(details: {
     actorInfo: { username: string; name: string };
     readmeSummary?: string;
-    readme: string;
-}): string {
+    readme?: string;
+}): string | undefined {
     const actorName = `${details.actorInfo.username}/${details.actorInfo.name}`;
     if (actorName === CODE_RUNTIME_ACTOR_NAME) return details.readme;
     if (details.readmeSummary?.trim()) return details.readmeSummary;
@@ -45,10 +46,10 @@ export type ActorDetailsResult = {
     actorInfo: Actor;
     actorCard: string;
     actorCardStructured: StructuredActorCard;
-    inputSchema: ActorInputSchema;
+    inputSchema?: ActorInputSchema;
     /** JSON Schema the Actor declares for items of its default dataset, in full; absent when it declares none. */
     outputSchema?: DatasetItemsSchema;
-    readme: string;
+    readme?: string;
     readmeSummary?: string;
     /** API schema of the build standby serves (`resolveServerInterfaceDefinition`); absent when unresolved. */
     webServerSchema?: unknown;
@@ -60,6 +61,26 @@ type FetchActorDetailsOptions = {
     cardOptions?: ActorCardOptions;
     actorStore?: ActorStore;
 };
+
+/** The memory fields of a build's `actorDefinition`; apify-client's type omits `defaultMemoryMbytes`. */
+type ActorDefinitionMemory = Pick<ActorDefinition, 'minMemoryMbytes' | 'maxMemoryMbytes'> & {
+    /** A number, or an expression the platform evaluates against the run input. */
+    defaultMemoryMbytes?: number | string;
+};
+
+/**
+ * The memory the platform gives a run started without one: the build's `defaultMemoryMbytes` over the Actor's
+ * default run memory, kept within the build's minimum and maximum. Undefined when the build sets an expression,
+ * because the memory then depends on the input.
+ */
+export function getDefaultRunMemoryMbytes(actor: Actor, actorDefinition: ActorDefinitionMemory): number | undefined {
+    const { defaultMemoryMbytes, minMemoryMbytes, maxMemoryMbytes } = actorDefinition;
+    if (typeof defaultMemoryMbytes === 'string') return undefined;
+    const memoryMbytes = defaultMemoryMbytes ?? actor.defaultRunOptions.memoryMbytes;
+    if (minMemoryMbytes && memoryMbytes < minMemoryMbytes) return minMemoryMbytes;
+    if (maxMemoryMbytes && memoryMbytes > maxMemoryMbytes) return maxMemoryMbytes;
+    return memoryMbytes;
+}
 
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
@@ -74,7 +95,20 @@ export async function fetchActorDetails(
         const [actorInfo, buildInfo, storeActors]: [Actor | undefined, Build | undefined, ActorStoreList[]] =
             await Promise.all([
                 actor.get(),
-                actor.defaultBuild().then(async (build) => build.get()),
+                // A default build can be absent even when the Actor exists.
+                actor
+                    .defaultBuild()
+                    .then(async (build) => build.get())
+                    .catch((error: unknown) => {
+                        const statusCode = getHttpStatusCode(error);
+                        if (
+                            statusCode === 404 ||
+                            (statusCode === 403 && getApifyErrorType(error) === 'unknown-build-tag')
+                        ) {
+                            return undefined;
+                        }
+                        throw error;
+                    }),
                 // Only needed when the host cannot proxy picture URLs.
                 actorStore?.getProxiedPictureUrl
                     ? []
@@ -84,7 +118,8 @@ export async function fetchActorDetails(
                           limit: ACTOR_DETAILS_PICTURE_SEARCH_LIMIT,
                       }).catch(() => []),
             ]);
-        if (!actorInfo || !buildInfo || !buildInfo.actorDefinition) return null;
+        if (!actorInfo) return null;
+        const actorDefinition = buildInfo?.actorDefinition;
         const serverDefinition = await resolveServerInterfaceDefinition(actorInfo, buildInfo, apifyClient);
 
         const storeActor = storeActors?.find((item) => item.id === actorInfo.id);
@@ -96,29 +131,31 @@ export async function fetchActorDetails(
             pictureUrl?: string;
         };
 
-        const inputSchema = (buildInfo.actorDefinition.input || {
-            type: 'object',
-            properties: {},
-        }) as ActorInputSchema;
-        inputSchema.properties = filterSchemaProperties(inputSchema.properties);
-        inputSchema.properties = shortenProperties(inputSchema.properties);
-        const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions);
-        const actorCardStructured = formatActorToStructuredCard(actorInfoWithPicture, cardOptions);
+        const inputSchema = actorDefinition
+            ? ((actorDefinition.input || { type: 'object', properties: {} }) as ActorInputSchema)
+            : undefined;
+        if (inputSchema) {
+            inputSchema.properties = shortenProperties(filterSchemaProperties(inputSchema.properties));
+        }
+        const defaultRunMemoryMbytes = actorDefinition && getDefaultRunMemoryMbytes(actorInfo, actorDefinition);
+        const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions, defaultRunMemoryMbytes);
+        const actorCardStructured = formatActorToStructuredCard(
+            actorInfoWithPicture,
+            cardOptions,
+            defaultRunMemoryMbytes,
+        );
         return {
             actorInfo: actorInfoWithPicture,
             actorCard,
             actorCardStructured,
             inputSchema,
-            outputSchema: getDeclaredDatasetItemsSchema(buildInfo.actorDefinition),
-            readme: buildInfo.actorDefinition.readme || 'No README provided.',
+            outputSchema: actorDefinition && getDeclaredDatasetItemsSchema(actorDefinition),
+            readme: actorDefinition && (actorDefinition.readme || 'No README provided.'),
             readmeSummary: actorInfo.readmeSummary,
             webServerSchema: serverDefinition?.webServerSchema,
             webServerMcpPath: (serverDefinition && getActorMCPServerPath(serverDefinition)) ?? undefined,
         };
     } catch (error) {
-        // 404/400 is a genuine "Actor doesn't exist" — same treatment as the not-found check
-        // above. Anything else (401/403/5xx) must propagate: it's a different failure class
-        // (e.g. invalid token) the caller should surface as such, not as "not found".
         const statusCode = getHttpStatusCode(error);
         if (statusCode === 404 || statusCode === 400) {
             logHttpError(error, 'Failed to fetch Actor details', isValidResourceId(actorName) ? { actorName } : {});
@@ -134,7 +171,8 @@ export async function fetchActorDetails(
  */
 export function buildActorDetailsForWidget(details: ActorDetailsResult, userTier: PricingTier) {
     const actorUrl = `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
-    const formattedReadme = details.readme.replace(/^# /, `# [README](${actorUrl}/readme): `);
+    const readme = details.readme ?? details.readmeSummary ?? 'No README available without a default build definition.';
+    const formattedReadme = readme.replace(/^# /, `# [README](${actorUrl}/readme): `);
     return {
         actorUrl,
         actorDetails: {

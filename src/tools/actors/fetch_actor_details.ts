@@ -241,6 +241,10 @@ export function buildActorDetailsTextResponse(options: {
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
     const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
+    const inputSchema = output.inputSchema ? details.inputSchema : undefined;
+    if (!details.inputSchema && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
+        texts.push('The Actor has no default build definition.');
+    }
 
     if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
         texts.push(FREE_ACTOR_TEXT);
@@ -251,7 +255,7 @@ export function buildActorDetailsTextResponse(options: {
     }
 
     // Console uses the Actor page for inputs. The card already links to it when present.
-    if (output.inputSchema && (!linkContext || !needsCard)) {
+    if (inputSchema && (!linkContext || !needsCard)) {
         const { id, username, name } = details.actorInfo;
         const url = buildConsoleActorUrl(linkContext, id) ?? `${APIFY_STORE_URL}/${username}/${name}/input`;
         texts.push(`Input schema: ${url}`);
@@ -260,19 +264,20 @@ export function buildActorDetailsTextResponse(options: {
         texts.push(`Pricing: ${details.actorCardStructured.url}/pricing`);
     }
 
-    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
+    const outputSchema =
+        output.outputSchema && details.inputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
     if (outputSchema?.note) texts.push(outputSchema.note);
 
     if (serverInterface?.text) texts.push(serverInterface.text);
 
-    if (linkContext && (needsCard || output.inputSchema)) {
+    if (linkContext && (needsCard || inputSchema)) {
         texts.push(VERBATIM_LINKS_NUDGE);
     }
 
     const structuredContent: Record<string, unknown> = {
         actorInfo: needsCard ? details.actorCardStructured : undefined,
         readme: resolvedReadme,
-        inputSchema: output.inputSchema ? details.inputSchema : undefined,
+        inputSchema,
         outputSchema: outputSchema && (outputSchema.schema ?? {}),
         serverInterface: serverInterface?.serverInterface,
         ...(nextStep && { nextStep }),

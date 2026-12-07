@@ -5,11 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApifyClient } from '../../src/apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../../src/const.js';
 import type { ActorStore } from '../../src/types.js';
-import { fetchActorDetails, resolveReadmeContent } from '../../src/utils/actor_details.js';
+import { fetchActorDetails, getDefaultRunMemoryMbytes, resolveReadmeContent } from '../../src/utils/actor_details.js';
 import type * as ActorSearchModule from '../../src/utils/actor_search.js';
 import { searchActorsByKeywords } from '../../src/utils/actor_search.js';
 import {
     DEFAULT_INPUT,
+    mockActor,
     mockActorBuildClient,
     mockBuild,
     mockDefaultBuild,
@@ -74,7 +75,7 @@ describe('fetchActorDetails()', () => {
     const RAW_PICTURE_URL = 'https://bucket.s3.amazonaws.com/picture.png';
     const stubActorWithPicture = () =>
         stubApifyClient(
-            async () => ({ id: 'actor-id', pictureUrl: RAW_PICTURE_URL }),
+            async () => mockActor({ pictureUrl: RAW_PICTURE_URL }),
             async () => ({ actorDefinition: { input: { type: 'object', properties: {} } } }),
         );
 
@@ -114,12 +115,36 @@ describe('fetchActorDetails()', () => {
         expect(store.params).not.toHaveProperty('_useCase');
     });
 
+    it('shows the run memory the build sets in the Actor card', async () => {
+        const client = stubApifyClient(
+            async () => mockActor({ defaultRunOptions: { build: 'latest', memoryMbytes: 1024, timeoutSecs: 300 } }),
+            async () => ({ actorDefinition: { input: { type: 'object', properties: {} }, minMemoryMbytes: 4096 } }),
+        );
+
+        const result = await fetchActorDetails(client, 'apify/web-scraper');
+
+        expect(result?.actorCardStructured.defaultMemoryMbytes).toBe(4096);
+    });
+
     it('returns null on a genuine 404 (Actor does not exist)', async () => {
         const client = stubApifyClient(() => Promise.reject(apifyApiError(404, 'Actor was not found')));
 
         const result = await fetchActorDetails(client, 'apify/no-such-actor');
 
         expect(result).toBeNull();
+    });
+
+    it('propagates a permission denial from the default build read', async () => {
+        const client = mockApifyClient({
+            actor: () => ({
+                get: async () => mockActor(),
+                defaultBuild: async () => {
+                    throw apifyApiError(403, 'insufficient-permissions');
+                },
+            }),
+        });
+
+        await expect(fetchActorDetails(client, 'acme/mcp-server')).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it('propagates a 401 (invalid/expired token) instead of reporting not-found', async () => {
@@ -180,5 +205,32 @@ describe('fetchActorDetails() reads the server interface from the standby build'
         buildGet.mockRejectedValue(apifyApiError(403, 'Insufficient permissions'));
 
         await expect(fetchActorDetails(apifyClient, 'acme/mcp-server')).rejects.toMatchObject({ statusCode: 403 });
+    });
+});
+
+describe('getDefaultRunMemoryMbytes() follows the platform order', () => {
+    const actorWithDefaultMemory = (memoryMbytes: number) =>
+        mockActor({ defaultRunOptions: { build: 'latest', memoryMbytes, timeoutSecs: 300 } });
+
+    it("uses the Actor's default run memory when the build sets no memory", () => {
+        expect(getDefaultRunMemoryMbytes(actorWithDefaultMemory(2048), {})).toBe(2048);
+    });
+
+    it("prefers the build's default memory over the Actor's", () => {
+        expect(getDefaultRunMemoryMbytes(actorWithDefaultMemory(4096), { defaultMemoryMbytes: 1024 })).toBe(1024);
+    });
+
+    it("raises the memory to the build's minimum", () => {
+        expect(getDefaultRunMemoryMbytes(actorWithDefaultMemory(1024), { minMemoryMbytes: 4096 })).toBe(4096);
+    });
+
+    it("lowers the memory to the build's maximum", () => {
+        expect(getDefaultRunMemoryMbytes(actorWithDefaultMemory(8192), { maxMemoryMbytes: 4096 })).toBe(4096);
+    });
+
+    it('returns nothing when the build computes the memory from the input', () => {
+        const actorDefinition = { defaultMemoryMbytes: "get(input, 'startUrls.length', 1) * 1024" };
+
+        expect(getDefaultRunMemoryMbytes(actorWithDefaultMemory(1024), actorDefinition)).toBeUndefined();
     });
 });

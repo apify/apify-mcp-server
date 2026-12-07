@@ -119,9 +119,7 @@ export function createResourceService(options: ResourceServiceOptions): Resource
             }
         }
 
-        // A URI that is neither an http(s) URL nor a served widget is not a
-        // readable resource — throw so the SDK returns a JSON-RPC error instead of success-shaped
-        // "not found" content (see SEP-2164 and src/resources/AGENTS.md).
+        // The adapter converts this to the JSON-RPC error required for a missing resource (SEP-2164).
         throw new InvalidParamsError(`Failed to read ${uri}: not a readable resource.`, { uri });
     };
 
@@ -159,7 +157,7 @@ export function createResourceService(options: ResourceServiceOptions): Resource
                 {
                     uriTemplate: `${api}/v2/actor-runs/{runId}`,
                     name: 'actor-run',
-                    description: 'Metadata of an Actor run: status, storage IDs, usage.',
+                    description: 'Metadata of an Actor run: status, storage IDs, output links, usage.',
                     mimeType: 'application/json',
                 },
                 {

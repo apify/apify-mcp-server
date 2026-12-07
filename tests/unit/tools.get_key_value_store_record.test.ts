@@ -143,8 +143,7 @@ describe('get-key-value-store-record', () => {
     });
 
     it('returns an empty value in schema-conforming structuredContent for an empty record', async () => {
-        // apify-client maps an empty record body to `undefined` (e.g. an Actor that writes an empty OUTPUT);
-        // the value must still be present so the output schema's required `value` is satisfied.
+        // apify-client represents an empty record body as undefined.
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'OUTPUT' },
@@ -152,8 +151,7 @@ describe('get-key-value-store-record', () => {
             ),
         );
         expectSchemaConformingStructuredContent(result, keyValueStoreRecordOutputSchema);
-        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
-        expect(structuredContent).toMatchObject({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y', key: 'OUTPUT', value: '' });
+        expect(result.structuredContent).toHaveProperty('value', '');
     });
 
     it('returns an image content block for a binary image record', async () => {
@@ -388,17 +386,23 @@ describe('get-key-value-store-record', () => {
         expect(structuredContent).toMatchObject({ value: MOCK_RECORD.value });
     });
 
-    it('returns isError "record not found" when the record is missing but the store exists', async () => {
+    it('returns a null value in a normal result for a missing key in an existing store', async () => {
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'MISSING' },
                 stubApifyClient({ record: undefined, store: MOCK_STORE }),
             ),
         );
-        const { content } = result as TextToolResult;
 
-        expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain("Record 'MISSING' not found in key-value store 'KvsWkzbQMuFYuam3Y'");
+        expect(result.isError).not.toBe(true);
+        expect(result.toolTelemetry).toBeUndefined();
+        expectSchemaConformingStructuredContent(result, keyValueStoreRecordOutputSchema);
+        expect(result.structuredContent).toEqual({
+            keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
+            key: 'MISSING',
+            value: null,
+            summary: expect.any(String),
+        });
     });
 
     it('returns isError "store not found" when both the record and the store are missing', async () => {
@@ -449,6 +453,7 @@ describe('get-key-value-store-record', () => {
                     keyValueStoreId: 'KvsWkzbQMuFYuam3Y',
                     key: recordKey,
                     contentType,
+                    value: expect.any(String),
                 });
             });
         }
@@ -542,6 +547,19 @@ describe('get-key-value-store-record', () => {
             await client.close();
         });
 
+        it('accepts a result with a null value for a missing key', async () => {
+            const client = await connectClientForRecord({ record: undefined, store: MOCK_STORE });
+            const result = await client.callTool({
+                name: tool.name,
+                arguments: { keyValueStoreId: 'KvsWkzbQMuFYuam3Y', recordKey: 'CHECKPOINT' },
+            });
+
+            expect(result.isError).not.toBe(true);
+            expect(result.structuredContent).toMatchObject({ key: 'CHECKPOINT' });
+            expect(result.structuredContent).toHaveProperty('value', null);
+            await client.close();
+        });
+
         it('accepts an over-limit binary fetch returned as a resource_link', async () => {
             const client = await connectClientForRecord({ overLimit: { contentType: 'image/png' } });
             const result = await client.callTool({
@@ -621,10 +639,9 @@ describe('get-key-value-store-record with a bare store name', () => {
         const result = await (getKeyValueStoreRecord as HelperTool).call(
             stubToolCallContext({ keyValueStoreId: 'eval-ai-store', recordKey: 'MISSING' }, client),
         );
-        const { content } = result as TextToolResult;
 
-        expectSoftFailInvalidInput(result);
-        expect(content[0].text).toContain("Record 'MISSING' not found in key-value store 'eval-ai-store'");
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({ keyValueStoreId: 'eval-ai-store', key: 'MISSING' });
     });
 
     it('links Console to the store ID', async () => {
@@ -640,6 +657,23 @@ describe('get-key-value-store-record with a bare store name', () => {
         const { content } = result as TextToolResult;
 
         expect(content[2].text).toContain('https://console.apify.com/storage/key-value-stores/WkzbQMuFYuamGv3YF');
+    });
+
+    it('links Console to the store ID when the key is missing', async () => {
+        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+
+        const result = await (getKeyValueStoreRecord as HelperTool).call({
+            ...stubToolCallContext(
+                { keyValueStoreId: 'eval-ai-store', recordKey: 'MISSING' },
+                stubApifyClient({ record: undefined, store: STORE_BY_NAME }),
+            ),
+            apifyToken: 'apify_ui_test',
+        });
+        const { content } = result as TextToolResult;
+
+        expect(content.at(-1)?.text).toContain(
+            `https://console.apify.com/storage/key-value-stores/${STORE_BY_NAME.id}`,
+        );
     });
 
     // A public link is opened without a token, so `~name` (the token holder's store) cannot resolve in it.

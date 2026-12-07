@@ -1,4 +1,5 @@
-import type { Actor } from 'apify-client';
+import { ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
@@ -11,11 +12,13 @@ import {
 } from '../../src/tools/actors/fetch_actor_details.js';
 import { actorDetailsOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import { formatActorToStructuredCard } from '../../src/utils/actor_card.js';
+import type * as ActorDetailsModule from '../../src/utils/actor_details.js';
 import type { ActorDetailsResult } from '../../src/utils/actor_details.js';
 import { fetchActorDetails } from '../../src/utils/actor_details.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { FREE_ACTOR_TEXT } from '../../src/utils/pricing_info.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
+import { mockActor } from './helpers/actor_build_client.js';
 import {
     expectSchemaConformingStructuredContent,
     mockApifyClient,
@@ -179,27 +182,41 @@ describe('buildFetchActorDetailsResult()', () => {
         expect(vi.mocked(fetchActorDetails).mock.calls[0][2]?.cardOptions?.linkContext).toBeDefined();
     });
 
-    // Paid and deprecated, so a section filled with a default (FREE, isDeprecated: false) would misstate it.
-    const paidDeprecatedActor = {
-        id: 'actor-id-1',
+    const paidDeprecatedActor = mockActor({
         name: 'example-mcp-server',
         username: 'apify',
-        title: 'Example MCP Server',
-        description: 'An example MCP server actor.',
+        description: 'An example MCP server Actor.',
         isDeprecated: true,
         categories: ['AI'],
-        modifiedAt: new Date('2026-10-26T15:34:39.068Z'),
-        stats: { totalUsers: 100, totalUsers30Days: 40 },
         pricingInfos: [
-            { pricingModel: 'PER_ACTOR_RUN', pricePerUnitUsd: 0.25, startedAt: new Date('2026-01-01T00:00:00Z') },
+            {
+                pricingModel: 'PAY_PER_EVENT',
+                pricingPerEvent: {
+                    actorChargeEvents: {
+                        'apify-actor-start': { eventTitle: 'Actor Start', eventPriceUsd: 0.25 },
+                    },
+                },
+                startedAt: new Date(0),
+                createdAt: new Date(0),
+                apifyMarginPercentage: 0.2,
+            },
         ],
-    } as unknown as Actor;
-    const selectableSections = ['pricing', 'developer', 'categories', 'modifiedAt', 'isDeprecated', 'description'];
+    });
+    const selectableSections = [
+        'pricing',
+        'defaultMemoryMbytes',
+        'actorStartCostAtDefaultMemoryUsd',
+        'developer',
+        'categories',
+        'modifiedAt',
+        'isDeprecated',
+        'description',
+    ];
 
     const callWithOutput = async (output: Record<string, boolean>) => {
         vi.mocked(fetchActorDetails).mockImplementation(async (_client, _actorName, options) => ({
             ...MOCK_DETAILS,
-            actorCardStructured: formatActorToStructuredCard(paidDeprecatedActor, options?.cardOptions),
+            actorCardStructured: formatActorToStructuredCard(paidDeprecatedActor, options?.cardOptions, 4096),
         }));
         const result = await buildFetchActorDetailsResult(
             stubToolCallContext({ actor: 'apify/example-mcp-server', output }, mockApifyClient()),
@@ -222,9 +239,48 @@ describe('buildFetchActorDetailsResult()', () => {
 
         const actorInfo = await callWithOutput({});
 
-        for (const section of selectableSections) {
-            expect(actorInfo).toHaveProperty(section);
-        }
+        expect(actorInfo).toMatchObject({
+            description: paidDeprecatedActor.description,
+            developer: { username: 'apify', isOfficialApify: true },
+            categories: ['AI'],
+            modifiedAt: paidDeprecatedActor.modifiedAt.toISOString(),
+            isDeprecated: true,
+            pricing: { model: 'PAY_PER_EVENT', events: [{ title: 'Actor Start', priceUsd: 0.25 }] },
+            defaultMemoryMbytes: 4096,
+            actorStartCostAtDefaultMemoryUsd: 1,
+        });
+    });
+
+    it.each([
+        { status: 404, type: 'record-not-found' },
+        { status: 403, type: 'unknown-build-tag' },
+    ])('returns stats without build schemas when defaultBuild reports $type', async ({ status, type }) => {
+        const actual = await vi.importActual<typeof ActorDetailsModule>('../../src/utils/actor_details.js');
+        vi.mocked(fetchActorDetails).mockImplementationOnce(actual.fetchActorDetails);
+        const actor = mockActor({ username: 'apify', name: 'example-mcp-server' });
+        const result = await buildFetchActorDetailsResult({
+            ...stubToolCallContext(
+                { actor: 'apify/example-mcp-server', output: { stats: true, inputSchema: true, outputSchema: true } },
+                mockApifyClient({
+                    actor: () => ({
+                        get: async () => actor,
+                        defaultBuild: async () => {
+                            throw new ApifyApiError({ data: { error: { type } }, status } as AxiosResponse, 1);
+                        },
+                    }),
+                }),
+            ),
+            actorStore: { getProxiedPictureUrl: (url) => url },
+        });
+
+        expect(result).not.toHaveProperty('isError', true);
+        expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
+        expect(result.structuredContent).toMatchObject({
+            actorInfo: { id: actor.id, stats: { totalUsers: 0, monthlyUsers: 0 } },
+        });
+        const wireContent = JSON.parse(textOf(result.content![0]));
+        expect(wireContent).not.toHaveProperty('inputSchema');
+        expect(wireContent).not.toHaveProperty('outputSchema');
     });
 
     // The direct buildActorNotFoundResponse() tests below cannot see whether this function
