@@ -186,6 +186,17 @@ function hasTiers<T>(map: Record<string, T> | undefined): map is Record<string, 
     return !!map && Object.keys(map).length > 0;
 }
 
+/** `tier` is set only when the price came from the tiered map, so callers can build the tier note. */
+function resolveEventPrice(
+    event: ActorChargeEvent,
+    userTier: PricingTier,
+): { priceUsd: number; tier?: string } | undefined {
+    if (typeof event.eventPriceUsd === 'number') return { priceUsd: event.eventPriceUsd };
+    if (!hasTiers(event.eventTieredPricingUsd)) return undefined;
+    const { tier, value } = resolveTier(event.eventTieredPricingUsd, userTier);
+    return { priceUsd: value.tieredEventPriceUsd, tier };
+}
+
 function hasMultipleTiers(map: Record<string, unknown> | undefined): boolean {
     return !!map && Object.keys(map).length > 1;
 }
@@ -238,10 +249,7 @@ export function getActorStartCharge(
     const events: Record<string, ActorChargeEvent> | undefined = pricingInfo.pricingPerEvent?.actorChargeEvents;
     const event = events?.[ACTOR_START_EVENT_NAME];
     if (!event) return undefined;
-    const tieredPrices = event.eventTieredPricingUsd as Record<string, TieredEventPrice> | undefined;
-    let priceUsd: number | undefined;
-    if (typeof event.eventPriceUsd === 'number') priceUsd = event.eventPriceUsd;
-    else if (hasTiers(tieredPrices)) priceUsd = resolveTier(tieredPrices, userTier).value.tieredEventPriceUsd;
+    const priceUsd = resolveEventPrice(event, userTier)?.priceUsd;
     if (priceUsd === undefined) return undefined;
     const eventCount = Math.ceil(memoryMbytes / ACTOR_START_EVENT_MEMORY_MBYTES);
     return { eventTitle: event.eventTitle, eventCount, totalPriceUsd: priceUsd * eventCount };
@@ -425,18 +433,9 @@ function formatPayPerEventSimplified(
     const omitDescriptions = shouldOmitEventDescriptions(events.length);
     const resolvedTiers = new Set<string>();
     const eventLines = events.map((event) => {
-        let price: number | undefined;
-
-        if (typeof event.eventPriceUsd === 'number') {
-            price = event.eventPriceUsd;
-        } else if (event.eventTieredPricingUsd) {
-            const tieredMap = event.eventTieredPricingUsd as Record<string, TieredEventPrice>;
-            if (hasTiers(tieredMap)) {
-                const { tier, value } = resolveTier(tieredMap, userTier);
-                resolvedTiers.add(tier);
-                price = value.tieredEventPriceUsd;
-            }
-        }
+        const resolved = resolveEventPrice(event, userTier);
+        if (resolved?.tier) resolvedTiers.add(resolved.tier);
+        const price = resolved?.priceUsd;
 
         const detail = typeof price === 'number' ? `$${price} per event` : 'No price info';
         if (omitDescriptions) return `  - **${event.eventTitle}**: ${detail}`;
@@ -516,22 +515,14 @@ function structurePayPerEventSimplified(
             ...(omitDescriptions ? {} : { description: event.eventDescription || '' }),
         };
 
-        if (typeof event.eventPriceUsd === 'number') {
-            return { ...baseEvent, priceUsd: event.eventPriceUsd };
-        }
+        const resolved = resolveEventPrice(event, userTier);
+        if (!resolved) return baseEvent;
 
-        const tieredMap = event.eventTieredPricingUsd as Record<string, TieredEventPrice> | undefined;
-        if (!hasTiers(tieredMap)) return baseEvent;
-
-        const { tier, value } = resolveTier(tieredMap, userTier);
-        resolvedTiers.add(tier);
+        if (resolved.tier) resolvedTiers.add(resolved.tier);
         // Simplified mode resolves to one tier; `priceUsd` carries the resolved price
         // (the widget reads it — src/web/src/utils/formatting.ts), so the 1-element
         // `tieredPricing` array just duplicates it. Drop it.
-        return {
-            ...baseEvent,
-            priceUsd: value.tieredEventPriceUsd,
-        };
+        return { ...baseEvent, priceUsd: resolved.priceUsd };
     });
 
     const anyMultiTier = rawEvents.some((event) => hasMultipleTiers(event.eventTieredPricingUsd));
