@@ -322,6 +322,63 @@ describe('prepareToolCall()', () => {
         });
     });
 
+    describe('a deprecated argument name still works', () => {
+        // The schema strips undeclared keys, so without the rename `actor` would be dropped and `actorId` reported missing.
+        const ACTOR_ID_SCHEMA = {
+            type: 'object',
+            properties: { actorId: { type: 'string', minLength: 1 } },
+            required: ['actorId'],
+            additionalProperties: false,
+        };
+
+        const renamingTool: ToolEntry = {
+            type: TOOL_TYPE.INTERNAL,
+            name: HELPER_TOOLS.ACTOR_GET_DETAILS,
+            description: 'takes actorId, formerly actor',
+            inputSchema: ACTOR_ID_SCHEMA as ToolInputSchema,
+            ajvValidate: compileSchema(ACTOR_ID_SCHEMA),
+            argumentAliases: { actor: 'actorId' },
+            call: async () => respondRaw({ content: [] }),
+        };
+
+        const prepare = async (args: Record<string, unknown>) =>
+            prepareToolCall({
+                tools: new Map([[renamingTool.name, renamingTool]]),
+                apifyToken: 'fake-token',
+                name: renamingTool.name,
+                args,
+                meta: undefined,
+                isTaskRequest: false,
+                mcpSessionId: 's1',
+                telemetryData: null,
+                clientContext: undefined,
+            });
+
+        it('passes the deprecated name to the tool under the current name', async () => {
+            const result = await prepare({ actor: 'apify/web-fetch' });
+
+            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
+        });
+
+        it('accepts both names when they hold the same value', async () => {
+            const result = await prepare({ actor: 'apify/web-fetch', actorId: 'apify/web-fetch' });
+
+            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
+        });
+
+        it('rejects both names when they hold different values', async () => {
+            const result = (await prepare({
+                actor: 'apify/web-fetch',
+                actorId: 'apify/web-search',
+            })) as InvalidToolCall;
+
+            expect(result.toolStatus).toBe(TOOL_STATUS.SOFT_FAIL);
+            expect(result.callDiagnostics.failure_category).toBe(FAILURE_CATEGORY.INVALID_INPUT);
+            expect(result.message).toContain('"actor"');
+            expect(result.message).toContain('"actorId"');
+        });
+    });
+
     describe('argument failure names what was received and what the parameter takes', () => {
         const SCHEMA = {
             type: 'object',

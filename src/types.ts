@@ -274,6 +274,12 @@ export type HelperTool = ToolBase & {
      */
     redactArgs?: (args: Record<string, unknown>) => Record<string, unknown>;
     /**
+     * Deprecated argument names mapped to their current names, e.g. `{ actor: 'actorId' }`. `prepareToolCall`
+     * renames them before anything else reads the arguments, so old clients keep working while the schema
+     * advertises only the current name.
+     */
+    argumentAliases?: Readonly<Record<string, string>>;
+    /**
      * The interface of the Actor in `args.actor` that the tool calls through, for telemetry; `extractActorInterface`
      * reads an `actor:toolName` argument as `mcp`.
      */
