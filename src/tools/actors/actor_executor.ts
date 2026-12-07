@@ -27,7 +27,7 @@ const waitSecsSchema = z
     .catch(CALL_ACTOR_WAIT_SECS_DEFAULT);
 
 /**
- * The API sends the memory limit as a 402, which the shared handler would return as a bare payment error.
+ * The API sends the memory limit as a 402, so the shared handler would return only the API message, without the memory-limit text.
  * No pointer to call-actor's memory option: call-actor skips the direct tool's input safeguards (actor_tool_contract.ts).
  */
 function respondMemoryLimitExceeded(
