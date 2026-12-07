@@ -1,6 +1,6 @@
 {
   "name": "@apify/actors-mcp-server",
-  "version": "0.23.2",
+  "version": "0.23.5",
   "type": "module",
   "description": "Apify MCP Server",
   "mcpName": "com.apify/apify-mcp-server",
@@ -117,7 +117,6 @@
     "lint:fix": "oxlint . --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "check:agents": "node scripts/check-agents-links.mjs",
     "type-check": "tsc -p tsconfig.json --noEmit",
     "typecheck": "pnpm run type-check",
     "check": "pnpm run type-check && pnpm run lint",

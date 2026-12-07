@@ -66,6 +66,7 @@ describe('getCategoryTools', () => {
         const appsResult = getCategoryTools('apps');
 
         const modeIndependentCategories: ToolCategory[] = [
+            'docs',
             'storage',
             'tasks',
             'schedules',

@@ -25,6 +25,7 @@ import {
 import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
+    buildMemoryLimitText,
     getApifyErrorType,
     isActorInputValidationError,
     isActorRunLimitError,
@@ -151,7 +152,7 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
         ...(hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST) ? [buildCallActorServerActorSection(ctx)] : []),
         dedent`
             IMPORTANT:
-            - Waits up to waitSecs (default 30s) for completion; returns run status and storage IDs, and with waitSecs > 0 also reports dataset field metadata
+            - Waits up to waitSecs (default 30s) for completion; returns run status, storage IDs and any output links, and with waitSecs > 0 also reports dataset field metadata
             - Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with the datasetId to fetch results; non-terminal runs include a nextStep with polling instructions
         `,
         buildCallActorUsageSection(),
@@ -249,12 +250,10 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
     }
 
     if (isMemoryQuotaError(error)) {
-        // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
-        // toward "free capacity" risks aborting unrelated in-flight runs the user cares about.
         return respondServerError(
             [
                 `Failed to call Actor '${actorName}': ${errMsg}`,
-                `This run would exceed the account memory limit. A smaller callOptions.memory may fit the remaining quota. Memory frees up when runs and builds finish.`,
+                buildMemoryLimitText('A smaller callOptions.memory may fit the remaining quota.'),
             ],
             { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
         );

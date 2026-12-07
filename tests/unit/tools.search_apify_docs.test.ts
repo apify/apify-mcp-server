@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { searchApifyDocs } from '../../src/tools/docs/search_apify_docs.js';
 import type { HelperTool } from '../../src/types.js';
-import { searchDocsBySourceCached } from '../../src/utils/apify_docs.js';
+import { searchDocsBySource } from '../../src/utils/apify_docs.js';
 import { mockApifyClient, stubToolCallContext, type TextToolResult } from './helpers/tool_context.js';
 
 vi.mock('../../src/utils/apify_docs.js', () => ({
-    searchDocsBySourceCached: vi.fn(),
+    searchDocsBySource: vi.fn(),
 }));
 
 describe('search-apify-docs query length', () => {
@@ -32,7 +32,7 @@ describe('search-apify-docs result text', () => {
         ['results', [{ url: 'https://docs.apify.com/platform/actors', content: 'Actors are serverless programs.' }]],
         ['no results', []],
     ])('mirrors structuredContent as JSON in the first text block (%s)', async (_, results) => {
-        vi.mocked(searchDocsBySourceCached).mockResolvedValue(results);
+        vi.mocked(searchDocsBySource).mockResolvedValue(results);
 
         const result = (await (searchApifyDocs as HelperTool).call(
             stubToolCallContext({ query: 'actors' }, mockApifyClient()),

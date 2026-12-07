@@ -9,6 +9,7 @@ import {
 import type { Actor, ActorCardOptions, ActorStoreInputSchema, ActorStoreList, StructuredActorCard } from '../types.js';
 import { buildConsoleActorUrl } from './console_link.js';
 import {
+    getActorStartCostUsd,
     getCurrentPricingInfo,
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -101,6 +102,11 @@ type ExtractedActorData = {
     pictureUrl?: string;
     description: string;
     pricingInfo: PricingInfo | null;
+    /** Only when the caller resolved the run memory from the Actor and its build; Store listings have neither. */
+    defaultMemory?: {
+        memoryMbytes: number;
+        actorStartCostUsd?: number;
+    };
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -116,14 +122,18 @@ type ExtractedActorData = {
     };
     categories: string[];
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
 };
 
 /**
  * Extracts all actor data into a normalized intermediate form.
  * Both formatActorToActorCard and formatActorToStructuredCard consume this.
  */
-function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptions): ExtractedActorData {
+function extractActorData(
+    actor: Actor | ActorStoreList,
+    options: ActorCardOptions,
+    defaultRunMemoryMbytes?: number,
+): ExtractedActorData {
     const actorFullName = `${actor.username}/${actor.name}`;
     const actorUrl = buildConsoleActorUrl(options.linkContext, actor.id) ?? `${APIFY_STORE_URL}/${actorFullName}`;
 
@@ -136,8 +146,18 @@ function extractActorData(actor: Actor | ActorStoreList, options: ActorCardOptio
         pricingInfo: options.includePricing ? getActorPricingInfo(actor) : null,
         developer: { username: '', isOfficialApify: false, url: '' },
         categories: [],
-        isDeprecated: false,
     };
+
+    if (options.includePricing && defaultRunMemoryMbytes) {
+        data.defaultMemory = {
+            memoryMbytes: defaultRunMemoryMbytes,
+            actorStartCostUsd: getActorStartCostUsd(
+                data.pricingInfo,
+                defaultRunMemoryMbytes,
+                options.userTier ?? 'FREE',
+            ),
+        };
+    }
 
     if (options.includeStats && 'stats' in actor) {
         const { stats } = actor;
@@ -201,15 +221,26 @@ const stringifyFieldValue = (value: unknown) => {
 const formatFieldValue = (value: unknown) =>
     truncate(stringifyFieldValue(value).replace(/\s+/g, ' ').trim(), MAX_EXTRA_FIELD_VALUE_LENGTH, '…');
 
+function formatDefaultMemoryLine({
+    memoryMbytes,
+    actorStartCostUsd,
+}: NonNullable<ExtractedActorData['defaultMemory']>): string {
+    const line = `- **Default memory:** ${memoryMbytes} MB.`;
+    if (actorStartCostUsd === undefined) return line;
+    return `${line} Starting a run at this memory costs $${actorStartCostUsd}.`;
+}
+
 /**
  * Formats Actor details into a markdown Actor card.
- * Used in both default (text-only) and OpenAI (widget) modes as the LLM-facing text content.
+ * Used for Actor search text and the Actor details widget.
+ * `defaultRunMemoryMbytes` comes from `getDefaultRunMemoryMbytes`; without it the card shows no run memory.
  */
 export function formatActorToActorCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): string {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
     // A known field in a shape the card does not know comes as an extra field; it replaces the card's fallback line.
     const extraFields = getExtraFields(actor) ?? {};
@@ -230,6 +261,7 @@ export function formatActorToActorCard(
         // Console has no /pricing sub-page — link to the Actor detail page instead.
         const pricingUrl = options.linkContext ? data.actorUrl : `${data.actorUrl}/pricing`;
         markdownLines.push(`- **[Pricing](${pricingUrl}):** ${pricingString}`);
+        if (data.defaultMemory) markdownLines.push(formatDefaultMemoryLine(data.defaultMemory));
     }
 
     if (data.stats) {
@@ -276,13 +308,18 @@ export function formatActorToActorCard(
 export function formatActorToStructuredCard(
     actor: Actor | ActorStoreList,
     options: ActorCardOptions = DEFAULT_CARD_OPTIONS,
+    defaultRunMemoryMbytes?: number,
 ): StructuredActorCard {
-    const data = extractActorData(actor, options);
+    const data = extractActorData(actor, options, defaultRunMemoryMbytes);
     const userTier = options.userTier ?? 'FREE';
 
-    const pricing = options.simplifyPricingForUserTier
-        ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier)
-        : pricingInfoToStructured(data.pricingInfo, userTier);
+    // Excluded pricing has no pricing info, which the converters would report as a free Actor.
+    let pricing: StructuredActorCard['pricing'];
+    if (options.includePricing) {
+        pricing = options.simplifyPricingForUserTier
+            ? pricingInfoToSimplifiedStructured(data.pricingInfo, userTier)
+            : pricingInfoToStructured(data.pricingInfo, userTier);
+    }
     const inputSchema = getInputSchema(actor);
     const inputFieldsTotalCount = inputSchema ? Object.keys(inputSchema.properties).length : 0;
     const isInputFieldsTruncated = inputFieldsTotalCount > MAX_INPUT_FIELDS_IN_ACTOR_CARD;
@@ -299,6 +336,10 @@ export function formatActorToStructuredCard(
         description: extraFields && 'description' in extraFields ? '' : data.description,
         categories: data.categories,
         pricing,
+        ...(data.defaultMemory && {
+            defaultMemoryMbytes: data.defaultMemory.memoryMbytes,
+            actorStartCostAtDefaultMemoryUsd: data.defaultMemory.actorStartCostUsd,
+        }),
         stats: data.stats,
         rating: data.rating,
         modifiedAt: data.modifiedAt,

@@ -4,11 +4,6 @@ export const ACTOR_README_MAX_LENGTH = 5_000;
 export const ACTOR_ENUM_MAX_LENGTH = 2000;
 export const ACTOR_MAX_DESCRIPTION_LENGTH = 500;
 
-// Actor run const
-// Actors needing more memory than this are rejected: a free-tier user's quota can't fit both
-// the MCP server and the requested Actor running at once (e.g. an 8 GB Actor leaves no room).
-export const ACTOR_MAX_MEMORY_MBYTES = 4_096;
-
 // apify/code-runtime's README documents an exact API contract (method names/shapes) that the
 // auto-generated summary can omit — always return its full README. Hardcoded by Actor name
 // (not an actor.json flag) so no other Actor can opt itself out of the summary. Actor name
@@ -105,10 +100,9 @@ export type HelperToolName = (typeof HELPER_TOOLS)[keyof typeof HELPER_TOOLS];
 /**
  * Tool selectors that no longer name a category or a tool: `add-actor` and `experimental` went with
  * the stateless migration, `preview` was deprecated, `get-actor-log` became `get-actor-run-log` and
- * `source` became `versions`, and the `docs` tools were withdrawn and are not served at all. Old
- * configs still send them, so they are dropped before selection and never read as Actor IDs. The
- * token gate drops them before its emptiness check, so `search-actors,add-actor` needs no token
- * while an all-retired list needs one, like an empty list.
+ * `source` became `versions`. Old configs still send them, so they are dropped before selection and
+ * never read as Actor IDs. The token gate drops them before its emptiness check, so `docs,add-actor`
+ * needs no token while an all-retired list needs one, like an empty list.
  */
 export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'add-actor',
@@ -116,9 +110,6 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'preview',
     'get-actor-log',
     'source',
-    'docs',
-    HELPER_TOOLS.DOCS_SEARCH,
-    HELPER_TOOLS.DOCS_FETCH,
 ]);
 
 /**

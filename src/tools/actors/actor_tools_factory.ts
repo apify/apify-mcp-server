@@ -4,7 +4,6 @@ import log from '@apify/log';
 
 import type { ApifyClient } from '../../apify_client.js';
 import {
-    ACTOR_MAX_MEMORY_MBYTES,
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     OFFICIAL_ACTORS_WITH_SIDE_EFFECTS,
@@ -51,7 +50,8 @@ import {
 } from './send_server_actor_request.js';
 import { buildServerActorToolDescription, formatTenancyBilling } from './server_interface_details.js';
 
-// MCP reserves `waitSecs` for run wait control, even if the Actor declares the same field.
+// MCP reserves `waitSecs` even if the Actor declares it. This field can name `get-actor-run`
+// because the loader always adds that tool alongside a direct Actor run tool.
 const WAIT_SECS_INPUT_PROPERTY = {
     type: 'integer',
     minimum: 0,
@@ -118,11 +118,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             return description;
         };
 
-        const memoryMbytes = Math.min(
-            definition.defaultRunOptions?.memoryMbytes || ACTOR_MAX_MEMORY_MBYTES,
-            ACTOR_MAX_MEMORY_MBYTES,
-        );
-
         let compiled;
         try {
             compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
@@ -153,7 +148,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorRunOutputSchema,
             ajvValidate: compiled.validate,
-            memoryMbytes,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,
