@@ -29,9 +29,8 @@ import { SERVER_MODE, TOOL_TYPE } from '../types.js';
 import { compileSchema } from './ajv.js';
 
 /**
- * Tools auto-injected alongside any actor-running tool (call-actor / direct
- * actor tools / get-actor-run). Order matches the workflow: fetch run status →
- * fetch items → fetch KV record → abort.
+ * The order follows the run workflow. These tools can reach a session without their categories,
+ * so describe what each returns directly and gate any sibling tool names.
  */
 export const AUTO_INJECTED_TOOLS: readonly ToolEntry[] = [
     getActorRun,
