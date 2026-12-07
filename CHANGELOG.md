@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 <!-- git-cliff-unreleased-start -->
 ## 0.23.4 - **not yet released**
 
+### 🚀 Features
+
+- Return the run output object from run tools ([#1998](https://github.com/apify/apify-mcp-server/pull/1998)) ([60ee112](https://github.com/apify/apify-mcp-server/commit/60ee1120936855ec52dd7695e40aca782a6390c4)) by [@jirispilka](https://github.com/jirispilka), closes [#1997](https://github.com/apify/apify-mcp-server/issues/1997)
+- Let eval items fake chosen Apify API answers ([#1977](https://github.com/apify/apify-mcp-server/pull/1977)) ([af5537a](https://github.com/apify/apify-mcp-server/commit/af5537a0662cb0e2e6bcf3d7e14f9c89f5268634)) by [@Janjiran](https://github.com/Janjiran)
+
 
 <!-- git-cliff-unreleased-end -->
 ## [0.23.3](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.3) (2026-12-03)

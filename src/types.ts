@@ -239,7 +239,10 @@ export type InternalToolArgs = {
     apifyClient: ApifyClient;
     /** External store for Actor metadata; only set in hosted deployments. */
     actorStore?: ActorStore;
-    /** Names of all currently loaded tools. */
+    /**
+     * Gate tool references in results and recovery errors on these names. The cross-tool reference check in
+     * `tools.mode_contract.test.ts` covers descriptions. Test result gates separately and keep recovery guidance.
+     */
     loadedToolNames: readonly string[];
     /** IDs of Actors backing all currently loaded Actor / Actor-MCP tools. */
     loadedActorIds: ReadonlySet<string>;
@@ -677,7 +680,8 @@ export type TransportType = 'stdio' | 'http';
  */
 export type ActorsMcpServerOptions = {
     /**
-     * Task store for long running tasks support.
+     * HTTP hosts supply a store because the shared server constructs the legacy adapter even for stateless requests.
+     * The legacy adapter defaults to an in-memory store for stdio.
      */
     taskStore?: TaskStore;
     /**
