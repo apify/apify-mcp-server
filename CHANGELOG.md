@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.23.4](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.4) (2026-12-07)
+
+### 🚀 Features
+
+- Return the run output object from run tools ([#1998](https://github.com/apify/apify-mcp-server/pull/1998)) ([60ee112](https://github.com/apify/apify-mcp-server/commit/60ee1120936855ec52dd7695e40aca782a6390c4)) by [@jirispilka](https://github.com/jirispilka), closes [#1997](https://github.com/apify/apify-mcp-server/issues/1997)
+- Let eval items fake chosen Apify API answers ([#1977](https://github.com/apify/apify-mcp-server/pull/1977)) ([af5537a](https://github.com/apify/apify-mcp-server/commit/af5537a0662cb0e2e6bcf3d7e14f9c89f5268634)) by [@Janjiran](https://github.com/Janjiran)
+
+### 🐛 Bug Fixes
+
+- Let the platform pick the memory of direct Actor tool runs ([#1996](https://github.com/apify/apify-mcp-server/pull/1996)) ([a8464cc](https://github.com/apify/apify-mcp-server/commit/a8464ccc4622db719e200eeffd0122dbf8a09193)) by [@MQ37](https://github.com/MQ37), closes [#1989](https://github.com/apify/apify-mcp-server/issues/1989)
+- Return a normal result for a missing key-value store record ([#1778](https://github.com/apify/apify-mcp-server/pull/1778)) ([bc6b427](https://github.com/apify/apify-mcp-server/commit/bc6b4273dc05f3c882945a4e58970a63e61b5a94)) by [@jirispilka](https://github.com/jirispilka), closes [#1764](https://github.com/apify/apify-mcp-server/issues/1764)
+
+
 ## [0.23.3](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.3) (2026-12-03)
 
 ### 🐛 Bug Fixes

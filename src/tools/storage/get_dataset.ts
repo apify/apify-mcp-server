@@ -23,6 +23,10 @@ const getDatasetArgs = z.object({
     datasetId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).describe(storageIdArgDescription('dataset')),
 });
 
+/**
+ * Use this format for storage tools so clients can distinguish related calls. Describe the return
+ * value first, then differences from siblings, caveats, `USAGE:`, and `USAGE EXAMPLES:` with `user_input:` bullets.
+ */
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     const rowHints = [
         hasTool(HELPER_TOOLS.DATASET_GET_ITEMS) ? `use ${HELPER_TOOLS.DATASET_GET_ITEMS} for the data` : '',

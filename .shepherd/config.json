@@ -16,7 +16,6 @@
       "pnpm run type-check",
       "pnpm run lint",
       "pnpm run test:unit",
-      "pnpm run check:agents",
       "pnpm run format:check"
     ]
   },

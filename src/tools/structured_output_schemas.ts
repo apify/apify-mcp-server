@@ -235,7 +235,7 @@ export const actorInfoSchema = {
                 'Total number of input fields before truncation; present only when `inputFields` was truncated.',
         },
     },
-    required: ['url', 'id', 'fullName', 'developer', 'description', 'categories', 'isDeprecated'],
+    required: ['url', 'id', 'fullName', 'developer', 'description', 'categories'],
 };
 
 /** Schema for fetch-actor-mcp-tool-list output: the remote tool definitions as `tools/list` returned them. */
@@ -849,6 +849,13 @@ export const actorRunOutputSchema = {
                 },
             },
         },
+        output: {
+            type: 'object' as const,
+            additionalProperties: { type: 'string' },
+            description:
+                "Links to the run's results, keyed by the names the Actor gives its outputs. Links to the default dataset " +
+                'and key-value store open without a token. Absent when the Actor defines no outputs, and in abort responses.',
+        },
         tip: {
             type: 'object' as const,
             description: 'Advisory guidance RAG Web Browser wrote to its key-value store under the reserved "TIP" key',
@@ -1145,12 +1152,12 @@ export const keyValueStoreRecordOutputSchema = {
         key: { type: 'string', description: 'Record key' },
         value: {
             ...anyJsonValueSchema,
-            description: 'The stored value (JSON, text, or binary)',
+            description: 'The stored value (JSON, text, or binary). Null when the key is missing.',
         },
         contentType: { type: 'string', description: 'MIME type of the stored value' },
         summary: summaryProperty,
     },
-    required: ['keyValueStoreId', 'key', 'value', 'summary'],
+    required: ['keyValueStoreId', 'key', 'summary'],
 };
 
 /**
