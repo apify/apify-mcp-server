@@ -80,10 +80,17 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
             const storeInfo = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
                 client.keyValueStore(safeId).get(),
             );
-            const text = storeInfo
-                ? `Record '${recordKey}' not found in key-value store '${keyValueStoreId}'.`
-                : storageNotFoundText('keyValueStore', keyValueStoreId);
-            return respondUserError(text);
+            if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreId));
+            return buildStorageResponse({
+                // Clients that listed tools before this release cached a schema that requires `value`.
+                // Remove the null in the next release; then a missing key has no `value`.
+                structuredContent: { keyValueStoreId, key: recordKey, value: null },
+                summary: `No record named '${recordKey}' in this store.`,
+                apifyConsoleUrl: buildConsoleKeyValueStoreUrl(
+                    await getConsoleLinkContext(apifyToken, client),
+                    storeInfo.result.id,
+                ),
+            });
         }
         const { result: record, safeId } = found;
         if (!record.isOverLimit && record.isUnparsable) {
@@ -182,9 +189,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
                 ],
             });
         }
-        // Text/JSON values serialize cleanly — return them as structuredContent per the storage-tool contract.
-        // apify-client maps an empty record body to `undefined`, which drops the schema-required `value` on
-        // serialization; emit empty text instead (an empty OUTPUT is legitimate).
+        // apify-client maps an empty body to undefined. Omitting value would signal a missing key.
         return buildStorageResponse({
             structuredContent: {
                 keyValueStoreId,
