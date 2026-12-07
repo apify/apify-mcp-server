@@ -31,21 +31,23 @@ export async function catchNotFound<T>(promise: Promise<T>): Promise<T | null> {
     }
 }
 
-type StorageTarget = string | { id: string };
+type StorageReference = string | { id: string };
 
 /**
  * Resolves a caller-supplied ID or name and reads a 404 as a miss.
  * Pass `{ id }` for a known ID to skip the name fallback.
  */
 export async function fetchStorageByIdOrName<T>(
-    target: StorageTarget,
+    storageReference: StorageReference,
     fetch: (safeId: string) => Promise<T | undefined>,
 ): Promise<{ result: T; safeId: string } | undefined> {
     const fetchAt = async (safeId: string) => {
         const result = (await catchNotFound(fetch(safeId))) ?? undefined;
         return result === undefined ? undefined : { result, safeId };
     };
-    return typeof target === 'string' ? getResourceByIdOrName(target, fetchAt) : fetchAt(target.id);
+    return typeof storageReference === 'string'
+        ? getResourceByIdOrName(storageReference, fetchAt)
+        : fetchAt(storageReference.id);
 }
 
 /**
@@ -78,26 +80,30 @@ export function storageIdArgDescription(kind: keyof typeof STORAGE_ARG): string 
 }
 
 /** Include the accepted identifier forms when the caller supplied the storage argument. */
-export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, target: StorageTarget): string {
+export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, storageReference: StorageReference): string {
     const { noun, arg, plural } = STORAGE_ARG[kind];
-    if (typeof target !== 'string') return `${noun} '${target.id}' not found.`;
-    return `${noun} '${target}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
+    if (typeof storageReference !== 'string') return `${noun} '${storageReference.id}' not found.`;
+    return `${noun} '${storageReference}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
 }
 
 /** Resolve the storage argument or look up the run's default storage ID. */
-export async function resolveStorageTarget(
+export async function resolveStorageReference(
     client: ApifyClient,
     kind: keyof typeof STORAGE_ARG,
     { storageId, runId }: { storageId: string | undefined; runId: string | undefined },
-): Promise<StorageTarget | { error: string }> {
+): Promise<StorageReference | { error: string }> {
     const { noun, arg, runField } = STORAGE_ARG[kind];
-    if (storageId !== undefined && runId === undefined) return stripQuoteWrappers(storageId);
-    if (storageId !== undefined || runId === undefined) {
-        return { error: `Provide exactly one of ${arg} or runId.` };
+    const identifierError = { error: `Provide exactly one of ${arg} or runId.` };
+
+    if (runId === undefined) {
+        return storageId === undefined ? identifierError : stripQuoteWrappers(storageId);
     }
+    if (storageId !== undefined) return identifierError;
+
     const safeRunId = stripQuoteWrappers(runId);
     const run = await client.run(safeRunId).get();
     if (!run) return { error: `Actor run '${safeRunId}' not found.` };
+
     const defaultStorageId = run[runField];
     if (!defaultStorageId) return { error: `Actor run '${safeRunId}' has no default ${noun.toLowerCase()}.` };
     return { id: defaultStorageId };

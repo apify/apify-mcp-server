@@ -20,7 +20,7 @@ import {
     fetchDatasetItemsUnderCap,
     fetchStorageByIdOrName,
     resolveStorageId,
-    resolveStorageTarget,
+    resolveStorageReference,
     storageIdArgDescription,
     storageNotFoundText,
 } from './storage_helpers.js';
@@ -160,12 +160,14 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             parsed.flatten !== undefined ? parseCommaSeparatedList(parsed.flatten) : extractDotPrefixes(fields);
 
         const effectiveLimit = parsed.limit ?? DEFAULT_DATASET_ITEMS_LIMIT;
-        const target = await resolveStorageTarget(client, 'dataset', {
+        const datasetReference = await resolveStorageReference(client, 'dataset', {
             storageId: parsed.datasetId,
             runId: parsed.runId,
         });
-        if (typeof target !== 'string' && 'error' in target) return respondUserError(target.error);
-        const datasetId = typeof target === 'string' ? target : target.id;
+        if (typeof datasetReference !== 'string' && 'error' in datasetReference) {
+            return respondUserError(datasetReference.error);
+        }
+        const datasetId = typeof datasetReference === 'string' ? datasetReference : datasetReference.id;
         const params = {
             clean: parsed.clean,
             offset: parsed.offset,
@@ -175,11 +177,11 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             desc: parsed.desc,
             flatten,
         };
-        const found = await fetchStorageByIdOrName(target, async (safeId) =>
+        const found = await fetchStorageByIdOrName(datasetReference, async (safeId) =>
             fetchDatasetItemsUnderCap(client, safeId, params),
         );
         if (!found) {
-            return respondUserError(storageNotFoundText('dataset', target));
+            return respondUserError(storageNotFoundText('dataset', datasetReference));
         }
         const { result: v, safeId } = found;
         if (v.isOverLimit) {

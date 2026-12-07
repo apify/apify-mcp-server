@@ -25,7 +25,7 @@ import {
     normalizeRecordKey,
     parseBaseMimeType,
     resolveStorageId,
-    resolveStorageTarget,
+    resolveStorageReference,
     storageIdArgDescription,
     storageNotFoundText,
 } from './storage_helpers.js';
@@ -80,22 +80,25 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient: client, apifyToken } = toolArgs;
         const parsed = getKeyValueStoreRecordArgs.parse(args);
-        const target = await resolveStorageTarget(client, 'keyValueStore', {
+        const keyValueStoreReference = await resolveStorageReference(client, 'keyValueStore', {
             storageId: parsed.keyValueStoreId,
             runId: parsed.runId,
         });
-        if (typeof target !== 'string' && 'error' in target) return respondUserError(target.error);
-        const keyValueStoreId = typeof target === 'string' ? target : target.id;
+        if (typeof keyValueStoreReference !== 'string' && 'error' in keyValueStoreReference) {
+            return respondUserError(keyValueStoreReference.error);
+        }
+        const keyValueStoreId =
+            typeof keyValueStoreReference === 'string' ? keyValueStoreReference : keyValueStoreReference.id;
         const recordKey = normalizeRecordKey(parsed.recordKey);
-        const found = await fetchStorageByIdOrName(target, async (safeId) =>
+        const found = await fetchStorageByIdOrName(keyValueStoreReference, async (safeId) =>
             fetchRecordUnderCap(client, safeId, recordKey),
         );
         if (!found) {
             // The read is undefined for both missing-store and missing-key; disambiguate.
-            const storeInfo = await fetchStorageByIdOrName(target, async (safeId) =>
+            const storeInfo = await fetchStorageByIdOrName(keyValueStoreReference, async (safeId) =>
                 client.keyValueStore(safeId).get(),
             );
-            if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', target));
+            if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreReference));
             return buildStorageResponse({
                 // Clients that listed tools before this release cached a schema that requires `value`.
                 // Remove the null in the next release; then a missing key has no `value`.
