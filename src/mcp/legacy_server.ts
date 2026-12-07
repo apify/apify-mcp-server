@@ -448,7 +448,7 @@ export class LegacyMcpServer {
                     toolStatus = TOOL_STATUS.FAILED;
                     callDiagnostics = {
                         failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
-                        ...buildActorFields(actorName, actorId),
+                        ...buildActorFields(callDiagnostics.actor_name, callDiagnostics.actor_id),
                     };
                     throw new McpError(
                         ErrorCode.InternalError,
@@ -632,8 +632,8 @@ export class LegacyMcpServer {
                     tools: this.host.tools,
                     toolName: name,
                     failingToolName: resolvedToolName,
-                    actorName,
-                    actorId,
+                    actorName: actorName ?? callDiagnostics.actor_name,
+                    actorId: actorId ?? callDiagnostics.actor_id,
                     isAborted: Boolean(extra.signal?.aborted),
                     mcpSessionId,
                 });

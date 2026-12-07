@@ -31,6 +31,7 @@ import {
     getLegacyServer,
     getRequestHandler,
     getTaskStore,
+    makeActorTool,
     makePaymentRequiredError,
     makePermissionApprovalError,
     makeRecorderTool,
@@ -1178,6 +1179,35 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             });
         });
     });
+
+    it.each(['createTask', 'storeTaskResult'] as const)(
+        'keeps Actor context when %s fails after invalid input',
+        async (method) => {
+            const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+            const actor = { actorFullName: 'apify/example', actorId: '0123456789abcdefg' };
+            const schema = { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] };
+            const tool = {
+                ...makeActorTool(actor),
+                inputSchema: schema as ToolInputSchema,
+                ajvValidate: compileSchema(schema),
+                execution: { taskSupport: 'optional' as const },
+            };
+            await withServer(
+                async (server) => {
+                    silenceLogs();
+                    vi.spyOn(getTaskStore(server), method).mockRejectedValue(new Error('store unavailable'));
+                    await expect(callTask(server, tool, {})).rejects.toMatchObject({ code: ErrorCode.InternalError });
+                },
+                { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+            );
+            expect(trackSpy.mock.calls[0][2]).toMatchObject({
+                tool_status: TOOL_STATUS.FAILED,
+                failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
+                actor_name: actor.actorFullName,
+                actor_id: actor.actorId,
+            });
+        },
+    );
 
     it('logs Tool call completed with the taskId for a pre-flight task failure', async () => {
         // The pre-flight path's telemetry rides the handler finally; the log line must keep the
