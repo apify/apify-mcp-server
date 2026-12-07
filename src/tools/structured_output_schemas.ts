@@ -306,6 +306,24 @@ export const actorSearchOutputSchema = {
             enum: ['FREE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'],
             description: "The user's plan tier used to resolve the per-Actor pricing shown in the results",
         },
+        storePriceBaseline: {
+            type: 'object' as const,
+            description: "Typical pay-per-event prices across Apify Store for the user's plan tier, in USD",
+            properties: {
+                description: { type: 'string' },
+                actorStartUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+                mainResultEventUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+            },
+            required: ['description', 'actorStartUsd', 'mainResultEventUsd'],
+        },
         instructions: {
             type: 'string',
             description: 'Additional instructions for the LLM to follow when processing the search results.',
