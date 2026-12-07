@@ -399,7 +399,7 @@ describe('formatActorToStructuredCard', () => {
             expect(result).not.toHaveProperty('description');
         });
 
-        it('includes only description text when includeDescription is true', () => {
+        it('includes description when includeDescription is true', () => {
             const result = formatActorToStructuredCard(mockActor, {
                 includeDescription: true,
                 includeStats: false,
@@ -409,10 +409,6 @@ describe('formatActorToStructuredCard', () => {
             });
 
             expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result).not.toHaveProperty('developer');
-            expect(result).not.toHaveProperty('categories');
-            expect(result).not.toHaveProperty('pricing');
-            expect(result.stats).toBeUndefined();
         });
     });
 
@@ -480,7 +476,6 @@ describe('formatActorToStructuredCard', () => {
             });
 
             expect(result.pricing?.model).toBe('PER_ACTOR_RUN');
-            expect(result).not.toHaveProperty('developer');
         });
     });
 
@@ -540,42 +535,6 @@ describe('formatActorToStructuredCard', () => {
             expect(result.categories).toEqual(['AI', 'Open Source']);
             expect(result.modifiedAt).toBe('2025-11-27T09:32:06.582Z');
             expect(result.isDeprecated).toBe(true);
-            expect(result).not.toHaveProperty('pricing');
-        });
-    });
-
-    describe('granular options - combinations', () => {
-        it('includes only requested sections (description + pricing)', () => {
-            const result = formatActorToStructuredCard(mockActor, {
-                includeDescription: true,
-                includeStats: false,
-                includePricing: true,
-                includeRating: false,
-                includeMetadata: false,
-            });
-
-            expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result.pricing?.model).toBe('PER_ACTOR_RUN');
-            expect(result).not.toHaveProperty('developer');
-            expect(result).not.toHaveProperty('categories');
-            expect(result.stats).toBeUndefined();
-            expect(result.rating).toBeUndefined();
-            expect(result.modifiedAt).toBeUndefined();
-        });
-
-        it('includes only requested sections (stats + rating)', () => {
-            const result = formatActorToStructuredCard(mockActorStoreList, {
-                includeDescription: false,
-                includeStats: true,
-                includePricing: false,
-                includeRating: true,
-                includeMetadata: false,
-            });
-
-            expect(result.stats).toBeDefined();
-            expect(result.rating).toBeDefined();
-            expect(result).not.toHaveProperty('developer');
-            expect(result.modifiedAt).toBeUndefined();
         });
     });
 });

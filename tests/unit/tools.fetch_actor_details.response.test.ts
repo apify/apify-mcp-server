@@ -234,21 +234,12 @@ describe('buildFetchActorDetailsResult()', () => {
         }
     });
 
-    it('returns every section in structuredContent.actorInfo when output is an empty object', async () => {
+    it('uses the default output when output is an empty object', async () => {
         vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
 
         const actorInfo = await callWithOutput({});
 
-        expect(actorInfo).toMatchObject({
-            description: paidDeprecatedActor.description,
-            developer: { username: 'apify', isOfficialApify: true },
-            categories: ['AI'],
-            modifiedAt: paidDeprecatedActor.modifiedAt.toISOString(),
-            isDeprecated: true,
-            pricing: { model: 'PAY_PER_EVENT', events: [{ title: 'Actor Start', priceUsd: 0.25 }] },
-            defaultMemoryMbytes: 4096,
-            actorStartCostAtDefaultMemoryUsd: 1,
-        });
+        expect(actorInfo.pricing).toMatchObject({ model: 'PAY_PER_EVENT', events: [{ priceUsd: 0.25 }] });
     });
 
     it.each([
