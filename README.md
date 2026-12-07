@@ -435,6 +435,7 @@ The server adapts Actor input schemas so that more clients and models can use th
 - Nested properties are built for special inputs such as proxy configuration and request lists.
 - Missing array item types are inferred from the item type, the prefill, the default value, or the editor type, in that order.
 - Prefill and default values are copied into descriptions as examples, for clients that ignore JSON Schema `examples`, and into `examples` when the Actor declares none. An `example` with the same value is dropped.
+- In a tool for a specific Actor, field names some clients reject are renamed like tool names: dots become `-dot-`, other characters become `_`, and a name that had other characters, is over 64 characters or would clash with another field's name gets a short hash. The server maps them back before running the Actor. `fetch-actor-details` and `call-actor` use the Actor's own field names.
 
 </details>
 

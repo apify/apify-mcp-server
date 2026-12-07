@@ -19,7 +19,7 @@ import {
     WEB_FETCH,
     WEB_SEARCH,
 } from '../const.js';
-import { decodeDotPropertyNames } from '../tools/actor_input_schema.js';
+import { decodePropertyNames } from '../tools/actor_input_schema.js';
 import { actorNameToToolName, legacyToolNameToNew } from '../tools/actor_tool_naming.js';
 import {
     buildDeniedInputsNote,
@@ -307,11 +307,13 @@ export async function prepareToolCall(params: {
 
     // Preserve the raw value if decoding throws before reassignment.
     let decodedArgs = args;
+    // A direct Actor tool validates renamed field names as served; telemetry and the run take the Actor's own.
+    const actorPropertyNameByServedName =
+        tool.type === TOOL_TYPE.ACTOR ? tool.actorPropertyNameByServedName : undefined;
 
     // v1 captured actor context before these operations; retain it when classifying their failures.
     try {
-        // Validation expects decoded property names.
-        decodedArgs = decodeDotPropertyNames(args) as Record<string, unknown>;
+        if (actorPropertyNameByServedName) decodedArgs = decodePropertyNames(args, actorPropertyNameByServedName);
 
         // Unsupported tools cannot create a task to store a validation failure.
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
@@ -338,7 +340,7 @@ export async function prepareToolCall(params: {
             apifyClient,
         } = prepareToolCallContext({
             tool,
-            args: decodedArgs,
+            args,
             apifyToken,
             requestOrigin,
         });
@@ -421,6 +423,7 @@ export async function prepareToolCall(params: {
                 mcpSessionId: params.mcpSessionId,
             });
         }
+        if (actorPropertyNameByServedName) toolArgs = decodePropertyNames(toolArgs, actorPropertyNameByServedName);
 
         const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
 

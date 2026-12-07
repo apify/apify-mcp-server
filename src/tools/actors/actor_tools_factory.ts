@@ -27,7 +27,12 @@ import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { logHttpError, sanitizeMezmoMessage } from '../../utils/logging.js';
-import { buildActorInputSchema, compileUntrustedSchema, omitHiddenProperties } from '../actor_input_schema.js';
+import {
+    buildActorInputSchema,
+    compileUntrustedSchema,
+    encodeSchemaPropertyNames,
+    omitHiddenProperties,
+} from '../actor_input_schema.js';
 import {
     actorNameToToolName,
     getActorToolModeFromInterfaces,
@@ -113,8 +118,15 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
         };
 
         let compiled;
+        let actorPropertyNameByServedName: Map<string, string> | undefined;
         try {
-            const inputSchema = buildActorInputSchema(contract.input);
+            let inputSchema = buildActorInputSchema(contract.input);
+            // `call-actor` validates the Actor's own field names; a direct tool renames the ones some clients reject.
+            if (isDirectTool) {
+                const encoded = encodeSchemaPropertyNames(inputSchema);
+                inputSchema = encoded.schema;
+                actorPropertyNameByServedName = encoded.actorPropertyNameByServedName;
+            }
             compiled = compileUntrustedSchema(
                 {
                     ...inputSchema,
@@ -147,6 +159,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             buildDescription,
             // Validation uses the full schema, hidden fields included.
             inputSchema: omitHiddenProperties(compiled.schema),
+            actorPropertyNameByServedName,
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)

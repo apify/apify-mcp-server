@@ -6,6 +6,7 @@ import log from '@apify/log';
 
 import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js';
 import { SchemaTooLargeError } from '../errors.js';
+import { MAX_TOOL_NAME_LENGTH } from '../mcp/const.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
 import { createAjv, fixZodSchemaRequired } from '../utils/ajv.js';
 import {
@@ -17,6 +18,7 @@ import {
     addResourcePickerProperties as addArrayResourcePickerProperties,
 } from '../utils/apify_properties.js';
 import { LruCache } from '../utils/lru.js';
+import { buildCappedName } from './actor_tool_naming.js';
 
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 
@@ -329,41 +331,49 @@ export function shortenProperties(properties: { [key: string]: SchemaProperties 
     return properties;
 }
 
-/**
- * Fixes dot notation in the property names of schema properties.
- *
- * Some providers, such as Anthropic, allow only the following characters in property names: `^[a-zA-Z0-9_-]{1,64}$`.
- *
- * @param properties - The schema properties to fix.
- * @returns {Record<string, SchemaProperties>} The schema properties with fixed names.
- */
-export function encodeDotPropertyNames(properties: Record<string, SchemaProperties>): Record<string, SchemaProperties> {
-    const encodedProperties: Record<string, SchemaProperties> = {};
-    for (const [key, value] of Object.entries(properties)) {
-        // Replace dots with '-dot-' to avoid issues with property names
-        const fixedKey = key.replace(/\./g, '-dot-');
-        encodedProperties[fixedKey] = value;
-    }
-    return encodedProperties;
-}
+/** Field names every provider accepts; Anthropic rejects a tool whose schema has another one. */
+const SERVED_PROPERTY_NAME_PATTERN = new RegExp(`^[a-zA-Z0-9_-]{1,${MAX_TOOL_NAME_LENGTH}}$`);
 
 /**
- * Restores original property names by replacing '-dot-' with '.'.
- *
- * This is necessary to decode the property names that were encoded to avoid issues with providers
- * that do not allow dots in property names.
- *
- * @param properties - The schema properties with encoded names.
- * @returns {Record<string, SchemaProperties>} The schema properties with restored names.
+ * Field names are served like tool names (`actorNameToToolName()`); a renamed name that would take another field's
+ * name is hashed as well. Returns no map when no name changes.
  */
-export function decodeDotPropertyNames(properties: Record<string, unknown>): Record<string, unknown> {
-    const decodedProperties: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(properties)) {
-        // Replace '-dot-' with '.' to restore original property names
-        const decodedKey = key.replace(/-dot-/g, '.');
-        decodedProperties[decodedKey] = value;
+export function encodeSchemaPropertyNames<T extends { properties?: Record<string, unknown>; required?: string[] }>(
+    schema: T,
+): { schema: T; actorPropertyNameByServedName?: Map<string, string> } {
+    const names = Object.keys(schema.properties ?? {});
+    const takenNames = new Set(names.filter((name) => SERVED_PROPERTY_NAME_PATTERN.test(name)));
+    const servedNames = new Map<string, string>();
+    for (const name of names) {
+        if (SERVED_PROPERTY_NAME_PATTERN.test(name)) continue;
+        let servedName = name.replace(/\./g, '-dot-');
+        if (!SERVED_PROPERTY_NAME_PATTERN.test(servedName) || takenNames.has(servedName)) {
+            servedName = buildCappedName(servedName.replace(/[^a-zA-Z0-9_-]/g, '_'), name);
+        }
+        takenNames.add(servedName);
+        servedNames.set(name, servedName);
     }
-    return decodedProperties;
+    if (!schema.properties || servedNames.size === 0) return { schema };
+    const serve = (name: string) => servedNames.get(name) ?? name;
+    return {
+        schema: {
+            ...schema,
+            properties: Object.fromEntries(
+                Object.entries(schema.properties).map(([name, value]) => [serve(name), value]),
+            ),
+            ...(schema.required && { required: schema.required.map(serve) }),
+        },
+        actorPropertyNameByServedName: new Map([...servedNames].map(([name, servedName]) => [servedName, name])),
+    };
+}
+
+export function decodePropertyNames(
+    args: Record<string, unknown>,
+    actorPropertyNameByServedName: Map<string, string>,
+): Record<string, unknown> {
+    return Object.fromEntries(
+        Object.entries(args).map(([name, value]) => [actorPropertyNameByServedName.get(name) ?? name, value]),
+    );
 }
 
 /**
@@ -432,6 +442,5 @@ export function transformActorInputSchemaProperties(input: Readonly<ActorInputSc
     for (const [name, property] of Object.entries(transformedProperties)) {
         removeAgentOmittedFields(property, !inputClone.required?.includes(name));
     }
-    transformedProperties = encodeDotPropertyNames(transformedProperties);
     return transformedProperties;
 }
