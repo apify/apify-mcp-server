@@ -27,7 +27,7 @@ const normalModeRunFixture: Fixture<NormalModeRun> = {
         try {
             const callResult = await setupClient.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
             });
             const callStructured = callResult as {
                 structuredContent?: {
@@ -94,7 +94,7 @@ export const storageCases: Case[] = [
         run: withClient({ tools: ['actors', 'storage'] }, async (client) => {
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
             });
 
             // content[0] mirrors structuredContent as JSON; content[1] is "${summary}\n${nextStep}".
@@ -235,7 +235,7 @@ export const storageCases: Case[] = [
             // First, run an actor to get a datasetId
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 3, secondNumber: 4 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 3, secondNumber: 4 } },
             });
 
             const resultWithStructured = callResult as {

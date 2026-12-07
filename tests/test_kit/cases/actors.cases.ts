@@ -40,7 +40,7 @@ type ServerActorRequestContent = {
 async function sendServerActorRequest(client: SuiteClient, args: Record<string, unknown>) {
     const result = await client.callTool({
         name: 'send-server-actor-request',
-        arguments: { actor: ACTOR_SERVER_ACTOR_TEST, ...args },
+        arguments: { actorId: ACTOR_SERVER_ACTOR_TEST, ...args },
     });
     return {
         result,
@@ -90,7 +90,7 @@ export const actorsCases: Case[] = [
             // No dynamic "add" step exists — call-actor calls any Actor by name directly.
             const result = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
             });
             expectNormalModeTestStructuredContent(result);
         }),
@@ -111,7 +111,7 @@ export const actorsCases: Case[] = [
 
             const result = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
             });
 
             const content = result.content as { text: string; type: string }[];
@@ -132,13 +132,13 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             // Should fail without input (AJV validation error)
             await expect(
-                client.callTool({ name: 'call-actor', arguments: { actor: ACTOR_NORMAL_MODE } }),
+                client.callTool({ name: 'call-actor', arguments: { actorId: ACTOR_NORMAL_MODE } }),
             ).rejects.toThrow(/must have required property 'input'/);
 
             // Should succeed with input
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
             });
             expect(callResult.content).toBeDefined();
         }),
@@ -150,7 +150,7 @@ export const actorsCases: Case[] = [
             const callResult = await client.callTool({
                 name: 'call-actor',
                 // Max wait (45s) so the test does not flake on a slow run.
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
             });
 
             validateStructuredOutputForTool(callResult, 'call-actor', 'default');
@@ -169,7 +169,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
             });
 
             validateStructuredOutputForTool(callResult, 'call-actor', 'default');
@@ -187,7 +187,7 @@ export const actorsCases: Case[] = [
             const callResult = await client.callTool({
                 name: 'call-actor',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     input: { firstNumber: 1, secondNumber: 2 },
                     previewOutput: false,
                     waitSecs: 45,
@@ -206,7 +206,7 @@ export const actorsCases: Case[] = [
             const callResult = await client.callTool({
                 name: 'call-actor',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     input: { firstNumber: 1, secondNumber: 2 },
                     callOptions: { maxItems: 1 },
                     waitSecs: 45,
@@ -229,7 +229,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
             });
 
             // No inlined items — agents use dataset id + fields via get-dataset-items.
@@ -251,7 +251,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 45 },
             });
 
             expect(callResult.isError).not.toBe(true);
@@ -303,7 +303,7 @@ export const actorsCases: Case[] = [
             const nonExistentActor = 'apify/this-actor-does-not-exist';
             const result = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: nonExistentActor, input: {} },
+                arguments: { actorId: nonExistentActor, input: {} },
             });
             expect(result).toBeDefined();
             expect(result.isError).toBe(true);
@@ -318,7 +318,7 @@ export const actorsCases: Case[] = [
         isDeploymentTest: false,
         run: withClient({ tools: ['actors'] }, async (client) => {
             const toolName = 'fetch-actor-details';
-            const result = await client.callTool({ name: toolName, arguments: { actor: ACTOR_NORMAL_MODE } });
+            const result = await client.callTool({ name: toolName, arguments: { actorId: ACTOR_NORMAL_MODE } });
 
             const content = result.content as { text: string; isError?: boolean }[];
             expect(content.length).toBeGreaterThan(0);
@@ -333,7 +333,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -357,7 +357,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: true,
                         stats: true,
@@ -385,7 +385,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const result = await client.callTool({
                 name: 'fetch-actor-mcp-tool-list',
-                arguments: { actor: ACTOR_EXAMPLE_MCP_SERVER },
+                arguments: { actorId: ACTOR_EXAMPLE_MCP_SERVER },
             });
 
             expect(result.isError ?? false).toBe(false);
@@ -401,7 +401,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const result = await client.callTool({
                 name: 'fetch-actor-mcp-tool-list',
-                arguments: { actor: ACTOR_NORMAL_MODE },
+                arguments: { actorId: ACTOR_NORMAL_MODE },
             });
 
             expect(result.isError).toBe(true);
@@ -418,7 +418,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: toolName,
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: true,
                         stats: false,
@@ -444,7 +444,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const result = await client.callTool({
                 name: 'fetch-actor-details',
-                arguments: { actor: ACTOR_SERVER_ACTOR_TEST, output: { outputSchema: true } },
+                arguments: { actorId: ACTOR_SERVER_ACTOR_TEST, output: { outputSchema: true } },
             });
 
             validateStructuredOutputForTool(result, 'fetch-actor-details', 'default');
@@ -493,7 +493,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -525,7 +525,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -551,7 +551,10 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors'] }, async (client) => {
             const result = await client.callTool({
                 name: 'fetch-actor-details',
-                arguments: { actor: ACTOR_NORMAL_MODE, output: { description: true, readme: true, inputSchema: true } },
+                arguments: {
+                    actorId: ACTOR_NORMAL_MODE,
+                    output: { description: true, readme: true, inputSchema: true },
+                },
             });
 
             // The text mirror should carry the actor card, README (summary or full fallback), and input schema
@@ -573,10 +576,24 @@ export const actorsCases: Case[] = [
             // When output is not provided, all fields should default to their default values
             const result = await client.callTool({
                 name: 'fetch-actor-details',
-                arguments: { actor: ACTOR_NORMAL_MODE },
+                arguments: { actorId: ACTOR_NORMAL_MODE },
             });
 
             // Should contain all default sections (description, stats, pricing, rating, metadata, readme, inputSchema)
+            expect(getActorDetailsSections(result)).toMatchObject({ card: true, inputSchema: true });
+        }),
+    },
+    {
+        // Pins the alias: clients and saved prompts from before the rename to actorId still send `actor`.
+        name: 'fetch-actor-details still accepts the old actor argument',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['actors'] }, async (client) => {
+            const result = await client.callTool({
+                name: 'fetch-actor-details',
+                arguments: { actor: ACTOR_NORMAL_MODE },
+            });
+
+            expect(result.isError).not.toBe(true);
             expect(getActorDetailsSections(result)).toMatchObject({ card: true, inputSchema: true });
         }),
     },
@@ -587,7 +604,7 @@ export const actorsCases: Case[] = [
             const result = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: true,
                         stats: true,
@@ -623,7 +640,7 @@ export const actorsCases: Case[] = [
             const pricingOnlyResult = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -651,7 +668,7 @@ export const actorsCases: Case[] = [
             const ratingOnlyResult = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -679,7 +696,7 @@ export const actorsCases: Case[] = [
             const metadataOnlyResult = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -707,7 +724,7 @@ export const actorsCases: Case[] = [
             const combinationResult = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: false,
                         stats: false,
@@ -750,7 +767,7 @@ export const actorsCases: Case[] = [
                 const result = await client.callTool({
                     name: 'fetch-actor-details',
                     arguments: {
-                        actor: ACTOR_NORMAL_MODE,
+                        actorId: ACTOR_NORMAL_MODE,
                         output: Object.fromEntries(fields.map((other) => [other, other === field])),
                     },
                 });
@@ -773,7 +790,7 @@ export const actorsCases: Case[] = [
             const allCardSectionsResult = await client.callTool({
                 name: 'fetch-actor-details',
                 arguments: {
-                    actor: ACTOR_NORMAL_MODE,
+                    actorId: ACTOR_NORMAL_MODE,
                     output: {
                         description: true,
                         stats: true,
@@ -843,7 +860,7 @@ export const actorsCases: Case[] = [
             // First, start an async actor run to get a runId
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
             });
 
             const resultWithStructured = callResult as { structuredContent?: { runId?: string } };
@@ -870,7 +887,7 @@ export const actorsCases: Case[] = [
             // Fetch by full Actor name
             const resultByName = await client.callTool({
                 name: 'fetch-actor-details',
-                arguments: { actor: ACTOR_NORMAL_MODE },
+                arguments: { actorId: ACTOR_NORMAL_MODE },
             });
             const contentByName = resultByName.content as { text: string }[];
             expect(contentByName[0].text).toContain(ACTOR_NORMAL_MODE);
@@ -878,7 +895,7 @@ export const actorsCases: Case[] = [
             // Fetch by Actor ID only
             const resultById = await client.callTool({
                 name: 'fetch-actor-details',
-                arguments: { actor: actorId },
+                arguments: { actorId },
             });
             const contentById = resultById.content as { text: string }[];
             expect(contentById[0].text).toContain(ACTOR_NORMAL_MODE);
@@ -891,7 +908,7 @@ export const actorsCases: Case[] = [
             // First, start an async actor run to get a runId
             const callResult = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 }, waitSecs: 0 },
             });
 
             const resultWithStructured = callResult as { structuredContent?: { runId?: string } };
@@ -1103,7 +1120,7 @@ export const actorsCases: Case[] = [
                     {
                         name: 'send-server-actor-request',
                         arguments: {
-                            actor: ACTOR_SERVER_ACTOR_TEST,
+                            actorId: ACTOR_SERVER_ACTOR_TEST,
                             method: 'GET',
                             path: '/delay',
                             query: { ms: 20_000 },
@@ -1153,7 +1170,7 @@ export const actorsCases: Case[] = [
         run: withClient({ tools: ['actors', ACTOR_SERVER_ACTOR_TEST] }, async (client) => {
             const result = await client.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_SERVER_ACTOR_TEST, input: { firstNumber: 2, secondNumber: 3 } },
+                arguments: { actorId: ACTOR_SERVER_ACTOR_TEST, input: { firstNumber: 2, secondNumber: 3 } },
             });
 
             expect(result.isError).not.toBe(true);
@@ -1192,7 +1209,7 @@ export const actorsCases: Case[] = [
             const call = async (actor: string, output?: Record<string, unknown>) => {
                 const result = await client.callTool({
                     name: 'fetch-actor-details',
-                    arguments: { actor, ...(output && { output }) },
+                    arguments: { actorId: actor, ...(output && { output }) },
                 });
                 return { result, text: (result.content as { text: string }[]).map((item) => item.text).join('\n') };
             };
@@ -1202,7 +1219,7 @@ export const actorsCases: Case[] = [
             validateStructuredOutputForTool(summary.result, 'fetch-actor-details', 'default');
             const list = await call(ACTOR_SERVER_ACTOR_TEST, { serverInterface: true });
             expect(list.text).toContain(
-                `send-server-actor-request sends a request to one of them: {"actor":"${ACTOR_SERVER_ACTOR_TEST}"`,
+                `send-server-actor-request sends a request to one of them: {"actorId":"${ACTOR_SERVER_ACTOR_TEST}"`,
             );
             expect(list.text).toContain('"method":"POST","path":"/add","summary":"Add two numbers (JSON body)"');
             for (const key of ['openapi', 'responses', 'components']) expect(list.text).not.toContain(`"${key}":`);

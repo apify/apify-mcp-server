@@ -76,7 +76,7 @@ export const tasksCases: Case[] = [
                             params: {
                                 name: 'call-actor',
                                 arguments: {
-                                    actor: ACTOR_NORMAL_MODE,
+                                    actorId: ACTOR_NORMAL_MODE,
                                     step: 'call',
                                     input: { firstNumber: 1, secondNumber: 2, waitSeconds: 60 },
                                 },
@@ -271,7 +271,7 @@ export const tasksCases: Case[] = [
                 const stream = client.experimental.tasks.callToolStream(
                     {
                         name: 'call-actor',
-                        arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 10, secondNumber: 20 } },
+                        arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 10, secondNumber: 20 } },
                     },
                     CallToolResultSchema,
                     { task: { ttl: 60000 } },
@@ -325,7 +325,7 @@ export const tasksCases: Case[] = [
                         // waitSeconds keeps the run open long enough for the polling interval to
                         // emit at least one statusMessage notification.
                         arguments: {
-                            actor: ACTOR_NORMAL_MODE,
+                            actorId: ACTOR_NORMAL_MODE,
                             input: { firstNumber: 1, secondNumber: 2, waitSeconds: 10 },
                         },
                     },

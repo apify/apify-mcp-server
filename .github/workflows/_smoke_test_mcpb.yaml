@@ -45,5 +45,5 @@ jobs:
                     npx mcpc @mcpb ping
                     npx mcpc --json @mcpb tools-list | jq -e 'length > 0'
                     npx mcpc --json @mcpb tools-call search-actors keywords:="web scraper" | jq -e '.content[0].text'
-                    npx mcpc --json @mcpb tools-call fetch-actor-details actor:="apify/web-scraper" | jq -e '.content[0].text'
+                    npx mcpc --json @mcpb tools-call fetch-actor-details actorId:="apify/web-scraper" | jq -e '.content[0].text'
                     npx mcpc @mcpb close

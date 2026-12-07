@@ -63,7 +63,7 @@ export const toolsCases: Case[] = [
             const callResult = await client.callTool({
                 name: 'call-actor-mcp-tool',
                 arguments: {
-                    actor: ACTOR_EXAMPLE_MCP_SERVER,
+                    actorId: ACTOR_EXAMPLE_MCP_SERVER,
                     tool: 'add',
                     arguments: { firstNumber: 2, secondNumber: 3 },
                 },
@@ -225,7 +225,7 @@ export const toolsCases: Case[] = [
             for (const actor of [ACTOR_EXAMPLE_MCP_SERVER, `${ACTOR_EXAMPLE_MCP_SERVER}:add`]) {
                 const response = await client.callTool({
                     name: 'call-actor',
-                    arguments: { actor, input: { firstNumber: 1, secondNumber: 2 } },
+                    arguments: { actorId: actor, input: { firstNumber: 1, secondNumber: 2 } },
                 });
 
                 const content = response.content as { text: string }[];
@@ -346,7 +346,7 @@ export const toolsCases: Case[] = [
 
             const result = await statelessClient.callTool({
                 name: 'call-actor',
-                arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
+                arguments: { actorId: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
                 _meta: { progressToken: PROGRESS_TOKEN },
             });
             expect(result.isError ?? false).toBe(false);

@@ -225,7 +225,7 @@ export const versionsCases: Case[] = [
 
                 const read = expectToolSuccess<GetActorVersionResult>(
                     await callTool(client, 'get-actor-version', {
-                        actor: created.actorId,
+                        actorId: created.actorId,
                         paths: expectedFiles.map(({ path }) => path),
                     }),
                     'get-actor-version',
@@ -248,14 +248,14 @@ export const versionsCases: Case[] = [
                 });
                 // A name without the username is resolved against the token's own Actors.
                 const readByName = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: name }),
+                    await callTool(client, 'get-actor-version', { actorId: name }),
                     'get-actor-version',
                 );
                 expect(readByName).toMatchObject({ actorId: created.actorId, fullName, revision: created.revision });
                 // autoBuild defaults to false.
                 expect(await fetchBuildCount(api, created.actorId)).toBe(0);
                 // build-actor resolves a name without the username the same way.
-                const buildResult = await callTool(client, 'build-actor', { actor: name, waitSecs: 0 });
+                const buildResult = await callTool(client, 'build-actor', { actorId: name, waitSecs: 0 });
                 // Taken before the checks, so the build is aborted when one of them fails.
                 buildId = (buildResult.structuredContent as Partial<BuildActorResult> | undefined)?.build?.id;
                 const { build } = expectToolSuccess<BuildActorResult>(buildResult, 'build-actor');
@@ -326,7 +326,7 @@ export const versionsCases: Case[] = [
                 const actorArg = selector.replace('~', '/');
 
                 const before = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: actorArg, paths: ['src/main.ts'] }),
+                    await callTool(client, 'get-actor-version', { actorId: actorArg, paths: ['src/main.ts'] }),
                     'get-actor-version',
                 );
                 expect(before.files).toEqual([
@@ -347,7 +347,7 @@ export const versionsCases: Case[] = [
 
                 const hashesBefore = new Map(before.files.map(({ path, hash }) => [path, hash]));
                 const updateArgs = {
-                    actor: actorArg,
+                    actorId: actorArg,
                     expectedRevision: before.revision,
                     operations: [
                         { type: 'write', path: 'src/new.js', content: newJs },
@@ -365,7 +365,7 @@ export const versionsCases: Case[] = [
                 const updated = expectToolSuccess<UpdateActorVersionResult>(updateResult, 'update-actor-version');
                 const after = expectToolSuccess<GetActorVersionResult>(
                     await callTool(client, 'get-actor-version', {
-                        actor: actorArg,
+                        actorId: actorArg,
                         paths: ['src/main.ts', 'src/new.js'],
                     }),
                     'get-actor-version',
@@ -468,7 +468,7 @@ export const versionsCases: Case[] = [
                     ],
                 });
                 const listing = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: seeded.id }),
+                    await callTool(client, 'get-actor-version', { actorId: seeded.id }),
                     'get-actor-version',
                 );
                 const mainHash = getFileHash(mainJs);
@@ -524,13 +524,13 @@ export const versionsCases: Case[] = [
                 ];
 
                 for (const { text, ...args } of conflicts) {
-                    const result = await callTool(client, 'update-actor-version', { actor: seeded.id, ...args });
+                    const result = await callTool(client, 'update-actor-version', { actorId: seeded.id, ...args });
 
                     expect(expectToolFailure(result)).toBe(text);
                     expect(extractWrittenState(await fetchStoredActor(api, seeded.id))).toEqual(storedBefore);
                 }
                 const reread = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: seeded.id }),
+                    await callTool(client, 'get-actor-version', { actorId: seeded.id }),
                     'get-actor-version',
                 );
                 expect(reread.revision).toBe(listing.revision);
@@ -563,12 +563,12 @@ export const versionsCases: Case[] = [
                     'work on them; use the repository.';
 
                 const updateResult = await callTool(client, 'update-actor-version', {
-                    actor: seeded.id,
+                    actorId: seeded.id,
                     operations: [{ type: 'write', path: 'src/main.js', content: 'console.log("one");\n' }],
                 });
-                const readResult = await callTool(client, 'get-actor-version', { actor: seeded.id });
+                const readResult = await callTool(client, 'get-actor-version', { actorId: seeded.id });
                 const copyResult = await callTool(client, 'create-actor-version', {
-                    actor: seeded.id,
+                    actorId: seeded.id,
                     versionNumber: '0.1',
                     copyFromVersion: '0.0',
                 });
@@ -652,7 +652,7 @@ export const versionsCases: Case[] = [
                 const storedBefore = await fetchStoredActor(api, seeded.id);
 
                 const createResult = await callTool(client, 'create-actor-version', {
-                    actor: selector,
+                    actorId: selector,
                     versionNumber: '0.1',
                     files: [
                         { path: '.actor/actor.json', content: actorJson },
@@ -680,7 +680,7 @@ export const versionsCases: Case[] = [
                 );
 
                 const read = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: selector, versionNumber: '0.1' }),
+                    await callTool(client, 'get-actor-version', { actorId: selector, versionNumber: '0.1' }),
                     'get-actor-version',
                 );
                 expect(read).toEqual({ ...created, contents: [] });
@@ -744,7 +744,7 @@ export const versionsCases: Case[] = [
                     ],
                 });
                 const storedBefore = await fetchStoredActor(api, seeded.id);
-                const copyArgs = { actor: selector, versionNumber: '0.1', copyFromVersion: '0.0' };
+                const copyArgs = { actorId: selector, versionNumber: '0.1', copyFromVersion: '0.0' };
 
                 const createResult = await callTool(client, 'create-actor-version', copyArgs);
                 const created = expectToolSuccess<CreateActorResult & { warnings?: string[] }>(
@@ -764,7 +764,7 @@ export const versionsCases: Case[] = [
                 expect(copy.buildTag).toBeUndefined();
 
                 const read = expectToolSuccess<GetActorVersionResult>(
-                    await callTool(client, 'get-actor-version', { actor: selector, versionNumber: '0.1' }),
+                    await callTool(client, 'get-actor-version', { actorId: selector, versionNumber: '0.1' }),
                     'get-actor-version',
                 );
                 expect(read.files).toEqual([
@@ -829,7 +829,7 @@ export const versionsCases: Case[] = [
                 expect(storedBefore.versions).toHaveLength(2);
 
                 const deleteResult = await callTool(client, 'delete-actor-version', {
-                    actor: selector,
+                    actorId: selector,
                     versionNumber: '0.1',
                 });
                 const deleted = expectToolSuccess(deleteResult, 'delete-actor-version');
@@ -847,7 +847,7 @@ export const versionsCases: Case[] = [
 
                 // apify-client reports a DELETE of a missing version as done, so the tool refuses it from its read.
                 const missingText = expectToolFailure(
-                    await callTool(client, 'delete-actor-version', { actor: selector, versionNumber: '0.1' }),
+                    await callTool(client, 'delete-actor-version', { actorId: selector, versionNumber: '0.1' }),
                 );
                 expect(missingText).toBe(`Actor '${selector}' has no version 0.1; available versions: 0.0.`);
                 expect(extractWrittenState(await fetchStoredActor(api, seeded.id))).toEqual(
@@ -856,7 +856,7 @@ export const versionsCases: Case[] = [
 
                 // The platform refuses it with too-few-versions, and no token-access hint follows the text.
                 const lastText = expectToolFailure(
-                    await callTool(client, 'delete-actor-version', { actor: selector, versionNumber: '0.0' }),
+                    await callTool(client, 'delete-actor-version', { actorId: selector, versionNumber: '0.0' }),
                 );
                 expect(lastText).toBe(
                     `Version 0.0 is the only version of ${seeded.username}/${name}, and an Actor keeps at least one version.`,

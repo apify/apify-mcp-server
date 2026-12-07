@@ -175,10 +175,10 @@ Use `search-actors` and `fetch-actor-details` to find an Actor and read its inpu
 mcpc @stdio tools-call search-actors keywords:="google maps" limit:=3
 
 # Read its details and input schema
-mcpc @stdio tools-call fetch-actor-details actor:="compass/crawler-google-places"
+mcpc @stdio tools-call fetch-actor-details actorId:="compass/crawler-google-places"
 
 # Run it
-mcpc --json @stdio tools-call call-actor actor:="compass/crawler-google-places" input:='{...}'
+mcpc --json @stdio tools-call call-actor actorId:="compass/crawler-google-places" input:='{...}'
 ```
 
 ## Multi-step call sequences
@@ -187,13 +187,13 @@ Many tests require chaining tool calls where one call's output feeds into the ne
 
 ```bash
 # Call an actor, extract datasetId, then fetch its output
-DATASET_ID=$(mcpc --json @stdio tools-call call-actor actor:="apify/hello-world" input:='{}' | jq -r '.content[0].text | fromjson | .storages.datasets.default.id')
+DATASET_ID=$(mcpc --json @stdio tools-call call-actor actorId:="apify/hello-world" input:='{}' | jq -r '.content[0].text | fromjson | .storages.datasets.default.id')
 mcpc --json @stdio tools-call get-dataset-items datasetId:="$DATASET_ID"
 
 # Search → fetch details → call (full lifecycle)
 ACTOR=$(mcpc --json @stdio tools-call search-actors keywords:="hello world" limit:=1 | jq -r '.structuredContent.actors[0].fullName')
-mcpc @stdio tools-call fetch-actor-details actor:="$ACTOR"
-mcpc --json @stdio tools-call call-actor actor:="$ACTOR" input:='{}'
+mcpc @stdio tools-call fetch-actor-details actorId:="$ACTOR"
+mcpc --json @stdio tools-call call-actor actorId:="$ACTOR" input:='{}'
 ```
 
 ## What to verify
