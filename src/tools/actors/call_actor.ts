@@ -25,6 +25,7 @@ import {
 import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
+    buildMemoryLimitText,
     getApifyErrorType,
     isActorInputValidationError,
     isActorRunLimitError,
@@ -249,12 +250,10 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
     }
 
     if (isMemoryQuotaError(error)) {
-        // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
-        // toward "free capacity" risks aborting unrelated in-flight runs the user cares about.
         return respondServerError(
             [
                 `Failed to call Actor '${actorName}': ${errMsg}`,
-                `This run would exceed the account memory limit. A smaller callOptions.memory may fit the remaining quota. Memory frees up when runs and builds finish.`,
+                buildMemoryLimitText('A smaller callOptions.memory may fit the remaining quota.'),
             ],
             { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
         );
