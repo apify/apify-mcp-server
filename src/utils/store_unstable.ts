@@ -71,8 +71,6 @@ export function buildUnstableStoreSearchRequest(
         url: apiBaseUrl.replace(/\/v2$/, '/unstable/store'),
         params: {
             ...(options.search && { search: options.search }),
-            // Core reads Mongo only for what `include` asks for; without `currentPricingInfo` PPE Actors come without prices.
-            include: 'inputSchema,currentPricingInfo',
             ...(options.tracking?.useCase && { _useCase: options.tracking.useCase }),
             ...(options.tracking?.traceId && { _traceId: options.tracking.traceId }),
         },

@@ -222,7 +222,7 @@ describe('the /unstable/store request', () => {
     const EMPTY_PAGE = { status: 200, data: { data: { items: [] } } };
 
     // The endpoint decides how many Actors it returns, so MCP sends no `limit` and no paging.
-    it('sends the query in params, with the input schemas, current pricing and tracking, without limit or paging', async () => {
+    it('sends the query in params, with tracking, without include, limit or paging', async () => {
         const { apifyClient, sent } = mockUnstableStoreClient(EMPTY_PAGE);
 
         await searchActorsViaUnstableEndpoint({
@@ -236,7 +236,6 @@ describe('the /unstable/store request', () => {
         expect(sent[0].url).not.toContain('?');
         expect(sent[0].params).toEqual({
             search: 'instagram',
-            include: 'inputSchema,currentPricingInfo',
             _useCase: 'compare prices',
             _traceId: 'trace-1',
         });
