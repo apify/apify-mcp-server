@@ -130,8 +130,7 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
 }
 
 /**
- * A pre-dispatch failure. The shell returns `message` as a tool result with `isError: true`, plus the report-problem
- * sentence like any failed result, when `isToolExecutionError` is set, and as an InvalidParams protocol error otherwise.
+ * A pre-dispatch failure. The shell returns a tool result for input validation and a protocol error for request failures.
  */
 export type InvalidToolCall = {
     message: string;
@@ -142,6 +141,7 @@ export type InvalidToolCall = {
      * new task, which the 2025-11-25 tasks spec returns from `tasks/result`.
      */
     isToolExecutionError?: boolean;
+    isTaskUnsupported?: boolean;
     toolStatus: ToolStatus;
     callDiagnostics: CallDiagnostics;
     logFields?: Record<string, unknown>;
@@ -230,7 +230,7 @@ export async function prepareToolCall(params: {
     signal?: AbortSignal;
 }): Promise<PreparedCall | InvalidToolCall | PreparedCallError> {
     const { apifyToken, name, meta, isTaskRequest, telemetryData, clientContext, tools, allowUnauthMode } = params;
-    let { args } = params;
+    let args = params.args ?? {};
     const requestOrigin = getRequestOriginForClient(clientContext);
     const storeSearchTracking = telemetryData
         ? resolveStoreSearchTracking(requestOrigin, meta, params.mcpSessionId)
@@ -271,7 +271,7 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName: name, decodedArgs: (args ?? {}) as Record<string, unknown> };
+        return { ...outcome, resolvedToolName: name, decodedArgs: args };
     }
 
     if (!toolEntry) {
@@ -292,52 +292,27 @@ export async function prepareToolCall(params: {
     const resolvedToolName = getToolFullName(tool);
     if (telemetryData) {
         telemetryData.tool_name = resolvedToolName;
-        const actorInterface = extractActorInterface(tool, args as Record<string, unknown> | undefined);
+        const actorInterface = extractActorInterface(tool, args);
         if (actorInterface) telemetryData.actor_interface = actorInterface;
     }
 
-    const actorName = extractActorName(tool, args as Record<string, unknown>);
+    const actorName = extractActorName(tool, args);
     const actorId = extractActorId(tool);
-    // Actor details describe the original schema; restricted direct tools publish their own in tools/list.
-    const schemaHint =
-        tool.type === TOOL_TYPE.ACTOR &&
-        !getDirectActorPolicy(tool.actorFullName) &&
-        tools.has(HELPER_TOOLS.ACTOR_GET_DETAILS)
-            ? `using ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool`
-            : 'in tools/list';
-
-    if (!args) {
-        return {
-            message: dedent`
-                Missing arguments for tool "${name}".
-                Please provide the required arguments for this tool. Check the tool's input schema ${schemaHint} to see what parameters are required.
-            `,
-            toolStatus: TOOL_STATUS.SOFT_FAIL,
-            callDiagnostics: {
-                failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-                ...buildActorFields(actorName, actorId),
-            },
-            resolvedToolName,
-        };
-    }
-
     // Preserve the raw value if decoding throws before reassignment.
-    let decodedArgs = args as Record<string, unknown>;
+    let decodedArgs = args;
 
     // v1 captured actor context before these operations; retain it when classifying their failures.
     try {
         // Validation expects decoded property names.
-        args = decodeDotPropertyNames(args as Record<string, unknown>) as Record<string, unknown>;
-        decodedArgs = args as Record<string, unknown>;
+        args = decodeDotPropertyNames(args) as Record<string, unknown>;
+        decodedArgs = args;
 
         // Before the argument checks: their failure on a task-augmented call is stored in a new task.
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
         if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
             return {
-                message: dedent`
-                    Tool "${tool.name}" does not support long running task calls.
-                    Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
-                `,
+                message: `Tool "${tool.name}" does not support long-running task calls.`,
+                isTaskUnsupported: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {
                     failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -354,7 +329,7 @@ export async function prepareToolCall(params: {
             apifyClient,
         } = prepareToolCallContext({
             tool,
-            args: args as Record<string, unknown>,
+            args,
             apifyToken,
             requestOrigin,
         });
@@ -401,18 +376,19 @@ export async function prepareToolCall(params: {
                 tool.type === TOOL_TYPE.ACTOR_SERVER
                     ? getActorToolPolicy(tool.actorFullName)?.serverTool?.exampleCall
                     : undefined;
+            // Actor details describe the original schema. Restricted direct tools publish their schema in tools/list.
+            const schemaHint =
+                tool.type === TOOL_TYPE.ACTOR &&
+                !getDirectActorPolicy(tool.actorFullName) &&
+                tools.has(HELPER_TOOLS.ACTOR_GET_DETAILS)
+                    ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} describes the Actor's input schema.`
+                    : "The tool's input schema is in tools/list.";
             const ajvErrorDetails = extractAjvErrorDetails(errors);
             return {
                 message: [
                     `Invalid arguments for tool "${tool.name}".`,
                     buildAjvFailureText(errors, toolArgs, tool.inputSchema),
-                    // Only an Actor tool's schema is worth a pointer: it is the Actor's input schema. Another
-                    // tool's schema is already in the client's tools/list.
-                    ...(tool.type === TOOL_TYPE.ACTOR
-                        ? [
-                              `Please check the tool's input schema ${schemaHint} and ensure all required parameters are provided with correct types and values.`,
-                          ]
-                        : []),
+                    ...(tool.type === TOOL_TYPE.ACTOR ? [schemaHint] : []),
                     ...(replacedToolText ? [replacedToolText.trim()] : []),
                     ...(runInputRewrite ? [runInputRewrite.note] : exampleCall ? [`Example call: ${exampleCall}`] : []),
                 ].join('\n'),

@@ -430,15 +430,29 @@ describe('createStatelessServer() tools/call', () => {
         });
     });
 
-    it('answers arguments failing the input schema with an isError tool result', async () => {
+    it.each([{}, undefined])('returns an isError result for invalid or omitted arguments (%j)', async (args) => {
         const tool = makeStrictSchemaTool();
 
         await withStatelessServer(async ({ server, call }) => {
             await loadSource(server, [tool]);
 
-            const response = await call('tools/call', { name: tool.name, arguments: {} });
+            const response = await call('tools/call', { name: tool.name, arguments: args });
 
             expect(response.result?.isError).toBe(true);
+        });
+    });
+
+    it('executes a tool with no required fields when arguments are omitted', async () => {
+        const { tool } = makeArgsRecorderTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const response = await call('tools/call', { name: tool.name });
+
+            expect(response.result).toBeDefined();
+            const explicit = await call('tools/call', { name: tool.name, arguments: {} });
+            expect(response.result).toEqual(explicit.result);
         });
     });
 
@@ -453,7 +467,7 @@ describe('createStatelessServer() tools/call', () => {
 
                 const response = await call('tools/call', { name: tool.name, arguments: {} });
 
-                const texts = (response.result?.content as { text: string }[]).map((c) => c.text);
+                const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
                 expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
             },
             { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
