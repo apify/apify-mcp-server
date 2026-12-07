@@ -162,7 +162,7 @@ export function createResourceService(options: ResourceServiceOptions): Resource
                 {
                     uriTemplate: `${api}/v2/actor-runs/{runId}`,
                     name: 'actor-run',
-                    description: 'Metadata of an Actor run: status, storage IDs, usage.',
+                    description: 'Metadata of an Actor run: status, storage IDs, output links, usage.',
                     mimeType: 'application/json',
                 },
                 {

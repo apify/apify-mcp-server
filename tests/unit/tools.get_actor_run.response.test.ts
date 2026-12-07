@@ -14,10 +14,17 @@ import {
     type RunResponse,
 } from '../../src/tools/actors/actor_run_response.js';
 import { getActorRun } from '../../src/tools/runs/get_actor_run.js';
+import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
-import { mockApifyClient, mockUserInfo, stubToolCallContext, type TextToolResult } from './helpers/tool_context.js';
+import {
+    expectSchemaConformingStructuredContent,
+    mockApifyClient,
+    mockUserInfo,
+    stubToolCallContext,
+    type TextToolResult,
+} from './helpers/tool_context.js';
 
 // Only Console UI token sessions reach the users/me lookup; the default 'test-token'
 // stub never triggers it.
@@ -1036,6 +1043,47 @@ const actorRun = {
     defaultDatasetId: 'dataset-abc',
     defaultKeyValueStoreId: 'kv-abc',
 } as unknown as ActorRun;
+
+describe('run tools pass the run output object through', () => {
+    // Shape of `output` on an `apify/website-content-crawler` run (signatures shortened).
+    const runOutput = {
+        crawlResults: 'https://api.apify.com/v2/datasets/T121f6tdFLerKVgWl/items?signature=abc',
+        screenshots:
+            'https://api.apify.com/v2/key-value-stores/pdbmb6aMSF9DAVwiY/keys?collection=screenshots&signature=def',
+        crawlErrors: 'https://api.apify.com/v2/datasets/3giP6dvqBGLaG5pjP/items',
+    };
+
+    it('returns the output unchanged from get-actor-run', async () => {
+        const run = mockSucceededRun({ output: runOutput });
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, stubClient({ run, dataset: mockDataset() })),
+        );
+
+        expect((result as { structuredContent: RunResponse }).structuredContent.output).toEqual(runOutput);
+        expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
+    // The platform returns `{}` when no output template resolves to an http(s) URL.
+    it('omits an empty output from get-actor-run', async () => {
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext(
+                { runId: 'run-1', waitSecs: 0 },
+                stubClient({ run: mockSucceededRun({ output: {} }), dataset: mockDataset() }),
+            ),
+        );
+
+        expect((result as { structuredContent: RunResponse }).structuredContent).not.toHaveProperty('output');
+    });
+
+    it('returns the output on the immediate start response', () => {
+        const result = buildStartRunResponse({
+            actorName: 'apify/website-content-crawler',
+            actorRun: { ...actorRun, output: runOutput } as ActorRun,
+        });
+
+        expect((result as { structuredContent: RunResponse }).structuredContent.output).toEqual(runOutput);
+    });
+});
 
 describe('buildStartRunResponse()', () => {
     it('builds correct RunResponse shape without widget metadata', () => {
