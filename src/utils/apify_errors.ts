@@ -84,6 +84,15 @@ export function isActorRunLimitError(error: unknown): boolean {
     return message.includes(APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS);
 }
 
+/**
+ * User-facing message for a run rejected by the account memory limit; `memoryHint` names the calling tool's own memory
+ * option. It never suggests aborting runs to free memory: that risks aborting runs the user cares about.
+ */
+export function buildMemoryLimitText(memoryHint?: string): string {
+    const hint = memoryHint ? ` ${memoryHint}` : '';
+    return `This run would exceed the account memory limit.${hint} Memory frees up when runs and builds finish.`;
+}
+
 /** User-facing message shown when an Actor run is rejected for hitting the concurrent-run limit. */
 export const ACTOR_RUN_LIMIT_MESSAGE =
     'The account has reached its limit of concurrent Actor runs. ' +

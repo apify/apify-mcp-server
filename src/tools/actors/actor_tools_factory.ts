@@ -4,7 +4,6 @@ import log from '@apify/log';
 
 import type { ApifyClient } from '../../apify_client.js';
 import {
-    ACTOR_MAX_MEMORY_MBYTES,
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     OFFICIAL_ACTORS_WITH_SIDE_EFFECTS,
@@ -119,11 +118,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             return description;
         };
 
-        const memoryMbytes = Math.min(
-            definition.defaultRunOptions?.memoryMbytes || ACTOR_MAX_MEMORY_MBYTES,
-            ACTOR_MAX_MEMORY_MBYTES,
-        );
-
         let compiled;
         try {
             compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
@@ -154,7 +148,6 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorRunOutputSchema,
             ajvValidate: compiled.validate,
-            memoryMbytes,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,
@@ -186,9 +179,9 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             idleTimeoutSecs: actor.actorStandby?.idleTimeoutSecs,
         });
         const policy = getActorToolPolicy(actorFullName)?.serverTool;
-        const schemas = buildServerActorToolSchemas(toolInfo);
+        const { inputSchema, ajvValidate } = buildServerActorToolSchemas(toolInfo);
         for (const [name, text] of Object.entries(policy?.inputDescriptions ?? {})) {
-            const property = schemas.inputSchema.properties?.[name] as { description?: string } | undefined;
+            const property = inputSchema.properties?.[name] as { description?: string } | undefined;
             if (property) property.description = text;
         }
         const buildDescription = (context: ToolDescriptionContext): string => {
@@ -212,7 +205,8 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             actorFullName,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
-            ...schemas,
+            inputSchema,
+            ajvValidate,
             outputSchema: serverActorRequestOutputSchema,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {

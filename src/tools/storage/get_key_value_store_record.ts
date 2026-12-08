@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
 import {
+    APIFY_RUN_ID_LENGTH,
     HELPER_TOOLS,
     KEY_VALUE_STORE_KEY_MAX_LENGTH,
     MAX_INLINE_BYTES,
@@ -14,7 +15,7 @@ import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.j
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils/console_link.js';
-import { computeValueBytes, stripQuoteWrappers } from '../../utils/generic.js';
+import { computeValueBytes } from '../../utils/generic.js';
 import { respondRaw, respondUserError } from '../../utils/mcp.js';
 import { keyValueStoreRecordOutputSchema } from '../structured_output_schemas.js';
 import {
@@ -25,6 +26,7 @@ import {
     normalizeRecordKey,
     parseBaseMimeType,
     resolveStorageId,
+    resolveStorageReference,
     storageIdArgDescription,
     storageNotFoundText,
 } from './storage_helpers.js';
@@ -34,7 +36,16 @@ const getKeyValueStoreRecordArgs = z.object({
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-        .describe(storageIdArgDescription('keyValueStore')),
+        .optional()
+        .describe(`${storageIdArgDescription('keyValueStore')} Provide exactly one of keyValueStoreId or runId.`),
+    runId: z
+        .string()
+        .min(1)
+        .max(APIFY_RUN_ID_LENGTH)
+        .optional()
+        .describe(
+            "Actor run ID; reads the record from the run's default key-value store. Provide exactly one of runId or keyValueStoreId.",
+        ),
     recordKey: z.string().min(1).max(KEY_VALUE_STORE_KEY_MAX_LENGTH).describe('Key of the record to retrieve.'),
 });
 
@@ -48,6 +59,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     description: dedent`
         Get the value stored under a specific key in a key-value store — a single record, not a listing of all keys.
         Requires the exact key name.
+        Takes a store ID or name, or a runId to read from that run's default store.
         The response preserves the original Content-Encoding; most clients handle decompression automatically.
         A record over ${MAX_INLINE_BYTES} bytes is returned as a link to download it, not as its value.
 
@@ -70,20 +82,32 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient: client, apifyToken } = toolArgs;
         const parsed = getKeyValueStoreRecordArgs.parse(args);
-        const keyValueStoreId = stripQuoteWrappers(parsed.keyValueStoreId);
+        const resolved = await resolveStorageReference(client, 'keyValueStore', {
+            storageId: parsed.keyValueStoreId,
+            runId: parsed.runId,
+        });
+        if ('error' in resolved) return respondUserError(resolved.error);
+        const { reference: keyValueStoreReference, id: keyValueStoreId } = resolved;
         const recordKey = normalizeRecordKey(parsed.recordKey);
-        const found = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
+        const found = await fetchStorageByIdOrName(keyValueStoreReference, async (safeId) =>
             fetchRecordUnderCap(client, safeId, recordKey),
         );
         if (!found) {
             // The read is undefined for both missing-store and missing-key; disambiguate.
-            const storeInfo = await fetchStorageByIdOrName(keyValueStoreId, async (safeId) =>
+            const storeInfo = await fetchStorageByIdOrName(keyValueStoreReference, async (safeId) =>
                 client.keyValueStore(safeId).get(),
             );
-            const text = storeInfo
-                ? `Record '${recordKey}' not found in key-value store '${keyValueStoreId}'.`
-                : storageNotFoundText('keyValueStore', keyValueStoreId);
-            return respondUserError(text);
+            if (!storeInfo) return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreReference));
+            return buildStorageResponse({
+                // Clients that listed tools before this release cached a schema that requires `value`.
+                // Remove the null in the next release; then a missing key has no `value`.
+                structuredContent: { keyValueStoreId, key: recordKey, value: null },
+                summary: `No record named '${recordKey}' in this store.`,
+                apifyConsoleUrl: buildConsoleKeyValueStoreUrl(
+                    await getConsoleLinkContext(apifyToken, client),
+                    storeInfo.result.id,
+                ),
+            });
         }
         const { result: record, safeId } = found;
         if (!record.isOverLimit && record.isUnparsable) {
@@ -183,9 +207,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
                 ],
             });
         }
-        // Text/JSON values serialize cleanly — return them as structuredContent per the storage-tool contract.
-        // apify-client maps an empty record body to `undefined`, which drops the schema-required `value` on
-        // serialization; emit empty text instead (an empty OUTPUT is legitimate).
+        // apify-client maps an empty body to undefined. Omitting value would signal a missing key.
         return buildStorageResponse({
             structuredContent: {
                 keyValueStoreId,

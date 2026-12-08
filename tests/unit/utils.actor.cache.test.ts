@@ -4,22 +4,17 @@ import type { ActorDefinitionWithInfo } from '../../src/types.js';
 import { ACTOR_TOOL_MODE } from '../../src/types.js';
 
 vi.mock('../../src/tools/actors/actor_definition.js', () => ({ getActorDefinition: vi.fn() }));
-vi.mock('../../src/utils/userid_cache.js', () => ({ getUserInfoCached: vi.fn() }));
 
 import { actorDefinitionCache } from '../../src/state.js';
 import { getActorDefinition } from '../../src/tools/actors/actor_definition.js';
 import { getActorDefinitionCached, getActorToolResolutionCached } from '../../src/utils/actor.js';
-import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
 const getActorDefinitionMock = vi.mocked(getActorDefinition);
-const getUserInfoCachedMock = vi.mocked(getUserInfoCached);
 
 // Each test uses a unique Actor name, so the shared module-level cache never collides between cases.
 function seedCache(
     name: string,
-    isPublic: boolean,
-    ownerUserId: string,
     opts: {
         id?: string;
         webServerMcpPath?: string;
@@ -39,8 +34,7 @@ function seedCache(
         },
         info: {
             id,
-            isPublic,
-            userId: ownerUserId,
+            isPublic: true,
             ...(opts.isStandbyEnabled && {
                 actorStandby: { isEnabled: true },
                 standbyUrl: `https://${name.replace('/', '-')}.apify.actor`,
@@ -55,12 +49,11 @@ const client = mockApifyClient({ token: 'caller-token' });
 
 beforeEach(() => {
     getActorDefinitionMock.mockReset();
-    getUserInfoCachedMock.mockReset();
 });
 
 describe('getActorDefinitionCached — API origin isolation', () => {
     it('fetches again for a server with another API origin instead of serving the cached definition', async () => {
-        seedCache('acme/two-origins', true, 'owner-origin');
+        const cached = seedCache('acme/two-origins');
         const fetched = { definition: { id: 'other' }, info: { id: 'other', isPublic: true } };
         getActorDefinitionMock.mockResolvedValue(fetched as unknown as ActorDefinitionWithInfo);
         const otherOriginClient = mockApifyClient({
@@ -74,63 +67,39 @@ describe('getActorDefinitionCached — API origin isolation', () => {
 
         expect(await getActorDefinitionCached('acme/two-origins', otherOriginClient)).toBe(fetched);
         // The default origin still gets its own entry.
-        expect((await getActorDefinitionCached('acme/two-origins', client))?.info.userId).toBe('owner-origin');
+        expect(await getActorDefinitionCached('acme/two-origins', client)).toBe(cached);
     });
 });
 
 describe('getActorDefinitionCached — tenant isolation', () => {
-    it('serves a cached public Actor to any caller without an ownership check', async () => {
-        const cached = seedCache('acme/public-1', true, 'owner-1');
+    it('serves a cached public Actor to any caller', async () => {
+        const cached = seedCache('acme/public-1');
 
         const result = await getActorDefinitionCached('acme/public-1', client);
 
         expect(result).toBe(cached);
-        expect(getUserInfoCachedMock).not.toHaveBeenCalled();
         expect(getActorDefinitionMock).not.toHaveBeenCalled();
     });
 
-    it('serves a cached private Actor to its owner', async () => {
-        const cached = seedCache('acme/private-owner', false, 'owner-2');
-        getUserInfoCachedMock.mockResolvedValue({ userId: 'owner-2', userPlanTier: 'FREE', isOrganization: false });
-
-        const result = await getActorDefinitionCached('acme/private-owner', client);
-
-        expect(result).toBe(cached);
-        expect(getActorDefinitionMock).not.toHaveBeenCalled();
-    });
-
-    it('does NOT serve a cached private Actor to a non-owner — returns the re-fetched object, never the cached one', async () => {
-        const cached = seedCache('acme/private-other', false, 'owner-3');
-        getUserInfoCachedMock.mockResolvedValue({ userId: 'intruder', userPlanTier: 'FREE', isOrganization: false });
-        const refetched = {
+    it('never caches a private Actor, so the platform checks every lookup', async () => {
+        const privateActor = {
             definition: {},
-            info: { isPublic: false, userId: 'owner-3' },
+            info: { isPublic: false, userId: 'owner-2' },
         } as unknown as ActorDefinitionWithInfo;
-        getActorDefinitionMock.mockResolvedValue(refetched);
+        getActorDefinitionMock.mockResolvedValueOnce(privateActor).mockResolvedValueOnce(null);
 
-        const result = await getActorDefinitionCached('acme/private-other', client);
-
-        expect(result).toBe(refetched);
-        expect(result).not.toBe(cached);
-        expect(getActorDefinitionMock).toHaveBeenCalledWith('acme/private-other', client);
-    });
-
-    it('does NOT serve a cached private Actor to an anonymous caller', async () => {
-        seedCache('acme/private-anon', false, 'owner-4');
-        getUserInfoCachedMock.mockResolvedValue({ userId: null, userPlanTier: 'FREE', isOrganization: false });
-        getActorDefinitionMock.mockResolvedValue(null);
-
-        const result = await getActorDefinitionCached('acme/private-anon', client);
-
-        expect(result).toBeNull();
-        expect(getActorDefinitionMock).toHaveBeenCalledWith('acme/private-anon', client);
+        await expect(getActorDefinitionCached('acme/private-owner', client)).resolves.toBe(privateActor);
+        expect(actorDefinitionCache.get('acme/private-owner')).toBeNull();
+        // The second caller acts for the same account, but the platform refuses its token.
+        const scopedClient = mockApifyClient({ token: 'scoped-token' });
+        await expect(getActorDefinitionCached('acme/private-owner', scopedClient)).resolves.toBeNull();
     });
 });
 
 describe('getActorDefinitionCached — caller-relative names', () => {
     // The platform resolves `~name` to the caller's own Actor, so one string names a different Actor per token.
     it('does not serve a cached public Actor for a "~name" lookup', async () => {
-        const cached = seedCache('~website-scraper', true, 'owner-9');
+        const cached = seedCache('~website-scraper');
         const callersOwn = {
             definition: {},
             info: { isPublic: false, userId: 'caller-9' },
@@ -163,7 +132,7 @@ describe('getActorDefinitionCached — names that are object keys', () => {
         async (name) => {
             const ownNamesBefore = Object.getOwnPropertyNames(Object.prototype);
             try {
-                const cached = seedCache(`acme/public-${name}`, true, 'owner-11');
+                const cached = seedCache(`acme/public-${name}`);
                 getActorDefinitionMock.mockResolvedValue(null);
 
                 await expect(getActorDefinitionCached(name, client)).resolves.toBeNull();
@@ -181,7 +150,7 @@ describe('getActorDefinitionCached — names that are object keys', () => {
 
 describe('getActorToolResolutionCached()', () => {
     it('classifies a cached MCP server Actor without resolving its MCP URL, so a path off its origin does not throw', async () => {
-        seedCache('acme/mcp-public', true, 'owner-6', {
+        seedCache('acme/mcp-public', {
             id: 'actorpub',
             webServerMcpPath: 'https://elsewhere.example/mcp',
             isStandbyEnabled: true,
@@ -197,21 +166,6 @@ describe('getActorToolResolutionCached()', () => {
         expect(getActorDefinitionMock).not.toHaveBeenCalled();
     });
 
-    it('does NOT leak a cached private MCP server Actor to a non-owner', async () => {
-        seedCache('acme/mcp-private', false, 'owner-7', {
-            id: 'actorpriv',
-            webServerMcpPath: '/mcp',
-            isStandbyEnabled: true,
-        });
-        getUserInfoCachedMock.mockResolvedValue({ userId: 'intruder', userPlanTier: 'FREE', isOrganization: false });
-        getActorDefinitionMock.mockResolvedValue(null); // intruder's own fetch is unauthorized
-
-        const result = await getActorToolResolutionCached('acme/mcp-private', client);
-
-        expect(result).toBeNull();
-        expect(getActorDefinitionMock).toHaveBeenCalledWith('acme/mcp-private', client);
-    });
-
     it('returns null for a non-existent Actor', async () => {
         getActorDefinitionMock.mockResolvedValue(null);
 
@@ -219,7 +173,7 @@ describe('getActorToolResolutionCached()', () => {
     });
 
     it('returns RUN when standby is disabled despite a leftover webServerMcpPath', async () => {
-        seedCache('acme/stale-path', true, 'owner-8', { id: 'actorstale', webServerMcpPath: '/mcp' });
+        seedCache('acme/stale-path', { id: 'actorstale', webServerMcpPath: '/mcp' });
 
         await expect(getActorToolResolutionCached('acme/stale-path', client)).resolves.toEqual({
             toolMode: ACTOR_TOOL_MODE.RUN,
@@ -229,7 +183,7 @@ describe('getActorToolResolutionCached()', () => {
     });
 
     it('reports both the input and HTTP interfaces for a server Actor with an input schema', async () => {
-        seedCache('acme/input-and-http', true, 'owner-16', {
+        seedCache('acme/input-and-http', {
             isStandbyEnabled: true,
             input: { type: 'object', properties: { url: { type: 'string' } } },
             hasWebServerSchema: true,
@@ -243,7 +197,7 @@ describe('getActorToolResolutionCached()', () => {
     });
 
     it('reports the server-only interface set and the canonical Actor full name when addressed by ID', async () => {
-        const entry = seedCache('acme/standby-empty-by-id', true, 'owner-15', {
+        const entry = seedCache('acme/standby-empty-by-id', {
             isStandbyEnabled: true,
             hasWebServerSchema: true,
         });

@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
 import type { ActorStoreInputSchema, ActorStoreList } from '../../src/types.js';
-import { formatActorToActorCard, formatActorToStructuredCard } from '../../src/utils/actor_card.js';
+import {
+    DEFAULT_CARD_OPTIONS,
+    formatActorToActorCard,
+    formatActorToStructuredCard,
+} from '../../src/utils/actor_card.js';
+import type { ActorChargeEvent } from '../../src/utils/pricing_info.js';
 
 // Mock Actor data for testing (based on real apify/rag-web-browser Actor)
 const mockActor: Actor = {
@@ -654,5 +659,71 @@ describe('formatActorToActorCard inputSchema rendering', () => {
         } as ActorStoreList;
         const result = formatActorToActorCard(actor);
         expect(result).not.toContain('Input fields');
+    });
+});
+
+describe('default memory and Actor Start charge', () => {
+    const TIERED_ACTOR_START: ActorChargeEvent = {
+        eventTitle: 'Actor Start',
+        eventTieredPricingUsd: { FREE: { tieredEventPriceUsd: 0.1 }, GOLD: { tieredEventPriceUsd: 0.08 } },
+    };
+
+    function buildPayPerEventActor(actorStartEvent?: ActorChargeEvent): Actor {
+        return {
+            ...mockActor,
+            pricingInfos: [
+                {
+                    pricingModel: 'PAY_PER_EVENT',
+                    startedAt: new Date('2026-01-01T00:00:00Z'),
+                    pricingPerEvent: {
+                        actorChargeEvents: {
+                            ...(actorStartEvent && { 'apify-actor-start': actorStartEvent }),
+                            'apify-default-dataset-item': { eventTitle: 'Result', eventPriceUsd: 0.002 },
+                        },
+                    },
+                },
+            ],
+        } as unknown as Actor;
+    }
+
+    it('charges one Actor Start event per GB of run memory at the user tier', () => {
+        const actor = buildPayPerEventActor(TIERED_ACTOR_START);
+        const options = { ...DEFAULT_CARD_OPTIONS, userTier: 'GOLD' as const };
+
+        expect(formatActorToStructuredCard(actor, options, 4096)).toMatchObject({
+            defaultMemoryMbytes: 4096,
+            actorStartCostAtDefaultMemoryUsd: 0.32,
+        });
+    });
+
+    it('charges a flat Actor Start price once for a run of up to 1 GB', () => {
+        const actor = buildPayPerEventActor({ eventTitle: 'Actor Start', eventPriceUsd: 0.5 });
+
+        expect(formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 256).actorStartCostAtDefaultMemoryUsd).toBe(
+            0.5,
+        );
+    });
+
+    it('shows the run memory without a start charge when the Actor has no Actor Start event', () => {
+        const actor = buildPayPerEventActor();
+        const card = formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 1024);
+
+        expect(card.defaultMemoryMbytes).toBe(1024);
+        expect(card.actorStartCostAtDefaultMemoryUsd).toBeUndefined();
+    });
+
+    it('shows no run memory when none was resolved', () => {
+        const actor = buildPayPerEventActor(TIERED_ACTOR_START);
+
+        expect(formatActorToStructuredCard(actor)).not.toHaveProperty('defaultMemoryMbytes');
+    });
+
+    it('shows no run memory when pricing is not requested', () => {
+        const options = { ...DEFAULT_CARD_OPTIONS, includePricing: false };
+
+        // Without pricing, fetch-actor-details skips the user's tier, so a start cost would use the wrong one.
+        expect(
+            formatActorToStructuredCard(buildPayPerEventActor(TIERED_ACTOR_START), options, 4096),
+        ).not.toHaveProperty('defaultMemoryMbytes');
     });
 });
