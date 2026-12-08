@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import type { ApifyClient } from '../../apify_client.js';
 import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
-import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { APIFY_ID_LENGTH, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { buildUrlOnOrigin } from '../../resources/api_resources.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -89,6 +89,7 @@ const getDatasetItemsArgs = z.object({
     runId: z
         .string()
         .min(1)
+        .max(APIFY_ID_LENGTH)
         .optional()
         .describe("Actor run ID; reads the run's default dataset. Provide exactly one of runId or datasetId."),
     clean: z

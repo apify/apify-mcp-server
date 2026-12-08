@@ -1,7 +1,8 @@
+import { APIFY_ID_LENGTH } from '../const.js';
 import { InvalidRequestPathError } from '../errors.js';
 
-/** Apify resource IDs are exactly 17 alphanumeric characters. */
-const APIFY_ID_REGEX = /^[a-zA-Z0-9]{17}$/;
+/** Apify resource IDs are exactly `APIFY_ID_LENGTH` alphanumeric characters. */
+const APIFY_ID_REGEX = new RegExp(`^[a-zA-Z0-9]{${APIFY_ID_LENGTH}}$`);
 
 /** Characters of IDs, resource names (letters, digits, `-`), usernames (also `_` and `.`), and the `~` separator. */
 const RESOURCE_ID_SEGMENT_REGEX = /^[\w.~-]+$/;
