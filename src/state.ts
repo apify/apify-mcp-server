@@ -3,7 +3,7 @@ import type { ActorDefinitionWithInfo } from './types.js';
 import { TTLLRUCache } from './utils/ttl_lru.js';
 
 const ACTOR_CACHE_MAX_SIZE = 500;
-const ACTOR_CACHE_TTL_SECS = 30 * 60; // 30 minutes
+const ACTOR_CACHE_TTL_SECS = 10 * 60; // 10 minutes
 const APIFY_API_OPERATIONS_CACHE_TTL_SECS = 24 * 60 * 60; // 1 day
 const DOCS_VERSION_CACHE_MAX_SIZE = 2;
 const DOCS_VERSION_CACHE_TTL_SECS = 60 * 60; // 1 hour
