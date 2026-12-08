@@ -460,6 +460,33 @@ describe('createStatelessServer() tools/call', () => {
         );
     });
 
+    it('executes a tool with no required fields when arguments are omitted', async () => {
+        const { tool } = makeArgsRecorderTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const response = await call('tools/call', { name: tool.name });
+
+            expect(response.result).toBeDefined();
+            expect(response.result?.isError).not.toBe(true);
+        });
+    });
+
+    it('validates omitted arguments the same way as an empty object', async () => {
+        const tool = makeStrictSchemaTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const explicit = await call('tools/call', { name: tool.name, arguments: {} });
+            const omitted = await call('tools/call', { name: tool.name });
+
+            expect(explicit.result?.isError).toBe(true);
+            expect(omitted.result).toEqual(explicit.result);
+        });
+    });
+
     it('answers an unknown tool name with an invalid-params protocol error', async () => {
         await withStatelessServer(async ({ server, call }) => {
             await loadSource(server, []);

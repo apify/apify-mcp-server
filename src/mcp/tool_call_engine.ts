@@ -230,7 +230,7 @@ export async function prepareToolCall(params: {
     signal?: AbortSignal;
 }): Promise<PreparedCall | InvalidToolCall | PreparedCallError> {
     const { apifyToken, name, meta, isTaskRequest, telemetryData, clientContext, tools, allowUnauthMode } = params;
-    let { args } = params;
+    const args = params.args ?? {};
     const requestOrigin = getRequestOriginForClient(clientContext);
     const storeSearchTracking = telemetryData
         ? resolveStoreSearchTracking(requestOrigin, meta, params.mcpSessionId)
@@ -271,7 +271,7 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName: name, decodedArgs: (args ?? {}) as Record<string, unknown> };
+        return { ...outcome, resolvedToolName: name, decodedArgs: args };
     }
 
     if (!toolEntry) {
@@ -292,11 +292,11 @@ export async function prepareToolCall(params: {
     const resolvedToolName = getToolFullName(tool);
     if (telemetryData) {
         telemetryData.tool_name = resolvedToolName;
-        const actorInterface = extractActorInterface(tool, args as Record<string, unknown> | undefined);
+        const actorInterface = extractActorInterface(tool, args);
         if (actorInterface) telemetryData.actor_interface = actorInterface;
     }
 
-    const actorName = extractActorName(tool, args as Record<string, unknown>);
+    const actorName = extractActorName(tool, args);
     const actorId = extractActorId(tool);
     // Actor details describe the original schema; restricted direct tools publish their own in tools/list.
     const schemaHint =
@@ -306,29 +306,13 @@ export async function prepareToolCall(params: {
             ? `using ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool`
             : 'in tools/list';
 
-    if (!args) {
-        return {
-            message: dedent`
-                Missing arguments for tool "${name}".
-                Please provide the required arguments for this tool. Check the tool's input schema ${schemaHint} to see what parameters are required.
-            `,
-            toolStatus: TOOL_STATUS.SOFT_FAIL,
-            callDiagnostics: {
-                failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-                ...buildActorFields(actorName, actorId),
-            },
-            resolvedToolName,
-        };
-    }
-
     // Preserve the raw value if decoding throws before reassignment.
-    let decodedArgs = args as Record<string, unknown>;
+    let decodedArgs = args;
 
     // v1 captured actor context before these operations; retain it when classifying their failures.
     try {
         // Validation expects decoded property names.
-        args = decodeDotPropertyNames(args as Record<string, unknown>) as Record<string, unknown>;
-        decodedArgs = args as Record<string, unknown>;
+        decodedArgs = decodeDotPropertyNames(args) as Record<string, unknown>;
 
         let {
             toolArgs,
@@ -336,7 +320,7 @@ export async function prepareToolCall(params: {
             apifyClient,
         } = prepareToolCallContext({
             tool,
-            args: args as Record<string, unknown>,
+            args: decodedArgs,
             apifyToken,
             requestOrigin,
         });

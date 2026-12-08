@@ -527,23 +527,19 @@ describe('CallToolRequestSchema handler — invalid-call rejections (characteriz
         });
     });
 
-    it('rejects a call with missing arguments as an InvalidParams protocol error', async () => {
+    it('passes an empty object to a tool when arguments are omitted', async () => {
         await withServer(async (server) => {
             silenceLogs();
             const { tool, received } = makeRecorderTool('missing-args-tool');
             server.upsertTools([tool]);
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
-            await expect(
-                handler(
-                    { method: 'tools/call', params: { name: 'missing-args-tool', _meta: { mcpSessionId: 's1' } } },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                ),
-            ).rejects.toMatchObject({
-                code: ErrorCode.InvalidParams,
-                message: expect.stringContaining('Missing arguments'),
-            });
-            expect(received.called).toBe(false);
+            const result = await handler(
+                { method: 'tools/call', params: { name: tool.name, _meta: { mcpSessionId: 's1' } } },
+                { signal: { aborted: false }, sendNotification: vi.fn() },
+            );
+            expect(result.isError).not.toBe(true);
+            expect(received.called).toBe(true);
         });
     });
 
