@@ -134,6 +134,26 @@ describe('tasks/result _meta.related-task injection', () => {
         });
     });
 
+    it('waits for a working task before returning its failed result', async () => {
+        await withServer(async (server) => {
+            const store = getTaskStore(server);
+            const task = await store.createTask({ ttl: 60_000, pollInterval: 5 }, 'req-3', fakeRequest as never);
+            const failure = { content: [{ type: 'text', text: 'failed' }], isError: true };
+            const handler = getRequestHandler(server, 'tasks/result');
+
+            const result = handler(
+                { method: 'tasks/result', params: { taskId: task.taskId } },
+                { signal: new AbortController().signal, sendNotification: vi.fn() },
+            );
+            await store.storeTaskResult(task.taskId, 'failed', failure);
+
+            await expect(result).resolves.toEqual({
+                ...failure,
+                _meta: { [RELATED_TASK_META_KEY]: { taskId: task.taskId } },
+            });
+        });
+    });
+
     it('merges _meta.related-task with existing _meta keys', async () => {
         await withServer(async (server) => {
             const task = await getTaskStore(server).createTask({ ttl: 60_000 }, 'req-2', fakeRequest as never);

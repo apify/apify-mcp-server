@@ -271,7 +271,7 @@ export const tasksCases: Case[] = [
                 const stream = client.experimental.tasks.callToolStream(
                     {
                         name: 'call-actor',
-                        arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 10, secondNumber: 20 } },
+                        arguments: { actor: ACTOR_NORMAL_MODE, input: { firstNumber: 1, secondNumber: 2 } },
                     },
                     CallToolResultSchema,
                     { task: { ttl: 60000 } },
@@ -289,6 +289,7 @@ export const tasksCases: Case[] = [
                             expect(['working', 'completed']).toContain(message.task.status);
                             break;
                         case 'result': {
+                            expect(message.result.isError).not.toBe(true);
                             const content = message.result.content as { text: string; type: string }[];
                             expect(content.length).toBeGreaterThan(0);
                             const resultText = content.map((c) => c.text).join(' ');
