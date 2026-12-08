@@ -327,6 +327,9 @@ describe('get-dataset-items with a runId', () => {
 
         expect(dataset.mock.calls).toEqual([['yDyna1VW4FXLtXdnS']]);
         expectSoftFailInvalidInput(result);
+        expect((result as TextToolResult).content[0].text).toBe(
+            "Default dataset 'yDyna1VW4FXLtXdnS' of Actor run 'GZXcXAOgwCrKn8vCn' not found.",
+        );
     });
 
     it('rejects a missing run without reading a dataset', async () => {

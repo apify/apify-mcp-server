@@ -31,11 +31,11 @@ export async function catchNotFound<T>(promise: Promise<T>): Promise<T | null> {
     }
 }
 
-type StorageReference = string | { id: string };
+type StorageReference = string | { id: string; runId: string };
 
 /**
  * Resolves a caller-supplied ID or name and reads a 404 as a miss.
- * Pass `{ id }` for a known ID to skip the name fallback.
+ * Pass `{ id, runId }` for a run's default storage to skip the name fallback.
  */
 export async function fetchStorageByIdOrName<T>(
     storageReference: StorageReference,
@@ -82,7 +82,9 @@ export function storageIdArgDescription(kind: keyof typeof STORAGE_ARG): string 
 /** Include the accepted identifier forms when the caller supplied the storage argument. */
 export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, storageReference: StorageReference): string {
     const { noun, arg, plural } = STORAGE_ARG[kind];
-    if (typeof storageReference !== 'string') return `${noun} '${storageReference.id}' not found.`;
+    if (typeof storageReference !== 'string') {
+        return `Default ${noun.toLowerCase()} '${storageReference.id}' of Actor run '${storageReference.runId}' not found.`;
+    }
     return `${noun} '${storageReference}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
 }
 
@@ -102,13 +104,12 @@ export async function resolveStorageReference(
     }
     if (storageId !== undefined) return identifierError;
 
-    const safeRunId = stripQuoteWrappers(runId);
-    const run = await client.run(safeRunId).get();
-    if (!run) return { error: `Actor run '${safeRunId}' not found.` };
+    const run = await client.run(runId).get();
+    if (!run) return { error: `Actor run '${runId}' not found.` };
 
     const defaultStorageId = run[runField];
-    if (!defaultStorageId) return { error: `Actor run '${safeRunId}' has no default ${noun.toLowerCase()}.` };
-    return { reference: { id: defaultStorageId }, id: defaultStorageId };
+    if (!defaultStorageId) return { error: `Actor run '${runId}' has no default ${noun.toLowerCase()}.` };
+    return { reference: { id: defaultStorageId, runId }, id: defaultStorageId };
 }
 
 function suggestTool(toolName: string, loadedToolNames: readonly string[]): string | undefined {
