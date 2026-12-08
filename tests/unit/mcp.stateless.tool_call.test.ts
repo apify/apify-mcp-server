@@ -453,7 +453,7 @@ describe('createStatelessServer() tools/call', () => {
 
                 const response = await call('tools/call', { name: tool.name, arguments: {} });
 
-                const texts = (response.result?.content as { text: string }[]).map((c) => c.text);
+                const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
                 expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
             },
             { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
