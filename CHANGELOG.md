@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.23.6 - **not yet released**
+
+### 🚀 Features
+
+- Accept runId in storage retrieval tools ([#1782](https://github.com/apify/apify-mcp-server/pull/1782)) ([e5d7c74](https://github.com/apify/apify-mcp-server/commit/e5d7c74f7d961be97d8a6ae0f58d3c79e41b4480)) by [@jirispilka](https://github.com/jirispilka), closes [#1250](https://github.com/apify/apify-mcp-server/issues/1250)
+
+### 🐛 Bug Fixes
+
+- Search the latest released Crawlee docs ([#1781](https://github.com/apify/apify-mcp-server/pull/1781)) ([ca7fe3a](https://github.com/apify/apify-mcp-server/commit/ca7fe3a3ff8b501108c93c6dcf08f80b9fa30266)) by [@jirispilka](https://github.com/jirispilka), closes [#786](https://github.com/apify/apify-mcp-server/issues/786)
+- Stop caching private Actor definitions ([#2013](https://github.com/apify/apify-mcp-server/pull/2013)) ([d6b2de9](https://github.com/apify/apify-mcp-server/commit/d6b2de95be72a43ec25fe39e544ba2a358bd0357)) by [@jirispilka](https://github.com/jirispilka)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.23.5](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.5) (2026-12-07)
 
 ### 🚀 Features
