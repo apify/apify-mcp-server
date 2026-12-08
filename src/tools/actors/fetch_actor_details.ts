@@ -16,7 +16,7 @@ import {
     type ActorDetailsResult,
     buildCardOptions,
     fetchActorDetails as fetchActorDetailsFromApi,
-    resolveReadmeContent,
+    resolveActorReadme,
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -240,7 +240,7 @@ export function buildActorDetailsTextResponse(options: {
     const texts: string[] = [];
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
-    const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
+    const resolvedReadme = output.readme ? resolveActorReadme(details) : undefined;
     const inputSchema = output.inputSchema ? details.inputSchema : undefined;
     if (!details.inputSchema && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
         texts.push('The Actor has no default build definition.');
@@ -304,7 +304,13 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     // Console UI tokens hit the same cached users/me lookup; non-UI tokens short-circuit.
     const linkContext = await getConsoleLinkContext(apifyToken, apifyClient);
     const cardOptions = { ...buildCardOptions(resolvedOutput), userTier: userPlanTier, linkContext };
-    const details = await fetchActorDetailsFromApi(apifyClient, actorName, { cardOptions, actorStore });
+    const shouldRequireServerInterface =
+        resolvedOutput.serverInterface !== false || loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
+    const details = await fetchActorDetailsFromApi(apifyClient, actorName, {
+        cardOptions,
+        actorStore,
+        shouldRequireServerInterface,
+    });
     if (!details) {
         return buildActorNotFoundResponse(actorName, loadedToolNames);
     }

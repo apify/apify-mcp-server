@@ -30,7 +30,7 @@ const ACTOR_DETAILS_PICTURE_SEARCH_LIMIT = 5;
  * its README documents an exact API contract (method names/shapes) that the auto-generated
  * summary can omit, and there's no per-call way to request the raw text otherwise.
  */
-export function resolveReadmeContent(details: {
+export function resolveActorReadme(details: {
     actorInfo: { username: string; name: string };
     readmeSummary?: string;
     readme?: string;
@@ -60,6 +60,7 @@ export type ActorDetailsResult = {
 type FetchActorDetailsOptions = {
     cardOptions?: ActorCardOptions;
     actorStore?: ActorStore;
+    shouldRequireServerInterface?: boolean;
 };
 
 /** The memory fields of a build's `actorDefinition`; apify-client's type omits `defaultMemoryMbytes`. */
@@ -85,7 +86,7 @@ export function getDefaultRunMemoryMbytes(actor: Actor, actorDefinition: ActorDe
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
     actorName: string,
-    { cardOptions, actorStore }: FetchActorDetailsOptions = {},
+    { cardOptions, actorStore, shouldRequireServerInterface = true }: FetchActorDetailsOptions = {},
 ): Promise<ActorDetailsResult | null> {
     try {
         // Use only the actor name part (after '/') for better keyword search relevance —
@@ -120,7 +121,12 @@ export async function fetchActorDetails(
             ]);
         if (!actorInfo) return null;
         const actorDefinition = buildInfo?.actorDefinition;
-        const serverDefinition = await resolveServerInterfaceDefinition(actorInfo, buildInfo, apifyClient);
+        const serverDefinition = await resolveServerInterfaceDefinition(actorInfo, buildInfo, apifyClient).catch(
+            (error: unknown) => {
+                if (shouldRequireServerInterface) throw error;
+                return undefined;
+            },
+        );
 
         const storeActor = storeActors?.find((item) => item.id === actorInfo.id);
         const pictureUrl =
@@ -171,7 +177,8 @@ export async function fetchActorDetails(
  */
 export function buildActorDetailsForWidget(details: ActorDetailsResult, userTier: PricingTier) {
     const actorUrl = `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
-    const readme = details.readme ?? details.readmeSummary ?? 'No README available without a default build definition.';
+    const readme =
+        details.readme ?? resolveActorReadme(details) ?? 'No README available without a default build definition.';
     const formattedReadme = readme.replace(/^# /, `# [README](${actorUrl}/readme): `);
     return {
         actorUrl,

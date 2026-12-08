@@ -182,11 +182,10 @@ describe('buildFetchActorDetailsResult()', () => {
         expect(vi.mocked(fetchActorDetails).mock.calls[0][2]?.cardOptions?.linkContext).toBeDefined();
     });
 
-    const paidDeprecatedActor = mockActor({
+    const paidActor = mockActor({
         name: 'example-mcp-server',
         username: 'apify',
         description: 'An example MCP server Actor.',
-        isDeprecated: true,
         categories: ['AI'],
         pricingInfos: [
             {
@@ -216,7 +215,7 @@ describe('buildFetchActorDetailsResult()', () => {
     const callWithOutput = async (output: Record<string, boolean>) => {
         vi.mocked(fetchActorDetails).mockImplementation(async (_client, _actorName, options) => ({
             ...MOCK_DETAILS,
-            actorCardStructured: formatActorToStructuredCard(paidDeprecatedActor, options?.cardOptions, 4096),
+            actorCardStructured: formatActorToStructuredCard(paidActor, options?.cardOptions, 4096),
         }));
         const result = await buildFetchActorDetailsResult(
             stubToolCallContext({ actor: 'apify/example-mcp-server', output }, mockApifyClient()),
