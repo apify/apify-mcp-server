@@ -108,6 +108,33 @@ describe('emitTaskStatusNotification', () => {
     });
 });
 
+describe('tasks/get', () => {
+    it('returns the last status when a failed task expires during the optional result lookup', async () => {
+        vi.useFakeTimers();
+        try {
+            await withServer(async (server) => {
+                const store = getTaskStore(server);
+                const request = { method: 'tools/call', params: { name: 'call-actor', arguments: {} } };
+                const { taskId } = await store.createTask({ ttl: 1 }, 'request-id', request);
+                await store.storeTaskResult(taskId, 'failed', { isError: true, content: [] });
+                const getTask = store.getTask.bind(store);
+                vi.spyOn(store, 'getTask').mockImplementationOnce(async (...args) => {
+                    const snapshot = await getTask(...args);
+                    await vi.advanceTimersByTimeAsync(1);
+                    return snapshot;
+                });
+
+                const handler = getRequestHandler(server, 'tasks/get');
+                const result = handler({ method: 'tasks/get', params: { taskId } }, { sendNotification: vi.fn() });
+
+                await expect(result).resolves.toMatchObject({ taskId, status: 'failed' });
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe('tasks/result _meta.related-task injection', () => {
     // Minimal fake CallToolRequest required by InMemoryTaskStore.createTask
     const fakeRequest = { method: 'tools/call', params: { name: 'test-tool', arguments: {} } };

@@ -66,7 +66,7 @@ import {
     prepareToolCall,
 } from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
-import { storeTaskResultOrSkipIfExpired } from './utils.js';
+import { isTaskNotFoundError, storeTaskResultOrSkipIfExpired } from './utils.js';
 
 /**
  * Legacy protocol boundary: project a service's domain error to its v1 `McpError`, copying `message`
@@ -311,9 +311,14 @@ export class LegacyMcpServer {
             if (task.status !== 'failed') return task;
 
             // Some clients stop at a failed status without fetching tasks/result.
-            const { content } = await this.taskStore.getTaskResult(taskId, mcpSessionId);
-            const parsedTextContent = TextContentSchema.safeParse(Array.isArray(content) ? content[0] : undefined);
-            return parsedTextContent.success ? { ...task, statusMessage: parsedTextContent.data.text } : task;
+            try {
+                const { content } = await this.taskStore.getTaskResult(taskId, mcpSessionId);
+                const parsedTextContent = TextContentSchema.safeParse(Array.isArray(content) ? content[0] : undefined);
+                return parsedTextContent.success ? { ...task, statusMessage: parsedTextContent.data.text } : task;
+            } catch (error) {
+                if (isTaskNotFoundError(error)) return task;
+                throw error;
+            }
         });
 
         // Get task result payload
