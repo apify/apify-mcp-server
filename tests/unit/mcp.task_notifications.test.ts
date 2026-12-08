@@ -108,6 +108,33 @@ describe('emitTaskStatusNotification', () => {
     });
 });
 
+it('uses the stored failure message for task status reads and notifications', async () => {
+    await withServer(async (server) => {
+        const store = getTaskStore(server);
+        const request = { method: 'tools/call', params: { name: 'call-actor', arguments: {} } };
+        const { taskId } = await store.createTask({ ttl: 60_000 }, 'request-id', request);
+        const failureText = 'Actor run failed';
+        await store.updateTaskStatus(taskId, 'working', 'Actor run started');
+        await store.storeTaskResult(taskId, 'failed', {
+            isError: true,
+            content: [{ type: 'text', text: failureText }],
+        });
+        const status = { taskId, status: 'failed', statusMessage: failureText };
+        const extra = { sendNotification: vi.fn() };
+        const notificationServer = makeServer();
+
+        const task = await getRequestHandler(server, 'tasks/get')({ method: 'tasks/get', params: { taskId } }, extra);
+        const list = await getRequestHandler(server, 'tasks/list')({ method: 'tasks/list' }, extra);
+        await emitTaskStatusNotification(taskId, undefined, store, notificationServer);
+
+        expect(task).toMatchObject(status);
+        expect(list.tasks).toEqual([expect.objectContaining(status)]);
+        expect(notificationServer.notification).toHaveBeenCalledWith(
+            expect.objectContaining({ method: 'notifications/tasks/status', params: expect.objectContaining(status) }),
+        );
+    });
+});
+
 describe('tasks/get', () => {
     it('returns the last status when a failed task expires during the optional result lookup', async () => {
         vi.useFakeTimers();

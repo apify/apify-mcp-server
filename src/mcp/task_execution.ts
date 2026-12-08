@@ -29,6 +29,7 @@ import { logToolCallAndTelemetry } from './tool_call_telemetry.js';
 import { dispatchToolCall } from './tool_dispatch.js';
 import {
     createTaskCancellationWatcher,
+    getTaskWithFailureStatusMessage,
     isTaskCancelled,
     isTaskNotFoundError,
     storeTaskResultOrSkipIfExpired,
@@ -49,8 +50,9 @@ export async function emitTaskStatusNotification(
     server: Server,
 ): Promise<void> {
     try {
-        const task = await taskStore.getTask(taskId, mcpSessionId);
-        if (!task) return;
+        const storedTask = await taskStore.getTask(taskId, mcpSessionId);
+        if (!storedTask) return;
+        const task = await getTaskWithFailureStatusMessage(storedTask, taskStore, mcpSessionId);
         // Per spec: notifications/tasks/status MUST NOT carry _meta.related-task (task ID is in params).
         // Called without options so the notification routes through the session transport,
         // not the request-scoped stream (which closes once the initial { task } response is flushed).

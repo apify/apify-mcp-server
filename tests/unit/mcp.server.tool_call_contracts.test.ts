@@ -325,12 +325,12 @@ describe('CallToolRequestSchema handler', () => {
                 )) as { task: { taskId: string; status: string } };
 
                 const { taskId, status } = taskResult.task;
-                expect(status).toBe('failed');
+                expect(status).toBe('working');
                 const task = await getRequestHandler(server, 'tasks/get')(
                     { method: 'tasks/get', params: { taskId, _meta: params._meta } },
                     extra,
                 );
-                expect(task.statusMessage).toBe(diagnostic.text);
+                expect(task).toMatchObject({ status: 'failed', statusMessage: diagnostic.text });
                 const result = await getRequestHandler(server, 'tasks/result')(
                     { method: 'tasks/result', params: { taskId, _meta: params._meta } },
                     extra,
@@ -1034,7 +1034,7 @@ describe('ACTOR_MCP dispatch by exposed tool name', () => {
 describe('CallToolRequestSchema handler — task-augmented pre-flight failures', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    /** Drives a task-augmented call and returns the CreateTaskResult (already terminal on pre-flight failure). */
+    /** Drives a task-augmented call and returns the CreateTaskResult. */
     async function callTask(
         server: ActorsMcpServer,
         tool: ToolEntry,
@@ -1077,8 +1077,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
             const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
 
-            // CreateTaskResult is already terminal — no observable `working` phase.
-            expect(res.task.status).toBe('failed');
+            expect(res.task.status).toBe('working');
             expect(received.called).toBe(false);
             const stored = (await getTaskStore(server).getTaskResult(res.task.taskId)) as Record<string, unknown>;
             expect(stored.isError).toBe(true);
@@ -1192,10 +1191,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
         });
     });
 
-    it('returns a failed task even when the task expires before the result store', async () => {
-        // The one case storeTaskResultOrSkipIfExpired tolerates: TTL elapsed between createTask and
-        // the result store. The store throws not-found (swallowed) and the task is gone — the wire
-        // CreateTaskResult must still report `failed`, never the pre-write `working` snapshot.
+    it('acknowledges task creation even when the task expires before the result store', async () => {
         await withServer(async (server) => {
             silenceLogs();
             const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
@@ -1206,7 +1202,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
             const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
 
-            expect(res.task.status).toBe('failed');
+            expect(res.task.status).toBe('working');
             expect(received.called).toBe(false);
             // Task is gone from the store — no status notification can be emitted.
             await flushDeferredNotification();
@@ -1263,7 +1259,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
             const { task } = await callTask(server, tool, { actor: 'apify/example' });
 
-            expect(task.status).toBe('failed');
+            expect(await getTaskStore(server).getTask(task.taskId)).toMatchObject({ status: 'failed' });
             expect(await getTaskStore(server).getTaskResult(task.taskId)).toMatchObject({ isError: true });
             expect(received.called).toBe(false);
         });

@@ -31,7 +31,6 @@ import {
     ReadResourceRequestSchema,
     RELATED_TASK_META_KEY,
     SetLevelRequestSchema,
-    TextContentSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
 import log from '@apify/log';
@@ -66,7 +65,7 @@ import {
     prepareToolCall,
 } from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
-import { isTaskNotFoundError, storeTaskResultOrSkipIfExpired } from './utils.js';
+import { getTaskWithFailureStatusMessage, storeTaskResultOrSkipIfExpired } from './utils.js';
 
 /**
  * Legacy protocol boundary: project a service's domain error to its v1 `McpError`, copying `message`
@@ -298,7 +297,10 @@ export class LegacyMcpServer {
             const mcpSessionId = params._meta?.mcpSessionId;
             log.debug('[ListTasksRequestSchema] Listing tasks', { mcpSessionId });
             const result = await this.taskStore.listTasks(cursor, mcpSessionId);
-            return { tasks: result.tasks, nextCursor: result.nextCursor };
+            const tasks = await Promise.all(
+                result.tasks.map(async (task) => getTaskWithFailureStatusMessage(task, this.taskStore, mcpSessionId)),
+            );
+            return { tasks, nextCursor: result.nextCursor };
         });
 
         // Get task status
@@ -308,17 +310,7 @@ export class LegacyMcpServer {
             const mcpSessionId = params._meta?.mcpSessionId;
             log.debug('[GetTaskRequestSchema] Getting task status', { taskId, mcpSessionId });
             const task = await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskRequestSchema');
-            if (task.status !== 'failed') return task;
-
-            // Some clients stop at a failed status without fetching tasks/result.
-            try {
-                const { content } = await this.taskStore.getTaskResult(taskId, mcpSessionId);
-                const parsedTextContent = TextContentSchema.safeParse(Array.isArray(content) ? content[0] : undefined);
-                return parsedTextContent.success ? { ...task, statusMessage: parsedTextContent.data.text } : task;
-            } catch (error) {
-                if (isTaskNotFoundError(error)) return task;
-                throw error;
-            }
+            return await getTaskWithFailureStatusMessage(task, this.taskStore, mcpSessionId);
         });
 
         // Get task result payload
@@ -526,6 +518,8 @@ export class LegacyMcpServer {
                         mcpSessionId,
                     );
                     if ('result' in prepared) {
+                        // The in-memory store mutates the task object when it writes the result.
+                        const initialTask = { ...task };
                         preflightTaskId = task.taskId;
                         try {
                             await storeTaskResultOrSkipIfExpired(
@@ -554,9 +548,8 @@ export class LegacyMcpServer {
                         setImmediate(() => {
                             void emitTaskStatusNotification(task.taskId, mcpSessionId, this.taskStore, this.server);
                         });
-                        // Report the terminal status even if the task expired during storage.
                         toolResult = prepared.result;
-                        return { task: { ...task, status: 'failed' as const } };
+                        return { task: initialTask };
                     }
 
                     const { tool, toolArgs, logSafeArgs, apifyClient } = prepared;
