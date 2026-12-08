@@ -521,6 +521,7 @@ export class LegacyMcpServer {
                         // The in-memory store mutates the task object when it writes the result.
                         const initialTask = { ...task };
                         preflightTaskId = task.taskId;
+                        delete prepared.result.toolTelemetry;
                         try {
                             await storeTaskResultOrSkipIfExpired(
                                 this.taskStore,

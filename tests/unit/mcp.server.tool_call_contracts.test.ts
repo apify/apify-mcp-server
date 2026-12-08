@@ -1260,7 +1260,12 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const { task } = await callTask(server, tool, { actor: 'apify/example' });
 
             expect(await getTaskStore(server).getTask(task.taskId)).toMatchObject({ status: 'failed' });
-            expect(await getTaskStore(server).getTaskResult(task.taskId)).toMatchObject({ isError: true });
+            const result = await getRequestHandler(server, 'tasks/result')(
+                { method: 'tasks/result', params: { taskId: task.taskId, _meta: { mcpSessionId: 's1' } } },
+                { sendNotification: vi.fn() },
+            );
+            expect(result).toMatchObject({ isError: true });
+            expect(result).not.toHaveProperty('toolTelemetry');
             expect(received.called).toBe(false);
         });
     });
