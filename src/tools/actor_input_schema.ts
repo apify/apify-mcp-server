@@ -137,7 +137,7 @@ export function compileUntrustedSchema<T extends object>(
 const EDITOR_RULES: Record<
     string,
     {
-        fieldType: 'object' | 'array';
+        fieldType?: 'object' | 'array';
         addStructure?: (property: SchemaProperties) => SchemaProperties;
         itemType?: string;
     }
@@ -148,9 +148,9 @@ const EDITOR_RULES: Record<
     globs: { fieldType: 'array', addStructure: addGlobsProperties, itemType: 'object' },
     keyValue: { fieldType: 'array', addStructure: addKeyValueProperties },
     resourcePicker: { fieldType: 'array', addStructure: addArrayResourcePickerProperties },
-    stringList: { fieldType: 'array', itemType: 'string' },
-    json: { fieldType: 'array', itemType: 'object' },
-    select: { fieldType: 'array', itemType: 'string' },
+    stringList: { itemType: 'string' },
+    json: { itemType: 'object' },
+    select: { itemType: 'string' },
 };
 
 export function buildApifySpecificProperties(
