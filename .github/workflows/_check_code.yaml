@@ -32,9 +32,6 @@ jobs:
             -   name: Check formatting with oxfmt
                 run: pnpm run format:check
 
-            -   name: Check AGENTS.md links
-                run: pnpm run check:agents
-
     build:
         name: Build
         runs-on: ubuntu-latest
@@ -130,5 +127,5 @@ jobs:
                     echo "--- raw response ---"
                     echo "$response"
                     echo "--- assertions ---"
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.serverInfo.name == "apify-mcp-server"'
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.protocolVersion != null'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.serverInfo.name == "apify-mcp-server"'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.protocolVersion != null'

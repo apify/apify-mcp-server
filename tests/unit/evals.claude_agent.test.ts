@@ -64,6 +64,10 @@ async function* fakeStream(messages: SDKMessage[]): AsyncGenerator<SDKMessage> {
     for (const message of messages) yield message;
 }
 
+function serverEnvOf(options: Options | undefined): Record<string, string> | undefined {
+    return (options?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
+}
+
 function baseOptions(overrides: Partial<Parameters<typeof runAgentConversation>[0]> = {}) {
     return {
         prompt: 'hello',
@@ -110,12 +114,96 @@ describe('runAgentConversation()', () => {
         expect(capturedOptions).toBeDefined();
         expect(capturedOptions).not.toHaveProperty('permissionMode', 'bypassPermissions');
         expect(capturedOptions).not.toHaveProperty('allowDangerouslySkipPermissions');
-        const result = await capturedOptions?.canUseTool?.('search-actors', { keywords: 'x' }, {
+        const result = await capturedOptions?.canUseTool?.('mcp__apify__search-actors', { keywords: 'x' }, {
             signal: new AbortController().signal,
             requestId: 'r1',
         } as Parameters<NonNullable<Options['canUseTool']>>[2]);
         expect(result).toEqual({ behavior: 'allow', updatedInput: { keywords: 'x' } });
         expect(run.attemptedCalls).toEqual([]);
+    });
+
+    // The agent reads Store listings and web pages anyone can write, in a process that holds CI secrets.
+    it('offers the agent no Claude Code built-in tools', async () => {
+        await runAgentConversation(baseOptions());
+        expect(capturedOptions?.tools).toEqual([]);
+    });
+
+    it('denies a tool that does not belong to the Apify MCP server', async () => {
+        await runAgentConversation(baseOptions());
+        const result = await capturedOptions?.canUseTool?.('Bash', { command: 'env' }, {
+            signal: new AbortController().signal,
+            requestId: 'r1',
+        } as Parameters<NonNullable<Options['canUseTool']>>[2]);
+        expect(result).toMatchObject({ behavior: 'deny' });
+    });
+
+    it('keeps the eval runner credentials out of the agent and MCP server subprocesses', async () => {
+        vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-key');
+        vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'anthropic-auth-token');
+        vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'claude-login-token');
+        vi.stubEnv('LANGFUSE_SECRET_KEY', 'langfuse-key');
+        vi.stubEnv('OPENROUTER_API_KEY', 'openrouter-key');
+        vi.stubEnv('APIFY_TOKEN', 'runner-token');
+
+        await runAgentConversation(baseOptions({ apifyToken: 'item-token' }));
+        vi.unstubAllEnvs();
+
+        // The CLI authenticates with the Anthropic key; the server only with the token it serves.
+        expect(capturedOptions?.env).toMatchObject({
+            ANTHROPIC_API_KEY: 'anthropic-key',
+            ANTHROPIC_AUTH_TOKEN: 'anthropic-auth-token',
+            CLAUDE_CODE_OAUTH_TOKEN: 'claude-login-token',
+            PATH: process.env.PATH,
+        });
+        expect(capturedOptions?.env).not.toHaveProperty('LANGFUSE_SECRET_KEY');
+        expect(capturedOptions?.env).not.toHaveProperty('OPENROUTER_API_KEY');
+        expect(capturedOptions?.env).not.toHaveProperty('APIFY_TOKEN');
+
+        const serverEnv = serverEnvOf(capturedOptions);
+        // Blank, not absent: the CLI would otherwise hand its own Anthropic key down to the server.
+        expect(serverEnv).toMatchObject({
+            APIFY_TOKEN: 'item-token',
+            ANTHROPIC_API_KEY: '',
+            ANTHROPIC_AUTH_TOKEN: '',
+            CLAUDE_CODE_OAUTH_TOKEN: '',
+            PATH: process.env.PATH,
+        });
+        expect(serverEnv).not.toHaveProperty('LANGFUSE_SECRET_KEY');
+        expect(serverEnv).not.toHaveProperty('OPENROUTER_API_KEY');
+    });
+
+    it('points the MCP server at a fault proxy with DEV telemetry, and closes the proxy after the run', async () => {
+        let proxyAnswer: Response | undefined;
+        mocks.query.mockImplementation(({ options }: { options: Options }) => {
+            capturedOptions = options;
+            return (async function* stream() {
+                proxyAnswer = await fetch(
+                    `${serverEnvOf(options)?.APIFY_API_BASE_URL}/v2/actors/apify~rag-web-browser/runs`,
+                    {
+                        method: 'POST',
+                    },
+                );
+                yield resultMessage();
+            })();
+        });
+        const fault = { method: 'POST' as const, path: '^/v2/actors/[^/]+/runs$', status: 403, body: { error: {} } };
+
+        await runAgentConversation(baseOptions({ apiFaults: [fault] }));
+
+        const serverEnv = serverEnvOf(capturedOptions);
+        // Faked API answers must not reach production analytics.
+        expect(serverEnv?.TELEMETRY_ENV).toBe('DEV');
+        expect(proxyAnswer?.status).toBe(403);
+        await expect(fetch(`${serverEnv?.APIFY_API_BASE_URL}`)).rejects.toThrow();
+    });
+
+    it('fails the run when an API fault matched no request', async () => {
+        mocks.query.mockImplementation(() => fakeStream([resultMessage()]));
+        const fault = { method: 'POST' as const, path: '^/v2/actors/[^/]+/runs$', status: 403, body: {} };
+
+        await expect(runAgentConversation(baseOptions({ apiFaults: [fault] }))).rejects.toThrow(
+            'apiFaults matched no request: POST ^/v2/actors/[^/]+/runs$',
+        );
     });
 
     it('denies and records tool-call attempts with the fixed turn limit', async () => {

@@ -22,39 +22,41 @@ import { getHttpErrorHint } from '../utils/mcp.js';
 
 const TEXT_MIME_TYPE = 'text/plain';
 
-export const REDACTED = '[REDACTED]';
+export const REDACTION_PLACEHOLDER = '[REDACTED]';
 
 /** `value` with its query string and fragment cut to `?[REDACTED]`, for logging. */
 export function redactQueryString(value: string): string {
-    return value.replace(/[?#][\s\S]*$/, `?${REDACTED}`);
+    return value.replace(/[?#][\s\S]*$/, `?${REDACTION_PLACEHOLDER}`);
 }
 
-/** `keys` of `record` that are set: a string, number, or boolean as is, any other value as `REDACTED`. */
+/** `keys` of `record` that are set: a string, number, or boolean as is, any other value as `REDACTION_PLACEHOLDER`. */
 export function pickLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
     return Object.fromEntries(
         keys.flatMap((key) => {
             const value = record[key];
             if (value === undefined) return [];
-            return [[key, ['string', 'number', 'boolean'].includes(typeof value) ? value : REDACTED]];
+            return [[key, ['string', 'number', 'boolean'].includes(typeof value) ? value : REDACTION_PLACEHOLDER]];
         }),
     );
 }
 
-/** `keys` of `record` that are set, each as `REDACTED`. */
+/** `keys` of `record` that are set, each as `REDACTION_PLACEHOLDER`. */
 export function maskLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-    return Object.fromEntries(keys.filter((key) => record[key] !== undefined).map((key) => [key, REDACTED]));
+    return Object.fromEntries(
+        keys.filter((key) => record[key] !== undefined).map((key) => [key, REDACTION_PLACEHOLDER]),
+    );
 }
 
 /**
  * `keys` of `record` that are set, for Actor input and other caller-defined objects: an object keeps its own key
- * names with each value as `REDACTED`, so a wrong or missing key shows in the log; any other value is `REDACTED`.
+ * names with each value as `REDACTION_PLACEHOLDER`, so a wrong or missing key shows in the log; any other value is `REDACTION_PLACEHOLDER`.
  */
 export function maskLoggedInputs(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
     return Object.fromEntries(
         keys.flatMap((key) => {
             const value = record[key];
             if (value === undefined) return [];
-            return [[key, isRecord(value) ? maskLoggedValues(value, Object.keys(value)) : REDACTED]];
+            return [[key, isRecord(value) ? maskLoggedValues(value, Object.keys(value)) : REDACTION_PLACEHOLDER]];
         }),
     );
 }
@@ -212,7 +214,7 @@ export function maskSessionToken(body: Buffer, token: string | undefined): Buffe
     if (!token) return body;
     // The token is ASCII, so a latin1 round trip keeps every other byte as it is.
     const bytes = body.toString('latin1');
-    return bytes.includes(token) ? Buffer.from(bytes.replaceAll(token, REDACTED), 'latin1') : body;
+    return bytes.includes(token) ? Buffer.from(bytes.replaceAll(token, REDACTION_PLACEHOLDER), 'latin1') : body;
 }
 
 /**
@@ -227,17 +229,16 @@ const SECRET_VALUE_RE = /("(?:urlSigningSecretKey|password)"\s*:\s*)"(?:[^"\\]|\
  * Parsing and re-indenting deeply nested bodies can exhaust memory. Null values and escaped key names stay as is.
  */
 export function redactJsonSecrets(json: string): string {
-    return json.replace(SECRET_VALUE_RE, `$1"${REDACTED}"`);
+    return json.replace(SECRET_VALUE_RE, `$1"${REDACTION_PLACEHOLDER}"`);
 }
 
 /**
- * Read any Apify API GET endpoint as an MCP resource.
+ * Use the real Apify API URL as the resource ID so clients can pass a platform URL to `resources/read`
+ * as-is. The MCP spec recommends `https://` for direct fetches, but these reads need the session token.
+ * Links intended for direct downloads use a signed URL where available.
  *
- * A thin streaming proxy: the apify-client injects the session token (and the MCP-origin header),
- * the body streams in and is returned by its declared Content-Type — textual types
- * (text/*, JSON, XML) as `text`, anything else as a base64 `blob`. The body is never parsed, so
- * JSON primitives, formatting, and bytes round-trip exactly, except that the session token and
- * `urlSigningSecretKey` and `password` values in JSON become `[REDACTED]`.
+ * Keep successful bodies unparsed to preserve formatting and large integers while redacting the
+ * session token and secret JSON values.
  *
  * Genuine failures (no token, bad origin, a request the API tools refuse, a missing resource, a bad token,
  * a 5xx, a network error) throw a domain error (`InvalidParamsError`/`InternalError`) that the protocol adapters
