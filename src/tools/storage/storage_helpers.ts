@@ -86,17 +86,19 @@ export function storageNotFoundText(kind: keyof typeof STORAGE_ARG, storageRefer
     return `${noun} '${storageReference}' not found. The ${arg} argument takes an ID, a name (resolved against your own ${plural}), or a full name as username~name.`;
 }
 
-/** Resolve the storage argument or look up the run's default storage ID. */
+/** Resolve the storage argument or the run's default storage ID; `id` is the ID or name the response echoes. */
 export async function resolveStorageReference(
     client: ApifyClient,
     kind: keyof typeof STORAGE_ARG,
     { storageId, runId }: { storageId: string | undefined; runId: string | undefined },
-): Promise<StorageReference | { error: string }> {
+): Promise<{ reference: StorageReference; id: string } | { error: string }> {
     const { noun, arg, runField } = STORAGE_ARG[kind];
     const identifierError = { error: `Provide exactly one of ${arg} or runId.` };
 
     if (runId === undefined) {
-        return storageId === undefined ? identifierError : stripQuoteWrappers(storageId);
+        if (storageId === undefined) return identifierError;
+        const id = stripQuoteWrappers(storageId);
+        return { reference: id, id };
     }
     if (storageId !== undefined) return identifierError;
 
@@ -106,7 +108,7 @@ export async function resolveStorageReference(
 
     const defaultStorageId = run[runField];
     if (!defaultStorageId) return { error: `Actor run '${safeRunId}' has no default ${noun.toLowerCase()}.` };
-    return { id: defaultStorageId };
+    return { reference: { id: defaultStorageId }, id: defaultStorageId };
 }
 
 function suggestTool(toolName: string, loadedToolNames: readonly string[]): string | undefined {

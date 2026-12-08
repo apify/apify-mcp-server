@@ -80,15 +80,12 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient: client, apifyToken } = toolArgs;
         const parsed = getKeyValueStoreRecordArgs.parse(args);
-        const keyValueStoreReference = await resolveStorageReference(client, 'keyValueStore', {
+        const resolved = await resolveStorageReference(client, 'keyValueStore', {
             storageId: parsed.keyValueStoreId,
             runId: parsed.runId,
         });
-        if (typeof keyValueStoreReference !== 'string' && 'error' in keyValueStoreReference) {
-            return respondUserError(keyValueStoreReference.error);
-        }
-        const keyValueStoreId =
-            typeof keyValueStoreReference === 'string' ? keyValueStoreReference : keyValueStoreReference.id;
+        if ('error' in resolved) return respondUserError(resolved.error);
+        const { reference: keyValueStoreReference, id: keyValueStoreId } = resolved;
         const recordKey = normalizeRecordKey(parsed.recordKey);
         const found = await fetchStorageByIdOrName(keyValueStoreReference, async (safeId) =>
             fetchRecordUnderCap(client, safeId, recordKey),

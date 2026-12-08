@@ -160,14 +160,12 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             parsed.flatten !== undefined ? parseCommaSeparatedList(parsed.flatten) : extractDotPrefixes(fields);
 
         const effectiveLimit = parsed.limit ?? DEFAULT_DATASET_ITEMS_LIMIT;
-        const datasetReference = await resolveStorageReference(client, 'dataset', {
+        const resolved = await resolveStorageReference(client, 'dataset', {
             storageId: parsed.datasetId,
             runId: parsed.runId,
         });
-        if (typeof datasetReference !== 'string' && 'error' in datasetReference) {
-            return respondUserError(datasetReference.error);
-        }
-        const datasetId = typeof datasetReference === 'string' ? datasetReference : datasetReference.id;
+        if ('error' in resolved) return respondUserError(resolved.error);
+        const { reference: datasetReference, id: datasetId } = resolved;
         const params = {
             clean: parsed.clean,
             offset: parsed.offset,
