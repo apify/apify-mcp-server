@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { ErrorCode, McpError, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { ApifyClient as ApifyClientBase } from 'apify-client';
 import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,6 @@ import {
     getLegacyServer,
     getRequestHandler,
     getTaskStore,
-    makeActorTool,
     makePaymentRequiredError,
     makePermissionApprovalError,
     makeRecorderTool,
@@ -52,6 +51,7 @@ import {
 type FailureClass = {
     label: string;
     makeError: () => unknown;
+    taskStatus: 'completed' | 'failed';
     /** Exact stored task-store payload — deep-equal pin, so any added/dropped key fails. */
     storedResult: Record<string, unknown>;
     telemetry: { tool_status: string; failure_category: string; failure_http_status?: number };
@@ -63,6 +63,7 @@ const FAILURE_CLASSES: FailureClass[] = [
     {
         label: '402 payment-required',
         makeError: () => makePaymentRequiredError(),
+        taskStatus: 'completed',
         storedResult: { content: [{ type: 'text', text: 'Payment required' }], isError: true },
         telemetry: {
             tool_status: TOOL_STATUS.SOFT_FAIL,
@@ -74,6 +75,7 @@ const FAILURE_CLASSES: FailureClass[] = [
     {
         label: 'permission-approval',
         makeError: makePermissionApprovalError,
+        taskStatus: 'completed',
         storedResult: { content: [{ type: 'text', text: 'needs approval' }], isError: true },
         telemetry: {
             tool_status: TOOL_STATUS.SOFT_FAIL,
@@ -85,6 +87,7 @@ const FAILURE_CLASSES: FailureClass[] = [
     {
         label: 'generic execution error',
         makeError: () => new Error('boom'),
+        taskStatus: 'failed',
         storedResult: {
             content: [
                 {
@@ -267,22 +270,14 @@ describe('CallToolRequestSchema handler', () => {
         });
     });
 
-    function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
-        const recorder = makeRecorderTool('strict-schema-tool', options);
-        const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
-        recorder.tool.inputSchema = schema as ToolInputSchema;
-        recorder.tool.ajvValidate = compileSchema(schema);
-        return recorder;
-    }
-
-    it("rejects task augmentation before validating an unsupported tool's arguments", async () => {
+    it('rejects a task-augmented call to a tool without taskSupport before dispatch', async () => {
         await withServer(async (server) => {
             silenceLogs();
-            const { tool, received } = makeStrictSchemaTool();
+            const { tool, received } = makeRecorderTool('no-task-support-tool');
             server.upsertTools([tool]);
             // failInvalidParams awaits sendLoggingMessage before throwing McpError; the harness has
             // no transport (notification would throw "Not connected"), so stub it to observe the
-            // protocol error.
+            // real InvalidParams rejection.
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
             await expect(
@@ -290,7 +285,7 @@ describe('CallToolRequestSchema handler', () => {
                     {
                         method: 'tools/call',
                         params: {
-                            name: tool.name,
+                            name: 'no-task-support-tool',
                             arguments: {},
                             _meta: { mcpSessionId: 's1' },
                             task: { ttl: 60_000 },
@@ -298,45 +293,71 @@ describe('CallToolRequestSchema handler', () => {
                     },
                     { signal: { aborted: false }, sendNotification: vi.fn() },
                 ),
-            ).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
+            ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
             expect(received.called).toBe(false);
         });
     });
 
     describe('arguments failing the input schema', () => {
-        it('returns the same validation error with and without a task', async () => {
+        function makeStrictSchemaTool() {
+            const recorder = makeRecorderTool('strict-schema-tool');
+            const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+            recorder.tool.inputSchema = schema as ToolInputSchema;
+            recorder.tool.ajvValidate = compileSchema(schema);
+            return recorder;
+        }
+
+        it('returns an isError tool result without calling the tool', async () => {
+            // The MCP spec classifies input-validation errors as tool execution errors (SEP-1303).
             await withServer(async (server) => {
                 silenceLogs();
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool, received } = makeStrictSchemaTool({ taskSupport: 'optional' });
-                server.upsertTools([tool, { ...reportProblem }]);
-                const handler = getRequestHandler(server, 'tools/call');
-                const params = { name: tool.name, _meta: { mcpSessionId: 's1' } };
-                const extra = { signal: { aborted: false }, sendNotification: vi.fn() };
-
-                const syncResult = await handler({ method: 'tools/call', params }, extra);
-                expect(syncResult.isError).toBe(true);
-                const [diagnostic, nudge] = syncResult.content as { text: string }[];
-                expect(diagnostic.text).toContain(tool.name);
-                expect(nudge.text).toBe(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
-                const taskResult = (await handler(
-                    { method: 'tools/call', params: { ...params, arguments: {}, task: { ttl: 60_000 } } },
-                    extra,
-                )) as { task: { taskId: string; status: string } };
-
-                const { taskId, status } = taskResult.task;
-                expect(status).toBe('failed');
-                const task = await getRequestHandler(server, 'tasks/get')(
-                    { method: 'tasks/get', params: { taskId, _meta: params._meta } },
-                    extra,
+                const { tool, received } = makeStrictSchemaTool();
+                server.upsertTools([tool]);
+                const result = await getRequestHandler(server, 'tools/call')(
+                    { method: 'tools/call', params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } } },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
                 );
-                expect(task.statusMessage).toBe(diagnostic.text);
-                const result = await getRequestHandler(server, 'tasks/result')(
-                    { method: 'tasks/result', params: { taskId, _meta: params._meta } },
-                    extra,
-                );
-                expect(result).toEqual({ ...syncResult, _meta: { [RELATED_TASK_META_KEY]: { taskId } } });
+                expect(result).toMatchObject({
+                    isError: true,
+                    content: [{ text: expect.stringContaining(`Invalid arguments for tool "${tool.name}"`) }],
+                });
                 expect(received.called).toBe(false);
+            });
+        });
+
+        it('appends the input-error report-problem sentence when report-problem is served', async () => {
+            await withServer(async (server) => {
+                silenceLogs();
+                const { tool } = makeStrictSchemaTool();
+                // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
+                server.upsertTools([tool, { ...reportProblem }]);
+                const result = await getRequestHandler(server, 'tools/call')(
+                    { method: 'tools/call', params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' } } },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+                const texts = (result.content as { text: string }[]).map((c) => c.text);
+                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
+            });
+        });
+
+        it('keeps an InvalidParams protocol error for a task-augmented call', async () => {
+            // The SDK accepts only a CreateTaskResult for a task-augmented call.
+            await withServer(async (server) => {
+                silenceLogs();
+                const { tool } = makeStrictSchemaTool();
+                server.upsertTools([tool]);
+                vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
+                const params = { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1' }, task: { ttl: 60_000 } };
+                await expect(
+                    getRequestHandler(server, 'tools/call')(
+                        { method: 'tools/call', params },
+                        { signal: { aborted: false }, sendNotification: vi.fn() },
+                    ),
+                ).rejects.toMatchObject({
+                    code: ErrorCode.InvalidParams,
+                    // A tool result here fails the SDK's CreateTaskResult check with a different InvalidParams message.
+                    message: expect.stringContaining(`Invalid arguments for tool "${tool.name}"`),
+                });
             });
         });
     });
@@ -506,19 +527,23 @@ describe('CallToolRequestSchema handler — invalid-call rejections (characteriz
         });
     });
 
-    it('passes an empty object to a tool when arguments are omitted', async () => {
+    it('rejects a call with missing arguments as an InvalidParams protocol error', async () => {
         await withServer(async (server) => {
             silenceLogs();
             const { tool, received } = makeRecorderTool('missing-args-tool');
             server.upsertTools([tool]);
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
-            const result = await handler(
-                { method: 'tools/call', params: { name: tool.name, _meta: { mcpSessionId: 's1' } } },
-                { signal: { aborted: false }, sendNotification: vi.fn() },
-            );
-            expect(result.isError).not.toBe(true);
-            expect(received.called).toBe(true);
+            await expect(
+                handler(
+                    { method: 'tools/call', params: { name: 'missing-args-tool', _meta: { mcpSessionId: 's1' } } },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                ),
+            ).rejects.toMatchObject({
+                code: ErrorCode.InvalidParams,
+                message: expect.stringContaining('Missing arguments'),
+            });
+            expect(received.called).toBe(false);
         });
     });
 
@@ -547,16 +572,16 @@ describe('executeToolAndUpdateTask()', () => {
 
     describe('task terminal status per failure class', () => {
         for (const fc of FAILURE_CLASSES) {
-            it(`stores a ${fc.label} failure as a failed task`, async () => {
+            it(`stores a ${fc.label} failure with terminal status ${fc.taskStatus}`, async () => {
                 await withServer(async (server) => {
                     silenceLogs();
                     const tool = makeThrowingTool({ error: fc.makeError(), taskSupport: 'optional' });
                     const { task, result } = await runTaskAndReadBack(server, tool);
 
-                    expect(task.status).toBe('failed');
+                    expect(task.status).toBe(fc.taskStatus);
                     // Exact-object pin: a client fetches this via tasks/result, so the
                     // payload must not drift, and no internal key (toolTelemetry,
-                    // internalToolStatus on payment and approval errors) may appear.
+                    // internalToolStatus on completed classes) may appear.
                     expect(result).toEqual(fc.storedResult);
                 });
             });
@@ -691,10 +716,10 @@ describe('executeToolAndUpdateTask()', () => {
         });
     });
 
-    it('dispatches an ACTOR_MCP tool run as a task and surfaces a connect failure as a failed task', async () => {
+    it('dispatches an ACTOR_MCP tool run as a task and surfaces a connect failure as a completed error result', async () => {
         // #1063 CLOSED: executeToolAndUpdateTask now dispatches ACTOR_MCP through the shared switch.
         // Stub connectMCPClient to return null — deterministic, no real network attempt — so the
-        // ACTOR_MCP branch stores its connect-failure soft-fail result — a `failed` task carrying an
+        // ACTOR_MCP branch stores its connect-failure soft-fail result — a `completed` task carrying an
         // `isError` body (matching the sync path), not the old empty {} masquerading as a success.
         await withServer(async (server) => {
             silenceLogs();
@@ -702,7 +727,7 @@ describe('executeToolAndUpdateTask()', () => {
             // The connect-failure branch logs via the transport; the harness has none, so stub it.
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const { task, result } = await runTaskAndReadBack(server, makeActorMcpTool());
-            expect(task.status).toBe('failed');
+            expect(task.status).toBe('completed');
             expect(result.isError).toBe(true);
             expect((result.content as { text: string }[])[0].text).toContain('Failed to connect to MCP server');
         });
@@ -753,7 +778,7 @@ describe('executeToolAndUpdateTask()', () => {
             // tool so server.close() can null its ajvValidate on teardown).
             server.upsertTools([{ ...reportProblem }]);
             const { task, result } = await runTaskAndReadBack(server, makeActorMcpTool());
-            expect(task.status).toBe('failed');
+            expect(task.status).toBe('completed');
             expect(result.isError).toBe(true);
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts.some((t) => t.includes('Failed to call MCP tool'))).toBe(true);
@@ -1069,7 +1094,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
     /** `call-actor` with the removed `actor:tool` syntax: the one pre-flight rejection `prepareToolCall` returns. */
     const LEGACY_SYNTAX_ARGS = { actor: 'apify/example-mcp-server:add' };
 
-    it('resolves a pre-flight rejection as a failed task and emits one failed notification', async () => {
+    it('resolves a pre-flight rejection as a terminal completed task, one completed notification', async () => {
         await withServer(async (server) => {
             silenceLogs();
             const rejectionSpy = vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection');
@@ -1078,14 +1103,14 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
 
             // CreateTaskResult is already terminal — no observable `working` phase.
-            expect(res.task.status).toBe('failed');
+            expect(res.task.status).toBe('completed');
             expect(received.called).toBe(false);
             const stored = (await getTaskStore(server).getTaskResult(res.task.taskId)) as Record<string, unknown>;
             expect(stored.isError).toBe(true);
-            // Exactly one status notification, `failed`, emitted after the response.
+            // Exactly one status notification, `completed`, emitted after the response.
             expect(statusNotificationStatuses(notifySpy)).toEqual([]);
             await flushDeferredNotification();
-            expect(statusNotificationStatuses(notifySpy)).toEqual(['failed']);
+            expect(statusNotificationStatuses(notifySpy)).toEqual(['completed']);
             // No second, asynchronous re-evaluation of the already-known outcome (criterion 13).
             expect(rejectionSpy).toHaveBeenCalledTimes(1);
         });
@@ -1116,7 +1141,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             silenceLogs();
             vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
             const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-            server.upsertTools([tool, { ...reportProblem }]);
+            server.upsertTools([tool]);
             const handler = getRequestHandler(server, 'tools/call');
 
             const syncResult = await handler(
@@ -1148,35 +1173,6 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
         });
     });
 
-    it.each(['createTask', 'storeTaskResult'] as const)(
-        'keeps Actor context when %s fails after invalid input',
-        async (method) => {
-            const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
-            const actor = { actorFullName: 'apify/example', actorId: '0123456789abcdefg' };
-            const schema = { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] };
-            const tool = {
-                ...makeActorTool(actor),
-                inputSchema: schema as ToolInputSchema,
-                ajvValidate: compileSchema(schema),
-                execution: { taskSupport: 'optional' as const },
-            };
-            await withServer(
-                async (server) => {
-                    silenceLogs();
-                    vi.spyOn(getTaskStore(server), method).mockRejectedValue(new Error('store unavailable'));
-                    await expect(callTask(server, tool, {})).rejects.toMatchObject({ code: ErrorCode.InternalError });
-                },
-                { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
-            );
-            expect(trackSpy.mock.calls[0][2]).toMatchObject({
-                tool_status: TOOL_STATUS.FAILED,
-                failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
-                actor_name: actor.actorFullName,
-                actor_id: actor.actorId,
-            });
-        },
-    );
-
     it('logs Tool call completed with the taskId for a pre-flight task failure', async () => {
         // The pre-flight path's telemetry rides the handler finally; the log line must keep the
         // taskId the async path logs via finishTaskTracking, so hosted log queries keep
@@ -1192,10 +1188,10 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
         });
     });
 
-    it('returns a failed task even when the task expires before the result store', async () => {
+    it('returns a completed task even when the task expires before the result store', async () => {
         // The one case storeTaskResultOrSkipIfExpired tolerates: TTL elapsed between createTask and
         // the result store. The store throws not-found (swallowed) and the task is gone — the wire
-        // CreateTaskResult must still report `failed`, never the pre-write `working` snapshot.
+        // CreateTaskResult must still report `completed`, never the pre-write `working` snapshot.
         await withServer(async (server) => {
             silenceLogs();
             const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
@@ -1206,7 +1202,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
             const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
 
-            expect(res.task.status).toBe('failed');
+            expect(res.task.status).toBe('completed');
             expect(received.called).toBe(false);
             // Task is gone from the store — no status notification can be emitted.
             await flushDeferredNotification();
@@ -1253,22 +1249,6 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
         });
     });
 
-    it('stores a classified preparation failure in a failed task', async () => {
-        await withServer(async (server) => {
-            silenceLogs();
-            vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection').mockImplementation(() => {
-                throw new Error('preparation failed');
-            });
-            vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-            const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-            const { task } = await callTask(server, tool, { actor: 'apify/example' });
-
-            expect(task.status).toBe('failed');
-            expect(await getTaskStore(server).getTaskResult(task.taskId)).toMatchObject({ isError: true });
-            expect(received.called).toBe(false);
-        });
-    });
-
     it('classifies a createTask throw so telemetry is FAILED, not SUCCEEDED', async () => {
         // createTask failures must mark telemetry FAILED before the protocol error is re-thrown.
         const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
@@ -1295,7 +1275,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
                         },
                         { signal: { aborted: false }, sendNotification: vi.fn() },
                     ),
-                ).rejects.toMatchObject({ code: ErrorCode.InternalError });
+                ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
                 expect(received.called).toBe(false);
             },
             { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },

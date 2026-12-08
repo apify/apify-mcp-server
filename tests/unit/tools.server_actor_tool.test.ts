@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { defaults, HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH, WEB_SEARCH } from '../../src/const.js';
 import { ACTOR_LOAD_ERROR_KIND } from '../../src/errors.js';
-import type { InvalidToolCall, PreparedCall, PreparedCallError } from '../../src/mcp/tool_call_engine.js';
+import type { InvalidToolCall, PreparedCall } from '../../src/mcp/tool_call_engine.js';
 import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { actorDefinitionCache } from '../../src/state.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
@@ -917,12 +917,11 @@ describe('a call to the removed default apify--rag-web-browser', () => {
     });
 
     it('keeps the example call when the arguments fail validation', async () => {
-        const result = (await callRagWebBrowser(defaults.actors, { waitSecs: 10 })) as PreparedCallError;
-        const [diagnostic] = result.result.content as { text: string }[];
+        const result = (await callRagWebBrowser(defaults.actors, { waitSecs: 10 })) as InvalidToolCall;
 
-        expect(diagnostic.text).toContain(`Invalid arguments for tool "${actorNameToToolName(RAG_WEB_BROWSER)}"`);
-        expect(diagnostic.text).toContain('Example call: {"method":"GET","path":"/search"');
-        expect(diagnostic.text).toContain(actorNameToToolName(WEB_SEARCH));
+        expect(result.message).toContain(`Invalid arguments for tool "${actorNameToToolName(RAG_WEB_BROWSER)}"`);
+        expect(result.message).toContain('Example call: {"method":"GET","path":"/search"');
+        expect(result.message).toContain(actorNameToToolName(WEB_SEARCH));
     });
 
     // A session whose tools were chosen without the defaults never had rag-web-browser.

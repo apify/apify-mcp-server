@@ -167,12 +167,12 @@ export async function executeToolAndUpdateTask(params: {
     // Terminal step shared by every task outcome: store the result (expiry-tolerant),
     // emit the status notification, record telemetry.
     const completeTask = async (
+        storeStatus: 'completed' | 'failed',
         taskResult: Record<string, unknown>,
         status: ToolStatus,
         diagnostics: CallDiagnostics | undefined,
     ): Promise<void> => {
-        const taskStatus = taskResult.isError === true ? 'failed' : 'completed';
-        await storeTaskResultOrSkipIfExpired(taskStore, tool.name, taskId, taskStatus, taskResult, mcpSessionId);
+        await storeTaskResultOrSkipIfExpired(taskStore, tool.name, taskId, storeStatus, taskResult, mcpSessionId);
         await emitTaskStatusNotification(taskId, mcpSessionId, taskStore, server);
         finishTaskTracking(status, diagnostics, taskResult);
     };
@@ -298,11 +298,12 @@ export async function executeToolAndUpdateTask(params: {
         });
 
         // Store the result in the task store
-        log.debug('[executeToolAndUpdateTask] Storing task result', {
+        log.debug('[executeToolAndUpdateTask] Storing completed result', {
             taskId,
             mcpSessionId,
         });
-        await completeTask(result, toolStatus, callDiagnostics);
+        await completeTask('completed', result, toolStatus, callDiagnostics);
+        log.debug('Task completed successfully', { taskId, toolName: tool.name, mcpSessionId });
     } catch (error) {
         // Reached only when the task expired before the `working` transition (updateTaskStatus
         // above rethrows the store's unknown-taskId error). The tool never ran and the task is
@@ -339,7 +340,12 @@ export async function executeToolAndUpdateTask(params: {
                     })
                 )
                     return;
-                await completeTask(errorResult.response, errorResult.toolStatus, errorResult.callDiagnostics);
+                await completeTask(
+                    'completed',
+                    errorResult.response,
+                    errorResult.toolStatus,
+                    errorResult.callDiagnostics,
+                );
                 return;
             }
             case TOOL_CALL_ERROR_KIND.APPROVAL: {
@@ -354,7 +360,12 @@ export async function executeToolAndUpdateTask(params: {
                     })
                 )
                     return;
-                await completeTask(errorResult.response, errorResult.toolStatus, errorResult.callDiagnostics);
+                await completeTask(
+                    'completed',
+                    errorResult.response,
+                    errorResult.toolStatus,
+                    errorResult.callDiagnostics,
+                );
                 return;
             }
             case TOOL_CALL_ERROR_KIND.EXECUTION: {
@@ -418,7 +429,7 @@ export async function executeToolAndUpdateTask(params: {
                     failureCategory: callDiagnostics.failure_category,
                     failureHttpStatus: callDiagnostics.failure_http_status,
                 });
-                await completeTask(failedResult, toolStatus, callDiagnostics);
+                await completeTask('failed', failedResult, toolStatus, callDiagnostics);
                 break;
             }
             default:

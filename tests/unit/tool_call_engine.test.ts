@@ -11,7 +11,7 @@ import {
     WEB_SEARCH,
 } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import type { InvalidToolCall, PreparedCall, PreparedCallError } from '../../src/mcp/tool_call_engine.js';
+import type { InvalidToolCall, PreparedCall } from '../../src/mcp/tool_call_engine.js';
 import {
     buildPreflightFailureOutcome,
     classifyToolCallError,
@@ -125,6 +125,54 @@ describe('prepareToolCall()', () => {
         expect(message).not.toContain(actorNameToToolName(WEB_SEARCH));
     });
 
+    it('returns InvalidToolCall for missing arguments', async () => {
+        await withServer(async (server) => {
+            const { tool } = makeRecorderTool('recorder-tool');
+            server.upsertTools([tool]);
+            const result = await prepareToolCall({
+                ...prepareFields(server),
+                apifyToken: 'fake-token',
+                name: 'recorder-tool',
+                args: undefined,
+                meta: undefined,
+                isTaskRequest: false,
+                mcpSessionId: 's1',
+                telemetryData: null,
+                clientContext: undefined,
+            });
+            expect('message' in result).toBe(true);
+            const invalid = result as InvalidToolCall;
+            expect(invalid.message).toContain('Missing arguments');
+        });
+    });
+
+    it('rejects a denied direct-Actor input as a tool execution error', async () => {
+        const schema = { type: 'object', properties: {} };
+        const tool: ToolEntry = {
+            type: TOOL_TYPE.ACTOR,
+            name: actorNameToToolName('apify/website-content-crawler'),
+            description: 'crawls websites',
+            inputSchema: schema as ToolInputSchema,
+            ajvValidate: compileSchema(schema),
+            actorId: 'actor-id-1',
+            actorFullName: 'apify/website-content-crawler',
+        };
+        const result = await prepareToolCall({
+            tools: new Map([[tool.name, tool]]),
+            apifyToken: 'fake-token',
+            name: tool.name,
+            // Denied by the Actor's direct-tool policy in actor_tool_contract.ts.
+            args: { pageFunction: 'async () => {}' },
+            meta: undefined,
+            isTaskRequest: false,
+            mcpSessionId: 's1',
+            telemetryData: null,
+            clientContext: undefined,
+        });
+
+        expect((result as InvalidToolCall).isToolExecutionError).toBe(true);
+    });
+
     it('returns a PreparedCall and updates telemetry tool_name for a valid call', async () => {
         await withServer(async (server) => {
             const { tool } = makeRecorderTool('recorder-tool');
@@ -144,6 +192,7 @@ describe('prepareToolCall()', () => {
             expect('message' in result).toBe(false);
             const prepared = result as PreparedCall;
             expect(prepared.tool.name).toBe('recorder-tool');
+            expect(prepared.standbyRejection).toBeNull();
             expect(telemetryData.tool_name).toBe('recorder-tool');
         });
     });
@@ -263,9 +312,16 @@ describe('prepareToolCall()', () => {
                 telemetryData: null,
                 clientContext: undefined,
             });
-            const content = (result as PreparedCallError).result.content as { text: string }[];
-            return content[0].text;
+            expect('message' in result).toBe(true);
+            return (result as InvalidToolCall).message;
         }
+
+        it('points a non-Actor tool with missing arguments at its tools/list schema, not fetch-actor-details', async () => {
+            const message = await failureMessage(makeStrictTool(TOOL_TYPE.INTERNAL), true, undefined);
+
+            expect(message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+            expect(message).toContain('tools/list');
+        });
 
         it('gives a non-Actor tool with invalid arguments no schema pointer', async () => {
             const message = await failureMessage(makeStrictTool(TOOL_TYPE.INTERNAL), true, { query: '' });
@@ -274,17 +330,22 @@ describe('prepareToolCall()', () => {
             expect(message).not.toContain('tools/list');
         });
 
-        it('points an Actor tool at fetch-actor-details when the session serves it', async () => {
-            const message = await failureMessage(makeStrictTool(TOOL_TYPE.ACTOR), true, { query: '' });
+        describe.each([
+            ['invalid', { query: '' }],
+            ['missing', undefined],
+        ])('%s arguments', (_label, args) => {
+            it('points an Actor tool at fetch-actor-details when the session serves it', async () => {
+                const message = await failureMessage(makeStrictTool(TOOL_TYPE.ACTOR), true, args);
 
-            expect(message).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-        });
+                expect(message).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+            });
 
-        it('points an Actor tool at tools/list when fetch-actor-details is not served', async () => {
-            const message = await failureMessage(makeStrictTool(TOOL_TYPE.ACTOR), false, { query: '' });
+            it('points an Actor tool at tools/list when fetch-actor-details is not served', async () => {
+                const message = await failureMessage(makeStrictTool(TOOL_TYPE.ACTOR), false, args);
 
-            expect(message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-            expect(message).toContain('tools/list');
+                expect(message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+                expect(message).toContain('tools/list');
+            });
         });
     });
 
@@ -319,8 +380,7 @@ describe('prepareToolCall()', () => {
                 telemetryData: null,
                 clientContext: undefined,
             });
-            const content = (result as PreparedCallError).result.content as { text: string }[];
-            return content[0].text;
+            return (result as InvalidToolCall).message;
         }
 
         it('lists the allowed values for an invalid enum', async () => {
