@@ -143,6 +143,8 @@ export const STORE_TRACE_ID_MAX_LENGTH = 256;
  * before the lookup, and for the removed `actorName:toolName` form, which gets its own error.
  */
 export const RESOURCE_ID_OR_NAME_MAX_LENGTH = 256;
+/** Length of an Actor run ID. */
+export const APIFY_RUN_ID_LENGTH = 17;
 /** Max length of a key-value store record key, the platform's limit (`KEY_VALUE_STORE_KEY_REGEX` in `@apify/consts`). */
 export const KEY_VALUE_STORE_KEY_MAX_LENGTH = 256;
 /** Max input fields shown inline in text and structured Actor cards. */
@@ -177,7 +179,10 @@ export const DOCS_SOURCES = [
         apiKey: '267679200b833c2ca1255ab276731869',
         indexName: 'crawlee',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.15']],
+        facetFilters: ['language:en'],
+        isVersioned: true,
+        // Blog posts and other unversioned pages carry this tag instead of a version tag.
+        unversionedTag: 'docusaurus_tag:default',
         description:
             'Crawlee is a web scraping library for JavaScript. ' +
             'It handles blocking, crawling, proxies, and browsers for you.',
@@ -189,7 +194,8 @@ export const DOCS_SOURCES = [
         apiKey: '878493fcd7001e3c179b6db6796a999b',
         indexName: 'crawlee_python',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:docs-default-current']],
+        facetFilters: ['language:en'],
+        isVersioned: true,
         description:
             'Crawlee is a web scraping library for Python. ' +
             'It handles blocking, crawling, proxies, and browsers for you.',
