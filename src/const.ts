@@ -143,6 +143,8 @@ export const STORE_TRACE_ID_MAX_LENGTH = 256;
  * before the lookup, and for the removed `actorName:toolName` form, which gets its own error.
  */
 export const RESOURCE_ID_OR_NAME_MAX_LENGTH = 256;
+/** Length of an Actor run ID. */
+export const APIFY_RUN_ID_LENGTH = 17;
 /** Max length of a key-value store record key, the platform's limit (`KEY_VALUE_STORE_KEY_REGEX` in `@apify/consts`). */
 export const KEY_VALUE_STORE_KEY_MAX_LENGTH = 256;
 /** Max input fields shown inline in text and structured Actor cards. */
