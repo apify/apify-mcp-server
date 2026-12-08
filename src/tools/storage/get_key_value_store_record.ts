@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
 import {
-    APIFY_ID_LENGTH,
+    APIFY_RUN_ID_LENGTH,
     HELPER_TOOLS,
     KEY_VALUE_STORE_KEY_MAX_LENGTH,
     MAX_INLINE_BYTES,
@@ -41,7 +41,7 @@ const getKeyValueStoreRecordArgs = z.object({
     runId: z
         .string()
         .min(1)
-        .max(APIFY_ID_LENGTH)
+        .max(APIFY_RUN_ID_LENGTH)
         .optional()
         .describe(
             "Actor run ID; reads the record from the run's default key-value store. Provide exactly one of runId or keyValueStoreId.",

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
 import type { ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -82,7 +82,11 @@ export const reportProblemArgsSchema = z.object({
         .max(200)
         .optional()
         .describe('Optional. The Actor this problem is about, e.g. apify/rag-web-browser.'),
-    actorRunId: z.string().max(200).optional().describe('Optional. The Actor run this problem is about.'),
+    actorRunId: z
+        .string()
+        .max(APIFY_RUN_ID_LENGTH)
+        .optional()
+        .describe('Optional. The Actor run this problem is about.'),
     relatedTools: z
         .string()
         .max(100)
