@@ -24,14 +24,13 @@ import { abortActorRun } from '../tools/runs/abort_actor_run.js';
 import { getActorRun } from '../tools/runs/get_actor_run.js';
 import { getDatasetItems } from '../tools/storage/get_dataset_items.js';
 import { getKeyValueStoreRecord } from '../tools/storage/get_key_value_store_record.js';
-import type { ActorStore, Input, ToolCategory, ToolEntry } from '../types.js';
+import type { Input, ToolCategory, ToolEntry } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
 import { compileSchema } from './ajv.js';
 
 /**
- * Tools auto-injected alongside any actor-running tool (call-actor / direct
- * actor tools / get-actor-run). Order matches the workflow: fetch run status →
- * fetch items → fetch KV record → abort.
+ * The order follows the run workflow. These tools can reach a session without their categories,
+ * so describe what each returns directly and gate any sibling tool names.
  */
 export const AUTO_INJECTED_TOOLS: readonly ToolEntry[] = [
     getActorRun,
@@ -132,14 +131,10 @@ export function resolveActorsToLoad(input: Input): string[] {
 /**
  * Fetch Actor tool entries for all Actor names in `input`.
  */
-export async function getActors(
-    input: Input,
-    apifyClient: ApifyClient,
-    options?: { actorStore?: ActorStore },
-): Promise<ToolEntry[]> {
+export async function getActors(input: Input, apifyClient: ApifyClient): Promise<ToolEntry[]> {
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
-    const { tools } = await getActorsAsTools(actorNames, apifyClient, options);
+    const { tools } = await getActorsAsTools(actorNames, apifyClient);
     return tools;
 }
 
@@ -267,7 +262,7 @@ export function getToolsForServerMode(
     }
 
     /**
-     * Auto-inject run-status and storage tools when call-actor or actor tools are present.
+     * Auto-inject run-status and storage tools when a tool that starts or reads a run is present.
      * Insert them right after call-actor (or appended at the end when call-actor is absent) so the
      * default tool list reads in workflow order: call → get-actor-run → get-dataset-items →
      * get-key-value-store-record → abort-actor-run. If the user explicitly selected these tools
@@ -282,10 +277,14 @@ export function getToolsForServerMode(
     // get-actor-run-widget calls get-dataset-items internally for its own preview fetch.
     const hasGetActorRunWidget = resultNames.has(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
 
-    // call-actor, direct Actor tools and get-actor-run are the non-widget run tools; any of them
-    // justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
+    // call-actor, call-actor-task, direct Actor tools and get-actor-run are the non-widget run tools; any
+    // of them justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
     // call-actor-widget alone still gets it.
-    const hasNonWidgetRunTool = resultNames.has(HELPER_TOOLS.ACTOR_CALL) || hasActorTools || hasGetActorRun;
+    const hasNonWidgetRunTool =
+        resultNames.has(HELPER_TOOLS.ACTOR_CALL) ||
+        resultNames.has(HELPER_TOOLS.ACTOR_TASK_CALL) ||
+        hasActorTools ||
+        hasGetActorRun;
     let toolsToInject: readonly ToolEntry[] = [];
     if (hasNonWidgetRunTool) {
         toolsToInject = AUTO_INJECTED_TOOLS;
@@ -340,8 +339,7 @@ export async function loadToolsFromInput(
     input: Input,
     apifyClient: ApifyClient,
     mode: SERVER_MODE = SERVER_MODE.DEFAULT,
-    actorStore?: ActorStore,
 ): Promise<ToolEntry[]> {
-    const actorTools = await getActors(input, apifyClient, { actorStore });
+    const actorTools = await getActors(input, apifyClient);
     return getToolsForServerMode(input, actorTools, mode);
 }

@@ -1,0 +1,6 @@
+{
+  "denyGlobs": [
+    "src/utils/auth.ts",
+    "src/tools/api/apify_api_blocklist.ts"
+  ]
+}

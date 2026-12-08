@@ -2,11 +2,13 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { FAILURE_CATEGORY } from '../../const.js';
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, FAILURE_CATEGORY } from '../../const.js';
 import type { ActorExecutionParams, ActorExecutionResult, ActorExecutor } from '../../types.js';
-import { isActorInputValidationError } from '../../utils/apify_errors.js';
+import { buildMemoryLimitText, isActorInputValidationError, isMemoryQuotaError } from '../../utils/apify_errors.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
-import { buildInvalidInputTexts, respondUserError } from '../../utils/mcp.js';
+import { logHttpError } from '../../utils/logging.js';
+import { buildInvalidInputTexts, respondServerError, respondUserError } from '../../utils/mcp.js';
+import { classifyFailureCategory } from '../../utils/tool_status.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
 import {
     abortRunOnSignal,
@@ -23,6 +25,26 @@ const waitSecsSchema = z
         z.number().int().min(0).max(WAIT_SECS_MAX),
     )
     .catch(CALL_ACTOR_WAIT_SECS_DEFAULT);
+
+/**
+ * The API sends the memory limit as a 402, so the shared handler would return only the API message, without the memory-limit text.
+ * No pointer to call-actor's memory option: call-actor skips the direct tool's input safeguards (actor_tool_contract.ts).
+ */
+function respondMemoryLimitExceeded(
+    error: Error,
+    { actorFullName, actorId, mcpSessionId }: Pick<ActorExecutionParams, 'actorFullName' | 'actorId' | 'mcpSessionId'>,
+): ActorExecutionResult {
+    logHttpError(error, 'Failed to call Actor', {
+        actorName: actorFullName,
+        mcpSessionId,
+        failureCategory: classifyFailureCategory(error),
+    });
+    return respondServerError([`Failed to call Actor '${actorFullName}': ${error.message}`, buildMemoryLimitText()], {
+        error,
+        detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+        actorId,
+    }) as ActorExecutionResult;
+}
 
 /**
  * Direct actor tool executor. Mode-agnostic — used in both default and apps modes.
@@ -56,8 +78,9 @@ export const actorExecutor: ActorExecutor = {
         try {
             actorRun = await apifyClient
                 .actor(actorFullName)
-                .start(buildDirectActorRunInput(actorFullName, actorInput), params.callOptions);
+                .start(buildDirectActorRunInput(actorFullName, actorInput));
         } catch (error) {
+            if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;
             log.softFail('Actor input failed platform validation', {
@@ -108,13 +131,6 @@ export const actorExecutor: ActorExecutor = {
             return null;
         }
         if ('error' in fetchResult) return fetchResult.error as ActorExecutionResult;
-
-        // Mirror the tool's declared `itemsSchema` into the runtime response so the response
-        // matches its outputSchema. Only direct actor tools know the row shape up front.
-        const dataset = fetchResult.result.structuredContent.storages?.datasets?.default;
-        if (dataset && params.datasetItemsSchema) {
-            dataset.itemsSchema = { type: 'object', properties: params.datasetItemsSchema };
-        }
 
         return buildGetActorRunResponse({
             ...fetchResult.result,

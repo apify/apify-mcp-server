@@ -89,7 +89,16 @@ export type ActorDefinitionPruned = Pick<
     /** What the Actor's own tool is built from when it is served through its server interface. */
     webServerToolInfo?: ServerActorToolInfo;
     pictureUrl?: string; // Optional, URL to the Actor's icon/picture
+    /**
+     * Names and types of the fields the Actor declares for items of its default dataset (`reduceToFieldNamesAndTypes`),
+     * e.g. `{ url: { type: 'string' } }`; absent when it declares none or they are too large. A direct Actor tool
+     * advertises them in its `outputSchema`.
+     */
+    datasetItemProperties?: Record<string, unknown>;
 };
+
+/** JSON Schema an Actor declares for the items of its default dataset: the `fields` of its dataset schema. */
+export type DatasetItemsSchema = Record<string, unknown> & { properties: Record<string, unknown> };
 
 /** A selected Server Actor's tool, as `buildServerActorToolInfo` renders it from the API schema. */
 export type ServerActorToolInfo = {
@@ -213,15 +222,6 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Optional memory limit in MB for the Actor execution */
-    memoryMbytes?: number;
-    /**
-     * Per-Actor dataset row properties (e.g. `{ url: { type: 'string' } }`) from the actorStore.
-     * Stashed at tools/list time and injected by the executor into
-     * `structuredContent.storages.datasets.default.itemsSchema` so the declared outputSchema
-     * matches the response. Stripped before the public tools/list wire output.
-     */
-    datasetItemsSchema?: Record<string, unknown>;
 };
 
 /**
@@ -235,9 +235,12 @@ export type InternalToolArgs = {
     /** Apify API token */
     apifyToken: string;
     apifyClient: ApifyClient;
-    /** External store for Actor metadata (output schemas); only set in hosted deployments. */
+    /** External store for Actor metadata; only set in hosted deployments. */
     actorStore?: ActorStore;
-    /** Names of all currently loaded tools. */
+    /**
+     * Gate tool references in results and recovery errors on these names. The cross-tool reference check in
+     * `tools.mode_contract.test.ts` covers descriptions. Test result gates separately and keep recovery guidance.
+     */
     loadedToolNames: readonly string[];
     /** IDs of Actors backing all currently loaded Actor / Actor-MCP tools. */
     loadedActorIds: ReadonlySet<string>;
@@ -330,7 +333,6 @@ export type Input = {
      * Otherwise, the specified Actors should be loaded.
      */
     actors?: string[] | string;
-    maxActorMemoryBytes?: number;
     /**
      * Tool selectors to include (category keys or concrete tool names).
      * When `tools` is undefined that means the default tool categories should be loaded.
@@ -515,6 +517,21 @@ export type ReportedProblemTelemetryProperties = Pick<
     related_tools?: string[];
 };
 
+/** Properties of the `MCP Usage Limit Hit` event: the session context and the tool the usage limit blocked. */
+export type UsageLimitHitTelemetryProperties = Pick<
+    ToolCallTelemetryProperties,
+    | 'app'
+    | 'app_version'
+    | 'mcp_client_name'
+    | 'mcp_client_version'
+    | 'mcp_protocol_version'
+    | 'mcp_session_id'
+    | 'transport_type'
+    | 'mcp_url_client'
+    | 'tool_name'
+    | 'actor_name'
+>;
+
 export type AjvErrorDetails = Pick<
     ToolCallTelemetryProperties,
     | 'validation_keyword'
@@ -595,29 +612,16 @@ export type ServerModeOption = SERVER_MODE | 'auto';
 export type ActorExecutionParams = {
     /** Full name of the Actor (e.g., "apify/rag-web-browser") */
     actorFullName: string;
-    /** Actor's platform ID — echoed into telemetry on a platform input-validation error. */
+    /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
     input: Record<string, unknown>;
     apifyClient: ApifyClient;
-    /** Call options forwarded to apifyClient.actor(...).start(input, callOptions) */
-    callOptions: {
-        memory?: number;
-        timeout?: number;
-        build?: string;
-        maxItems?: number;
-        maxTotalChargeUsd?: number;
-    };
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
     /** Signal for aborting the execution */
     abortSignal?: AbortSignal;
     /** MCP session ID for logging */
     mcpSessionId?: string;
-    /**
-     * Per-Actor dataset row properties from {@link ActorTool.datasetItemsSchema}. Forwarded
-     * by the request handler so the executor can inject `itemsSchema` into the response.
-     */
-    datasetItemsSchema?: Record<string, unknown>;
     /**
      * When true, the call is wrapped in an MCP task. The executor ignores the LLM-provided
      * `waitSecs` and waits until the run reaches a terminal status — honoring `waitSecs` in
@@ -649,37 +653,8 @@ export type ActorExecutor = {
 
 /**
  * External store for Actor metadata that can be injected by the hosting environment.
- * Provides access to Actor output schemas inferred from historical run data.
- * When not provided, tools use generic output schemas without field-level detail.
  */
 export type ActorStore = {
-    /**
-     * Returns the inferred JSON Schema `properties` object for an Actor's dataset items, e.g.:
-     * `{ url: { type: 'string' }, price: { type: 'number' } }`
-     *
-     * Converts the result of {@link ActorStore.getActorOutputSchemaAsTypeObject} — same source
-     * (historical successful runs) and same null contract.
-     *
-     * @param actorFullName - Full Actor name in "username/name" format (e.g., "apify/rag-web-browser")
-     */
-    getActorOutputSchema(actorFullName: string): Promise<Record<string, unknown> | null>;
-
-    /**
-     * Returns the inferred output schema as a simplified type object for an Actor's dataset items,
-     * based on historical successful runs.
-     *
-     * The returned object uses a compact type representation, e.g.:
-     * `{ url: "string", price: "number", tags: ["string"], user: { name: "string" } }`
-     *
-     * This is the core method that performs cache lookup, API resolution, and MongoDB queries.
-     * Results are cached with TTL to avoid repeated database queries.
-     *
-     * Returns null if no schema is available (e.g., new Actor with no runs).
-     *
-     * @param actorFullName - Full Actor name in "username/name" format (e.g., "apify/rag-web-browser")
-     */
-    getActorOutputSchemaAsTypeObject(actorFullName: string): Promise<Record<string, unknown> | null>;
-
     /** Returns the Actor picture URL via the image proxy (CORS-enabled). Without it, the Store search is used. */
     getProxiedPictureUrl?(pictureUrl: string): string;
 };
@@ -694,12 +669,12 @@ export type TransportType = 'stdio' | 'http';
  */
 export type ActorsMcpServerOptions = {
     /**
-     * Task store for long running tasks support.
+     * HTTP hosts supply a store because the shared server constructs the legacy adapter even for stateless requests.
+     * The legacy adapter defaults to an in-memory store for stdio.
      */
     taskStore?: TaskStore;
     /**
-     * External store for Actor metadata (output schemas).
-     * When provided, Actor tools will have enriched output schemas with field-level detail.
+     * External store for Actor metadata (proxied picture URLs).
      * Only used by the streamable HTTP transport in hosted deployments.
      */
     actorStore?: ActorStore;
@@ -778,7 +753,11 @@ export type StructuredActorCard = {
     };
     description: string;
     categories: string[];
-    pricing: StructuredPricingInfo;
+    pricing?: StructuredPricingInfo;
+    /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
+    defaultMemoryMbytes?: number;
+    /** Cost of starting one run at `defaultMemoryMbytes`, for the user's tier. */
+    actorStartCostAtDefaultMemoryUsd?: number;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -788,7 +767,7 @@ export type StructuredActorCard = {
         count: number;
     };
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
     inputFieldsTotalCount?: number;

@@ -189,7 +189,6 @@ The hosted remote MCP server with OAuth is the recommended option. Use the local
 | :--- | :--- | :--- |
 | Transport | Streamable HTTP | stdio |
 | Authentication | OAuth or Bearer token | `APIFY_TOKEN` environment variable or Apify CLI login |
-| Output schemas inferred for Actor results | Yes | No |
 | Tool selection | `tools` URL parameter | `--tools` flag or `TOOLS` environment variable |
 | Updates | Always the latest server | The npm version you install |
 
@@ -201,7 +200,7 @@ A typical task follows four steps:
 
 1. `search-actors` finds candidate Actors in Apify Store for the task.
 2. `fetch-actor-details` returns the Actor's input schema, README, and pricing, plus its output schema on request.
-3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status and storage IDs**; the scraped items stay in the run's dataset.
+3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status, storage IDs and any `output` links**; the scraped items stay in the run's dataset.
 4. `get-dataset-items` reads the results from the run's dataset, with `limit` and `offset` for pagination.
 
 The server adds `get-dataset-items`, `get-key-value-store-record`, `get-actor-run`, and `abort-actor-run` whenever `call-actor` or an Actor tool is loaded, so the agent can always read results and check on long runs that outlast the wait.
@@ -209,6 +208,18 @@ The server adds `get-dataset-items`, `get-key-value-store-record`, `get-actor-ru
 You can also expose a specific Actor as its own tool, for example `apify/instagram-scraper`. The server builds the tool's parameters from the Actor's input schema, so the agent knows exactly what to pass. A Server Actor with an API schema, such as `apify/web-fetch`, `apify/web-search`, or `apify/rag-web-browser`, gets a tool that sends one HTTP request to its API instead.
 
 **Actors that run their own MCP server.** Some Actors are MCP servers themselves. `fetch-actor-mcp-tool-list` lists their tools, and `call-actor-mcp-tool` calls one. When such an Actor is loaded as a tool source and has no API schema, its tools are exposed under names in the form `username--actor-name--tool-name`; an Actor with an API schema, such as `apify/web-search`, gets its server tool instead, and `call-actor-mcp-tool` reaches its MCP tools. Apify Store also lists MCP-related Actors from independent creators; those are separate products with their own READMEs and pricing.
+
+### Actor output schemas
+
+The server tells the agent what an Actor returns before the Actor runs. The output schema is the `fields` definition of the [dataset schema](https://docs.apify.com/platform/storage/dataset-schema) the Actor declares for its default dataset. The server does not derive a schema from the results of past runs, so an Actor that declares no `fields` has no output schema. This works the same on the hosted and the local server.
+
+- `fetch-actor-details` returns the declared schema as JSON Schema, with field descriptions and examples, when called with `output: { "outputSchema": true }`. It is left out by default.
+- An Actor tool that starts a run, such as `apify--instagram-scraper`, lists the declared field names and types in its `outputSchema`, under `storages.datasets.default.itemsSchema`. Descriptions and examples are left out to keep `tools/list` small.
+- The result of an Actor tool call does not repeat the schema. It returns the dataset ID and, when the platform reports them, `fields`, the list of fields the run produced, for use with `get-dataset-items`.
+
+`fetch-actor-details` returns a declared schema of up to 64 KB in full. For a larger one it returns the field names and types only, and says so. If those are over 64 KB as well, it returns no schema, and the Actor tool lists none in its `outputSchema`.
+
+For an Actor with [multiple datasets](https://docs.apify.com/platform/storage/dataset-schema/multiple-datasets), the output schema describes the default dataset only.
 
 ## 🛠️ Tools, resources, and prompts
 
@@ -221,7 +232,7 @@ Besides Actor tools, the server provides helper tools for the Apify platform:
 - **Actors:** search Apify Store, list the Actors in your account, view their details, call tools on Actors that run MCP servers, send requests to Server Actors, and delete your own Actors.
 - **Documentation:** search the Apify and Crawlee docs and fetch pages as context.
 - **Runs and storage:** list runs, inspect them, read their logs, and read datasets and key-value stores.
-- **Tasks and schedules:** manage saved Actor tasks and their public landing pages, and schedules that run Actors and tasks automatically.
+- **Tasks and schedules:** manage and run saved Actor tasks and their public landing pages, and schedules that run Actors and tasks automatically.
 - **Builds and versions:** build Actors, read build logs, and create, read, change, copy, and delete versions from files.
 - **Environment variables:** list, set, and delete an Actor version's environment variables and secrets; secret values are never returned.
 - **Apify API:** search the API reference, inspect an operation, and send requests to read or change data.
@@ -231,20 +242,20 @@ Besides Actor tools, the server provides helper tools for the Apify platform:
 Legend for the **Enabled by default** column:
 
 - ✅ In the default tool set.
-- ⚡ Added automatically when `call-actor`, an Actor tool, or `get-actor-run` is loaded, which is true in the default configuration.
+- ⚡ Added automatically when `call-actor`, `call-actor-task`, an Actor tool, or `get-actor-run` is loaded, which is true in the default configuration.
 - ✅¹ Served by default only when telemetry is on and the client name doesn't contain `claude`, `anthropic`, or `local-agent-mode`. Select it explicitly with `tools=report-problem` or `tools=dev` to serve it to any client; telemetry still has to be on.
 
 | Tool name | Category | Description | Enabled by default |
 | :--- | :--- | :--- | :---: |
 | `search-actors` | actors | Search for Actors in Apify Store. | ✅ |
-| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The output schema is opt-in. | ✅ |
-| `call-actor` | actors | Run an Actor and return its run status and storage IDs. Use `fetch-actor-details` first to get the input schema. | ✅ |
+| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. | ✅ |
+| `call-actor` | actors | Run an Actor and return its run status, storage IDs and any `output` links. Use `fetch-actor-details` first to get the input schema. | ✅ |
 | `fetch-actor-mcp-tool-list` | actors | List the tools of an Actor that runs an MCP server, with their schemas, annotations, and metadata. | ✅ |
 | `call-actor-mcp-tool` | actors | Call one tool on an Actor's MCP server and return its result. | ✅ |
 | `send-server-actor-request` | actors | Send one HTTP request to a Server Actor's API, as documented by its API schema, and return the response. | ✅ |
 | `get-actor-run` | runs | Get details about an Actor run. | ⚡ |
 | `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. | ⚡ |
-| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. | ⚡ |
+| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. A missing key in an existing store returns a normal result with `value: null`. | ⚡ |
 | `abort-actor-run` | runs | Abort a running Actor run, optionally gracefully. | ⚡ |
 | `search-apify-docs` | docs | Search the Apify and Crawlee documentation for relevant pages. | ✅ |
 | `fetch-apify-docs` | docs | Fetch the full content of a documentation page by its URL. | ✅ |
@@ -265,6 +276,7 @@ Legend for the **Enabled by default** column:
 | `create-actor-task` | tasks | Create a saved Actor task (a named, reusable Actor configuration). | |
 | `get-actor-task` | tasks | Get a saved Actor task, its publication state, and its public display configuration. | |
 | `update-actor-task` | tasks | Update a task's input, run options, or public display configuration. | |
+| `call-actor-task` | tasks | Run a saved Actor task, optionally overriding input fields and run options. | |
 | `publish-actor-task` | tasks | Publish a task on its public landing page. | |
 | `unpublish-actor-task` | tasks | Unpublish a task from its public landing page. | |
 | `create-schedule` | schedules | Create a schedule that runs Actors or tasks on a cron expression. | |
