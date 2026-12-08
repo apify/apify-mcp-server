@@ -359,7 +359,7 @@ describe('get-dataset-items with a runId', () => {
         });
         const tool = getDatasetItems as HelperTool;
         const validatedArgs = { ...args };
-        tool.ajvValidate(validatedArgs);
+        expect(tool.ajvValidate(validatedArgs)).toBe(true);
         const result = await tool.call(stubToolCallContext(validatedArgs, client));
 
         expectSoftFailInvalidInput(result);

@@ -805,7 +805,7 @@ describe('get-key-value-store-record with a runId', () => {
         const client = mockApifyClient({ run: runClient, keyValueStore });
         const tool = getKeyValueStoreRecord as HelperTool;
         const args = { runId: run.id, keyValueStoreId: MOCK_STORE.id, recordKey: 'INPUT' };
-        tool.ajvValidate(args);
+        expect(tool.ajvValidate(args)).toBe(true);
         const result = await tool.call(stubToolCallContext(args, client));
 
         expectSoftFailInvalidInput(result);
