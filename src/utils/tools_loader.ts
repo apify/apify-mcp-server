@@ -27,6 +27,7 @@ import { getKeyValueStoreRecord } from '../tools/storage/get_key_value_store_rec
 import type { Input, ToolCategory, ToolEntry } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
 import { compileSchema } from './ajv.js';
+import { extractActorId } from './tools.js';
 
 /**
  * The order follows the run workflow. These tools can reach a session without their categories,
@@ -129,22 +130,25 @@ export function resolveActorsToLoad(input: Input): string[] {
 }
 
 /**
- * Fetch Actor tool entries for all Actor names in `input`. Of two Actors that map to one tool name, the first keeps
- * it ({@link storeTool}).
+ * Fetch Actor tool entries for all Actor names in `input`.
  */
 export async function getActors(input: Input, apifyClient: ApifyClient): Promise<ToolEntry[]> {
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
     const { tools } = await getActorsAsTools(actorNames, apifyClient);
     const toolsByName = new Map<string, ToolEntry>();
-    for (const tool of tools) storeTool(toolsByName, tool);
+    for (const tool of tools) {
+        // An Actor listed twice (by name and by ID) keeps its first copy, as the cache can hold two versions.
+        const existing = toolsByName.get(tool.name);
+        if (existing && extractActorId(existing) === extractActorId(tool)) continue;
+        storeTool(toolsByName, tool);
+    }
     return [...toolsByName.values()];
 }
 
 /**
- * Stores `tool` in `tools` under its name. Two Actors can map to one tool name (`my.org/my-actor` and
- * `my-dot-org/my-actor` both give `my-dot-org--my-actor`), so a name that another Actor's tool holds is kept: the new
- * tool is skipped with a warning. A tool of the same Actor, or a tool without an Actor, replaces the stored one.
+ * Stores `tool` under its name unless another Actor's tool holds that name. Two Actors can map to one tool name
+ * (`my.org/my-actor` and `my-dot-org/my-actor` both give `my-dot-org--my-actor`), and the first one keeps it.
  */
 export function storeTool(tools: Map<string, ToolEntry>, tool: ToolEntry): void {
     const existing = tools.get(tool.name);

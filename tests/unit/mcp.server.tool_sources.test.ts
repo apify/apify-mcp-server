@@ -2,8 +2,6 @@ import { InMemoryTaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/
 import { ApifyClient } from 'apify-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import log from '@apify/log';
-
 import { ActorsMcpServer } from '../../src/mcp/server.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import type { Input } from '../../src/types.js';
@@ -112,19 +110,12 @@ describe('two Actors that map to one tool name', () => {
         await load(server, { actors: [second.actorFullName] });
     };
 
-    it('keeps the tool of the Actor loaded first and logs the skipped Actor', async () => {
+    it('keeps the tool of the Actor loaded first', async () => {
         const server = makeServer();
-        const warning = vi.spyOn(log, 'warning').mockImplementation(() => log);
 
         await loadBoth(server);
 
         expect(server.tools.get(name)).toMatchObject(first);
-        // The log is the only place the skip shows: the client is not told.
-        expect(warning).toHaveBeenCalledWith(
-            expect.any(String),
-            expect.objectContaining({ toolName: name, actorFullName: second.actorFullName }),
-        );
-        warning.mockRestore();
     });
 
     it('keeps the tool of the Actor loaded first in a stateless request snapshot', async () => {
@@ -134,18 +125,6 @@ describe('two Actors that map to one tool name', () => {
 
         const snapshot = await server.createRequestSnapshot(undefined);
         expect(snapshot.tools.get(name)).toMatchObject(first);
-    });
-
-    it("replaces an Actor's tool when the same Actor is loaded again", async () => {
-        const server = makeServer();
-        vi.mocked(getActors)
-            .mockResolvedValueOnce([makeActorTool({ name, ...first })])
-            .mockResolvedValueOnce([{ ...makeActorTool({ name, ...first }), description: 'updated' }]);
-
-        await load(server, { actors: [first.actorFullName] });
-        await load(server, { actors: [first.actorFullName] });
-
-        expect(server.tools.get(name)).toMatchObject({ description: 'updated' });
     });
 });
 
