@@ -105,7 +105,7 @@ describe('fetch-actor-details-widget response', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue({ ...MOCK_DETAILS, readme: undefined, readmeSummary: '   ' });
 
         const result = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient()),
+            stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient()),
         );
 
         const { readme } = (result.structuredContent as { actorDetails: { readme: string } }).actorDetails;

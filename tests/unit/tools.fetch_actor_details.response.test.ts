@@ -218,7 +218,7 @@ describe('buildFetchActorDetailsResult()', () => {
             actorCardStructured: formatActorToStructuredCard(paidActor, options?.cardOptions, 4096),
         }));
         const result = await buildFetchActorDetailsResult(
-            stubToolCallContext({ actor: 'apify/example-mcp-server', output }, mockApifyClient()),
+            stubToolCallContext({ actorId: 'apify/example-mcp-server', output }, mockApifyClient()),
         );
         expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
         return (result as { structuredContent: { actorInfo: Record<string, unknown> } }).structuredContent.actorInfo;
@@ -250,7 +250,7 @@ describe('buildFetchActorDetailsResult()', () => {
         const actor = mockActor({ username: 'apify', name: 'example-mcp-server' });
         const result = await buildFetchActorDetailsResult({
             ...stubToolCallContext(
-                { actor: 'apify/example-mcp-server', output: { stats: true, inputSchema: true, outputSchema: true } },
+                { actorId: 'apify/example-mcp-server', output: { stats: true, inputSchema: true, outputSchema: true } },
                 mockApifyClient({
                     actor: () => ({
                         get: async () => actor,
