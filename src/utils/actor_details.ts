@@ -1,4 +1,4 @@
-import type { ActorDefinition, Build } from 'apify-client';
+import type { ActorClient, ActorDefinition, Build } from 'apify-client';
 
 import type { ApifyClient } from '../apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../const.js';
@@ -87,6 +87,18 @@ export function getDefaultRunMemoryMbytes(actor: Actor, actorDefinition: ActorDe
     return memoryMbytes;
 }
 
+/** Returns `undefined` when the Actor exists but has no default build. */
+async function getDefaultBuild(actor: ActorClient): Promise<Build | undefined> {
+    try {
+        return await (await actor.defaultBuild()).get();
+    } catch (error) {
+        const statusCode = getHttpStatusCode(error);
+        if (statusCode === 404) return undefined;
+        if (statusCode === 403 && getApifyErrorType(error) === 'unknown-build-tag') return undefined;
+        throw error;
+    }
+}
+
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
     actorName: string,
@@ -100,20 +112,7 @@ export async function fetchActorDetails(
         const [actorInfo, buildInfo, storeActors]: [Actor | undefined, Build | undefined, ActorStoreList[]] =
             await Promise.all([
                 actor.get(),
-                // A default build can be absent even when the Actor exists.
-                actor
-                    .defaultBuild()
-                    .then(async (build) => build.get())
-                    .catch((error: unknown) => {
-                        const statusCode = getHttpStatusCode(error);
-                        if (
-                            statusCode === 404 ||
-                            (statusCode === 403 && getApifyErrorType(error) === 'unknown-build-tag')
-                        ) {
-                            return undefined;
-                        }
-                        throw error;
-                    }),
+                getDefaultBuild(actor),
                 // Only needed when the host cannot proxy picture URLs.
                 actorStore?.getProxiedPictureUrl
                     ? []
