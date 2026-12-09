@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
 import type { ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -28,10 +28,11 @@ ${HELPER_TOOLS.FEEDBACK_SEND} (describe what you were doing and this error).`;
 export const SEND_FEEDBACK_INVALID_INPUT_NUDGE = `If this error looks like a bug, or was unclear or took several attempts to get \
 past, you can report it to the Apify team with ${HELPER_TOOLS.FEEDBACK_SEND} (describe what you were doing and what went wrong).`;
 
-/** Auth and approval failures are expected states the user resolves, not problems to report. */
+/** Auth, approval, and usage-limit failures are expected states the user resolves, not problems to report. */
 const NON_NUDGE_FAILURE_CATEGORIES = new Set<string>([
     FAILURE_CATEGORY.PERMISSION_APPROVAL_REQUIRED,
     FAILURE_CATEGORY.AUTH,
+    FAILURE_CATEGORY.USAGE_LIMIT,
 ]);
 
 /** Returns a copy so appending the sentence does not mutate the original tool result. */
@@ -122,7 +123,11 @@ export const sendFeedbackArgsSchema = z.object({
         .max(200)
         .optional()
         .describe('Optional. The Actor this feedback is about, e.g. apify/rag-web-browser.'),
-    actorRunId: z.string().max(200).optional().describe('Optional. The Actor run this feedback is about.'),
+    actorRunId: z
+        .string()
+        .max(APIFY_RUN_ID_LENGTH)
+        .optional()
+        .describe('Optional. The Actor run this feedback is about.'),
     relatedTools: z
         .string()
         .max(100)
@@ -150,6 +155,7 @@ export const sendFeedback: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async () => {
-        return respondOk(ACKNOWLEDGEMENT, { structuredContent: { reported: true } });
+        const structuredContent = { reported: true };
+        return respondOk([JSON.stringify(structuredContent), ACKNOWLEDGEMENT], { structuredContent });
     },
 } as const);

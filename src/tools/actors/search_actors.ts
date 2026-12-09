@@ -19,6 +19,7 @@ import { compileSchema } from '../../utils/ajv.js';
 import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk } from '../../utils/mcp.js';
 import type { PricingTier } from '../../utils/pricing_info.js';
+import { getStorePriceBaseline } from '../../utils/store_price_baseline.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import { actorSearchOutputSchema } from '../structured_output_schemas.js';
@@ -221,9 +222,8 @@ export const searchActors: ToolEntry = Object.freeze({
 
         if (actors.length === 0) {
             const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
-            return respondOk(instructions, {
-                structuredContent: { actors: [], query: parsed.keywords, count: 0, instructions },
-            });
+            const structuredContent = { actors: [], query: parsed.keywords, count: 0, instructions };
+            return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
         }
 
         // Cache hit — the Promise.all above already resolved users/me for this token.
@@ -237,6 +237,7 @@ export const searchActors: ToolEntry = Object.freeze({
             query: parsed.keywords,
             count: actors.length,
             userTier: userPlanTier,
+            storePriceBaseline: getStorePriceBaseline(userPlanTier),
             ...(footer && { instructions: footer }),
         };
 
@@ -250,6 +251,9 @@ export const searchActors: ToolEntry = Object.freeze({
 
             # Actors:
         `;
-        return respondOk([header, actorCardText, footer].filter(Boolean).join('\n\n'), { structuredContent });
+        return respondOk(
+            [JSON.stringify(structuredContent), [header, actorCardText, footer].filter(Boolean).join('\n\n')],
+            { structuredContent },
+        );
     },
 } as const satisfies HelperTool);

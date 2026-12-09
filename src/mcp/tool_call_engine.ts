@@ -1,6 +1,6 @@
 /**
- * Shared tools/call spine: gate, resolve, prepare validation context, then dispatch.
- * Returns neutral outcomes; the shell constructs protocol errors and side-channel notifications.
+ * Both adapters use this engine. Keep adapter imports and protocol-specific request and error
+ * types at the boundaries so the adapters can serve their revisions independently.
  */
 
 import type { ServerNotification } from '@modelcontextprotocol/sdk/types.js';
@@ -38,6 +38,7 @@ import type {
     ToolTelemetryContext,
 } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
+import { formatCoercedFields, getJsonTypeName, snapshotInput } from '../utils/ajv.js';
 import { logHttpError, sanitizeMezmoValue } from '../utils/logging.js';
 import { respondOk } from '../utils/mcp.js';
 import { getRequestOriginForClient, resolveStoreSearchTracking } from '../utils/mcp_clients.js';
@@ -57,9 +58,10 @@ import { buildToolCallErrorResult, TOOL_CALL_ERROR_KIND } from './tool_call_erro
 import type { ToolCallErrorResult } from './tool_call_error_mapper.js';
 import { dispatchToolCall } from './tool_dispatch.js';
 
-/** INTERNAL tools that wait synchronously and emit progress meanwhile: call-actor's start and wait, get-actor-run, get-actor-build and build-actor with waitSecs > 0. */
+/** INTERNAL tools that wait synchronously and emit progress meanwhile: call-actor's and call-actor-task's start and wait, get-actor-run, get-actor-build and build-actor with waitSecs > 0. */
 const PROGRESS_TRACKER_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_CALL,
+    HELPER_TOOLS.ACTOR_TASK_CALL,
     HELPER_TOOLS.ACTOR_RUNS_GET,
     HELPER_TOOLS.ACTOR_BUILD_GET,
     HELPER_TOOLS.ACTOR_BUILD,
@@ -77,12 +79,6 @@ function resolveJsonPointer(root: unknown, path: string, isSchema: boolean): unk
         const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
         return properties?.[segment] ?? items;
     }, root);
-}
-
-/** The JSON type of `value`, named as AJV names types. */
-function getJsonTypeName(value: unknown): string {
-    if (value === null) return 'null';
-    return Array.isArray(value) ? 'array' : typeof value;
 }
 
 /**
@@ -367,6 +363,9 @@ export async function prepareToolCall(params: {
         });
         if (runInputRewrite) toolArgs = runInputRewrite.args;
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
+        // `waitSecs` never reaches the platform, so its coercion is not counted.
+        const { waitSecs: _waitSecs, ...actorInput } = toolArgs;
+        const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
             const errors = tool.ajvValidate.errors || [];
             const exampleCall =
@@ -399,6 +398,14 @@ export async function prepareToolCall(params: {
                 decodedArgs,
                 logFields: { argKeys },
             };
+        }
+        const coercedFields = formatCoercedFields(actorInputSnapshot, toolArgs);
+        if (coercedFields) {
+            log.info('Actor input coerced by validation', {
+                actorName,
+                coercedFields,
+                mcpSessionId: params.mcpSessionId,
+            });
         }
 
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];

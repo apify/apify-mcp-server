@@ -1,7 +1,7 @@
 /**
- * Actor resolution for schedule actions, against the REAL `actorDefinitionCache` and the real
- * ownership gate. `tools.schedule_crud.test.ts` mocks `getActorDefinitionCached`, so it cannot see
- * a cache-keying defect; this file exists to cover exactly that.
+ * Actor resolution for schedule actions, against the REAL `actorDefinitionCache`.
+ * `tools.schedule_crud.test.ts` mocks `getActorDefinitionCached`, so it cannot see a cache-keying
+ * defect; this file exists to cover exactly that.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

@@ -30,10 +30,11 @@ describe('sendFeedback', () => {
 
         it('acknowledges a submission', async () => {
             const result = await (sendFeedback as HelperTool).call(stubToolCallContext(SUBMISSION, mockApifyClient()));
-            const { content, isError } = result as TextToolResult;
+            const { content, isError, structuredContent } = result as TextToolResult;
 
             expect(isError).toBe(false);
-            expect(content[0].text).toContain('Feedback sent');
+            expect(JSON.parse(content[0].text)).toEqual(structuredContent);
+            expect(content[1].text).toContain('Feedback sent');
         });
 
         it('returns structuredContent conforming to the declared outputSchema', async () => {
@@ -102,12 +103,12 @@ describe('sendFeedback', () => {
             expect(validate({ ...VALID_ARGS, actorId: 'a'.repeat(201) })).toBe(false);
         });
 
-        it('accepts an actorRunId at the 200-character cap', () => {
-            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(200) })).toBe(true);
+        it('accepts an actorRunId at the 17-character run ID length', () => {
+            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(17) })).toBe(true);
         });
 
         it('rejects an over-long actorRunId', () => {
-            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(201) })).toBe(false);
+            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(18) })).toBe(false);
         });
 
         it('accepts the optional actor, run, and related-tools fields', () => {
@@ -165,6 +166,7 @@ describe('sendFeedback', () => {
         it.each([
             ['PERMISSION_APPROVAL_REQUIRED', FAILURE_CATEGORY.PERMISSION_APPROVAL_REQUIRED],
             ['AUTH', FAILURE_CATEGORY.AUTH],
+            ['USAGE_LIMIT', FAILURE_CATEGORY.USAGE_LIMIT],
         ])('does not append for the user-resolvable category %s', (_label, failureCategory) => {
             const result = appendSendFeedbackNudge(errorResult(), {
                 failingToolName: HELPER_TOOLS.ACTOR_CALL,

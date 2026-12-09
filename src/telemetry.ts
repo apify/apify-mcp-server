@@ -7,7 +7,12 @@ import log from '@apify/log';
 
 import { DEFAULT_TELEMETRY_ENV, TELEMETRY_ENV } from './const.js';
 import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
-import type { ReportedProblemTelemetryProperties, TelemetryEnv, ToolCallTelemetryProperties } from './types.js';
+import type {
+    ReportedProblemTelemetryProperties,
+    TelemetryEnv,
+    ToolCallTelemetryProperties,
+    UsageLimitHitTelemetryProperties,
+} from './types.js';
 import { maskAccessKeyTokens } from './utils/access_key_token_mask.js';
 
 type SendFeedbackArgs = z.infer<typeof sendFeedbackArgsSchema>;
@@ -26,6 +31,7 @@ const SEGMENT_FLUSH_INTERVAL_MS = 5_000;
 const SEGMENT_EVENTS = {
     TOOL_CALL: 'MCP Tool Call',
     REPORTED_PROBLEM: 'MCP Reported Problem',
+    USAGE_LIMIT_HIT: 'MCP Usage Limit Hit',
 } as const;
 
 /**
@@ -153,5 +159,39 @@ export function trackReportedProblem(
         });
     } catch (error) {
         log.error('Failed to track reported problem event', { error, userId });
+    }
+}
+
+/**
+ * Tracks a tool call that the account's usage limit blocked, to measure how often users hit it. Identity handling
+ * mirrors {@link trackToolCall}.
+ */
+export function trackUsageLimitHit(
+    userId: string | null,
+    telemetryEnv: TelemetryEnv,
+    context: ToolCallTelemetryProperties,
+): void {
+    const client = getOrInitAnalyticsClient(telemetryEnv);
+    const properties: UsageLimitHitTelemetryProperties = {
+        app: context.app,
+        app_version: context.app_version,
+        mcp_client_name: context.mcp_client_name,
+        mcp_client_version: context.mcp_client_version,
+        mcp_protocol_version: context.mcp_protocol_version,
+        mcp_session_id: context.mcp_session_id,
+        transport_type: context.transport_type,
+        mcp_url_client: context.mcp_url_client,
+        tool_name: context.tool_name,
+        ...(context.actor_name !== undefined && { actor_name: context.actor_name }),
+    };
+
+    try {
+        client?.track({
+            ...(userId ? { userId } : { anonymousId: properties.mcp_session_id || crypto.randomUUID() }),
+            event: SEGMENT_EVENTS.USAGE_LIMIT_HIT,
+            properties: maskEventProperties(properties),
+        });
+    } catch (error) {
+        log.error('Failed to track usage limit hit event', { error, userId });
     }
 }

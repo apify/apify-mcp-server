@@ -22,14 +22,16 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
+    buildMemoryLimitText,
     getApifyErrorType,
     isActorInputValidationError,
     isActorRunLimitError,
     isMemoryQuotaError,
     isPermissionApprovalError,
+    isUsageLimitError,
 } from '../../utils/apify_errors.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
@@ -144,13 +146,13 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
             : []),
     ].join('\n');
     const sections: string[] = [
-        'Call any Actor from the Apify Store.',
+        "Start a batch run of an Actor with an input. Results go to the run's dataset.",
         workflowSection,
         `An MCP server Actor with no input schema is not run here${hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL) ? `; ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} calls its MCP tools` : ''}.`,
         ...(hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST) ? [buildCallActorServerActorSection(ctx)] : []),
         dedent`
             IMPORTANT:
-            - Waits up to waitSecs (default 30s) for completion; returns run status and storage IDs, and with waitSecs > 0 also reports dataset field metadata
+            - Waits up to waitSecs (default 30s) for completion; returns run status, storage IDs and any output links, and with waitSecs > 0 also reports dataset field metadata
             - Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with the datasetId to fetch results; non-terminal runs include a nextStep with polling instructions
         `,
         buildCallActorUsageSection(),
@@ -239,13 +241,19 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         failureCategory: classifyFailureCategory(error),
     });
 
+    if (isUsageLimitError(error)) {
+        return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
+            error,
+            detail: getApifyErrorType(error) ?? APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+            actorId,
+        });
+    }
+
     if (isMemoryQuotaError(error)) {
-        // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
-        // toward "free capacity" risks aborting unrelated in-flight runs the user cares about.
         return respondServerError(
             [
                 `Failed to call Actor '${actorName}': ${errMsg}`,
-                `This run would exceed the account memory limit. A smaller callOptions.memory may fit the remaining quota. Memory frees up when runs and builds finish.`,
+                buildMemoryLimitText('A smaller callOptions.memory may fit the remaining quota.'),
             ],
             { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
         );
@@ -432,6 +440,7 @@ export async function resolveAndValidateActor(params: {
         };
     }
 
+    const inputSnapshot = snapshotInput(input);
     if (!actor.ajvValidate(input)) {
         const { errors } = actor.ajvValidate;
         const ajvDetails = extractAjvErrorDetails(errors ?? null);
@@ -460,6 +469,14 @@ export async function resolveAndValidateActor(params: {
                 ajvErrorDetails: ajvDetails,
             }),
         };
+    }
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
+        log.info('Actor input coerced by validation', {
+            actorName,
+            coercedFields,
+            mcpSessionId: toolArgs.mcpSessionId,
+        });
     }
 
     return { actor };
