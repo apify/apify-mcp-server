@@ -159,9 +159,9 @@ despite the scheme note in both the tool description and the `url` parameter —
 limit the case documents on purpose; stronger models pass. Since #1647 the note is on the tool's `query`
 input and in the description.
 
-The usage-limit family (`merge/usage-limit/*`, 4 items, all ARCHIVED until activated) checks that an agent
+The usage-limit family (`merge/usage-limit/*`, 3 items) checks that an agent
 tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
-name. The eval account is never blocked, so three items (with `expectedErrors`) fake the run start with `apiFaults`: a
+name. The eval account is never blocked, so all three (with `expectedErrors`) fake the run start with `apiFaults`: a
 `403 platform-feature-disabled` with the API's current limit message (an amount the agent can't guess), or
 with the old short `Monthly usage hard limit exceeded`. The faked run never starts, so these items create no
 account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
