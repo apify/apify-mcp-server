@@ -46,11 +46,11 @@ export function buildActorFields(
 }
 
 /**
- * Extract actor name for telemetry from the tool entry or call-actor args.
- * For actor tools, read from the tool entry. For call-actor, parse from the `actorId` arg.
- * Returns undefined for other internal tools or when the arg is missing/invalid. A value that is not shaped like an
- * Actor ID or name can be a pasted secret, so it is not returned. The check is on shape only: a bare secret made of
- * the same characters passes.
+ * Extract actor name for telemetry from the tool entry or the tool's `actorId` arg.
+ * For actor tools, read from the tool entry. For internal tools, parse from the `actorId` arg, so every tool that
+ * takes one, such as `get-actor-run-list`, reports an Actor name.
+ * Returns undefined when the arg is missing/invalid. A value that is not shaped like an Actor ID or name can be a
+ * pasted secret, so it is not returned. The check is on shape only: a bare secret made of the same characters passes.
  */
 export function extractActorName(tool: ToolEntry, args?: Record<string, unknown>): string | undefined {
     if (tool.type !== TOOL_TYPE.INTERNAL) return tool.actorFullName;
