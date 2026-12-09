@@ -8,11 +8,13 @@ All notable changes to this project will be documented in this file.
 ### 🚀 Features
 
 - Accept runId in storage retrieval tools ([#1782](https://github.com/apify/apify-mcp-server/pull/1782)) ([e5d7c74](https://github.com/apify/apify-mcp-server/commit/e5d7c74f7d961be97d8a6ae0f58d3c79e41b4480)) by [@jirispilka](https://github.com/jirispilka), closes [#1250](https://github.com/apify/apify-mcp-server/issues/1250)
+- Warn agents when the account nears its monthly usage limit ([#1958](https://github.com/apify/apify-mcp-server/pull/1958)) ([f7d0818](https://github.com/apify/apify-mcp-server/commit/f7d081887b51e882e5f6fcd190270fc9604eca93)) by [@Janjiran](https://github.com/Janjiran)
 
 ### 🐛 Bug Fixes
 
 - Search the latest released Crawlee docs ([#1781](https://github.com/apify/apify-mcp-server/pull/1781)) ([ca7fe3a](https://github.com/apify/apify-mcp-server/commit/ca7fe3a3ff8b501108c93c6dcf08f80b9fa30266)) by [@jirispilka](https://github.com/jirispilka), closes [#786](https://github.com/apify/apify-mcp-server/issues/786)
 - Stop caching private Actor definitions ([#2013](https://github.com/apify/apify-mcp-server/pull/2013)) ([d6b2de9](https://github.com/apify/apify-mcp-server/commit/d6b2de95be72a43ec25fe39e544ba2a358bd0357)) by [@jirispilka](https://github.com/jirispilka)
+- Omit unrequested fields from structured Actor details ([#1779](https://github.com/apify/apify-mcp-server/pull/1779)) ([9d71a35](https://github.com/apify/apify-mcp-server/commit/9d71a359672b04b26940b882e2523dea93b20a70)) by [@jirispilka](https://github.com/jirispilka), closes [#1726](https://github.com/apify/apify-mcp-server/issues/1726)
 
 
 <!-- git-cliff-unreleased-end -->
