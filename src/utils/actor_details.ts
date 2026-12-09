@@ -23,6 +23,10 @@ import type { PricingTier } from './pricing_info.js';
 
 const ACTOR_DETAILS_PICTURE_SEARCH_LIMIT = 5;
 
+/** Shown instead of the input schema, output schema and README of an Actor without a default build. */
+export const NO_DEFAULT_BUILD_TEXT =
+    'The Actor has no default build, so its input schema, output schema and README are not available.';
+
 /**
  * Resolve README content with fallback: prefer readmeSummary, fall back to full readme.
  *
@@ -124,6 +128,9 @@ export async function fetchActorDetails(
         const serverDefinition = await resolveServerInterfaceDefinition(actorInfo, buildInfo, apifyClient).catch(
             (error: unknown) => {
                 if (shouldRequireServerInterface) throw error;
+                logHttpError(error, 'Failed to read the Standby build, serving Actor details without it', {
+                    actorFullName: `${actorInfo.username}/${actorInfo.name}`,
+                });
                 return undefined;
             },
         );
@@ -162,6 +169,7 @@ export async function fetchActorDetails(
             webServerMcpPath: (serverDefinition && getActorMCPServerPath(serverDefinition)) ?? undefined,
         };
     } catch (error) {
+        // 404/400: the Actor does not exist. 401, 403 and 5xx propagate.
         const statusCode = getHttpStatusCode(error);
         if (statusCode === 404 || statusCode === 400) {
             logHttpError(error, 'Failed to fetch Actor details', isValidResourceId(actorName) ? { actorName } : {});
@@ -177,8 +185,7 @@ export async function fetchActorDetails(
  */
 export function buildActorDetailsForWidget(details: ActorDetailsResult, userTier: PricingTier) {
     const actorUrl = `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
-    const readme =
-        details.readme ?? resolveActorReadme(details) ?? 'No README available without a default build definition.';
+    const readme = details.readme ?? resolveActorReadme(details) ?? NO_DEFAULT_BUILD_TEXT;
     const formattedReadme = readme.replace(/^# /, `# [README](${actorUrl}/readme): `);
     return {
         actorUrl,

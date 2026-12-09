@@ -16,6 +16,7 @@ import {
     type ActorDetailsResult,
     buildCardOptions,
     fetchActorDetails as fetchActorDetailsFromApi,
+    NO_DEFAULT_BUILD_TEXT,
     resolveActorReadme,
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
@@ -242,8 +243,10 @@ export function buildActorDetailsTextResponse(options: {
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
     const resolvedReadme = output.readme ? resolveActorReadme(details) : undefined;
     const inputSchema = output.inputSchema ? details.inputSchema : undefined;
-    if (!details.inputSchema && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
-        texts.push('The Actor has no default build definition.');
+    // `fetchActorDetails` sets `inputSchema` exactly when the default build has a definition.
+    const hasBuildDefinition = details.inputSchema !== undefined;
+    if (!hasBuildDefinition && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
+        texts.push(NO_DEFAULT_BUILD_TEXT);
     }
 
     if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
@@ -265,7 +268,7 @@ export function buildActorDetailsTextResponse(options: {
     }
 
     const outputSchema =
-        output.outputSchema && details.inputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
+        output.outputSchema && hasBuildDefinition ? resolveOutputSchema(details.outputSchema) : undefined;
     if (outputSchema?.note) texts.push(outputSchema.note);
 
     if (serverInterface?.text) texts.push(serverInterface.text);
