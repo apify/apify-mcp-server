@@ -208,26 +208,24 @@ export function resolveToolEntry(name: string, tools: Map<string, ToolEntry>): T
 /**
  * Renames the deprecated arguments a helper tool declares in `argumentAliases` to their current names. It runs before
  * anything reads the arguments: validation strips keys the schema does not declare, so an alias left in place would be
- * dropped and the current name reported missing. Returns the pair when a call sends both names with different values.
+ * dropped and the current name reported missing. A call that sends both names keeps the current one, so no reply
+ * names the old one.
  */
 function renameArgumentAliases(
     tool: ToolEntry,
     args: Record<string, unknown>,
     mcpSessionId: string | undefined,
-): { args: Record<string, unknown> } | { conflict: [alias: string, current: string] } {
-    if (tool.type !== TOOL_TYPE.INTERNAL || !tool.argumentAliases) return { args };
+): Record<string, unknown> {
+    if (tool.type !== TOOL_TYPE.INTERNAL || !tool.argumentAliases) return args;
     const renamed = { ...args };
     for (const [alias, current] of Object.entries(tool.argumentAliases)) {
         if (!Object.hasOwn(renamed, alias)) continue;
-        if (Object.hasOwn(renamed, current) && renamed[current] !== renamed[alias]) {
-            return { conflict: [alias, current] };
-        }
-        renamed[current] = renamed[alias];
+        if (!Object.hasOwn(renamed, current)) renamed[current] = renamed[alias];
         delete renamed[alias];
         // The count of these logs shows when few enough clients send the old name to remove the alias.
         log.info('Deprecated tool argument used', { toolName: tool.name, argument: alias, mcpSessionId });
     }
-    return { args: renamed };
+    return renamed;
 }
 
 /** Prepares a call; protocol errors are left to the shell. */
@@ -306,20 +304,7 @@ export async function prepareToolCall(params: {
 
     const tool = toolEntry;
     const resolvedToolName = getToolFullName(tool);
-    if (args) {
-        const renamed = renameArgumentAliases(tool, args, params.mcpSessionId);
-        if ('conflict' in renamed) {
-            const [alias, current] = renamed.conflict;
-            return {
-                message: `Arguments "${alias}" and "${current}" have different values. "${alias}" is the old name of "${current}"; pass only "${current}".`,
-                toolStatus: TOOL_STATUS.SOFT_FAIL,
-                callDiagnostics: { failure_category: FAILURE_CATEGORY.INVALID_INPUT },
-                resolvedToolName,
-                decodedArgs: args,
-            };
-        }
-        args = renamed.args;
-    }
+    if (args) args = renameArgumentAliases(tool, args, params.mcpSessionId);
     if (telemetryData) {
         telemetryData.tool_name = resolvedToolName;
         const actorInterface = extractActorInterface(tool, args as Record<string, unknown> | undefined);

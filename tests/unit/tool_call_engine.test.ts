@@ -366,16 +366,10 @@ describe('prepareToolCall()', () => {
             expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
         });
 
-        it('rejects both names when they hold different values', async () => {
-            const result = (await prepare({
-                actor: 'apify/web-fetch',
-                actorId: 'apify/web-search',
-            })) as InvalidToolCall;
+        it('keeps actorId when both names hold different values', async () => {
+            const result = await prepare({ actor: 'apify/web-fetch', actorId: 'apify/web-search' });
 
-            expect(result.toolStatus).toBe(TOOL_STATUS.SOFT_FAIL);
-            expect(result.callDiagnostics.failure_category).toBe(FAILURE_CATEGORY.INVALID_INPUT);
-            expect(result.message).toContain('"actor"');
-            expect(result.message).toContain('"actorId"');
+            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-search' });
         });
     });
 
