@@ -15,6 +15,7 @@ import {
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     RAG_WEB_BROWSER,
+    RENAMED_TOOL_NAMES,
     TOOL_STATUS,
     WEB_FETCH,
     WEB_SEARCH,
@@ -200,7 +201,7 @@ export function buildPreflightFailureOutcome(
  * `outputSchema`) must resolve it the same way, or the two can disagree about which tool was called.
  */
 export function resolveToolEntry(name: string, tools: Map<string, ToolEntry>): ToolEntry | undefined {
-    const newName = legacyToolNameToNew(name) ?? name;
+    const newName = RENAMED_TOOL_NAMES.get(name) ?? legacyToolNameToNew(name) ?? name;
     return Array.from(tools.values()).find((tool) => tool.name === newName || getToolFullName(tool) === newName);
 }
 

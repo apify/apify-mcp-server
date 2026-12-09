@@ -4,7 +4,7 @@ import { HELPER_TOOLS } from '../../../src/const.js';
 // abort-actor-run is named because the loader injects it with any Actor tool anyway; the listed
 // URL must show every served tool. Actor entries use their slash name; served tool names differ for
 // those four. The listed URL still selects `send-feedback` by its old name `report-problem`, which
-// `RENAMED_SELECTOR_NAMES` maps. Duplicated in tests/test_kit/cases/registration.cases.ts — test_kit
+// `RENAMED_TOOL_NAMES` maps. Duplicated in tests/test_kit/cases/registration.cases.ts — test_kit
 // is its own `tsc -b` project and cannot import from here.
 export const CLAUDE_CONNECTOR_TOOLS = [
     HELPER_TOOLS.STORE_SEARCH,

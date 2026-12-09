@@ -444,7 +444,7 @@ describe('Claude-connector tool surface (no call-actor)', () => {
 
     // Internal-tool subset of the fixture: Actor selectors (contain '/') resolve only with pre-fetched Actor tools.
     // The old `report-problem` selector is served as `send-feedback`. Spelled out, not read from
-    // `RENAMED_SELECTOR_NAMES`, so a change to that map cannot change this pinned surface unnoticed.
+    // `RENAMED_TOOL_NAMES`, so a change to that map cannot change this pinned surface unnoticed.
     const expectedInternalToolNames = CLAUDE_CONNECTOR_TOOLS.filter((tool) => !tool.includes('/')).map((tool) =>
         tool === 'report-problem' ? HELPER_TOOLS.FEEDBACK_SEND : tool,
     );

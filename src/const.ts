@@ -113,11 +113,12 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Old tool selectors mapped to the tool's current name. `report-problem` became `send-feedback`, but
+ * Old tool names mapped to the tool's current name. `report-problem` became `send-feedback`, but
  * `?tools=` URLs (including the listed Claude connector URL) and session tool lists restored through
  * `toolNamesToInput` still carry the old name. Unmapped, it would be read as an Actor name and fetched.
+ * Clients with a cached tool list also keep sending `tools/call` with the old name.
  */
-export const RENAMED_SELECTOR_NAMES: ReadonlyMap<string, string> = new Map([
+export const RENAMED_TOOL_NAMES: ReadonlyMap<string, string> = new Map([
     ['report-problem', HELPER_TOOLS.FEEDBACK_SEND],
 ]);
 

@@ -7,13 +7,7 @@ import type { ApifyClient } from 'apify-client';
 
 import log from '@apify/log';
 
-import {
-    defaults,
-    HELPER_TOOLS,
-    type HelperToolName,
-    RENAMED_SELECTOR_NAMES,
-    RETIRED_SELECTOR_NAMES,
-} from '../const.js';
+import { defaults, HELPER_TOOLS, type HelperToolName, RENAMED_TOOL_NAMES, RETIRED_SELECTOR_NAMES } from '../const.js';
 import { actorNameToToolName } from '../tools/actor_tool_naming.js';
 import { sendFeedback } from '../tools/dev/send_feedback.js';
 import { getActorsAsTools } from '../tools/index.js';
@@ -62,7 +56,7 @@ const ALL_INTERNAL_TOOL_NAMES: Set<string> = (() => {
 
 type NormalizedInput = {
     /**
-     * Trimmed, non-empty selectors with `RETIRED_SELECTOR_NAMES` dropped and `RENAMED_SELECTOR_NAMES` mapped to the
+     * Trimmed, non-empty selectors with `RETIRED_SELECTOR_NAMES` dropped and `RENAMED_TOOL_NAMES` mapped to the
      * current name. `undefined` when `input.tools` was not given; `[]` when it was empty or held only retired names,
      * which both phases treat alike.
      */
@@ -81,7 +75,7 @@ function normalizeInput(input: Input): NormalizedInput {
                   .map(String)
                   .map((s) => s.trim())
                   .filter((s) => s !== '' && !RETIRED_SELECTOR_NAMES.has(s))
-                  .map((s) => RENAMED_SELECTOR_NAMES.get(s) ?? s);
+                  .map((s) => RENAMED_TOOL_NAMES.get(s) ?? s);
     return {
         selectors,
         actorsExplicitlyEmpty: input.actors === '' || (Array.isArray(input.actors) && input.actors.length === 0),
@@ -152,7 +146,7 @@ export function toolNamesToInput(toolNames: string[]): Input {
     const actorToolNames: string[] = [];
 
     for (const storedName of toolNames) {
-        const toolName = RENAMED_SELECTOR_NAMES.get(storedName) ?? storedName;
+        const toolName = RENAMED_TOOL_NAMES.get(storedName) ?? storedName;
         // A retired name in a restored session (e.g. a pre-cutoff `add-actor`) is inert: drop it
         // rather than misroute it to `actors`, where it would trigger a fetch for a nonexistent Actor.
         if (RETIRED_SELECTOR_NAMES.has(toolName)) continue;

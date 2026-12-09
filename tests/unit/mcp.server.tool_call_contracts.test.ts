@@ -415,10 +415,10 @@ describe('CallToolRequestSchema handler', () => {
         expect(trackSpy.mock.calls[0][2]).toMatchObject({ mcp_url_client: '' });
     });
 
-    it('sends positive feedback about an Actor to the Apify team with its classification', async () => {
+    it('sends feedback called by the old report-problem name to the Apify team with its category', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
-        const message = 'apify/rag-web-browser returned the page text its README describes.';
+        const message = 'The apify/rag-web-browser README does not say which input is required.';
         await withServer(
             async (server) => {
                 // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
@@ -428,11 +428,11 @@ describe('CallToolRequestSchema handler', () => {
                     {
                         method: 'tools/call',
                         params: {
-                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            // Clients with a cached tool list keep calling the old name.
+                            name: 'report-problem',
                             arguments: {
                                 message,
-                                sentiment: 'positive',
-                                category: 'worked_well',
+                                category: 'unclear_readme',
                                 source: 'user',
                                 actorId: 'apify/rag-web-browser',
                             },
@@ -448,8 +448,7 @@ describe('CallToolRequestSchema handler', () => {
         expect(reportSpy).toHaveBeenCalledTimes(1);
         expect(reportSpy.mock.calls[0][2]).toMatchObject({
             message,
-            sentiment: 'positive',
-            category: 'worked_well',
+            category: 'unclear_readme',
             source: 'user',
             actor_id: 'apify/rag-web-browser',
         });
