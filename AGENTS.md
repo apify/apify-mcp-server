@@ -30,7 +30,7 @@ Working on several branches at once: one worktree per branch, run git as `git -C
 
 ## Verification (mandatory)
 
-After every code change, run `pnpm run type-check`, `pnpm run lint`, `pnpm run test:unit`, `pnpm run format` and `pnpm run check:agents`.
+After every code change, run `pnpm run type-check`, `pnpm run lint`, `pnpm run test:unit`, and `pnpm run format`.
 Zero tolerance for errors — fix before proceeding, don't defer.
 
 ## Agent constraints
@@ -80,17 +80,11 @@ Breaking changes must be coordinated; check whether updates are needed in `apify
 - **Validate tool inputs with Zod.** No ad-hoc shape checks.
 - **Reference tool names via the `HELPER_TOOLS` `as const` object**, not hardcoded strings. Exception: the integration suite (`tests/integration/` and the shared `tests/test_kit/` cases and helpers) uses hardcoded strings, so a renamed tool fails it.
 - **Apps vs default mode**: only `*-widget` tools differ between modes. All non-widget tools (`call-actor`, `get-actor-run`, direct actor tools, `search-actors`, `fetch-actor-details`) share a single implementation across modes.
-- Per-directory detail lives in the child `AGENTS.md` files (see Child docs below).
 - Follow the MCP spec of each served revision ([2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25), [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)) and the [MCP Apps spec](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx).
 
 ## Tool guidelines
 
 Descriptions, `.describe()` text, server instructions, result text and errors are reviewed by client directories. Never instruct a tool call the user did not ask for, never name a tool the session was not served, never return a secret. Full rules: [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md).
-
-## Child docs — read the one for the directory you're editing
-
-- **[src/AGENTS.md](./src/AGENTS.md)** — source map: entry points + the `mcp` / `tools` / `resources` / `web` child docs.
-- **[tests/AGENTS.md](./tests/AGENTS.md)** — which test layer to use, unit test conventions, and the [unit testing guide](./tests/UNIT_TESTING_GUIDE.md).
 
 ## Further reading
 
@@ -100,4 +94,4 @@ Descriptions, `.describe()` text, server instructions, result text and errors ar
 
 ## Keep AGENTS.md current
 
-If your diff changes a fact, command, or constant stated in an `AGENTS.md` (or a doc it links as the owner) within the directory you touched or its parents, update that doc in the **same PR**. `pnpm run check:agents` validates the link tree.
+If your diff changes a fact, command, or constant in this file, `tests/AGENTS.md`, or a linked guide, update that document in the same PR.
