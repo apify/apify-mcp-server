@@ -29,6 +29,7 @@ import { respondAborted, respondRaw, respondServerError, respondUserError } from
 import { findServerTool, resolveActorInterfaces, resolveActorTenancy } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName, TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
+import { getActorDefinition } from './actor_definition.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import { buildActorNotFoundResponse } from './fetch_actor_details.js';
 
@@ -115,10 +116,18 @@ export async function resolveServerActorTarget(
             ),
         };
     }
-    // apify-client's `Task` type lacks `standbyUrl`, which the API returns. `cached` can be the process-wide entry
+    // The platform runs the task on the Standby build it names, so its server interface is read from that build.
+    // That definition is the task's, so it bypasses the cache.
+    const standbyBuild = task.actorStandby?.build;
+    const target =
+        standbyBuild && standbyBuild !== cached.info.actorStandby?.build
+            ? await getActorDefinition(task.actId, apifyClient, { standbyBuild })
+            : cached;
+    if (!target) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
+    // apify-client's `Task` type lacks `standbyUrl`, which the API returns. `target` can be the process-wide entry
     // of a public Actor, so the task's URL goes on a copy.
     const { standbyUrl } = task as Task & { standbyUrl?: string | null };
-    return { ...cached, info: { ...cached.info, standbyUrl } };
+    return { ...target, info: { ...target.info, standbyUrl } };
 }
 
 /**

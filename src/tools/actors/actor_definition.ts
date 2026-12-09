@@ -86,12 +86,13 @@ function reduceFieldSchema(schema: unknown, depth: number): Record<string, unkno
 
 /**
  * Uses the default build for run inputs and the README, and the Standby build for the server interface.
+ * `standbyBuild` replaces the Actor's Standby build, as a task that names its own does.
  * Returns `null` for a missing Actor, a missing default build definition, or an API 400 or 404.
  */
 export async function getActorDefinition(
     actorIdOrName: string,
     apifyClient: ApifyClient,
-    limit: number = ACTOR_README_MAX_LENGTH,
+    { limit = ACTOR_README_MAX_LENGTH, standbyBuild }: { limit?: number; standbyBuild?: string } = {},
 ): Promise<ActorDefinitionWithInfo | null> {
     try {
         const actorClient = apifyClient.actor(actorIdOrName);
@@ -104,7 +105,13 @@ export async function getActorDefinition(
         const buildDetails = await defaultBuildClient.get();
 
         if (buildDetails?.actorDefinition) {
-            const serverDefinition = await resolveServerInterfaceDefinition(actor, buildDetails, apifyClient);
+            const serverDefinition = await resolveServerInterfaceDefinition(
+                standbyBuild && actor.actorStandby
+                    ? { ...actor, actorStandby: { ...actor.actorStandby, build: standbyBuild } }
+                    : actor,
+                buildDetails,
+                apifyClient,
+            );
             const actorDefinitions = buildDetails?.actorDefinition as ActorDefinitionWithDesc;
             actorDefinitions.id = actor.id;
             actorDefinitions.readme = truncateActorReadme(actorDefinitions.readme || '', limit);
