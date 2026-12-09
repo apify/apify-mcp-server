@@ -4,13 +4,13 @@ import { z } from 'zod';
 
 import type { ApifyClient } from '../../apify_client.js';
 import { getApifyAPIPublicBaseUrl } from '../../apify_client.js';
-import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { buildUrlOnOrigin } from '../../resources/api_resources.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { buildConsoleDatasetUrl, getConsoleLinkContext } from '../../utils/console_link.js';
-import { parseCommaSeparatedList, stripQuoteWrappers } from '../../utils/generic.js';
+import { parseCommaSeparatedList } from '../../utils/generic.js';
 import { logHttpError } from '../../utils/logging.js';
 import { respondUserError } from '../../utils/mcp.js';
 import { datasetItemsOutputSchema } from '../structured_output_schemas.js';
@@ -20,6 +20,7 @@ import {
     fetchDatasetItemsUnderCap,
     fetchStorageByIdOrName,
     resolveStorageId,
+    resolveStorageReference,
     storageIdArgDescription,
     storageNotFoundText,
 } from './storage_helpers.js';
@@ -79,7 +80,18 @@ async function fetchOverLimitPageText(
 }
 
 const getDatasetItemsArgs = z.object({
-    datasetId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).describe(storageIdArgDescription('dataset')),
+    datasetId: z
+        .string()
+        .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
+        .optional()
+        .describe(`${storageIdArgDescription('dataset')} Provide exactly one of datasetId or runId.`),
+    runId: z
+        .string()
+        .min(1)
+        .max(APIFY_RUN_ID_LENGTH)
+        .optional()
+        .describe("Actor run ID; reads the run's default dataset. Provide exactly one of runId or datasetId."),
     clean: z
         .boolean()
         .optional()
@@ -119,6 +131,7 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         Get items (rows) from a dataset — the output/results produced by an Actor run.
         Returns the rows themselves, not dataset metadata, counts, or a schema.
         When the user provides a datasetId and asks to retrieve results, output, data, or rows, call this tool directly.
+        Takes a dataset ID or name, or a runId to read that run's default dataset.
         Default limit is ${DEFAULT_DATASET_ITEMS_LIMIT}. Use clean=true to skip empty items and hidden fields.
         A page over ${MAX_INLINE_BYTES} bytes is returned as an error with a link to download it, not as its items.
 
@@ -148,7 +161,12 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             parsed.flatten !== undefined ? parseCommaSeparatedList(parsed.flatten) : extractDotPrefixes(fields);
 
         const effectiveLimit = parsed.limit ?? DEFAULT_DATASET_ITEMS_LIMIT;
-        const datasetId = stripQuoteWrappers(parsed.datasetId);
+        const resolved = await resolveStorageReference(client, 'dataset', {
+            storageId: parsed.datasetId,
+            runId: parsed.runId,
+        });
+        if ('error' in resolved) return respondUserError(resolved.error);
+        const { reference: datasetReference, id: datasetId } = resolved;
         const params = {
             clean: parsed.clean,
             offset: parsed.offset,
@@ -158,11 +176,11 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             desc: parsed.desc,
             flatten,
         };
-        const found = await fetchStorageByIdOrName(datasetId, async (safeId) =>
+        const found = await fetchStorageByIdOrName(datasetReference, async (safeId) =>
             fetchDatasetItemsUnderCap(client, safeId, params),
         );
         if (!found) {
-            return respondUserError(storageNotFoundText('dataset', datasetId));
+            return respondUserError(storageNotFoundText('dataset', datasetReference));
         }
         const { result: v, safeId } = found;
         if (v.isOverLimit) {

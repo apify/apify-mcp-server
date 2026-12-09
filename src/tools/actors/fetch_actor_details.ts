@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
     ConsoleLinkContext,
     DatasetItemsSchema,
@@ -16,13 +16,14 @@ import {
     type ActorDetailsResult,
     buildCardOptions,
     fetchActorDetails as fetchActorDetailsFromApi,
-    resolveReadmeContent,
+    NO_DEFAULT_BUILD_TEXT,
+    resolveActorReadme,
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
 import { buildConsoleActorUrl, getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
-import { wrapJsonText } from '../../utils/encode_text.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
+import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, getOwnServerRemedy, hasMcpInterface } from '../actor_tool_naming.js';
 import { actorDetailsOutputSchema } from '../structured_output_schemas.js';
@@ -207,34 +208,24 @@ function buildMcpServerNextStep(
 }
 
 /**
- * The dataset schema an Actor declares, as `fetch-actor-details` returns it: in full up to
- * `MAX_DATASET_ITEMS_SCHEMA_BYTES`, above that reduced to field names and types, and not at all when the reduced
- * one is over the limit too. The schema is written by the Actor's creator and is returned twice, in the text and
- * in `structuredContent`, so without the limit one Actor can fill the caller's context.
+ * An Actor creator can declare a schema large enough to fill the caller's context.
  */
 function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
     schema?: Record<string, unknown>;
-    text: string;
+    note?: string;
 } {
-    if (!declared) return { text: 'The Actor declares no schema for items of its default dataset.' };
+    if (!declared) return { note: 'The Actor declares no schema for items of its default dataset.' };
     const declaredBytes = Buffer.byteLength(JSON.stringify(declared));
-    if (declaredBytes <= MAX_DATASET_ITEMS_SCHEMA_BYTES) {
-        return {
-            schema: declared,
-            text: `JSON Schema the Actor declares for items of its default dataset:\n${wrapJsonText(declared)}`,
-        };
-    }
+    if (declaredBytes <= MAX_DATASET_ITEMS_SCHEMA_BYTES) return { schema: declared };
     const tooLarge = `The JSON Schema the Actor declares for items of its default dataset has ${declaredBytes} bytes, over the ${MAX_DATASET_ITEMS_SCHEMA_BYTES}-byte limit.`;
     const properties = reduceToFieldNamesAndTypes(declared.properties);
-    if (!properties) return { text: `${tooLarge} It was not returned.` };
-    const schema = { type: 'object', properties };
+    if (!properties) return { note: `${tooLarge} It was not returned.` };
     return {
-        schema,
-        text: `${tooLarge} Field names and types only, without descriptions and examples:\n${wrapJsonText(schema)}`,
+        schema: { type: 'object', properties },
+        note: `${tooLarge} Field names and types only, without descriptions and examples.`,
     };
 }
 
-/** Build text and structured response for actor details. */
 export function buildActorDetailsTextResponse(options: {
     details: ActorDetailsResult;
     output: ResolvedOutputOptions;
@@ -247,44 +238,49 @@ export function buildActorDetailsTextResponse(options: {
 } {
     const { details, output, serverInterface, linkContext, nextStep } = options;
 
-    const actorUrl =
-        buildConsoleActorUrl(linkContext, details.actorInfo.id) ??
-        `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
-
     const texts: string[] = [];
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
-
-    if (needsCard) {
-        texts.push(`# Actor information\n${details.actorCard}`);
+    const resolvedReadme = output.readme ? resolveActorReadme(details) : undefined;
+    const inputSchema = output.inputSchema ? details.inputSchema : undefined;
+    // `fetchActorDetails` sets `inputSchema` exactly when the default build has a definition.
+    const hasBuildDefinition = details.inputSchema !== undefined;
+    if (!hasBuildDefinition && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
+        texts.push(NO_DEFAULT_BUILD_TEXT);
     }
 
-    const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
-    if (resolvedReadme) {
-        texts.push(`${resolvedReadme.heading}\n${resolvedReadme.content}`);
+    if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
+        texts.push(FREE_ACTOR_TEXT);
     }
 
-    if (output.inputSchema) {
-        // Console has no /input sub-page — link to the Actor detail page instead.
-        const inputSchemaUrl = linkContext ? actorUrl : `${actorUrl}/input`;
-        texts.push(`# [Input schema](${inputSchemaUrl})\n${wrapJsonText(details.inputSchema)}`);
+    if (resolvedReadme !== undefined && resolvedReadme !== details.readme) {
+        texts.push('The `readme` field contains the Actor README summary.');
     }
 
-    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
-    if (outputSchema) texts.push(`# Output schema\n${outputSchema.text}`);
+    // Console uses the Actor page for inputs. The card already links to it when present.
+    if (inputSchema && (!linkContext || !needsCard)) {
+        const { id, username, name } = details.actorInfo;
+        const url = buildConsoleActorUrl(linkContext, id) ?? `${APIFY_STORE_URL}/${username}/${name}/input`;
+        texts.push(`Input schema: ${url}`);
+    }
+    if (output.pricing && !linkContext) {
+        texts.push(`Pricing: ${details.actorCardStructured.url}/pricing`);
+    }
+
+    const outputSchema =
+        output.outputSchema && hasBuildDefinition ? resolveOutputSchema(details.outputSchema) : undefined;
+    if (outputSchema?.note) texts.push(outputSchema.note);
 
     if (serverInterface?.text) texts.push(serverInterface.text);
 
-    if (nextStep) texts.push(nextStep);
-
-    if (linkContext) {
+    if (linkContext && (needsCard || inputSchema)) {
         texts.push(VERBATIM_LINKS_NUDGE);
     }
 
     const structuredContent: Record<string, unknown> = {
         actorInfo: needsCard ? details.actorCardStructured : undefined,
-        readme: resolvedReadme?.content,
-        inputSchema: output.inputSchema ? details.inputSchema : undefined,
+        readme: resolvedReadme,
+        inputSchema,
         outputSchema: outputSchema && (outputSchema.schema ?? {}),
         serverInterface: serverInterface?.serverInterface,
         ...(nextStep && { nextStep }),
@@ -304,16 +300,20 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
-    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only requests). In that case
-    // `userTier` is only used to fill the placeholder `{ model: 'FREE', userTier }` in the structured card, where
-    // it's never read, so defaulting to 'FREE' is safe and saves a request.
+    // Without pricing, using a default tier saves a /users/me request for non-Console tokens.
     const userPlanTier = resolvedOutput.pricing
         ? (await getUserInfoCached(apifyToken, apifyClient)).userPlanTier
         : 'FREE';
     // Console UI tokens hit the same cached users/me lookup; non-UI tokens short-circuit.
     const linkContext = await getConsoleLinkContext(apifyToken, apifyClient);
     const cardOptions = { ...buildCardOptions(resolvedOutput), userTier: userPlanTier, linkContext };
-    const details = await fetchActorDetailsFromApi(apifyClient, actorName, { cardOptions, actorStore });
+    const shouldRequireServerInterface =
+        resolvedOutput.serverInterface !== false || loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
+    const details = await fetchActorDetailsFromApi(apifyClient, actorName, {
+        cardOptions,
+        actorStore,
+        shouldRequireServerInterface,
+    });
     if (!details) {
         return buildActorNotFoundResponse(actorName, loadedToolNames);
     }
@@ -329,8 +329,6 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
 
     const nextStep = buildMcpServerNextStep(details, loadedToolNames, loadedActorIds);
 
-    // NOTE: Data duplication between texts and structuredContent is intentional and required.
-    // Some MCP clients only read text content, while others only read structured content.
     const { texts, structuredContent } = buildActorDetailsTextResponse({
         details,
         output: resolvedOutput,
@@ -345,13 +343,9 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
         : buildActorNotRunnableGuidance(details.actorInfo.id, loadedToolNames, loadedActorIds);
     if (runnableGuidance) texts.push(runnableGuidance);
 
-    return respondOk(texts, { structuredContent });
+    return respondOk([JSON.stringify(structuredContent), ...texts], { structuredContent });
 }
 
-/**
- * Default mode fetch-actor-details tool.
- * Returns full text response with output schema fetch.
- */
 export const fetchActorDetails: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS,
