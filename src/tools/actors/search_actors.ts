@@ -20,6 +20,7 @@ import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console
 import { respondOk } from '../../utils/mcp.js';
 import type { PricingTier } from '../../utils/pricing_info.js';
 import { getStorePriceBaseline } from '../../utils/store_price_baseline.js';
+import { IS_UNSTABLE_STORE_SEARCH_ENABLED } from '../../utils/store_unstable.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import { actorSearchOutputSchema } from '../structured_output_schemas.js';
@@ -78,6 +79,14 @@ export const searchActorsBaseArgsSchema = z.object({
         `),
 });
 
+/**
+ * The args the search tools publish. `/unstable/store` decides how many Actors it returns, so with it they publish
+ * no `limit` or `offset`: AJV strips them from a call, and the call parses their defaults, which it ignores.
+ */
+export const searchActorsPublishedArgsSchema = IS_UNSTABLE_STORE_SEARCH_ENABLED
+    ? searchActorsBaseArgsSchema.omit({ limit: true, offset: true })
+    : searchActorsBaseArgsSchema;
+
 function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): string {
     const runLimitationLine = canRunAnyActor(hasTool) ? '' : `${getActorCallabilityCaveat(clientParam)}\n`;
     return `Search the Apify Store to FIND and DISCOVER what scraping tools/Actors exist for specific platforms or use cases.
@@ -113,7 +122,7 @@ Returns list of Actor cards with the following info:
 - **Developed by:** Username linked to profile, marked (Apify) or (community)
 - **Categories:** Formatted or "Uncategorized"
 - **Last modified:** Date (if available)
-- **Input fields:** Inline list of input field names and types (e.g. \`url: string, maxResults?: number\`); \`?\` marks optional fields, \`... (+N more)\` marks a truncated list`;
+${IS_UNSTABLE_STORE_SEARCH_ENABLED ? '- **Other Store data:** Further lines as `**Label:** value`, when available\n' : ''}- **Input fields:** Inline list of input field names and types (e.g. \`url: string, maxResults?: number\`); \`?\` marks optional fields, \`... (+N more)\` marks a truncated list`;
 }
 
 export type SearchActorsResult = {
@@ -194,9 +203,9 @@ export const searchActors: ToolEntry = Object.freeze({
     title: 'Search Actors',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(searchActorsBaseArgsSchema) as ToolInputSchema,
+    inputSchema: z.toJSONSchema(searchActorsPublishedArgsSchema) as ToolInputSchema,
     outputSchema: actorSearchOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(searchActorsBaseArgsSchema)),
+    ajvValidate: compileSchema(z.toJSONSchema(searchActorsPublishedArgsSchema)),
     annotations: {
         title: 'Search Actors',
         readOnlyHint: true,
