@@ -222,8 +222,6 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Optional memory limit in MB for the Actor execution */
-    memoryMbytes?: number;
 };
 
 /**
@@ -239,7 +237,10 @@ export type InternalToolArgs = {
     apifyClient: ApifyClient;
     /** External store for Actor metadata; only set in hosted deployments. */
     actorStore?: ActorStore;
-    /** Names of all currently loaded tools. */
+    /**
+     * Gate tool references in results and recovery errors on these names. The cross-tool reference check in
+     * `tools.mode_contract.test.ts` covers descriptions. Test result gates separately and keep recovery guidance.
+     */
     loadedToolNames: readonly string[];
     /** IDs of Actors backing all currently loaded Actor / Actor-MCP tools. */
     loadedActorIds: ReadonlySet<string>;
@@ -332,7 +333,6 @@ export type Input = {
      * Otherwise, the specified Actors should be loaded.
      */
     actors?: string[] | string;
-    maxActorMemoryBytes?: number;
     /**
      * Tool selectors to include (category keys or concrete tool names).
      * When `tools` is undefined that means the default tool categories should be loaded.
@@ -612,18 +612,10 @@ export type ServerModeOption = SERVER_MODE | 'auto';
 export type ActorExecutionParams = {
     /** Full name of the Actor (e.g., "apify/rag-web-browser") */
     actorFullName: string;
-    /** Actor's platform ID — echoed into telemetry on a platform input-validation error. */
+    /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
     input: Record<string, unknown>;
     apifyClient: ApifyClient;
-    /** Call options forwarded to apifyClient.actor(...).start(input, callOptions) */
-    callOptions: {
-        memory?: number;
-        timeout?: number;
-        build?: string;
-        maxItems?: number;
-        maxTotalChargeUsd?: number;
-    };
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
     /** Signal for aborting the execution */
@@ -677,7 +669,8 @@ export type TransportType = 'stdio' | 'http';
  */
 export type ActorsMcpServerOptions = {
     /**
-     * Task store for long running tasks support.
+     * HTTP hosts supply a store because the shared server constructs the legacy adapter even for stateless requests.
+     * The legacy adapter defaults to an in-memory store for stdio.
      */
     taskStore?: TaskStore;
     /**
@@ -753,14 +746,18 @@ export type StructuredActorCard = {
     id: string;
     fullName: string;
     pictureUrl?: string;
-    developer: {
+    developer?: {
         username: string;
         isOfficialApify: boolean;
         url: string;
     };
-    description: string;
-    categories: string[];
-    pricing: StructuredPricingInfo;
+    description?: string;
+    categories?: string[];
+    pricing?: StructuredPricingInfo;
+    /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
+    defaultMemoryMbytes?: number;
+    /** Cost of starting one run at `defaultMemoryMbytes`, for the user's tier. */
+    actorStartCostAtDefaultMemoryUsd?: number;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
@@ -770,7 +767,7 @@ export type StructuredActorCard = {
         count: number;
     };
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
     inputFieldsTotalCount?: number;

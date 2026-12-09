@@ -14,9 +14,7 @@ import { getMCPServerID } from './proxy.js';
 export type McpConnectionOptions = { token: string; requestOrigin?: REQUEST_ORIGIN };
 
 /**
- * Creates and connects a ModelContextProtocol client.
- * First tries streamable HTTP transport, then falls back to SSE transport.
- * Returns `null` when the server cannot be reached; throws a usage-limit error (`isUsageLimitError`).
+ * A streamable HTTP timeout gives no reason to switch transports.
  */
 export async function connectMCPClient(
     url: string,
@@ -26,14 +24,12 @@ export async function connectMCPClient(
     try {
         return await createMCPStreamableClient(url, options);
     } catch (error) {
-        // If streamable HTTP transport fails on not timeout error, continue with SSE transport
         if (error instanceof TimeoutError) {
             log.warning('Connection to MCP server using streamable HTTP transport timed out', { url, mcpSessionId });
             return null;
         }
         // Standby blocks SSE too, and only this error carries the API's message.
         if (isUsageLimitError(error)) throw error;
-        // If streamable HTTP transport fails, fall back to SSE transport
         log.debug('Streamable HTTP transport failed, falling back to SSE transport', {
             url,
             mcpSessionId,
@@ -113,9 +109,6 @@ function buildMCPRequestHeaders({ token, requestOrigin }: McpConnectionOptions):
     return { authorization: `Bearer ${token}`, [REQUEST_ORIGIN_HEADER]: requestOrigin ?? REQUEST_ORIGIN.MCP };
 }
 
-/**
- * Creates and connects a ModelContextProtocol client using the SSE transport.
- */
 async function createMCPSSEClient(url: string, options: McpConnectionOptions): Promise<Client> {
     const transport = new SSEClientTransport(new URL(url), {
         redirectPolicy: REDIRECT_POLICY,
@@ -140,9 +133,6 @@ async function createMCPSSEClient(url: string, options: McpConnectionOptions): P
     return await connectWithTransport(url, transport);
 }
 
-/**
- * Creates and connects a ModelContextProtocol client using the streamable HTTP transport.
- */
 async function createMCPStreamableClient(url: string, options: McpConnectionOptions): Promise<Client> {
     const transport = new StreamableHTTPClientTransport(new URL(url), {
         redirectPolicy: REDIRECT_POLICY,

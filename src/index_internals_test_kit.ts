@@ -1,8 +1,6 @@
-/*
- Internal exports needed only by this package's own tests/test_kit/**, not by
- apify-mcp-server-internal. Kept separate from index_internals.ts so that surface
- stays minimal for its actual consumer (see src/AGENTS.md).
-*/
+/**
+ * Exports used by this package's test kit. The hosted server's tests import the separate `./test-kit` entry point.
+ */
 
 import {
     HELPER_TOOLS,

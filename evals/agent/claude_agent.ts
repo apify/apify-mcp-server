@@ -16,11 +16,13 @@ import { resolve } from 'node:path';
 import type { HookCallbackMatcher, HookInput, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
+import { getApifyAPIBaseUrl } from '../../src/apify_client.js';
 import { REPORT_PROBLEM_NUDGE } from '../../src/tools/dev/report_problem.js';
 import { isMcpToolName, MCP_SERVER_NAME, stripToolPrefix } from '../config.js';
 import { LANGFUSE_ENV_VARS } from '../environment.js';
 import type { AttemptedToolCall } from '../runner/tool_call_mode.js';
 import { TOOL_CALL_DENY_REASON, TOOL_CALL_MAX_TURNS } from '../runner/tool_call_mode.js';
+import { type ApiFault, startApiFaultProxy } from './api_faults.js';
 import type { AdaptedConversation } from './conversation_adapter.js';
 import { adaptSdkConversation } from './conversation_adapter.js';
 
@@ -38,6 +40,8 @@ export type AgentRunOptions = {
     tools?: string[];
     /** Tools the harness refuses via a PreToolUse deny with a failure message. See denyToolsHook(). */
     failTools?: string[];
+    /** API calls a local proxy answers itself instead of the real API. See api_faults.ts. */
+    apiFaults?: ApiFault[];
     maxTurns?: number;
     toolTimeoutSeconds: number;
     /** No effect: the agent never gets Claude Code's built-in tools. Kept until the flag is removed. */
@@ -129,7 +133,8 @@ function toolCallDenyAllHook(attemptedCalls: AttemptedToolCall[]): HookCallbackM
 
 /** Run one test case to completion and fold the whole SDK stream into the judge's shape. */
 export async function runAgentConversation(options: AgentRunOptions): Promise<AgentRunResult> {
-    const { prompt, model, apifyToken, tools, failTools, maxTurns, toolTimeoutSeconds, isToolCallMode } = options;
+    const { prompt, model, apifyToken, tools, failTools, apiFaults, maxTurns, toolTimeoutSeconds, isToolCallMode } =
+        options;
 
     const serverArgs = [STDIO_BIN_PATH];
     if (tools && tools.length > 0) {
@@ -143,6 +148,9 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
 
     // Append recent stderr lines so opaque subprocess failures retain the CLI's message.
     const stderrLines: string[] = [];
+
+    const faultProxy =
+        apiFaults && apiFaults.length > 0 ? await startApiFaultProxy(apiFaults, getApifyAPIBaseUrl()) : undefined;
 
     const sdkOptions: Options = {
         model,
@@ -159,6 +167,8 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
                     ...envWithout(RUNNER_CREDENTIAL_ENV_KEYS),
                     ...Object.fromEntries(AGENT_CREDENTIAL_ENV_KEYS.map((key) => [key, ''])),
                     APIFY_TOKEN: apifyToken,
+                    // Faked answers must not reach production analytics, e.g. as `MCP Usage Limit Hit`.
+                    ...(faultProxy && { APIFY_API_BASE_URL: faultProxy.url, TELEMETRY_ENV: 'DEV' }),
                 },
                 timeout: toolTimeoutSeconds * 1000,
                 // Keep the server's tools in the prompt instead of behind tool search, or the
@@ -200,6 +210,15 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
     // Arrival times, so the tool spans have real durations. The SDK stream carries no
     // timestamps and the messages are only folded once the run is over.
     const receivedAt: number[] = [];
+    // A fault that never fired means the case did not test what it was written for.
+    const result = (): AgentRunResult => {
+        const unfired = faultProxy?.getUnfiredFaults() ?? [];
+        if (unfired.length > 0) {
+            const faults = unfired.map((fault) => `${fault.method} ${fault.path}`).join(', ');
+            throw new Error(`apiFaults matched no request: ${faults}`);
+        }
+        return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+    };
     try {
         for await (const message of query({ prompt, options: sdkOptions })) {
             // The CLI emits init before a slow server is up (`pending`); the first turn would then run without its tools.
@@ -213,14 +232,14 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
             messages.push(message);
             receivedAt.push(Date.now());
         }
-        return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+        return result();
     } catch (error) {
         // On error_max_turns the CLI exits non-zero after streaming its result message, and
         // the SDK rethrows that exit as "Claude Code returned an error result". The run is
         // complete from the model's side, so fold what arrived: the adapter keeps a max-turns
         // result and still throws on any other error subtype.
         if (messages.some((message) => message.type === 'result')) {
-            return { ...adaptSdkConversation(prompt, messages, receivedAt), attemptedCalls };
+            return result();
         }
         if (stderrLines.length === 0) throw error;
         const message = error instanceof Error ? error.message : String(error);
@@ -228,5 +247,6 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
         throw new Error(`${message}\n${suffix}`, { cause: error });
     } finally {
         abortController.abort();
+        await faultProxy?.close();
     }
 }
