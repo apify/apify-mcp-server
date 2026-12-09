@@ -100,11 +100,20 @@ export async function resolveServerActorTarget(
         const actorName = fixActorNameInput(actor);
         if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
         const cached = await getActorDefinitionCached(actorName, apifyClient);
-        return cached ?? { error: buildActorNotFoundResponse(actorName, loadedToolNames) };
+        return (
+            cached ?? {
+                error: buildActorNotFoundResponse(
+                    actorName,
+                    loadedToolNames,
+                    'An Actor task is given in taskId, not in actor.',
+                ),
+            }
+        );
     }
     if (taskId === undefined) return identifierError;
     const task = await getTaskByIdOrName(apifyClient, taskId);
-    if (!task) return { error: respondUserError(`Task ${taskId} was not found.`) };
+    if (!task)
+        return { error: respondUserError(`Task ${taskId} was not found. An Actor is given in actor, not in taskId.`) };
     const cached = await getActorDefinitionCached(task.actId, apifyClient);
     if (!cached) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
     if (resolveActorTenancy(cached.info) === ACTOR_TENANCY.MULTI_TENANT) {
