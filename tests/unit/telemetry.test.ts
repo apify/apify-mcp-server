@@ -53,7 +53,6 @@ function mockReportedProblemProperties(
         transport_type: 'stdio',
         mcp_url_client: 'cursor',
         message: 'stuck on call-actor',
-        sentiment: 'negative',
         category: 'bug',
         ...overrides,
     };
@@ -239,7 +238,6 @@ describe('buildReportedProblemProperties', () => {
     it('maps the feedback args to snake_case properties and carries the session context', () => {
         const properties = buildReportedProblemProperties(context, {
             message: 'stuck on call-actor',
-            sentiment: 'negative',
             category: 'bug',
             source: 'model',
             actorId: 'apify/rag-web-browser',
@@ -257,7 +255,6 @@ describe('buildReportedProblemProperties', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            sentiment: 'negative',
             category: 'bug',
             source: 'model',
             actor_id: 'apify/rag-web-browser',
@@ -267,11 +264,7 @@ describe('buildReportedProblemProperties', () => {
     });
 
     it('omits optional fields that were not provided and does not leak tool-call fields', () => {
-        const properties = buildReportedProblemProperties(context, {
-            message: 'just a note',
-            sentiment: 'neutral',
-            category: 'improvement',
-        });
+        const properties = buildReportedProblemProperties(context, { message: 'just a note' });
 
         expect(properties).toEqual({
             app: 'mcp',
@@ -283,8 +276,6 @@ describe('buildReportedProblemProperties', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'just a note',
-            sentiment: 'neutral',
-            category: 'improvement',
         });
         expect(properties).not.toHaveProperty('tool_name');
         expect(properties).not.toHaveProperty('actor_id');
@@ -308,7 +299,6 @@ describe('trackReportedProblem', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            sentiment: 'negative' as const,
             category: 'bug' as const,
         };
 
@@ -332,7 +322,6 @@ describe('trackReportedProblem', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            sentiment: 'negative' as const,
             category: 'bug' as const,
         };
 
