@@ -17,7 +17,7 @@ import {
     redactCallActorArgs,
     resolveAndValidateActor,
 } from '../actors/call_actor.js';
-import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { actorCallOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 
 /**
  * Widget-only input: `actorId` + `input` + optional `callOptions`.
@@ -79,7 +79,7 @@ export const callActorWidget: ToolEntry = Object.freeze({
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
     inputSchema: z.toJSONSchema(callActorWidgetArgsSchema) as ToolInputSchema,
-    outputSchema: actorRunOutputSchema,
+    outputSchema: actorCallOutputSchema,
     // Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
     ajvValidate: compileSchema(z.toJSONSchema(callActorWidgetArgsSchema)),
     actorInterface: 'input',
