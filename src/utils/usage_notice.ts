@@ -24,13 +24,18 @@ const ACTOR_RUNNING_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_CALL_WIDGET,
     HELPER_TOOLS.ACTOR_MCP_TOOL_CALL,
     HELPER_TOOLS.ACTOR_SERVER_REQUEST,
+    HELPER_TOOLS.ACTOR_TASK_CALL,
 ]);
 
 /** Tool types whose output schema has a `usageNotice` field. */
 const NOTICE_FIELD_TOOL_TYPES = new Set<string>([TOOL_TYPE.ACTOR, TOOL_TYPE.ACTOR_SERVER]);
 
 /** Internal tools whose output schema has a `usageNotice` field. */
-const NOTICE_FIELD_INTERNAL_TOOLS = new Set<string>([HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_SERVER_REQUEST]);
+const NOTICE_FIELD_INTERNAL_TOOLS = new Set<string>([
+    HELPER_TOOLS.ACTOR_CALL,
+    HELPER_TOOLS.ACTOR_SERVER_REQUEST,
+    HELPER_TOOLS.ACTOR_TASK_CALL,
+]);
 
 /** How long a finished tool call waits for the warning; after that it returns without one. */
 const USAGE_NOTICE_TIMEOUT_MS = 2_000;
@@ -61,8 +66,8 @@ export function getUsageNoticeOptions(
 }
 
 /**
- * The usage check for a tool call that uses an Actor run: `call-actor`, an Actor tool, an Actor-MCP tool, an Actor
- * server tool or `send-server-actor-request`. Null when there are no options (telemetry off), no token, or another tool.
+ * The usage check for a tool call that uses an Actor run (the tool lists above). Null when there are no options
+ * (telemetry off), no token, or the tool runs no Actor.
  */
 export function prepareUsageCheck(params: {
     options: UsageNoticeOptions | undefined;
@@ -79,8 +84,8 @@ export function prepareUsageCheck(params: {
 }
 
 /**
- * Asks the API for the warning and appends it as the last content item, and to the structured output as `usageNotice`.
- * Any failure returns the result unchanged.
+ * Asks the API for the warning and appends it as the last content item. When the tool's output schema has a
+ * `usageNotice` field, the warning goes there too. Any failure returns the result unchanged.
  */
 export async function appendUsageNotice(
     result: Record<string, unknown>,

@@ -71,6 +71,7 @@ describe('which tool calls ask for the usage notice', () => {
         ['call-actor', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_CALL).tool, true],
         ['an Actor server tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_SERVER } as ToolEntry, true],
         ['send-server-actor-request', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST).tool, true],
+        ['call-actor-task', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_TASK_CALL).tool, true],
         // Its structured output follows the remote MCP server's schema.
         ['an Actor-MCP tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_MCP } as ToolEntry, false],
     ])('asks after %s, with the notice in its structured output: %s', (_label, tool, hasUsageNoticeField) => {

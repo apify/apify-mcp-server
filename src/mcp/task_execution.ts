@@ -307,7 +307,7 @@ export async function executeToolAndUpdateTask(params: {
             failureHttpStatus: callDiagnostics.failure_http_status,
         });
         result = await appendUsageNotice(result, usageCheck);
-        // The notice waits on an API call; a task cancelled meanwhile refuses the result.
+        // The notice waits on an API call; if the task was cancelled meanwhile, it must not store a result.
         if (usageCheck && (await skipIfTaskCancelled(', skipping result storage', toolStatus))) return;
 
         // Store the result in the task store
