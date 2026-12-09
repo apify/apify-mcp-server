@@ -22,7 +22,8 @@ import {
     type ActorDetailsResult,
     buildCardOptions,
     fetchActorDetails as fetchActorDetailsFromApi,
-    resolveReadmeContent,
+    NO_DEFAULT_BUILD_TEXT,
+    resolveActorReadme,
 } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -246,7 +247,13 @@ export function buildActorDetailsTextResponse(options: {
     const texts: string[] = [];
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
-    const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
+    const resolvedReadme = output.readme ? resolveActorReadme(details) : undefined;
+    const inputSchema = output.inputSchema ? details.inputSchema : undefined;
+    // `fetchActorDetails` sets `inputSchema` exactly when the default build has a definition.
+    const hasBuildDefinition = details.inputSchema !== undefined;
+    if (!hasBuildDefinition && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
+        texts.push(NO_DEFAULT_BUILD_TEXT);
+    }
 
     if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
         texts.push(FREE_ACTOR_TEXT);
@@ -257,7 +264,7 @@ export function buildActorDetailsTextResponse(options: {
     }
 
     // Console uses the Actor page for inputs. The card already links to it when present.
-    if (output.inputSchema && (!linkContext || !needsCard)) {
+    if (inputSchema && (!linkContext || !needsCard)) {
         const { id, username, name } = details.actorInfo;
         const url = buildConsoleActorUrl(linkContext, id) ?? `${APIFY_STORE_URL}/${username}/${name}/input`;
         texts.push(`Input schema: ${url}`);
@@ -266,19 +273,20 @@ export function buildActorDetailsTextResponse(options: {
         texts.push(`Pricing: ${details.actorCardStructured.url}/pricing`);
     }
 
-    const outputSchema = output.outputSchema ? resolveOutputSchema(details.outputSchema) : undefined;
+    const outputSchema =
+        output.outputSchema && hasBuildDefinition ? resolveOutputSchema(details.outputSchema) : undefined;
     if (outputSchema?.note) texts.push(outputSchema.note);
 
     if (serverInterface?.text) texts.push(serverInterface.text);
 
-    if (linkContext && (needsCard || output.inputSchema)) {
+    if (linkContext && (needsCard || inputSchema)) {
         texts.push(VERBATIM_LINKS_NUDGE);
     }
 
     const structuredContent: Record<string, unknown> = {
         actorInfo: needsCard ? details.actorCardStructured : undefined,
         readme: resolvedReadme,
-        inputSchema: output.inputSchema ? details.inputSchema : undefined,
+        inputSchema,
         outputSchema: outputSchema && (outputSchema.schema ?? {}),
         serverInterface: serverInterface?.serverInterface,
         ...(nextStep && { nextStep }),
@@ -305,7 +313,13 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     // Console UI tokens hit the same cached users/me lookup; non-UI tokens short-circuit.
     const linkContext = await getConsoleLinkContext(apifyToken, apifyClient);
     const cardOptions = { ...buildCardOptions(resolvedOutput), userTier: userPlanTier, linkContext };
-    const details = await fetchActorDetailsFromApi(apifyClient, actorName, { cardOptions, actorStore });
+    const shouldRequireServerInterface =
+        resolvedOutput.serverInterface !== false || loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
+    const details = await fetchActorDetailsFromApi(apifyClient, actorName, {
+        cardOptions,
+        actorStore,
+        shouldRequireServerInterface,
+    });
     if (!details) {
         return buildActorNotFoundResponse(actorName, loadedToolNames);
     }

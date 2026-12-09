@@ -1,3 +1,5 @@
+import { ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
@@ -11,6 +13,7 @@ import {
     mockActorBuildClient,
     mockBuild,
     mockStandbyActor,
+    STANDBY_BUILD_ID,
 } from './helpers/actor_build_client.js';
 import { expectSchemaConformingStructuredContent, stubToolCallContext, textOf } from './helpers/tool_context.js';
 
@@ -98,6 +101,29 @@ describe('identifying an MCP server Actor in fetch-actor-details', () => {
 
         expect(structuredContent).not.toHaveProperty('nextStep');
         expect(text).not.toContain(getOwnServerRemedy());
+    });
+
+    it('returns stats when the Standby build cannot be read for the MCP hint', async () => {
+        const actor = mockStandbyActor('beta', { taggedBuilds: { beta: { buildId: STANDBY_BUILD_ID } } });
+        const { apifyClient, buildGet } = mockActorBuildClient({ actor, defaultBuild: mockBuild(DEFAULT_BUILD_ID) });
+        buildGet.mockRejectedValue(
+            new ApifyApiError(
+                { data: { error: { type: 'insufficient-permissions' } }, status: 403 } as AxiosResponse,
+                1,
+            ),
+        );
+
+        const call = (output: Record<string, boolean>) =>
+            (fetchActorDetails as HelperTool).call(
+                stubToolCallContext({ actor: actor.id, output }, apifyClient, {
+                    loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS],
+                }),
+            );
+
+        await expect(call({ serverInterface: true })).rejects.toMatchObject({ statusCode: 403 });
+        const result = await call({ stats: true });
+        expect(result.structuredContent).toMatchObject({ actorInfo: { id: actor.id, stats: { totalUsers: 0 } } });
+        expect(result.structuredContent).not.toHaveProperty('nextStep');
     });
 
     it('adds no MCP sentence for an Actor without an MCP path', async () => {

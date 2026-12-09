@@ -752,13 +752,13 @@ export type StructuredActorCard = {
     id: string;
     fullName: string;
     pictureUrl?: string;
-    developer: {
+    developer?: {
         username: string;
         isOfficialApify: boolean;
         url: string;
     };
-    description: string;
-    categories: string[];
+    description?: string;
+    categories?: string[];
     pricing?: StructuredPricingInfo;
     /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
     defaultMemoryMbytes?: number;
