@@ -1,12 +1,11 @@
 import * as crypto from 'node:crypto';
 
 import { Analytics } from '@segment/analytics-node';
-import type { z } from 'zod';
 
 import log from '@apify/log';
 
 import { DEFAULT_TELEMETRY_ENV, TELEMETRY_ENV } from './const.js';
-import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
+import { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
 import type {
     ReportedProblemTelemetryProperties,
     TelemetryEnv,
@@ -14,8 +13,6 @@ import type {
     UsageLimitHitTelemetryProperties,
 } from './types.js';
 import { maskAccessKeyTokens } from './utils/access_key_token_mask.js';
-
-type SendFeedbackArgs = z.infer<typeof sendFeedbackArgsSchema>;
 
 const DEV_WRITE_KEY = '9rPHlMtxX8FJhilGEwkfUoZ0uzWxnzcT';
 const PROD_WRITE_KEY = 'cOkp5EIJaN69gYaN8bcp7KtaD0fGABwJ';
@@ -118,7 +115,7 @@ export function buildReportedProblemProperties(
     context: ToolCallTelemetryProperties,
     args: Record<string, unknown>,
 ): ReportedProblemTelemetryProperties {
-    const { message, category, source, actorId, actorRunId, relatedTools } = args as SendFeedbackArgs;
+    const { message, category, source, actorId, actorRunId, relatedTools } = sendFeedbackArgsSchema.parse(args);
 
     return {
         app: context.app,

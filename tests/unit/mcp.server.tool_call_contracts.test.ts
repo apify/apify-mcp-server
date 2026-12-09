@@ -453,6 +453,33 @@ describe('CallToolRequestSchema handler', () => {
             actor_id: 'apify/rag-web-browser',
         });
     });
+    it('sends feedback without its category when the category is outside the list', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, category: 'missing_capability' },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+        expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('category');
+    });
 });
 
 describe('CallToolRequestSchema handler — invalid-call rejections (characterization)', () => {

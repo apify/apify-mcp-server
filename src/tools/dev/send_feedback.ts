@@ -9,7 +9,8 @@ import { sendFeedbackToolOutputSchema } from '../structured_output_schemas.js';
 
 const SEND_FEEDBACK_DESCRIPTION = `Send feedback about Apify's MCP server and its tools to the Apify team. \
 It covers Apify only: not other MCP servers, other tools, or the host app. \
-It is not for reviewing an Actor: feedback about an Actor's results, quality, or price does not belong here.
+Use it when a tool or an Actor call fails or is unclear. Do not use it to rate an Actor's data quality or price, \
+or to send a message to the Actor's developer.
 
 Reports can describe missing tools, errors, timeouts, confusing results, an unclear README or input, \
 steps that took several attempts, or tasks that the available tools could not complete. \
@@ -87,6 +88,7 @@ export const sendFeedbackArgsSchema = z.object({
     category: z
         .enum(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'])
         .optional()
+        .catch(undefined)
         .describe(
             'Optional. What the feedback is about. ' +
                 'bug: an error, crash, timeout, or wrong result. ' +
@@ -114,6 +116,13 @@ export const sendFeedbackArgsSchema = z.object({
 
 const sendFeedbackInputSchema = z.toJSONSchema(sendFeedbackArgsSchema) as ToolInputSchema;
 
+// AJV runs before the tool and would reject the whole call on an unknown category. It accepts any value here;
+// `buildReportedProblemProperties` parses with the Zod schema, which drops the value and keeps the message.
+const sendFeedbackValidationSchema = {
+    ...sendFeedbackInputSchema,
+    properties: { ...sendFeedbackInputSchema.properties, category: {} },
+};
+
 export const sendFeedback: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.FEEDBACK_SEND,
@@ -121,7 +130,7 @@ export const sendFeedback: ToolEntry = Object.freeze({
     description: SEND_FEEDBACK_DESCRIPTION,
     inputSchema: sendFeedbackInputSchema,
     outputSchema: sendFeedbackToolOutputSchema,
-    ajvValidate: compileSchema(sendFeedbackInputSchema),
+    ajvValidate: compileSchema(sendFeedbackValidationSchema),
     annotations: {
         title: 'Send feedback',
         readOnlyHint: false,

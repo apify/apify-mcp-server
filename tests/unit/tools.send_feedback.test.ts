@@ -6,7 +6,6 @@ import {
     SEND_FEEDBACK_INVALID_INPUT_NUDGE,
     SEND_FEEDBACK_NUDGE,
     sendFeedback,
-    sendFeedbackArgsSchema,
 } from '../../src/tools/dev/send_feedback.js';
 import { sendFeedbackToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool } from '../../src/types.js';
@@ -53,7 +52,7 @@ describe('sendFeedback', () => {
         it('excludes other products and Actor reviews', () => {
             const { description } = sendFeedback as HelperTool;
             expect(description).toContain('not other MCP servers');
-            expect(description).toContain('not for reviewing an Actor');
+            expect(description).toContain("Do not use it to rate an Actor's data quality or price");
         });
     });
 
@@ -73,16 +72,14 @@ describe('sendFeedback', () => {
         });
 
         it('offers the categories bug, unclear_readme, unclear_input and suggest_improvement', () => {
-            expect(sendFeedbackArgsSchema.shape.category.unwrap().options).toEqual([
-                'bug',
-                'unclear_readme',
-                'unclear_input',
-                'suggest_improvement',
-            ]);
+            const { properties } = (sendFeedback as HelperTool).inputSchema as unknown as {
+                properties: { category: { enum: string[] } };
+            };
+            expect(properties.category.enum).toEqual(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement']);
         });
 
-        it.each(['category', 'source'] as const)('rejects a %s outside the list', (field) => {
-            expect(validate({ ...VALID_ARGS, [field]: 'praise' })).toBe(false);
+        it('rejects a source outside the list', () => {
+            expect(validate({ ...VALID_ARGS, source: 'praise' })).toBe(false);
         });
 
         it('accepts a message at the 2000-character cap', () => {
