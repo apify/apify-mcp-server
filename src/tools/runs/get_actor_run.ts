@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -26,7 +26,7 @@ export const WAIT_SECS_DEFAULT = 30;
  * Zod schema for `get-actor-run` arguments — shared between default and widget variants.
  */
 export const getActorRunArgs = z.object({
-    runId: z.string().min(1).describe('The ID of the Actor run.'),
+    runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run.'),
     waitSecs: z.number().int().min(0).max(WAIT_SECS_MAX).optional().default(WAIT_SECS_DEFAULT).describe(dedent`
             Maximum seconds to wait for the run to reach a terminal state (SUCCEEDED, FAILED, ABORTED, TIMED-OUT).
             0 returns immediately with the current status. Cap: ${WAIT_SECS_MAX}. Default: ${WAIT_SECS_DEFAULT}.
@@ -35,7 +35,7 @@ export const getActorRunArgs = z.object({
 
 const GET_ACTOR_RUN_DESCRIPTION = `Get detailed information about a specific Actor run.
 
-Returns run result: status, storages (datasets/keyValueStores alias map), stats, summary, nextStep.
+Returns run result: status, storages (datasets/keyValueStores alias map), output (links to results, when the Actor defines outputs), stats, summary, nextStep.
 - summary describes the past (e.g. "SUCCEEDED in 22s. 47 items; 3 fields available.").
 - nextStep prescribes one primary follow-up action with identifiers interpolated (e.g. "Use get-dataset-items with datasetId=...").
 - waitSecs (0–${WAIT_SECS_MAX}, default ${WAIT_SECS_DEFAULT}) waits up to that many seconds for terminal status before returning.

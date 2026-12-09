@@ -26,10 +26,11 @@ describe('reportProblem', () => {
             const result = await (reportProblem as HelperTool).call(
                 stubToolCallContext({ message: 'The search-actors results were unclear.' }, mockApifyClient()),
             );
-            const { content, isError } = result as TextToolResult;
+            const { content, isError, structuredContent } = result as TextToolResult;
 
             expect(isError).toBe(false);
-            expect(content[0].text).toContain('Problem reported');
+            expect(JSON.parse(content[0].text)).toEqual(structuredContent);
+            expect(content[1].text).toContain('Problem reported');
         });
 
         it('returns structuredContent conforming to the declared outputSchema', async () => {
@@ -94,12 +95,12 @@ describe('reportProblem', () => {
             expect(validate({ message: 'stuck', actorId: 'a'.repeat(201) })).toBe(false);
         });
 
-        it('accepts an actorRunId at the 200-character cap', () => {
-            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(200) })).toBe(true);
+        it('accepts an actorRunId at the 17-character run ID length', () => {
+            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(17) })).toBe(true);
         });
 
         it('rejects an over-long actorRunId', () => {
-            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(201) })).toBe(false);
+            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(18) })).toBe(false);
         });
 
         it('accepts the optional actor, run, and related-tools fields', () => {
@@ -157,6 +158,7 @@ describe('reportProblem', () => {
         it.each([
             ['PERMISSION_APPROVAL_REQUIRED', FAILURE_CATEGORY.PERMISSION_APPROVAL_REQUIRED],
             ['AUTH', FAILURE_CATEGORY.AUTH],
+            ['USAGE_LIMIT', FAILURE_CATEGORY.USAGE_LIMIT],
         ])('does not append for the user-resolvable category %s', (_label, failureCategory) => {
             const result = appendReportProblemNudge(errorResult(), {
                 failingToolName: HELPER_TOOLS.ACTOR_CALL,

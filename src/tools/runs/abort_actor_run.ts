@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -10,7 +10,7 @@ import { buildStats, buildStatusSummaryNextStep, type RunResponse, toIsoString }
 import { actorRunOutputSchema } from '../structured_output_schemas.js';
 
 const abortRunArgs = z.object({
-    runId: z.string().min(1).describe('The ID of the Actor run to abort.'),
+    runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run to abort.'),
     gracefully: z
         .boolean()
         .optional()
