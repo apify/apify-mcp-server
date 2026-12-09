@@ -11,7 +11,8 @@ import { compileSchema } from '../../utils/ajv.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondOk, respondServerError } from '../../utils/mcp.js';
 import { actorMcpToolListOutputSchema } from '../structured_output_schemas.js';
-import { runOnActorMcpServer, TASK_ID_DESCRIPTION } from './call_actor_mcp_tool.js';
+import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
+import { runOnActorMcpServer } from './call_actor_mcp_tool.js';
 
 /** The remote server is third-party code; a cursor that never runs out must not keep the listing going. */
 export const MAX_TOOL_LIST_PAGES = 100;

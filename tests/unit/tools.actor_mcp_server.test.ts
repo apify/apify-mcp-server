@@ -681,6 +681,22 @@ describe('reaching the MCP server through a task', () => {
     });
 });
 
+describe('loading the tool modules', () => {
+    afterEach(() => {
+        vi.resetModules();
+    });
+
+    // These modules import each other in a cycle. Under Node, the cycle threw at import time when
+    // call-actor-mcp-tool's module was imported first; under vitest, the Server Actor tool lost its taskId text.
+    it('gives the Server Actor tools one taskId argument when the MCP tool module is imported first', async () => {
+        vi.resetModules();
+        const { callActorMcpTool: callTool } = await import('../../src/tools/actors/call_actor_mcp_tool.js');
+        const { sendServerActorRequest } = await import('../../src/tools/actors/send_server_actor_request.js');
+
+        expect(sendServerActorRequest.inputSchema.properties?.taskId).toEqual(callTool.inputSchema.properties?.taskId);
+    });
+});
+
 describe('MCP connection headers', () => {
     it("sends the token and the session's request origin on the SSE fallback too", async () => {
         const seen: { method?: string; headers: IncomingMessage['headers'] }[] = [];

@@ -28,15 +28,9 @@ import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { findServerTool, resolveActorInterfaces, resolveActorTenancy } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
-import { getTaskByIdOrName } from '../tasks/task_helpers.js';
+import { getTaskByIdOrName, TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import { buildActorNotFoundResponse } from './fetch_actor_details.js';
-
-/** The `taskId` argument of the Server Actor tools. */
-export const TASK_ID_DESCRIPTION =
-    'A task of the Actor: its ID, its name (resolved against your own tasks), or "username/task-name". ' +
-    "The Actor is reached through the task, so a run started this way uses the task's saved input. " +
-    'Provide exactly one of taskId or actor.';
 
 /** The MCP spec's upper bound for a tool name. */
 export const MCP_TOOL_NAME_MAX_LENGTH = 128;
