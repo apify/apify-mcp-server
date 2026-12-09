@@ -480,6 +480,33 @@ describe('CallToolRequestSchema handler', () => {
         expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
         expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('category');
     });
+    it('sends feedback whose optional actorId is null', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'call-actor timed out twice on apify/rag-web-browser.';
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                // The input validator coerces a copy of the arguments, so telemetry gets the null as sent.
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, actorId: null },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
 });
 
 describe('CallToolRequestSchema handler — invalid-call rejections (characterization)', () => {

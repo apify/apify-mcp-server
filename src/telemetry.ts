@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 
 import { Analytics } from '@segment/analytics-node';
+import type { z } from 'zod';
 
 import log from '@apify/log';
 
@@ -115,7 +116,9 @@ export function buildReportedProblemProperties(
     context: ToolCallTelemetryProperties,
     args: Record<string, unknown>,
 ): ReportedProblemTelemetryProperties {
-    const { message, category, source, actorId, actorRunId, relatedTools } = sendFeedbackArgsSchema.parse(args);
+    const { message, source, actorId, actorRunId, relatedTools } = args as z.infer<typeof sendFeedbackArgsSchema>;
+    // The input validator accepts any category; only this parse drops one outside the list.
+    const category = sendFeedbackArgsSchema.shape.category.parse(args.category);
 
     return {
         app: context.app,
