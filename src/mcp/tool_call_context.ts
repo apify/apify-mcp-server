@@ -15,13 +15,14 @@ export type PrepareToolCallContextResult = {
 
 /**
  * Replaces a logged `actorId` that is not shaped like an Actor ID or name: it can be a pasted secret. The old name
- * `actor` is checked too, because a tool without the `actor` alias logs it as sent.
+ * `actor` is checked too, because a tool without the `actor` alias logs it as sent. A non-string value is replaced
+ * too: it is logged before validation, and a selected Server Actor's tool, which takes no `actorId`, logs it as sent.
  */
 function redactLoggedActorName(loggedArgs: Record<string, unknown>): Record<string, unknown> {
     let redacted = loggedArgs;
     for (const key of ['actorId', 'actor']) {
         const value = redacted[key];
-        if (typeof value === 'string' && !isValidResourceId(value.trim())) {
+        if (value !== undefined && (typeof value !== 'string' || !isValidResourceId(value.trim()))) {
             redacted = { ...redacted, [key]: REDACTION_PLACEHOLDER };
         }
     }

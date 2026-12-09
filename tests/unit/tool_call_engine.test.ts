@@ -338,10 +338,14 @@ describe('prepareToolCall()', () => {
             inputSchema: ACTOR_ID_SCHEMA as ToolInputSchema,
             ajvValidate: compileSchema(ACTOR_ID_SCHEMA),
             argumentAliases: { actor: 'actorId' },
+            actorInterface: 'input',
             call: async () => respondRaw({ content: [] }),
         };
 
-        const prepare = async (args: Record<string, unknown>) =>
+        const prepare = async (
+            args: Record<string, unknown>,
+            telemetryData: ToolCallTelemetryProperties | null = null,
+        ) =>
             prepareToolCall({
                 tools: new Map([[renamingTool.name, renamingTool]]),
                 apifyToken: 'fake-token',
@@ -350,7 +354,7 @@ describe('prepareToolCall()', () => {
                 meta: undefined,
                 isTaskRequest: false,
                 mcpSessionId: 's1',
-                telemetryData: null,
+                telemetryData,
                 clientContext: undefined,
             });
 
@@ -360,10 +364,12 @@ describe('prepareToolCall()', () => {
             expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
         });
 
-        it('accepts both names when they hold the same value', async () => {
-            const result = await prepare({ actor: 'apify/web-fetch', actorId: 'apify/web-fetch' });
+        it('records the Actor name and interface in telemetry for the deprecated name', async () => {
+            const telemetryData = {} as ToolCallTelemetryProperties;
+            const result = await prepare({ actor: 'apify/example-mcp-server:add' }, telemetryData);
 
-            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
+            expect((result as PreparedCall).actorName).toBe('apify/example-mcp-server');
+            expect(telemetryData.actor_interface).toBe('mcp');
         });
 
         it('keeps actorId when both names hold different values', async () => {

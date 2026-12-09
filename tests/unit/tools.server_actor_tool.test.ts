@@ -436,6 +436,14 @@ describe('serving a selected Server Actor through its server interface', () => {
         expect(tool.execution).toBeUndefined();
     });
 
+    it('leaves an actorId the client sends out of the logged arguments', async () => {
+        const tool = await loadServerTool(SCHEMA);
+        if (tool.type !== TOOL_TYPE.ACTOR_SERVER) throw new Error('Expected a Server Actor tool');
+        const logged = tool.redactArgs?.({ method: 'GET', path: '/add', actorId: 'apify_api_abcdefghijklmnop' });
+
+        expect(JSON.stringify(logged)).not.toContain('apify_api_abcdefghijklmnop');
+    });
+
     it('keeps a run tool for call-actor', async () => {
         const { tools } = await loadTools(SCHEMA, { isDirectTool: false });
 

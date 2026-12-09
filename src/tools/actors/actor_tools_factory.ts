@@ -215,7 +215,8 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
                 destructiveHint: !isReadOnly,
                 openWorldHint: true,
             },
-            redactArgs: redactServerActorRequestArgs,
+            // The tool takes no actorId, so one a client sends is not logged: it can hold anything, such as a token.
+            redactArgs: ({ actorId: _clientActorId, ...args }) => redactServerActorRequestArgs(args),
             call: async (toolArgs) =>
                 executeSendServerActorRequest({ ...toolArgs, args: { ...toolArgs.args, actorId: actorFullName } }),
         });
