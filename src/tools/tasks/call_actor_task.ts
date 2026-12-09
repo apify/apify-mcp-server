@@ -18,7 +18,7 @@ import {
     redactCallActorArgs,
 } from '../actors/call_actor.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
-import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { actorCallOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName } from './task_helpers.js';
 
 const callActorTaskArgs = z.object({
@@ -65,7 +65,7 @@ export const callActorTask: ToolEntry = Object.freeze({
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
     inputSchema: z.toJSONSchema(callActorTaskArgs) as ToolInputSchema,
-    outputSchema: actorRunOutputSchema,
+    outputSchema: actorCallOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(callActorTaskArgs)),
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorTaskArgs.shape)),
     annotations: {
