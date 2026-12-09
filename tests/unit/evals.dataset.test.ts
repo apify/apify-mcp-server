@@ -10,6 +10,8 @@ const item = {
     metadata: { category: 'search', kind: 'agent' },
 };
 
+const USAGE_LIMIT_FAULT = { method: 'POST', path: '^/v2/actors/[^/]+/runs$', status: 403, body: { error: {} } };
+
 const toolCallItem = {
     id: 'b',
     input: { query: 'q' },
@@ -38,9 +40,31 @@ describe('parseMcpAgentItem()', () => {
     it('keeps the optional harness knobs from metadata', () => {
         const withKnobs = {
             ...item,
-            metadata: { category: 'search', kind: 'agent', maxTurns: 5, failTools: ['call-actor'] },
+            metadata: {
+                category: 'search',
+                kind: 'agent',
+                maxTurns: 5,
+                failTools: ['call-actor'],
+                apiFaults: [USAGE_LIMIT_FAULT],
+            },
         };
         expect(parseMcpAgentItem(withKnobs).metadata).toEqual(withKnobs.metadata);
+    });
+
+    it('rejects an API fault whose path is not a regular expression', () => {
+        const broken = {
+            ...item,
+            metadata: { ...item.metadata, apiFaults: [{ ...USAGE_LIMIT_FAULT, path: '^/v2/acts/(' }] },
+        };
+        expect(() => parseMcpAgentItem(broken)).toThrow(/regular expression/);
+    });
+
+    it('rejects an API fault with a misspelled method', () => {
+        const broken = {
+            ...item,
+            metadata: { ...item.metadata, apiFaults: [{ ...USAGE_LIMIT_FAULT, method: 'PSOT' }] },
+        };
+        expect(() => parseMcpAgentItem(broken)).toThrow(/method/);
     });
 
     it('rejects a misspelled knob instead of silently stripping it', () => {
@@ -183,6 +207,7 @@ describe('parseMcpAgentItem()', () => {
         ['maxTurns', { ...toolCallItem, metadata: { ...toolCallItem.metadata, maxTurns: 3 } }],
         ['failTools', { ...toolCallItem, metadata: { ...toolCallItem.metadata, failTools: ['call-actor'] } }],
         ['expectedErrors', { ...toolCallItem, metadata: { ...toolCallItem.metadata, expectedErrors: ['call-actor'] } }],
+        ['apiFaults', { ...toolCallItem, metadata: { ...toolCallItem.metadata, apiFaults: [USAGE_LIMIT_FAULT] } }],
     ])('rejects %s on the wrong item kind', (field, invalidItem) => {
         expect(() => parseMcpAgentItem(invalidItem)).toThrow(new RegExp(field));
     });

@@ -54,20 +54,24 @@ describe('the eval case files', () => {
     // A renamed or removed tool would otherwise leave a case that can never pass. The server
     // drops a retired `tools` selector without an error, so the case would run without its tools.
     it('reference only tools and categories that exist', () => {
+        const cases = Object.values(casesByTier).flat();
+        const selectors = cases.flatMap((testCase) => testCase.tools ?? []);
+        // A selector with a slash names an Actor (`apify/rag-web-browser`), which the server serves as an Actor tool.
+        const actorSelectors = selectors.filter((name) => name.includes('/'));
         const toolNames = new Set<string>([
             ...Object.values(HELPER_TOOLS),
-            // Not a default tool any more, but cases still accept it next to the default web tools.
-            ...[RAG_WEB_BROWSER, ...defaults.actors].map(actorNameToToolName),
+            // RAG_WEB_BROWSER is not a default tool any more, but cases still accept it next to the default web tools.
+            ...[RAG_WEB_BROWSER, ...defaults.actors, ...actorSelectors].map(actorNameToToolName),
         ]);
-        const cases = Object.values(casesByTier).flat();
         const toolReferences = cases.flatMap((testCase) => [
             ...(testCase.expectedTools ?? []),
             ...(testCase.expectedErrors ?? []),
             ...(testCase.failTools ?? []),
         ]);
-        const selectors = cases.flatMap((testCase) => testCase.tools ?? []);
         expect(toolReferences.filter((name) => !toolNames.has(name))).toEqual([]);
-        expect(selectors.filter((name) => !toolNames.has(name) && !CATEGORY_NAME_SET.has(name))).toEqual([]);
+        expect(
+            selectors.filter((name) => !toolNames.has(name) && !CATEGORY_NAME_SET.has(name) && !name.includes('/')),
+        ).toEqual([]);
     });
 
     it('cover every helper tool, except the listed ones', () => {

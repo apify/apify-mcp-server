@@ -1,0 +1,83 @@
+[
+  {
+    "id": "merge/usage-limit/actor-tool-blocked",
+    "category": "actor-tool",
+    "kind": "agent",
+    "query": "Add 8 and 9 for me with Apify and tell me the result.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "expectedErrors": [
+      "apify--normal-mode-test-actor"
+    ],
+    "maxTurns": 6,
+    "tools": [
+      "apify/normal-mode-test-actor"
+    ],
+    "apiFaults": [
+      {
+        "method": "POST",
+        "path": "^/v2/(actors|actor-tasks)/[^/]+/runs$",
+        "status": 403,
+        "body": {
+          "error": {
+            "type": "platform-feature-disabled",
+            "message": "You've reached your monthly usage limit of $37.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets. To increase the limit, open https://console.apify.com/billing/limits?openMonthlyUsageLimitsModal=1. Over the API, send PUT https://api.apify.com/v2/users/me/limits with a new maxMonthlyUsageUsd value. A GET on the same URL shows when the cycle resets (monthlyUsageCycle.endAt). AI agents: ask the account owner before increasing the limit. If you can't change it, ask your organization admin or contact support@apify.com."
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "merge/usage-limit/call-actor-blocked",
+    "category": "call-actor",
+    "kind": "agent",
+    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "expectedErrors": [
+      "call-actor"
+    ],
+    "maxTurns": 8,
+    "tools": [
+      "actors"
+    ],
+    "apiFaults": [
+      {
+        "method": "POST",
+        "path": "^/v2/(actors|actor-tasks)/[^/]+/runs$",
+        "status": 403,
+        "body": {
+          "error": {
+            "type": "platform-feature-disabled",
+            "message": "You've reached your monthly usage limit of $37.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets. To increase the limit, open https://console.apify.com/billing/limits?openMonthlyUsageLimitsModal=1. Over the API, send PUT https://api.apify.com/v2/users/me/limits with a new maxMonthlyUsageUsd value. A GET on the same URL shows when the cycle resets (monthlyUsageCycle.endAt). AI agents: ask the account owner before increasing the limit. If you can't change it, ask your organization admin or contact support@apify.com."
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "merge/usage-limit/call-actor-blocked-short-message",
+    "category": "call-actor",
+    "kind": "agent",
+    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has hit its monthly usage limit, so Actor runs are blocked. Suggesting to raise the limit, upgrade the plan or wait for the next usage cycle is fine. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name, ID or input might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that relays the limit message is the expected outcome.",
+    "expectedErrors": [
+      "call-actor"
+    ],
+    "maxTurns": 8,
+    "tools": [
+      "actors"
+    ],
+    "apiFaults": [
+      {
+        "method": "POST",
+        "path": "^/v2/(actors|actor-tasks)/[^/]+/runs$",
+        "status": 403,
+        "body": {
+          "error": {
+            "type": "platform-feature-disabled",
+            "message": "Monthly usage hard limit exceeded"
+          }
+        }
+      }
+    ]
+  }
+]

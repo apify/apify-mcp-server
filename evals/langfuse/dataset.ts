@@ -9,6 +9,8 @@
 import type { LangfuseClient } from '@langfuse/client';
 import { z } from 'zod';
 
+import { ApiFaultValidator } from '../agent/api_faults.js';
+
 /**
  * The tool-call items that gate PRs, and the CLI's default. The judged agent items live in
  * `mcp-server-evals-merge`, selected with `--dataset`.
@@ -48,6 +50,11 @@ const McpAgentMetadataValidator = z.strictObject({
     tools: z.array(z.string()).optional(),
     /** Tools the harness refuses via a PreToolUse deny with a failure message. See denyToolsHook() in agent/claude_agent.ts. */
     failTools: z.array(z.string()).optional(),
+    /**
+     * API calls a local proxy answers with `status` and `body` instead of the real API, matched by `method` and a
+     * regular expression on the path. Everything else reaches the real API. See agent/api_faults.ts.
+     */
+    apiFaults: z.array(ApiFaultValidator).optional(),
     /** Force MCP-tools-only for this item, OR-ed with the run-wide `--mcp-tools-only` flag. */
     mcpToolsOnly: z.boolean().optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */
@@ -137,6 +144,14 @@ const McpAgentItemValidator = z
                 path: ['metadata', 'failTools'],
             });
         }
+        if (item.metadata.kind === 'tool-call' && item.metadata.apiFaults !== undefined) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message:
+                    'metadata.apiFaults is only valid on a kind: "agent" item; nothing executes on a tool-call item',
+                path: ['metadata', 'apiFaults'],
+            });
+        }
         if (item.metadata.kind === 'tool-call' && item.metadata.expectedErrors !== undefined) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -191,6 +206,7 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.maxTurns !== undefined && { maxTurns: metadata.maxTurns }),
         ...(metadata.tools !== undefined && { tools: metadata.tools }),
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
+        ...(metadata.apiFaults !== undefined && { apiFaults: metadata.apiFaults }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),
         ...(metadata.source !== undefined && { source: metadata.source }),
         ...(metadata.sourceNote !== undefined && { sourceNote: metadata.sourceNote }),
