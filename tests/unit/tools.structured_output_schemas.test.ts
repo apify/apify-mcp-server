@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import {
+    actorCallOutputSchema,
     actorDetailsOutputSchema,
     actorInfoSchema,
     buildEnrichedDirectActorOutputSchema,
@@ -167,7 +168,7 @@ describe('Structured Output Schemas', () => {
 
             expect(tools).toHaveLength(1);
             const tool = tools[0] as ActorTool;
-            expect(tool.outputSchema).toBe(actorRunOutputSchema);
+            expect(tool.outputSchema).toBe(actorCallOutputSchema);
         });
 
         it('injects waitSecs as an optional integer (0–45) into the input schema', async () => {

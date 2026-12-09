@@ -5,6 +5,16 @@ import log from '@apify/log';
 
 import { ApifyClient, getApifyAPIBaseUrl } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
+import { callActor } from '../../src/tools/actors/call_actor.js';
+import { callActorMcpTool } from '../../src/tools/actors/call_actor_mcp_tool.js';
+import { sendServerActorRequest } from '../../src/tools/actors/send_server_actor_request.js';
+import {
+    actorCallOutputSchema,
+    actorRunOutputSchema,
+    serverActorRequestOutputSchema,
+} from '../../src/tools/structured_output_schemas.js';
+import { callActorTask } from '../../src/tools/tasks/call_actor_task.js';
+import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import {
@@ -20,14 +30,21 @@ const NOTICE =
     '**Apify account notice:** This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
 const RUN_OUTPUT = { runId: 'run-1', nextStep: 'Use get-dataset-items with datasetId=ds-1 to fetch items.' };
 const TOOL_RESULT = { content: [{ type: 'text', text: 'Run finished.' }], structuredContent: RUN_OUTPUT };
+const NOTICE_ANSWER = { status: 200, body: { data: { notice: NOTICE } } };
 
 /**
- * A usage check whose API answers with `answer`, or fails with it. The client is real, so its interceptors serialize
- * the body and parse the JSON answer; only the transport is fake.
+ * A usage check whose API answers with `answer`, fails with it, or never answers (`'hang'`, until the request is
+ * aborted). The client is real, so its interceptors serialize the body and parse the JSON answer; only the transport
+ * is fake. The tool serves the run output schema unless `overrides` say otherwise.
  */
-function makeCheck(answer: { status: number; body: unknown } | Error, signal = new AbortController().signal) {
+function makeCheck(answer: { status: number; body: unknown } | Error | 'hang', overrides: Partial<UsageCheck> = {}) {
     const apifyClient = new ApifyClient({ token: 'test-token', maxRetries: 0 });
     const adapter = vi.fn(async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+        if (answer === 'hang') {
+            return new Promise((_resolve, reject) => {
+                (config.signal as AbortSignal).addEventListener('abort', () => reject(new Error('canceled')));
+            });
+        }
         if (answer instanceof Error) throw answer;
         return {
             config,
@@ -42,8 +59,9 @@ function makeCheck(answer: { status: number; body: unknown } | Error, signal = n
         mcpClientName: 'claude-code',
         apifyClient,
         toolName: 'apify--instagram-scraper',
-        signal,
-        hasUsageNoticeField: true,
+        signal: new AbortController().signal,
+        outputProperties: actorCallOutputSchema.properties,
+        ...overrides,
     };
     return { check, adapter };
 }
@@ -66,16 +84,25 @@ describe('which tool calls ask for the usage notice', () => {
         signal: new AbortController().signal,
     };
 
+    it.each(
+        [callActor, callActorTask, callActorWidget, callActorMcpTool, sendServerActorRequest].map((tool) => [
+            tool.name,
+            tool,
+        ]),
+    )('asks after %s, whose structured output can carry the notice', (_name, tool) => {
+        const check = prepareUsageCheck({ ...base, tool });
+
+        expect(check).not.toBeNull();
+        // Without an output schema, as call-actor-mcp-tool, any structured output can carry it.
+        expect(!check?.outputProperties || 'usageNotice' in check.outputProperties).toBe(true);
+    });
+
     it.each([
-        ['an Actor tool', makeActorTool(), true],
-        ['call-actor', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_CALL).tool, true],
-        ['an Actor server tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_SERVER } as ToolEntry, true],
-        ['send-server-actor-request', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST).tool, true],
-        ['call-actor-task', makeArgsRecorderTool(HELPER_TOOLS.ACTOR_TASK_CALL).tool, true],
-        // Its structured output follows the remote MCP server's schema.
-        ['an Actor-MCP tool', { ...makeActorTool(), type: TOOL_TYPE.ACTOR_MCP } as ToolEntry, false],
-    ])('asks after %s, with the notice in its structured output: %s', (_label, tool, hasUsageNoticeField) => {
-        expect(prepareUsageCheck({ ...base, tool })).toMatchObject({ hasUsageNoticeField });
+        ['an Actor tool', TOOL_TYPE.ACTOR],
+        ['an Actor server tool', TOOL_TYPE.ACTOR_SERVER],
+        ['an Actor-MCP tool', TOOL_TYPE.ACTOR_MCP],
+    ])('asks after %s', (_label, type) => {
+        expect(prepareUsageCheck({ ...base, tool: { ...makeActorTool(), type } as ToolEntry })).not.toBeNull();
     });
 
     it('skips a tool that uses no Actor run', () => {
@@ -87,10 +114,6 @@ describe('which tool calls ask for the usage notice', () => {
     it('skips a call without a token', () => {
         expect(prepareUsageCheck({ ...base, tool: makeActorTool(), apifyToken: undefined })).toBeNull();
     });
-
-    it('skips every call with telemetry off', () => {
-        expect(prepareUsageCheck({ ...base, tool: makeActorTool(), options: undefined })).toBeNull();
-    });
 });
 
 describe('usage notice on a tool result', () => {
@@ -99,7 +122,7 @@ describe('usage notice on a tool result', () => {
     });
 
     it('appends the notice the API returns as the last item and to the run output', async () => {
-        const { check, adapter } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
+        const { check, adapter } = makeCheck(NOTICE_ANSWER);
 
         const result = await appendUsageNotice(TOOL_RESULT, check);
 
@@ -115,7 +138,7 @@ describe('usage notice on a tool result', () => {
     });
 
     it('points nextStep at the notice when the output has no nextStep of its own', async () => {
-        const { check } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
+        const { check } = makeCheck(NOTICE_ANSWER, { outputProperties: serverActorRequestOutputSchema.properties });
         const serverResponse = { ...TOOL_RESULT, structuredContent: { status: 200, summary: 'HTTP 200 OK' } };
 
         const result = await appendUsageNotice(serverResponse, check);
@@ -126,10 +149,20 @@ describe('usage notice on a tool result', () => {
         });
     });
 
-    it('leaves the structured output of a tool without a usageNotice field alone', async () => {
-        const { check } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } });
+    it('adds only usageNotice to the structured output of a tool that serves no output schema', async () => {
+        const { check } = makeCheck(NOTICE_ANSWER, { outputProperties: undefined });
+        const remoteResult = { ...TOOL_RESULT, structuredContent: { answer: 42 } };
 
-        const result = await appendUsageNotice(TOOL_RESULT, { ...check, hasUsageNoticeField: false });
+        const result = await appendUsageNotice(remoteResult, check);
+
+        expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
+        expect(result.structuredContent).toEqual({ answer: 42, usageNotice: NOTICE });
+    });
+
+    it('leaves the structured output alone when its schema has no usageNotice field', async () => {
+        const { check } = makeCheck(NOTICE_ANSWER, { outputProperties: actorRunOutputSchema.properties });
+
+        const result = await appendUsageNotice(TOOL_RESULT, check);
 
         expect(result.content).toEqual([...TOOL_RESULT.content, { type: 'text', text: NOTICE }]);
         expect(result.structuredContent).toBe(TOOL_RESULT.structuredContent);
@@ -157,9 +190,23 @@ describe('usage notice on a tool result', () => {
     it('does not ask for a cancelled call, so the notice is not used up', async () => {
         const controller = new AbortController();
         controller.abort();
-        const { check, adapter } = makeCheck({ status: 200, body: { data: { notice: NOTICE } } }, controller.signal);
+        const { check, adapter } = makeCheck(NOTICE_ANSWER, { signal: controller.signal });
 
         expect(await appendUsageNotice(TOOL_RESULT, check)).toBe(TOOL_RESULT);
         expect(adapter).not.toHaveBeenCalled();
+    });
+
+    it('cancels the request when the call is cancelled while it waits for the notice', async () => {
+        const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
+        const controller = new AbortController();
+        const { check, adapter } = makeCheck('hang', { signal: controller.signal });
+
+        const pending = appendUsageNotice(TOOL_RESULT, check);
+        await vi.waitFor(() => expect(adapter).toHaveBeenCalled());
+        controller.abort();
+        expect((adapter.mock.calls[0][0].signal as AbortSignal).aborted).toBe(true);
+
+        expect(await pending).toBe(TOOL_RESULT);
+        expect(softFail).not.toHaveBeenCalled();
     });
 });

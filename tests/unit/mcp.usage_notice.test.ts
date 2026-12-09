@@ -103,7 +103,7 @@ describe('usage notice on an Actor tool result', () => {
                     method: 'tools/call',
                     params: { name: 'test-actor-tool', arguments: {}, _meta: { mcpSessionId: 's1' } },
                 },
-                { signal: { aborted: false }, sendNotification: vi.fn() },
+                { signal: new AbortController().signal, sendNotification: vi.fn() },
             );
 
             expect(result.content).toEqual([...ACTOR_RESULT.content, { type: 'text', text: NOTICE }]);
@@ -129,7 +129,7 @@ describe('usage notice on an Actor tool result', () => {
 
             const { task } = (await getRequestHandler(server, 'tools/call')(
                 { method: 'tools/call', params },
-                { signal: { aborted: false }, sendNotification: vi.fn() },
+                { signal: new AbortController().signal, sendNotification: vi.fn() },
             )) as { task: { taskId: string } };
             const result = await vi.waitFor(async () => {
                 const stored = await getTaskStore(server).getTaskResult(task.taskId);
@@ -166,7 +166,7 @@ describe('usage notice on an Actor tool result', () => {
 
             const { task } = (await getRequestHandler(server, 'tools/call')(
                 { method: 'tools/call', params },
-                { signal: { aborted: false }, sendNotification: vi.fn() },
+                { signal: new AbortController().signal, sendNotification: vi.fn() },
             )) as { task: { taskId: string } };
             resolveTaskId(task.taskId);
 

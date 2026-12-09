@@ -815,7 +815,7 @@ const buildKeyValueStoreEntrySchema = () => ({
     required: ['id'],
 });
 
-/** Set when the account is close to its monthly usage limit, on the output of tools that use an Actor run. */
+/** Set when the account is close to its monthly usage limit, on the output of tools that run an Actor. */
 const usageNoticeProperty = {
     type: 'string' as const,
     description:
@@ -917,13 +917,18 @@ export const actorRunOutputSchema = {
         },
         summary: { type: 'string', description: 'Past-tense summary of the run state' },
         nextStep: { type: 'string', description: 'One primary follow-up action with identifiers interpolated' },
-        usageNotice: usageNoticeProperty,
     },
     required: ['runId', 'actorId', 'status', 'storages', 'summary', 'nextStep'],
 };
 
+/** Schema for the output of tools that start a run (call-actor, call-actor-task, Actor tools): a run plus the notice. */
+export const actorCallOutputSchema = {
+    ...actorRunOutputSchema,
+    properties: { ...actorRunOutputSchema.properties, usageNotice: usageNoticeProperty },
+};
+
 /**
- * Returns a per-tool clone of {@link actorRunOutputSchema} with `storages.datasets.default.itemsSchema`
+ * Returns a per-tool clone of {@link actorCallOutputSchema} with `storages.datasets.default.itemsSchema`
  * declared as a JSON Schema describing each dataset row, from the dataset schema the Actor declares.
  *
  * Used for direct actor tools (e.g. `apify--instagram-scraper`) where the target Actor is known
@@ -945,7 +950,7 @@ export function buildEnrichedDirectActorOutputSchema(itemProperties: Record<stri
             `include the rows either. Its top-level field names work in the \`fields\` selection of \`${HELPER_TOOLS.DATASET_GET_ITEMS}\`.`,
         properties: itemProperties,
     };
-    const clone = structuredClone(actorRunOutputSchema);
+    const clone = structuredClone(actorCallOutputSchema);
     const datasetDefaultProps = clone.properties.storages.properties.datasets.properties.default.properties as Record<
         string,
         unknown
@@ -1457,7 +1462,8 @@ export const serverActorRequestOutputSchema = {
         },
         nextStep: {
             type: 'string',
-            description: 'Where to look to correct the request, or why the Actor Server refused it',
+            description:
+                'What to do next: where to correct the request, why the Actor Server refused it, or what to tell the user',
         },
         usageNotice: usageNoticeProperty,
     },
