@@ -87,6 +87,16 @@ describe('the logged Actor name', () => {
 
         expect(result.toolArgsRedacted).toEqual({ actorId: REDACTION_PLACEHOLDER });
     });
+
+    it('is replaced when sent under the old name actor', () => {
+        const result = prepareToolCallContext({
+            tool: makeTool(),
+            args: { actor: 'Bearer secret-value' },
+            apifyToken: MOCK_APIFY_TOKEN,
+        });
+
+        expect(result.toolArgsRedacted).toEqual({ actor: REDACTION_PLACEHOLDER });
+    });
 });
 
 describe('requestOrigin forwarding', () => {
