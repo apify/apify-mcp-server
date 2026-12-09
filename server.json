@@ -8,7 +8,7 @@
     "url": "https://github.com/apify/apify-mcp-server",
     "source": "github"
   },
-  "version": "0.23.3",
+  "version": "0.23.6",
   "icons": [
     {
       "src": "https://mcp.apify.com/images/apify-icon.png",

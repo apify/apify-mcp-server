@@ -96,8 +96,8 @@ function fixZodInputSchemaRequired(inputSchema: ToolBase['inputSchema']): ToolBa
 }
 
 /**
- * Returns a public version of the tool containing only fields that should be exposed publicly.
- * Used for the tools list request.
+ * Schema field descriptions ship as written. Put references to other tools in `buildDescription`,
+ * where `hasTool` can gate them on what the session receives.
  */
 export function getToolPublicFieldOnly(tool: ToolBase, options: ToolPublicFieldOptions = {}) {
     const { presentTools, clientParam } = options;

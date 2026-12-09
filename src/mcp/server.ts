@@ -522,9 +522,8 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     }
 
     /**
-     * Token-scoped client for resources/read (the API proxy needs auth). A session without an Apify
-     * token has no client and every read fails by design.
-     * Still carries the request-origin tag from the client context captured by this point.
+     * API resource reads need a token and carry the session's request-origin tag. The resource service
+     * can render widgets without an API client.
      */
     public resolveApifyClient(params: ApifyRequestParams): ApifyClient | undefined {
         return this.createApifyClient(this.resolveApifyToken(params._meta), this.clientContext);

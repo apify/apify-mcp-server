@@ -528,6 +528,7 @@ async function runAgentItem(
         apifyToken,
         tools: item.metadata.tools,
         failTools: item.metadata.failTools,
+        apiFaults: item.metadata.apiFaults,
         maxTurns: item.metadata.maxTurns,
         toolTimeoutSeconds: toolTimeout,
         mcpToolsOnly,
