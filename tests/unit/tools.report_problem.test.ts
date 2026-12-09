@@ -95,12 +95,12 @@ describe('reportProblem', () => {
             expect(validate({ message: 'stuck', actorId: 'a'.repeat(201) })).toBe(false);
         });
 
-        it('accepts an actorRunId at the 200-character cap', () => {
-            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(200) })).toBe(true);
+        it('accepts an actorRunId at the 17-character run ID length', () => {
+            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(17) })).toBe(true);
         });
 
         it('rejects an over-long actorRunId', () => {
-            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(201) })).toBe(false);
+            expect(validate({ message: 'stuck', actorRunId: 'r'.repeat(18) })).toBe(false);
         });
 
         it('accepts the optional actor, run, and related-tools fields', () => {

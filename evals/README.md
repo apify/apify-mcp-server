@@ -159,6 +159,14 @@ despite the scheme note in both the tool description and the `url` parameter —
 limit the case documents on purpose; stronger models pass. Since #1647 the note is on the tool's `query`
 input and in the description.
 
+The usage-limit family (`merge/usage-limit/*`, 4 items, all ARCHIVED until activated) checks that an agent
+tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
+name. The eval account is never blocked, so three items (with `expectedErrors`) fake the run start with `apiFaults`: a
+`403 platform-feature-disabled` with the API's current limit message (an amount the agent can't guess), or
+with the old short `Monthly usage hard limit exceeded`. The faked run never starts, so these items create no
+account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
+which the proxy can't reach, so those paths stay with the unit tests.
+
 ### Tool-call mode
 
 A `kind: "tool-call"` item records the first attempted call and its arguments. A `PreToolUse` hook denies every call with `TOOL_CALL_DENY_REASON` (`runner/tool_call_mode.ts`), so no tool executes and the agent stops after reporting what it would have called. Tool-call items have a fixed `maxTurns` of 2.
@@ -434,6 +442,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Two tiers: kind, id scheme, and expectedErrors"). Not accepted on `kind: "tool-call"`
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
+- `apiFaults` - `kind: "agent"` only: Apify API calls the harness answers itself, as a list of `{ "method", "path", "status", "body" }`. `method` is an uppercase HTTP method, `path` is a regular expression on the request path without the query, and `body` is sent as JSON. Use a 4xx status other than 429: the server's API client retries 429 and 5xx. The harness starts a local proxy for the item and points the MCP server's `APIFY_API_BASE_URL` at it; a call that matches a fault gets that answer, and every other call goes to the real API. Use it for an API state the live account can't produce on demand, such as a run start blocked by the usage limit. Only calls to the API go through the proxy: an Actor's Standby or MCP server URL does not. The server then runs with `TELEMETRY_ENV=DEV`, so the fake answers don't reach production analytics. A fault that matched no request fails the item. See `agent/api_faults.ts`. Not accepted on `kind: "tool-call"`.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
 - `failTools` - `kind: "agent"` only: tool names the harness force-fails before they reach the server (e.g. `["call-actor"]`), with a message carrying the real `report-problem` nudge. Use it to deterministically produce a nudge-eligible failure that the live server + API cannot reproduce on demand, e.g. to test that the agent proactively calls `report-problem` after one. Injected as a `PreToolUse` deny (the same hook mechanism the tool-call-mode deny-all uses, with different wording), so the agent sees a refused call rather than an `INTERNAL_ERROR` tool result. See `agent/claude_agent.ts`. Not accepted on `kind: "tool-call"`.
 

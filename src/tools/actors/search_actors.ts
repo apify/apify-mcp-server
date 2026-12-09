@@ -19,6 +19,7 @@ import { compileSchema } from '../../utils/ajv.js';
 import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk } from '../../utils/mcp.js';
 import type { PricingTier } from '../../utils/pricing_info.js';
+import { getStorePriceBaseline } from '../../utils/store_price_baseline.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import { actorSearchOutputSchema } from '../structured_output_schemas.js';
@@ -99,7 +100,7 @@ Usage:
 - Use 1-3 simple terms from the platform and/or data type the user named (e.g. "Instagram posts", "Twitter", "Amazon products"). With neither named, empty keywords return the Store's default ordering. A platform-only query is an option if more specific results do not fit.
 
 Important limitations: This tool does not return full Actor documentation or detailed usage instructions - only summary information.
-Each result lists the Actor's input fields with their types (e.g. \`url: string, maxResults?: number\`) so you can ${canRunAnyActor(hasTool) ? 'construct an Actor call directly without another tool call' : 'see what input an Actor needs'}.
+A truncated input list may omit required fields. When the list is complete, it shows the Actor's input types (e.g. \`url: string, maxResults?: number\`) so you can ${canRunAnyActor(hasTool) ? 'construct an Actor call directly without another tool call' : 'see what input an Actor needs'}.
 ${runLimitationLine}${hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS) ? `For complete Actor details (per-field descriptions, defaults, README), use the ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool.\n` : ''}The search is limited to publicly available Actors and excludes rental and restricted Actors.
 
 Returns list of Actor cards with the following info:
@@ -236,6 +237,7 @@ export const searchActors: ToolEntry = Object.freeze({
             query: parsed.keywords,
             count: actors.length,
             userTier: userPlanTier,
+            storePriceBaseline: getStorePriceBaseline(userPlanTier),
             ...(footer && { instructions: footer }),
         };
 
