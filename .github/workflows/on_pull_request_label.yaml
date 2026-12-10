@@ -48,6 +48,10 @@ jobs:
         concurrency:
             group: eval-pr-${{ github.event.pull_request.number }}
             cancel-in-progress: true
+        # A called workflow gets at most these. `_evaluations.yaml` narrows each of its jobs.
+        permissions:
+            contents: read
+            pull-requests: write
         uses: ./.github/workflows/_evaluations.yaml
         with:
             tier: pr
@@ -57,3 +61,44 @@ jobs:
             LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
             LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
             APIFY_TOKEN: ${{ secrets.APIFY_TEST_USER_API_TOKEN }}
+
+    # A push does not re-run the evals, so an eval comment of `_evaluations.yaml` may describe an older
+    # commit. Puts one warning line under its marker; a second push replaces the line. No checkout and
+    # no secrets: this job holds a write token.
+    mark_evals_stale:
+        name: Mark eval comments stale
+        if: |
+            github.event.action == 'synchronize' &&
+            github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        permissions:
+            pull-requests: write
+        steps:
+            -   name: Mark eval comments of an older commit
+                env:
+                    GH_TOKEN: ${{ github.token }}
+                    REPO: ${{ github.repository }}
+                    PR_NUMBER: ${{ github.event.pull_request.number }}
+                    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                run: |
+                    set -euo pipefail
+                    stale_tag='<!-- mcp-evals:stale -->'
+                    for tier in pr merge; do
+                        export MARKER="<!-- mcp-evals:${tier} -->"
+                        comment_ids=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
+                            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id')
+                        comment_id=${comment_ids%%$'\n'*}
+                        [ -n "$comment_id" ] || continue
+                        body_file="$RUNNER_TEMP/comment_${tier}.md"
+                        # $(...) drops trailing newlines, so repeated edits do not grow the body.
+                        printf '%s\n' "$(gh api "repos/${REPO}/issues/comments/${comment_id}" --jq '.body')" > "$body_file"
+                        evaluated_sha=$(grep -o '<!-- sha:[0-9a-f]* -->' "$body_file" | head -n 1 | sed 's/<!-- sha:\([0-9a-f]*\) -->/\1/' || true)
+                        if [ -z "$evaluated_sha" ] || [ "$evaluated_sha" = "$HEAD_SHA" ]; then continue; fi
+                        {
+                            head -n 1 "$body_file"
+                            echo "> ⚠️ This result is for commit ${evaluated_sha:0:7}, not the latest commit ${HEAD_SHA:0:7}." \
+                                "Adding the \`validated\` label re-runs the evals (remove it first if it is set). ${stale_tag}"
+                            tail -n +2 "$body_file" | grep -vF "$stale_tag" || true
+                        } > "${body_file}.new"
+                        gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" -F "body=@${body_file}.new" > /dev/null
+                    done

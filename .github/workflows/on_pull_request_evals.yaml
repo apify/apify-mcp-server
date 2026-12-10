@@ -25,6 +25,10 @@ jobs:
         concurrency:
             group: eval-pr-${{ github.event.pull_request.number }}
             cancel-in-progress: true
+        # A called workflow gets at most these. `_evaluations.yaml` narrows each of its jobs.
+        permissions:
+            contents: read
+            pull-requests: write
         uses: ./.github/workflows/_evaluations.yaml
         with:
             tier: pr

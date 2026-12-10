@@ -49,7 +49,9 @@ import {
     EVALUATORS,
     expandIterations,
     formatRunSummary,
+    formatRunSummaryMarkdown,
     formatTeardownHint,
+    parsePullRequestNumber,
     resolveExitCode,
     resolveGitBranch,
     validateConcurrency,
@@ -302,6 +304,7 @@ async function main() {
         const agentSdkVersion = resolveAgentSdkVersion();
         const branch = getGitBranch();
         const commit = getGitCommit();
+        const pullRequest = parsePullRequestNumber(process.env.GITHUB_REF);
         const runName = tier
             ? `${tier}-${branch}-${commit.slice(0, 7)}`
             : `${branch}-${argv.agentModel.split('/').pop()}-${Date.now()}`;
@@ -350,7 +353,7 @@ async function main() {
                 iterations,
                 passThreshold: argv.passThreshold,
                 runId,
-                ...(tier && { commit, branch, tier }),
+                ...(tier && { commit, branch, tier, ...(pullRequest !== undefined && { pullRequest }) }),
             },
         });
 
@@ -370,15 +373,15 @@ async function main() {
             (stream === 'error' ? console.error : console.log)(text);
         }
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
-        if (process.env.GITHUB_STEP_SUMMARY) {
-            fs.appendFileSync(
-                process.env.GITHUB_STEP_SUMMARY,
-                `### MCP agent evals: ${runName}\n\n` +
-                    `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
-                    `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
-                    `${experimentUrl ?? ''}\n`,
-            );
-        }
+        const markdown = formatRunSummaryMarkdown({
+            runName,
+            summary,
+            passThreshold: argv.passThreshold,
+            experimentUrl,
+        });
+        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
+        // CI uploads this file as an artifact for the job that posts the PR comment.
+        if (process.env.EVAL_SUMMARY_FILE) fs.writeFileSync(process.env.EVAL_SUMMARY_FILE, markdown);
 
         exitCode = resolveExitCode(summary, argv.passThreshold);
     } catch (error) {

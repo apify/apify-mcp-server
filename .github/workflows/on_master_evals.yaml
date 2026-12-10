@@ -26,6 +26,10 @@ jobs:
         concurrency:
             group: eval-pr-master
             cancel-in-progress: false
+        # A called workflow gets at most these. `_evaluations.yaml` narrows each of its jobs.
+        permissions:
+            contents: read
+            pull-requests: write
         uses: ./.github/workflows/_evaluations.yaml
         with:
             tier: pr
@@ -39,6 +43,10 @@ jobs:
     evaluations_merge:
         name: MCP agent evaluations (merge)
         # Not serialized: the fixtures script deletes only this run's eval-* names or leftovers older than 6 h.
+        # A called workflow gets at most these. `_evaluations.yaml` narrows each of its jobs.
+        permissions:
+            contents: read
+            pull-requests: write
         uses: ./.github/workflows/_evaluations.yaml
         with:
             tier: merge
