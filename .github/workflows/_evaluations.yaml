@@ -123,7 +123,8 @@ jobs:
     comment:
         name: Post eval result to the PR (${{ inputs.tier }})
         needs: evaluations
-        if: always() && github.event.pull_request.number
+        # Not `always()`: a run cancelled by a newer one must not overwrite the comment with "no result".
+        if: ${{ !cancelled() && github.event.pull_request.number }}
         runs-on: ubuntu-latest
         permissions:
             pull-requests: write
