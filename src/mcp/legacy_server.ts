@@ -448,7 +448,7 @@ export class LegacyMcpServer {
                 }
 
                 if ('message' in prepared) {
-                    // Reproduce v1's invalid-params tail and preserve telemetry fields.
+                    // Preserve telemetry fields, then answer with a tool error or v1's invalid-params tail.
                     resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
                     if (prepared.decodedArgs) args = prepared.decodedArgs;
                     toolStatus = prepared.toolStatus;
@@ -463,6 +463,16 @@ export class LegacyMcpServer {
                         validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
                         ...prepared.logFields,
                     });
+                    if (prepared.isToolExecutionError) {
+                        const result = withReportProblemNudge({
+                            result: { content: [{ type: 'text' as const, text: prepared.message }], isError: true },
+                            tools: this.host.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        });
+                        toolResult = result;
+                        return result;
+                    }
                     await this.server.sendLoggingMessage({ level: 'error', data: prepared.message });
                     throw new McpError(ErrorCode.InvalidParams, prepared.message);
                 }
