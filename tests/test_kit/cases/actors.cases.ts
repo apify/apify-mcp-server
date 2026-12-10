@@ -57,7 +57,7 @@ type ActorDetailsMirror = {
 
 /**
  * The `output` sections a `fetch-actor-details` result carries, read as a text-only client reads it: from the JSON
- * mirror in `content[0]`. The card keeps excluded sections empty (no description, stats, pricing or developer).
+ * mirror in `content[0]`. The card omits excluded sections (no description, stats, pricing or developer).
  * Rating is not reported: the fixture Actor has no reviews, so the card has no rating either way.
  */
 function getActorDetailsSections(result: unknown) {
@@ -66,10 +66,10 @@ function getActorDetailsSections(result: unknown) {
     ) as ActorDetailsMirror;
     return {
         card: actorInfo !== undefined,
-        description: Boolean(actorInfo?.description),
+        description: actorInfo?.description !== undefined,
         stats: actorInfo?.stats !== undefined,
         pricing: actorInfo?.pricing !== undefined,
-        metadata: Boolean(actorInfo?.developer?.username),
+        metadata: actorInfo?.developer !== undefined,
         readme: readme !== undefined,
         inputSchema: inputSchema !== undefined,
     };
@@ -130,10 +130,15 @@ export const actorsCases: Case[] = [
         name: 'should call Actor directly with required input',
         isDeploymentTest: true,
         run: withClient({ tools: ['actors'] }, async (client) => {
-            // Should fail without input (AJV validation error)
-            await expect(
-                client.callTool({ name: 'call-actor', arguments: { actor: ACTOR_NORMAL_MODE } }),
-            ).rejects.toThrow(/must have required property 'input'/);
+            // Should fail without input (AJV validation error, returned as a tool execution error)
+            const invalidResult = await client.callTool({
+                name: 'call-actor',
+                arguments: { actor: ACTOR_NORMAL_MODE },
+            });
+            expect(invalidResult.isError).toBe(true);
+            expect((invalidResult.content as { text: string }[])[0].text).toMatch(
+                /must have required property 'input'/,
+            );
 
             // Should succeed with input
             const callResult = await client.callTool({
@@ -955,16 +960,16 @@ export const actorsCases: Case[] = [
         }),
     },
     {
-        name: 'rejects get-actor-run waitSecs above 45',
+        name: 'returns a tool error for get-actor-run waitSecs above 45',
         isDeploymentTest: false,
         run: withClient({ tools: ['actors', 'runs'] }, async (client) => {
             // Fake-but-plausible runId so failure is waitSecs validation, not missing run.
-            await expect(
-                client.callTool({
-                    name: 'get-actor-run',
-                    arguments: { runId: 'aaaaaaaaaaaaaaaaa', waitSecs: 46 },
-                }),
-            ).rejects.toThrow(/waitSecs|less than or equal to 45|<= 45/i);
+            const result = await client.callTool({
+                name: 'get-actor-run',
+                arguments: { runId: 'aaaaaaaaaaaaaaaaa', waitSecs: 46 },
+            });
+            expect(result.isError).toBe(true);
+            expect((result.content as { text: string }[])[0].text).toMatch(/waitSecs|less than or equal to 45|<= 45/i);
         }),
     },
     {
