@@ -57,6 +57,12 @@ const McpAgentMetadataValidator = z.strictObject({
     apiFaults: z.array(ApiFaultValidator).optional(),
     /** Force MCP-tools-only for this item, OR-ed with the run-wide `--mcp-tools-only` flag. */
     mcpToolsOnly: z.boolean().optional(),
+    /**
+     * `blocking`: a case that must pass, chosen today as the cases on the default tools.
+     * Without the field a case is tracked: reported, but a failure is tolerated.
+     * Report only for now: the exit code does not read it.
+     */
+    gate: z.enum(['blocking', 'tracked']).optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */
     iteration: z.number().int().positive().optional(),
 });
@@ -193,6 +199,7 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
         ...(metadata.apiFaults !== undefined && { apiFaults: metadata.apiFaults }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),
+        ...(metadata.gate !== undefined && { gate: metadata.gate }),
         // metadata.iteration is runner-injected, never hand-authored in the dataset: left out
         // here so the committed snapshot (built from toMcpAgentTestCase) stays byte-stable.
     };

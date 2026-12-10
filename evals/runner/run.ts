@@ -372,8 +372,7 @@ async function main() {
         }
         const gateBreakdown = formatGateBreakdown(
             summary,
-            // Blocking: a case on the default tools, which every user gets. Not enforced yet.
-            new Set(selected.filter((mcpAgentCase) => !mcpAgentCase.tools?.length).map(({ id }) => id)),
+            new Set(selected.filter((mcpAgentCase) => mcpAgentCase.gate === 'blocking').map(({ id }) => id)),
         );
         console.log(`🚦 ${gateBreakdown}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);

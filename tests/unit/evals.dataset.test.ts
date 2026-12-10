@@ -237,6 +237,7 @@ describe('toMcpAgentTestCase()', () => {
             category: 'search',
             kind: 'agent',
             mcpToolsOnly: true,
+            gate: 'blocking',
         };
         expect(Object.keys(toMcpAgentTestCase({ ...item, metadata: knobs }))).toEqual([
             'id',
@@ -249,6 +250,7 @@ describe('toMcpAgentTestCase()', () => {
             'tools',
             'failTools',
             'mcpToolsOnly',
+            'gate',
         ]);
     });
 
