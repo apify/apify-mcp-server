@@ -2,8 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.23.6 - **not yet released**
+## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)
 
 ### 🚀 Features
 
@@ -20,7 +19,6 @@ All notable changes to this project will be documented in this file.
 - [**breaking**] Follow MCP task failure semantics ([#2011](https://github.com/apify/apify-mcp-server/pull/2011)) ([513d558](https://github.com/apify/apify-mcp-server/commit/513d558fbe044e02bc860803361a8ea9be2b54c8)) by [@jirispilka](https://github.com/jirispilka)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.23.5](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.5) (2026-12-07)
 
 ### 🚀 Features
