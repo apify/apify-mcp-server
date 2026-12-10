@@ -224,7 +224,6 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Served input field name → the Actor's own, for each field the served schema renames */
     actorPropertyNameByServedName?: Map<string, string>;
 };
 

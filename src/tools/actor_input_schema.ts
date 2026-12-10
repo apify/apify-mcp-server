@@ -334,10 +334,6 @@ export function shortenProperties(properties: { [key: string]: SchemaProperties 
 /** Field names every provider accepts; Anthropic rejects a tool whose schema has another one. */
 const SERVED_PROPERTY_NAME_PATTERN = new RegExp(`^[a-zA-Z0-9_-]{1,${MAX_TOOL_NAME_LENGTH}}$`);
 
-/**
- * Field names are served like tool names (`actorNameToToolName()`); a renamed name that would take another field's
- * name is hashed as well. Returns no map when no name changes.
- */
 export function encodeSchemaPropertyNames<T extends { properties?: Record<string, unknown>; required?: string[] }>(
     schema: T,
 ): { schema: T; actorPropertyNameByServedName?: Map<string, string> } {

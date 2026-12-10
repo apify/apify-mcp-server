@@ -121,7 +121,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
         let actorPropertyNameByServedName: Map<string, string> | undefined;
         try {
             let inputSchema = buildActorInputSchema(contract.input);
-            // `call-actor` validates the Actor's own field names; a direct tool renames the ones some clients reject.
+            // `call-actor` takes the Actor's own field names.
             if (isDirectTool) {
                 const encoded = encodeSchemaPropertyNames(inputSchema);
                 inputSchema = encoded.schema;
