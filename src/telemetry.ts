@@ -1,7 +1,6 @@
 import * as crypto from 'node:crypto';
 
 import { Analytics } from '@segment/analytics-node';
-import type { z } from 'zod';
 
 import log from '@apify/log';
 
@@ -116,9 +115,12 @@ export function buildReportedProblemProperties(
     context: ToolCallTelemetryProperties,
     args: Record<string, unknown>,
 ): ReportedProblemTelemetryProperties {
-    const { message, source, actorId, actorRunId, relatedTools } = args as z.infer<typeof sendFeedbackArgsSchema>;
-    // The input validator accepts any category; only this parse drops one outside the list.
-    const category = sendFeedbackArgsSchema.shape.category.parse(args.category);
+    // The input validator checked a coerced copy of `message` and no other field. `args` is the call as sent, so
+    // `message` gets the same coercion here and the schema drops each optional field that is not valid.
+    const message = String(args.message);
+    const { category, source, actorId, actorRunId, relatedTools } = sendFeedbackArgsSchema
+        .omit({ message: true })
+        .parse(args);
 
     return {
         app: context.app,

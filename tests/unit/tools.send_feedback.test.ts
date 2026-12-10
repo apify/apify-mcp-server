@@ -78,8 +78,14 @@ describe('sendFeedback', () => {
             expect(properties.category.enum).toEqual(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement']);
         });
 
-        it('rejects a source outside the list', () => {
-            expect(validate({ ...VALID_ARGS, source: 'praise' })).toBe(false);
+        it('keeps the limits of the optional fields in the advertised schema', () => {
+            const { properties } = (sendFeedback as HelperTool).inputSchema as unknown as {
+                properties: Record<string, Record<string, unknown>>;
+            };
+            expect(properties.source.enum).toEqual(['user', 'model']);
+            expect(properties.actorId.maxLength).toBe(200);
+            expect(properties.actorRunId.maxLength).toBe(17);
+            expect(properties.relatedTools).toMatchObject({ maxItems: 20, items: { maxLength: 100 } });
         });
 
         it('accepts a message at the 2000-character cap', () => {
@@ -90,30 +96,20 @@ describe('sendFeedback', () => {
             expect(validate({ ...VALID_ARGS, message: 'x'.repeat(2001) })).toBe(false);
         });
 
-        it('rejects more than 20 related tools', () => {
-            expect(validate({ ...VALID_ARGS, relatedTools: Array.from({ length: 21 }, () => 'call-actor') })).toBe(
-                false,
-            );
+        it('rejects an empty message', () => {
+            expect(validate({ ...VALID_ARGS, message: '' })).toBe(false);
         });
 
-        it('accepts a related tool name at the 100-character cap', () => {
-            expect(validate({ ...VALID_ARGS, relatedTools: ['t'.repeat(100)] })).toBe(true);
-        });
-
-        it('rejects a related tool name longer than 100 characters', () => {
-            expect(validate({ ...VALID_ARGS, relatedTools: ['t'.repeat(101)] })).toBe(false);
-        });
-
-        it('rejects an over-long actorId', () => {
-            expect(validate({ ...VALID_ARGS, actorId: 'a'.repeat(201) })).toBe(false);
-        });
-
-        it('accepts an actorRunId at the 17-character run ID length', () => {
-            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(17) })).toBe(true);
-        });
-
-        it('rejects an over-long actorRunId', () => {
-            expect(validate({ ...VALID_ARGS, actorRunId: 'r'.repeat(18) })).toBe(false);
+        it.each([
+            ['a category outside the list', { category: 'missing_capability' }],
+            ['a source outside the list', { source: 'praise' }],
+            ['a source sent as an array', { source: ['user'] }],
+            ['an over-long actorId', { actorId: 'a'.repeat(201) }],
+            ['an over-long actorRunId', { actorRunId: 'r'.repeat(18) }],
+            ['relatedTools sent as a string', { relatedTools: 'call-actor' }],
+            ['more than 20 related tools', { relatedTools: Array.from({ length: 21 }, () => 'call-actor') }],
+        ])('accepts %s, because only a bad message rejects the call', (_name, optionalArgs) => {
+            expect(validate({ ...VALID_ARGS, ...optionalArgs })).toBe(true);
         });
 
         it('accepts the optional actor, run, and related-tools fields', () => {

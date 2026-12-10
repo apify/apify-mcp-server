@@ -99,28 +99,46 @@ export const sendFeedbackArgsSchema = z.object({
     source: z
         .enum(['user', 'model'])
         .optional()
+        .catch(undefined)
         .describe(
             'Optional. Who asked for this feedback to be sent: user (the user asked) ' +
                 'or model (you decided to send it).',
         ),
-    actorId: z.string().max(200).optional().describe('Optional. The Actor involved, e.g. apify/rag-web-browser.'),
-    actorRunId: z.string().max(APIFY_RUN_ID_LENGTH).optional().describe('Optional. The Actor run involved.'),
+    actorId: z
+        .string()
+        .max(200)
+        .optional()
+        .catch(undefined)
+        .describe('Optional. The Actor involved, e.g. apify/rag-web-browser.'),
+    actorRunId: z
+        .string()
+        .max(APIFY_RUN_ID_LENGTH)
+        .optional()
+        .catch(undefined)
+        .describe('Optional. The Actor run involved.'),
     relatedTools: z
         .string()
         .max(100)
         .array()
         .max(20)
         .optional()
+        .catch(undefined)
         .describe('Optional. Names of the MCP tools involved in this feedback (up to 20).'),
 });
 
 const sendFeedbackInputSchema = z.toJSONSchema(sendFeedbackArgsSchema) as ToolInputSchema;
 
-// AJV runs before the tool and would reject the whole call on an unknown category. It accepts any value here;
-// `buildReportedProblemProperties` parses with the Zod schema, which drops the value and keeps the message.
+// AJV runs before the tool and rejects the whole call on any bad field. Only a bad `message` should lose the
+// feedback, so AJV checks `message` alone; `buildReportedProblemProperties` parses with the Zod schema, which
+// drops each optional field that is not valid.
 const sendFeedbackValidationSchema = {
     ...sendFeedbackInputSchema,
-    properties: { ...sendFeedbackInputSchema.properties, category: {} },
+    properties: Object.fromEntries(
+        Object.entries(sendFeedbackInputSchema.properties ?? {}).map(([name, schema]) => [
+            name,
+            name === 'message' ? schema : {},
+        ]),
+    ),
 };
 
 export const sendFeedback: ToolEntry = Object.freeze({

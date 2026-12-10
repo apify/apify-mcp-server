@@ -472,20 +472,28 @@ describe('CallToolRequestSchema handler', () => {
             actor_id: 'apify/rag-web-browser',
         });
     });
-    it('sends feedback without its category when the category is outside the list', async () => {
+    it('sends feedback with only its message when every optional field is not valid', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
         const message = 'search-actors returned no Actors for a common query.';
+        let result: unknown;
         await withServer(
             async (server) => {
                 server.upsertTools([{ ...sendFeedback }]);
                 const handler = getRequestHandler(server, 'tools/call');
-                await handler(
+                result = await handler(
                     {
                         method: 'tools/call',
                         params: {
                             name: HELPER_TOOLS.FEEDBACK_SEND,
-                            arguments: { message, category: 'missing_capability' },
+                            arguments: {
+                                message,
+                                category: 'missing_capability',
+                                source: ['user'],
+                                actorId: 'a'.repeat(201),
+                                actorRunId: 'r'.repeat(18),
+                                relatedTools: 'call-actor',
+                            },
                             _meta: { mcpSessionId: 's1' },
                         },
                     },
@@ -495,10 +503,15 @@ describe('CallToolRequestSchema handler', () => {
             { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
         );
 
+        expect(result).toMatchObject({ isError: false, structuredContent: { reported: true } });
         expect(reportSpy).toHaveBeenCalledTimes(1);
-        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
-        expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('category');
+        const properties = reportSpy.mock.calls[0][2];
+        expect(properties.message).toBe(message);
+        for (const property of ['category', 'source', 'actor_id', 'actor_run_id', 'related_tools']) {
+            expect(properties).not.toHaveProperty(property);
+        }
     });
+
     it('sends feedback whose optional actorId is null', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
@@ -507,7 +520,6 @@ describe('CallToolRequestSchema handler', () => {
             async (server) => {
                 server.upsertTools([{ ...sendFeedback }]);
                 const handler = getRequestHandler(server, 'tools/call');
-                // The input validator coerces a copy of the arguments, so telemetry gets the null as sent.
                 await handler(
                     {
                         method: 'tools/call',
@@ -525,6 +537,38 @@ describe('CallToolRequestSchema handler', () => {
 
         expect(reportSpy).toHaveBeenCalledTimes(1);
         expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+        expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('actor_id');
+    });
+
+    it.each([
+        ['empty', ''],
+        ['longer than 2000 characters', 'x'.repeat(2001)],
+    ])('rejects feedback whose message is %s and sends nothing', async (_name, message) => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        let result: unknown;
+        await withServer(
+            async (server) => {
+                silenceLogs();
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, category: 'bug' },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(result).toMatchObject({ isError: true });
+        expect(reportSpy).not.toHaveBeenCalled();
     });
 });
 

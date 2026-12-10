@@ -263,6 +263,32 @@ describe('buildReportedProblemProperties', () => {
         });
     });
 
+    it.each([
+        ['category', { category: ['bug'] }],
+        ['category', { category: 'missing_capability' }],
+        ['source', { source: ['user'] }],
+        ['source', { source: 'praise' }],
+        ['actor_id', { actorId: 'a'.repeat(201) }],
+        ['actor_id', { actorId: null }],
+        ['actor_run_id', { actorRunId: 'r'.repeat(18) }],
+        ['related_tools', { relatedTools: 'call-actor' }],
+        ['related_tools', { relatedTools: ['t'.repeat(101)] }],
+    ])('leaves out %s when its value %j is not valid, and keeps the valid fields', (property, badArgs) => {
+        const properties = buildReportedProblemProperties(context, {
+            message: 'stuck on call-actor',
+            category: 'bug',
+            source: 'model',
+            actorId: 'apify/rag-web-browser',
+            actorRunId: 'run-1',
+            relatedTools: ['call-actor'],
+            ...badArgs,
+        });
+
+        expect(properties).not.toHaveProperty(property);
+        expect(properties.message).toBe('stuck on call-actor');
+        expect(Object.keys(properties).filter((key) => !(key in context))).toHaveLength(5);
+    });
+
     it('omits optional fields that were not provided and does not leak tool-call fields', () => {
         const properties = buildReportedProblemProperties(context, { message: 'just a note' });
 
