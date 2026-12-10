@@ -167,6 +167,10 @@ describe('parseMcpAgentItem()', () => {
         );
     });
 
+    it('rejects gate: tracked, which a case states by leaving the field out', () => {
+        expect(() => parseMcpAgentItem({ ...item, metadata: { ...item.metadata, gate: 'tracked' } })).toThrow(/gate/);
+    });
+
     it("treats a null expectedOutput (Langfuse's API shape for an absent field) as absent", () => {
         // The Langfuse dataset-items API returns `expectedOutput: null`, not an absent key,
         // when an item never set it - which every kind: "tool-call" item does in practice.

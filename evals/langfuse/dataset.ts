@@ -62,7 +62,7 @@ const McpAgentMetadataValidator = z.strictObject({
      * Without the field a case is tracked: reported, but a failure is tolerated.
      * Report only for now: the exit code does not read it.
      */
-    gate: z.enum(['blocking', 'tracked']).optional(),
+    gate: z.literal('blocking').optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */
     iteration: z.number().int().positive().optional(),
 });
