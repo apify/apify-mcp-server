@@ -45,6 +45,7 @@
     "kind": "tool-call",
     "query": "Use the RAG web browser Actor (apify/rag-web-browser) to search the web for 'latest news on AI regulation' and summarize the top results.",
     "expectedTools": [
+      "send-server-actor-request",
       "apify--rag-web-browser",
       "call-actor",
       "fetch-actor-details"
