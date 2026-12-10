@@ -113,7 +113,7 @@ describe('direct tool call', () => {
     async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
         const info = structuredClone(actorInfo);
         if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = await getNormalActorsAsTools([info]);
+        const [tool] = (await getNormalActorsAsTools([info])).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],

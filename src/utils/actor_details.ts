@@ -99,17 +99,6 @@ async function getDefaultBuild(actor: ActorClient): Promise<Build | undefined> {
     }
 }
 
-function buildDetailsInputSchema(actorInfo: Actor, actorDefinition: ActorDefinition): ActorInputSchema {
-    // `actorName` may be an Actor ID, which has no username to build the `$id` from.
-    const { $id: _toolSchemaId, ...inputSchema } = omitHiddenProperties(
-        buildActorInputSchema(
-            `${actorInfo.username}/${actorInfo.name}`,
-            actorDefinition.input as ActorInputSchema | undefined,
-        ).inputSchema,
-    );
-    return inputSchema;
-}
-
 export async function fetchActorDetails(
     apifyClient: ApifyClient,
     actorName: string,
@@ -154,8 +143,10 @@ export async function fetchActorDetails(
             pictureUrl?: string;
         };
 
-        // What `call-actor` is served for this Actor, without the tool's `$id`.
-        const inputSchema = actorDefinition && buildDetailsInputSchema(actorInfo, actorDefinition);
+        // What `call-actor` is served for this Actor.
+        const inputSchema =
+            actorDefinition &&
+            omitHiddenProperties(buildActorInputSchema(actorDefinition.input as ActorInputSchema | undefined));
         const defaultRunMemoryMbytes = actorDefinition && getDefaultRunMemoryMbytes(actorInfo, actorDefinition);
         const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions, defaultRunMemoryMbytes);
         const actorCardStructured = formatActorToStructuredCard(

@@ -94,8 +94,7 @@ export class ActorLoadError extends Error {
         return new ActorLoadError(
             ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA,
             actorName,
-            `Actor "${actorName}" is broken and could not be loaded: its input schema is invalid or too large. ` +
-                'This is a problem with the Actor, not with your request, so retrying will not help. Use a different Actor.',
+            `Actor "${actorName}" cannot be loaded: its input schema is invalid or too large; retrying will not help.`,
         );
     }
 }

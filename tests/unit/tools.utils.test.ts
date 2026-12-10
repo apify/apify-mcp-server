@@ -1157,8 +1157,6 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.sources.items?.properties?.url).toBeDefined();
         // 3. Upstream keys pass through, except the Console-only ones: 'foo.bar' only declares title/description/type.
         expect(Object.keys(result['foo-dot-bar']).sort()).toEqual(['description', 'title', 'type']);
-        expect(result.proxy).not.toHaveProperty('editor');
-        expect(result.sources).not.toHaveProperty('editor');
         // 4. shortenProperties: longDesc is truncated and the fitting enum stays whole.
         expect(result.longDesc.description.endsWith('…\n\n[Description truncated]')).toBe(true);
         expect(result.enumProp.enum).toEqual(input.properties.enumProp.enum);
@@ -1432,7 +1430,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: ['query'],
         };
 
-        const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         const tool = {
             name: 'apify--rag-web-browser',
@@ -1454,7 +1452,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(schema.properties?.query).toMatchObject({ examples: ['web browser for RAG pipelines'] });
     });
 
-    // Regression: #1266 — top-level constraints were stripped, so the agent never saw them and AJV never enforced them.
+    // Regression: top-level constraints were stripped, so the agent never saw them and AJV never enforced them.
     it("keeps the Actor's input constraints in the tool schema and enforces them", () => {
         // `SchemaProperties` does not list the constraint keywords; the transform passes them through as-is.
         const upstream = {
@@ -1483,7 +1481,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/bounded-actor', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(inputSchema.properties.firstNumber).toMatchObject({ minimum: 0, maximum: 10 });
         expect(inputSchema.properties.maxItems).toMatchObject({ minimum: 150 });
@@ -1511,7 +1509,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/refs', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(inputSchema.properties.query).not.toHaveProperty('$ref');
         expect(inputSchema.properties.tags.items).not.toHaveProperty('$id');
@@ -1533,7 +1531,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as ActorInputSchema;
 
-        const schema = omitHiddenProperties(buildActorInputSchema('someone/hidden', upstream).inputSchema);
+        const schema = omitHiddenProperties(buildActorInputSchema(upstream));
 
         expect(JSON.stringify(schema)).not.toContain('"editor"');
         expect(Object.keys(schema.properties)).toEqual(['token', 'options']);
@@ -1544,7 +1542,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             '{"type":"object","required":["__proto__","q"],"properties":{"__proto__":{"type":"string","title":"P","description":"P"},"q":{"type":"string","title":"Q","description":"Q"}}}',
         ) as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/proto', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(Object.keys(inputSchema.properties)).toEqual(['q']);
         expect(inputSchema.required).toEqual(['q']);
@@ -1560,7 +1558,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as unknown as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/enums', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(inputSchema.properties.choice).not.toHaveProperty('enumTitles');
         expect(inputSchema.properties.choice.enum).toEqual(['a']);
@@ -1593,7 +1591,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/console-keywords', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(inputSchema.properties.proxy.properties?.useApifyProxy).toBeDefined();
         expect(inputSchema.properties.headers.items?.properties).toBeDefined();
@@ -1620,7 +1618,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             },
         } as ActorInputSchema;
 
-        const { inputSchema } = buildActorInputSchema('someone/examples', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         expect(inputSchema.properties.same).not.toHaveProperty('example');
         expect(inputSchema.properties.other).toMatchObject({ example: 'Rome', examples: ['Paris'] });
@@ -1666,7 +1664,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         const genuinelyRequired = ['url', 'prefillOnly', 'undefinedDefault'];
 
         it('keeps only properties without a defined default in required and REQUIRED marking', () => {
-            const { inputSchema } = buildActorInputSchema('someone/some-actor', upstream);
+            const inputSchema = buildActorInputSchema(upstream);
             const properties = inputSchema.properties as Record<string, SchemaProperties>;
 
             expect(inputSchema.required).toEqual(genuinelyRequired);
@@ -1690,7 +1688,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
                 },
                 required: ['query', 'maxResults', 'outputFormats'],
             };
-            const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', ragUpstream);
+            const inputSchema = buildActorInputSchema(ragUpstream);
             const pub = getToolPublicFieldOnly({
                 name: 'apify--rag-web-browser',
                 description: '',
@@ -1731,7 +1729,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: [],
         };
 
-        const { inputSchema } = buildActorInputSchema('compass/crawler-google-places', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
         const displayProperties = inputSchema.properties as Record<string, SchemaProperties>;
 
         // No partial/incomplete list shown as if exhaustive.

@@ -275,7 +275,7 @@ describe('Actor run/standby mode decision table', () => {
             );
 
             const text = firstText(response);
-            expect(text).toContain(`Actor "${broken}" is broken and could not be loaded`);
+            expect(text).toContain(broken);
             expect(text).not.toContain('not found');
             expect(response.toolTelemetry).toMatchObject({
                 toolStatus: TOOL_STATUS.SOFT_FAIL,

@@ -17,7 +17,6 @@ import {
     addResourcePickerProperties as addArrayResourcePickerProperties,
 } from '../utils/apify_properties.js';
 import { LruCache } from '../utils/lru.js';
-import { getToolSchemaID } from './actor_tool_naming.js';
 
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 
@@ -218,10 +217,7 @@ export function markInputPropertiesAsRequired(input: ActorInputSchema): Record<s
  * Builds the Actor input schema an Actor tool validates its input against; `omitHiddenProperties()` derives what an
  * agent is shown from it.
  */
-export function buildActorInputSchema(
-    actorFullName: string,
-    input: ActorInputSchema | undefined,
-): { inputSchema: ActorInputSchema } {
+export function buildActorInputSchema(input: ActorInputSchema | undefined): ActorInputSchema {
     // `fixZodSchemaRequired()` drops `$schema` and makes a required property with a default optional, since the
     // platform fills it in. `schemaVersion` broke Gemini CLI, and AJV cannot resolve a `$ref`.
     const {
@@ -239,7 +235,7 @@ export function buildActorInputSchema(
         );
     }
     if (Array.isArray(schema.required)) schema.required = schema.required.filter((name) => name !== '__proto__');
-    return { inputSchema: { ...schema, $id: getToolSchemaID(actorFullName) } };
+    return schema;
 }
 
 /**
@@ -259,10 +255,11 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
 
 /**
  * Adds prefill/default values to descriptions as examples, for clients that ignore JSON Schema
- * `examples`, and to `examples` unless the Actor declares its own. Never duplicates `enum` here — a kept enum already
- * carries its values in the schema; only `shortenProperties()`'s dropped-enum note needs to spell them out in text.
+ * `examples`, and to `examples` unless the Actor declares its own, then drops `prefill` and an `example` with the same
+ * value. Never duplicates `enum` here — a kept enum already carries its values in the schema; only
+ * `shortenProperties()`'s dropped-enum note needs to spell them out in text.
  */
-export function moveExampleValuesToDescriptions(
+export function addExampleValuesToDescriptions(
     properties: Record<string, SchemaProperties>,
 ): Record<string, SchemaProperties> {
     for (const property of Object.values(properties)) {
@@ -387,13 +384,17 @@ export function decodeDotPropertyNames(properties: Record<string, unknown>): Rec
  * nothing is hidden, so sessions keep sharing the cached object.
  */
 export function omitHiddenProperties<T extends { properties?: Record<string, unknown> }>(schema: T): T {
-    const isOmitted = ([, property]: [string, unknown]) =>
-        typeof property === 'object' && property !== null && 'editor' in property && property.editor === 'hidden';
-    if (!schema.properties || !Object.entries(schema.properties).some(isOmitted)) return schema;
+    if (!schema.properties || !Object.values(schema.properties).some(isHiddenField)) return schema;
     return {
         ...schema,
-        properties: Object.fromEntries(Object.entries(schema.properties).filter((entry) => !isOmitted(entry))),
+        properties: Object.fromEntries(
+            Object.entries(schema.properties).filter(([, property]) => !isHiddenField(property)),
+        ),
     };
+}
+
+function isHiddenField(property: unknown): boolean {
+    return typeof property === 'object' && property !== null && 'editor' in property && property.editor === 'hidden';
 }
 
 /**
@@ -423,9 +424,9 @@ const AGENT_OMITTED_FIELDS = [
  */
 function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false): void {
     if (typeof property !== 'object' || property === null || Array.isArray(property)) return;
+    const keptField = isHiddenMarkerKept && isHiddenField(property) ? 'editor' : undefined;
     for (const field of AGENT_OMITTED_FIELDS) {
-        const isHiddenMarker = field === 'editor' && 'editor' in property && property.editor === 'hidden';
-        if (!(isHiddenMarker && isHiddenMarkerKept)) Reflect.deleteProperty(property, field);
+        if (field !== keptField) Reflect.deleteProperty(property, field);
     }
     if ('items' in property) removeAgentOmittedFields(property.items);
     if ('properties' in property && typeof property.properties === 'object' && property.properties !== null) {
@@ -440,7 +441,7 @@ export function transformActorInputSchemaProperties(input: Readonly<ActorInputSc
     transformedProperties = buildApifySpecificProperties(transformedProperties);
     transformedProperties = inferArrayItemsTypeIfMissing(transformedProperties);
     transformedProperties = shortenProperties(transformedProperties);
-    transformedProperties = moveExampleValuesToDescriptions(transformedProperties);
+    transformedProperties = addExampleValuesToDescriptions(transformedProperties);
     for (const [name, property] of Object.entries(transformedProperties)) {
         removeAgentOmittedFields(property, !inputClone.required?.includes(name));
     }
