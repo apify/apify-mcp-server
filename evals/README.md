@@ -43,7 +43,7 @@ pnpm run evals:mcp-agent
 
 Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory (default `evals/cases/pr`), `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
-`--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`. A run from `evals/cases/<tier>` is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`.
+`--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`.
 
 ### Two tiers: kind, id scheme, and expectedErrors
 
@@ -243,7 +243,7 @@ To retire a case, delete it.
 
 `--dataset <name>` still runs a hosted Langfuse dataset. The datasets `mcp-server-evals-pr` and `mcp-server-evals-merge` hold the cases as they were when they moved to Git; nothing updates them.
 
-**Trade-off:** a run from files is not a Langfuse dataset run. Langfuse keys each item by a hash of its input, which holds the `query` and the case id (`input.caseId`). A case therefore keeps one history across runs until its query or id changes; an edit to its expectation keeps the history.
+**Trade-off:** a run from files is not a Langfuse dataset run. Langfuse keys each item by a hash of its input (the `query` and `input.caseId`), so a case keeps one history across runs until its query or id changes.
 
 **Location:** `runner/case_files.ts`, `runner/run.ts`, `tests/unit/evals.cases.test.ts`
 
