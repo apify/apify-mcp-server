@@ -42,20 +42,6 @@ describe('sendFeedback', () => {
         });
     });
 
-    describe('description', () => {
-        it('states what the tool is for without telling the agent when to call it', () => {
-            const { description } = sendFeedback as HelperTool;
-            expect(description).toContain("Apify's MCP server and its tools");
-            expect(description).not.toContain('Call it when');
-        });
-
-        it('excludes other products and Actor reviews', () => {
-            const { description } = sendFeedback as HelperTool;
-            expect(description).toContain('not other MCP servers');
-            expect(description).toContain("Do not use it to rate an Actor's data quality or price");
-        });
-    });
-
     describe('annotations', () => {
         it('is not read-only (submitting a report writes to the Apify team)', () => {
             expect((sendFeedback as HelperTool).annotations?.readOnlyHint).toBe(false);

@@ -448,6 +448,27 @@ describe('createStatelessServer() tools/call', () => {
         );
     });
 
+    it('runs send-feedback when a client calls it by the old report-problem name', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: 'report-problem', arguments: { message } });
+
+                expect(response.result?.structuredContent).toEqual({ reported: true });
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({ tool_name: HELPER_TOOLS.FEEDBACK_SEND });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
+
     it('executes a tool with no required fields when arguments are omitted', async () => {
         const { tool } = makeArgsRecorderTool();
 
