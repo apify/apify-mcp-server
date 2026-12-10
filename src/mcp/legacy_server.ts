@@ -6,8 +6,10 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 
 import type { TaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/interfaces.js';
+import { isTerminal } from '@modelcontextprotocol/sdk/experimental/tasks/interfaces.js';
 import { InMemoryTaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/stores/in-memory.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -64,7 +66,7 @@ import {
     prepareToolCall,
 } from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
-import { storeTaskResultOrSkipIfExpired } from './utils.js';
+import { getTaskWithFailureStatusMessage, storeTaskResultOrSkipIfExpired } from './utils.js';
 
 /**
  * Legacy protocol boundary: project a service's domain error to its v1 `McpError`, copying `message`
@@ -296,7 +298,10 @@ export class LegacyMcpServer {
             const mcpSessionId = params._meta?.mcpSessionId;
             log.debug('[ListTasksRequestSchema] Listing tasks', { mcpSessionId });
             const result = await this.taskStore.listTasks(cursor, mcpSessionId);
-            return { tasks: result.tasks, nextCursor: result.nextCursor };
+            const tasks = await Promise.all(
+                result.tasks.map(async (task) => getTaskWithFailureStatusMessage(task, this.taskStore, mcpSessionId)),
+            );
+            return { tasks, nextCursor: result.nextCursor };
         });
 
         // Get task status
@@ -305,21 +310,23 @@ export class LegacyMcpServer {
             const { taskId } = params;
             const mcpSessionId = params._meta?.mcpSessionId;
             log.debug('[GetTaskRequestSchema] Getting task status', { taskId, mcpSessionId });
-            return await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskRequestSchema');
+            const task = await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskRequestSchema');
+            return await getTaskWithFailureStatusMessage(task, this.taskStore, mcpSessionId);
         });
 
         // Get task result payload
-        this.server.setRequestHandler(GetTaskPayloadRequestSchema, async (request) => {
+        this.server.setRequestHandler(GetTaskPayloadRequestSchema, async (request, { signal }) => {
             const params = (request.params || {}) as ApifyRequestParams & { taskId: string };
             const { taskId } = params;
             const mcpSessionId = params._meta?.mcpSessionId;
             log.debug('[GetTaskPayloadRequestSchema] Getting task result', { taskId, mcpSessionId });
-            const task = await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskPayloadRequestSchema');
-            if (task.status !== 'completed' && task.status !== 'failed') {
-                throw new McpError(
-                    ErrorCode.InvalidParams,
-                    `Task "${taskId}" is not completed yet. Current status: ${task.status}`,
-                );
+            let task = await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskPayloadRequestSchema');
+            while (!isTerminal(task.status)) {
+                await setTimeout(task.pollInterval ?? 1000, undefined, { signal });
+                task = await this.getTaskOrThrow(taskId, mcpSessionId, 'GetTaskPayloadRequestSchema');
+            }
+            if (task.status === 'cancelled') {
+                throw new McpError(ErrorCode.InvalidParams, `Task "${taskId}" was cancelled`);
             }
             const result = await this.taskStore.getTaskResult(taskId, mcpSessionId);
             // taskId is not in the result body — _meta.related-task lets clients correlate them
@@ -423,7 +430,7 @@ export class LegacyMcpServer {
             });
 
             try {
-                const prepared = await prepareToolCall({
+                let prepared = await prepareToolCall({
                     apifyToken,
                     name,
                     args,
@@ -437,18 +444,8 @@ export class LegacyMcpServer {
                     signal,
                 });
 
-                if ('result' in prepared) {
-                    // The engine already classified this post-resolution failure.
-                    resolvedToolName = prepared.resolvedToolName;
-                    args = prepared.decodedArgs;
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                    toolResult = prepared.result;
-                    return prepared.result;
-                }
-
                 if ('message' in prepared) {
-                    // Reproduce v1's invalid-params tail and preserve telemetry fields.
+                    // Preserve telemetry fields, then throw the protocol error or continue with an isError result.
                     resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
                     if (prepared.decodedArgs) args = prepared.decodedArgs;
                     toolStatus = prepared.toolStatus;
@@ -463,59 +460,84 @@ export class LegacyMcpServer {
                         validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
                         ...prepared.logFields,
                     });
-                    await this.server.sendLoggingMessage({ level: 'error', data: prepared.message });
-                    throw new McpError(ErrorCode.InvalidParams, prepared.message);
+                    if (!prepared.isToolExecutionError) {
+                        await this.server.sendLoggingMessage({ level: 'error', data: prepared.message });
+                        throw new McpError(
+                            prepared.isTaskUnsupported ? ErrorCode.MethodNotFound : ErrorCode.InvalidParams,
+                            prepared.message,
+                        );
+                    }
+                    prepared = {
+                        result: withReportProblemNudge({
+                            result: { content: [{ type: 'text' as const, text: prepared.message }], isError: true },
+                            tools: this.host.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        }),
+                        toolStatus,
+                        callDiagnostics,
+                        resolvedToolName,
+                        decodedArgs: prepared.decodedArgs ?? {},
+                    };
                 }
 
-                const { tool, toolArgs, logSafeArgs, apifyClient, standbyRejection } = prepared;
-                actorName = prepared.actorName;
-                actorId = prepared.actorId;
-                resolvedToolName = getToolFullName(tool);
-                // Telemetry uses the decoded arguments.
-                args = prepared.decodedArgs;
+                if ('tool' in prepared && request.params.task && prepared.standbyRejection) {
+                    const outcome = buildPreflightFailureOutcome(
+                        prepared.standbyRejection,
+                        prepared.actorName,
+                        prepared.actorId,
+                    );
+                    const toolName = getToolFullName(prepared.tool);
+                    prepared = {
+                        ...outcome,
+                        result: withReportProblemNudge({
+                            result: outcome.result,
+                            tools: this.host.tools,
+                            failingToolName: toolName,
+                            failureCategory: outcome.callDiagnostics.failure_category,
+                        }),
+                        resolvedToolName: toolName,
+                        decodedArgs: prepared.decodedArgs,
+                    };
+                }
 
-                // TODO: we should split this huge method into smaller parts as it is slowly getting out of hand
-                // Handle long-running task request
+                resolvedToolName = 'result' in prepared ? prepared.resolvedToolName : getToolFullName(prepared.tool);
+                args = prepared.decodedArgs;
+                if ('result' in prepared) {
+                    toolStatus = prepared.toolStatus;
+                    callDiagnostics = prepared.callDiagnostics;
+                } else {
+                    actorName = prepared.actorName;
+                    actorId = prepared.actorId;
+                }
+
                 if (request.params.task) {
                     const task = await this.taskStore.createTask(
-                        {
-                            ttl: request.params.task.ttl,
-                        },
+                        { ttl: request.params.task.ttl },
                         `call-tool-${name}-${randomUUID()}`,
                         request,
                         mcpSessionId,
                     );
-                    log.debug('Created task for tool execution', {
-                        taskId: task.taskId,
-                        toolName: tool.name,
-                        mcpSessionId,
-                    });
-
-                    // Pre-flight failure is already known — resolve the task synchronously: store
-                    // the failure as the terminal `completed` result and emit exactly one status
-                    // notification. Telemetry rides the handler's outer `finally`.
-                    if (standbyRejection) {
-                        const outcome = buildPreflightFailureOutcome(standbyRejection, actorName, actorId);
-                        toolStatus = outcome.toolStatus;
-                        callDiagnostics = outcome.callDiagnostics;
+                    if ('result' in prepared) {
+                        // The in-memory store mutates the task object when it writes the result.
+                        const initialTask = { ...task };
                         preflightTaskId = task.taskId;
+                        delete prepared.result.toolTelemetry;
                         try {
                             await storeTaskResultOrSkipIfExpired(
                                 this.taskStore,
-                                tool.name,
+                                resolvedToolName,
                                 task.taskId,
-                                'completed',
-                                outcome.result,
+                                'failed',
+                                prepared.result,
                                 mcpSessionId,
                             );
                         } catch (error) {
-                            // A store failure (not expiry) must surface as a protocol error — the
-                            // generic catch would return a task-less result the client rejects.
-                            // Correct the stale pre-flight SOFT_FAIL to FAILED before throwing.
+                            // The client expects a task or a protocol error if storing the result fails.
                             toolStatus = TOOL_STATUS.FAILED;
                             callDiagnostics = {
                                 failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
-                                ...buildActorFields(actorName, actorId),
+                                ...buildActorFields(callDiagnostics.actor_name, callDiagnostics.actor_id),
                             };
                             throw new McpError(
                                 ErrorCode.InternalError,
@@ -524,23 +546,20 @@ export class LegacyMcpServer {
                                 }`,
                             );
                         }
-                        // Defer so the client learns the taskId before the terminal status
-                        // notification. emitTaskStatusNotification never throws.
+                        // Let the client learn the task ID before the terminal status notification.
                         setImmediate(() => {
                             void emitTaskStatusNotification(task.taskId, mcpSessionId, this.taskStore, this.server);
                         });
-                        // Measure the nudged result without changing the stored result.
-                        toolResult = withReportProblemNudge({
-                            result: outcome.result,
-                            tools: this.host.tools,
-                            failingToolName: resolvedToolName,
-                            failureCategory: callDiagnostics.failure_category,
-                            failureHttpStatus: callDiagnostics.failure_http_status,
-                        });
-                        // Synthesize the terminal status instead of re-fetching: if the task expired
-                        // before the result store, a re-fetch would fall back to a stale `working`.
-                        return { task: { ...task, status: 'completed' as const } };
+                        toolResult = prepared.result;
+                        return { task: initialTask };
                     }
+
+                    const { tool, toolArgs, logSafeArgs, apifyClient } = prepared;
+                    log.debug('Created task for tool execution', {
+                        taskId: task.taskId,
+                        toolName: tool.name,
+                        mcpSessionId,
+                    });
 
                     // Execute the tool asynchronously and update task status
                     setImmediate(() => {
@@ -576,6 +595,11 @@ export class LegacyMcpServer {
                     return { task };
                 }
 
+                if ('result' in prepared) {
+                    toolResult = prepared.result;
+                    return prepared.result;
+                }
+
                 // Sync path: run the shared dispatch tail and project its neutral outcome by identity.
                 const outcome = await executeSyncToolCall(prepared, {
                     apifyToken,
@@ -602,13 +626,16 @@ export class LegacyMcpServer {
                     tools: this.host.tools,
                     toolName: name,
                     failingToolName: resolvedToolName,
-                    actorName,
-                    actorId,
+                    actorName: actorName ?? callDiagnostics.actor_name,
+                    actorId: actorId ?? callDiagnostics.actor_id,
                     isAborted: Boolean(extra.signal?.aborted),
                     mcpSessionId,
                 });
                 toolStatus = outcome.toolStatus;
                 callDiagnostics = outcome.callDiagnostics;
+                if (request.params.task) {
+                    throw new McpError(ErrorCode.InternalError, 'Failed to create a task for the tool call.');
+                }
                 toolResult = outcome.result;
                 return outcome.result;
             } finally {
