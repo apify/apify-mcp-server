@@ -434,7 +434,7 @@ describe('CallToolRequestSchema handler', () => {
         expect(trackSpy.mock.calls[0][2]).toMatchObject({ mcp_url_client: '' });
     });
 
-    it('sends feedback called by the old report-problem name to the Apify team with its category', async () => {
+    it('sends feedback called by the old report-problem name with only a message', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
         const message = 'The apify/rag-web-browser README does not say which input is required.';
@@ -449,12 +449,7 @@ describe('CallToolRequestSchema handler', () => {
                         params: {
                             // Clients with a cached tool list keep calling the old name.
                             name: 'report-problem',
-                            arguments: {
-                                message,
-                                category: 'unclear_readme',
-                                source: 'user',
-                                actorId: 'apify/rag-web-browser',
-                            },
+                            arguments: { message },
                             _meta: { mcpSessionId: 's1' },
                         },
                     },
@@ -465,12 +460,7 @@ describe('CallToolRequestSchema handler', () => {
         );
 
         expect(reportSpy).toHaveBeenCalledTimes(1);
-        expect(reportSpy.mock.calls[0][2]).toMatchObject({
-            message,
-            category: 'unclear_readme',
-            source: 'user',
-            actor_id: 'apify/rag-web-browser',
-        });
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
     });
     it('sends feedback with only its message when every optional field is not valid', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
@@ -488,7 +478,7 @@ describe('CallToolRequestSchema handler', () => {
                             name: HELPER_TOOLS.FEEDBACK_SEND,
                             arguments: {
                                 message,
-                                category: 'missing_capability',
+                                category: 'bug',
                                 source: ['user'],
                                 actorId: 'a'.repeat(201),
                                 actorRunId: 'r'.repeat(18),
@@ -557,7 +547,7 @@ describe('CallToolRequestSchema handler', () => {
                         method: 'tools/call',
                         params: {
                             name: HELPER_TOOLS.FEEDBACK_SEND,
-                            arguments: { message, category: 'bug' },
+                            arguments: { message, source: 'user' },
                             _meta: { mcpSessionId: 's1' },
                         },
                     },

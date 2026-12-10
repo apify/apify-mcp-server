@@ -85,17 +85,6 @@ export const sendFeedbackArgsSchema = z.object({
             'What happened: what you were doing and the result. Required. ' +
                 'Keep it to a few sentences (max 2000 characters).',
         ),
-    category: z
-        .enum(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement'])
-        .optional()
-        .catch(undefined)
-        .describe(
-            'Optional. What the feedback is about. ' +
-                'bug: an error, crash, timeout, or wrong result. ' +
-                'unclear_readme: a README or a tool description did not explain how to use it. ' +
-                'unclear_input: an input schema or parameter was unclear, or valid-looking input was rejected. ' +
-                'suggest_improvement: a suggestion that is not a bug.',
-        ),
     source: z
         .enum(['user', 'model'])
         .optional()

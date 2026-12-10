@@ -118,9 +118,7 @@ export function buildReportedProblemProperties(
     // The input validator checked a coerced copy of `message` and no other field. `args` is the call as sent, so
     // `message` gets the same coercion here and the schema drops each optional field that is not valid.
     const message = String(args.message);
-    const { category, source, actorId, actorRunId, relatedTools } = sendFeedbackArgsSchema
-        .omit({ message: true })
-        .parse(args);
+    const { source, actorId, actorRunId, relatedTools } = sendFeedbackArgsSchema.omit({ message: true }).parse(args);
 
     return {
         app: context.app,
@@ -132,7 +130,6 @@ export function buildReportedProblemProperties(
         transport_type: context.transport_type,
         mcp_url_client: context.mcp_url_client,
         message,
-        ...(category !== undefined && { category }),
         ...(source !== undefined && { source }),
         ...(actorId !== undefined && { actor_id: actorId }),
         ...(actorRunId !== undefined && { actor_run_id: actorRunId }),

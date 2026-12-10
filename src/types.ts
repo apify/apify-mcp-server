@@ -513,7 +513,6 @@ export type ReportedProblemTelemetryProperties = Pick<
     | 'mcp_url_client'
 > & {
     message: string;
-    category?: z.infer<typeof sendFeedbackArgsSchema>['category'];
     source?: z.infer<typeof sendFeedbackArgsSchema>['source'];
     actor_id?: string;
     actor_run_id?: string;

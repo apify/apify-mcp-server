@@ -53,7 +53,6 @@ function mockReportedProblemProperties(
         transport_type: 'stdio',
         mcp_url_client: 'cursor',
         message: 'stuck on call-actor',
-        category: 'bug',
         ...overrides,
     };
 }
@@ -238,7 +237,6 @@ describe('buildReportedProblemProperties', () => {
     it('maps the feedback args to snake_case properties and carries the session context', () => {
         const properties = buildReportedProblemProperties(context, {
             message: 'stuck on call-actor',
-            category: 'bug',
             source: 'model',
             actorId: 'apify/rag-web-browser',
             actorRunId: 'run-1',
@@ -255,7 +253,6 @@ describe('buildReportedProblemProperties', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            category: 'bug',
             source: 'model',
             actor_id: 'apify/rag-web-browser',
             actor_run_id: 'run-1',
@@ -264,8 +261,6 @@ describe('buildReportedProblemProperties', () => {
     });
 
     it.each([
-        ['category', { category: ['bug'] }],
-        ['category', { category: 'missing_capability' }],
         ['source', { source: ['user'] }],
         ['source', { source: 'praise' }],
         ['actor_id', { actorId: 'a'.repeat(201) }],
@@ -276,7 +271,6 @@ describe('buildReportedProblemProperties', () => {
     ])('leaves out %s when its value %j is not valid, and keeps the valid fields', (property, badArgs) => {
         const properties = buildReportedProblemProperties(context, {
             message: 'stuck on call-actor',
-            category: 'bug',
             source: 'model',
             actorId: 'apify/rag-web-browser',
             actorRunId: 'run-1',
@@ -286,7 +280,7 @@ describe('buildReportedProblemProperties', () => {
 
         expect(properties).not.toHaveProperty(property);
         expect(properties.message).toBe('stuck on call-actor');
-        expect(Object.keys(properties).filter((key) => !(key in context))).toHaveLength(5);
+        expect(Object.keys(properties).filter((key) => !(key in context))).toHaveLength(4);
     });
 
     it('omits optional fields that were not provided and does not leak tool-call fields', () => {
@@ -325,7 +319,6 @@ describe('trackReportedProblem', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            category: 'bug' as const,
         };
 
         trackReportedProblem('test-user-123', 'DEV', properties);
@@ -348,7 +341,6 @@ describe('trackReportedProblem', () => {
             transport_type: 'stdio',
             mcp_url_client: 'cursor',
             message: 'stuck on call-actor',
-            category: 'bug' as const,
         };
 
         trackReportedProblem(null, 'DEV', properties);

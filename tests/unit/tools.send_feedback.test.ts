@@ -54,14 +54,7 @@ describe('sendFeedback', () => {
 
         it('requires only message, so a call in the report-problem shape still passes', () => {
             expect(validate(VALID_ARGS)).toBe(true);
-            expect(validate({ category: 'bug' })).toBe(false);
-        });
-
-        it('offers the categories bug, unclear_readme, unclear_input and suggest_improvement', () => {
-            const { properties } = (sendFeedback as HelperTool).inputSchema as unknown as {
-                properties: { category: { enum: string[] } };
-            };
-            expect(properties.category.enum).toEqual(['bug', 'unclear_readme', 'unclear_input', 'suggest_improvement']);
+            expect(validate({ source: 'user' })).toBe(false);
         });
 
         it('keeps the limits of the optional fields in the advertised schema', () => {
@@ -87,7 +80,7 @@ describe('sendFeedback', () => {
         });
 
         it.each([
-            ['a category outside the list', { category: 'missing_capability' }],
+            ['a field the tool does not have', { category: 'bug' }],
             ['a source outside the list', { source: 'praise' }],
             ['a source sent as an array', { source: ['user'] }],
             ['an over-long actorId', { actorId: 'a'.repeat(201) }],
