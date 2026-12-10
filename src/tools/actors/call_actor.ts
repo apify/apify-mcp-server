@@ -167,11 +167,7 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
     return sections.join('\n\n');
 }
 
-/**
- * Rejection for an Actor `call-actor` cannot serve: a standby configuration it does not support, or an input schema
- * it cannot load. softFail, not logHttpError: the caller asked for an Actor we cannot expose, so this is not our
- * fault and must not raise an error-level alert.
- */
+/** softFail, not logHttpError: the caller asked for an Actor we cannot expose, which is not our fault. */
 function respondActorRejection(error: ActorLoadError, opts: { mcpSessionId?: string; actorId?: string }): ToolResponse {
     log.softFail('Rejecting a tool call for an Actor that cannot be served', {
         // The error's canonical Actor name, not the caller's identifier, which may be an Actor ID.
@@ -222,9 +218,7 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         });
     }
 
-    // A server Actor without MCP and an Actor with a broken input schema are sanitized, user-facing reasons: forward
-    // them verbatim instead of wrapping them in the generic server-error text. LOAD_FAILED masks a backend fault and
-    // stays below.
+    // These reasons are safe to show, so they go out verbatim. LOAD_FAILED hides a backend fault and stays below.
     if (
         error instanceof ActorLoadError &&
         (error.kind === ACTOR_LOAD_ERROR_KIND.SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED ||
@@ -407,8 +401,7 @@ export async function resolveAndValidateActor(params: {
         isDirectTool: false,
     });
 
-    // NOT_FOUND falls through to the structured "Actor not found" response below. Any other load error is rethrown
-    // so the outer call-actor handler reports it.
+    // NOT_FOUND gets the structured "Actor not found" response below; the outer handler reports other errors.
     if (errors[0] && errors[0].kind !== ACTOR_LOAD_ERROR_KIND.NOT_FOUND) {
         throw errors[0];
     }

@@ -1447,7 +1447,6 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(schema.required).toEqual(['query']);
         expect(schema.properties?.query?.description).toMatch(/^\*\*REQUIRED\*\*/);
         expect(schema.properties?.maxResults?.description).not.toMatch(/^\*\*REQUIRED\*\*/);
-        // The prefill is copied into `examples` and the description, so `prefill` itself is not repeated.
         expect(schema.properties?.query).not.toHaveProperty('prefill');
         expect(schema.properties?.query).toMatchObject({ examples: ['web browser for RAG pipelines'] });
     });
@@ -1493,7 +1492,6 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(validate({ firstNumber: 5, maxItems: 150, tags: ['a'] })).toBe(true);
     });
 
-    // Ajv cannot resolve a `$ref` or nested `$id` in a field, and either one turns off validation of the whole tool.
     it('drops `$ref` and `$id` from fields so the rest of the input is still validated', () => {
         const upstream = {
             type: 'object',
