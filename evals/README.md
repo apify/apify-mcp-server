@@ -159,9 +159,9 @@ despite the scheme note in both the tool description and the `url` parameter —
 limit the case documents on purpose; stronger models pass. Since #1647 the note is on the tool's `query`
 input and in the description.
 
-The usage-limit family (`merge/usage-limit/*`, 3 items) checks that an agent
+The usage-limit family (`merge/usage-limit/*`, 4 items) checks that an agent
 tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
-name. The eval account is never blocked, so all three (with `expectedErrors`) fake the run start with `apiFaults`: a
+name. The eval account is never blocked, so three items (with `expectedErrors`) fake the run start with `apiFaults`: a
 `403 platform-feature-disabled` with the API's current limit message (an amount the agent can't guess), or
 with the old short `Monthly usage hard limit exceeded`. The faked run never starts, so these items create no
 account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
@@ -243,7 +243,7 @@ To retire a case, delete it.
 
 `--dataset <name>` still runs a hosted Langfuse dataset. The datasets `mcp-server-evals-pr` and `mcp-server-evals-merge` hold the cases as they were when they moved to Git; nothing updates them.
 
-**Trade-off:** a run from files is not a Langfuse dataset run, so Langfuse does not list a case's results across runs under a dataset. The case id is in each item's `metadata.caseId`.
+**Trade-off:** a run from files is not a Langfuse dataset run. Langfuse keys each item by a hash of its input, which holds the `query` and the case id (`input.caseId`). A case therefore keeps one history across runs until its query or id changes; an edit to its expectation keeps the history.
 
 **Location:** `runner/case_files.ts`, `runner/run.ts`, `tests/unit/evals.cases.test.ts`
 
