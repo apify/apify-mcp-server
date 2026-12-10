@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -26,7 +26,7 @@ export const WAIT_SECS_DEFAULT = 30;
  * Zod schema for `get-actor-run` arguments — shared between default and widget variants.
  */
 export const getActorRunArgs = z.object({
-    runId: z.string().min(1).describe('The ID of the Actor run.'),
+    runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run.'),
     waitSecs: z.number().int().min(0).max(WAIT_SECS_MAX).optional().default(WAIT_SECS_DEFAULT).describe(dedent`
             Maximum seconds to wait for the run to reach a terminal state (SUCCEEDED, FAILED, ABORTED, TIMED-OUT).
             0 returns immediately with the current status. Cap: ${WAIT_SECS_MAX}. Default: ${WAIT_SECS_DEFAULT}.

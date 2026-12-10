@@ -511,14 +511,13 @@ describe('CallToolRequestSchema handler — invalid-call rejections (characteriz
             silenceLogs();
             const { tool, received } = makeRecorderTool('missing-args-tool');
             server.upsertTools([tool]);
-            vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
             const result = await handler(
                 { method: 'tools/call', params: { name: tool.name, _meta: { mcpSessionId: 's1' } } },
                 { signal: { aborted: false }, sendNotification: vi.fn() },
             );
             expect(result.isError).not.toBe(true);
-            expect(received.called).toBe(true);
+            expect(received.args).toEqual({});
         });
     });
 

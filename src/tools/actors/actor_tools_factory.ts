@@ -37,7 +37,7 @@ import {
 } from '../actor_tool_naming.js';
 import {
     buildEnrichedDirectActorOutputSchema,
-    actorRunOutputSchema,
+    actorCallOutputSchema,
     serverActorRequestOutputSchema,
 } from '../structured_output_schemas.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from './actor_run_response.js';
@@ -146,7 +146,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
-                    : actorRunOutputSchema,
+                    : actorCallOutputSchema,
             ajvValidate: compiled.validate,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
@@ -179,9 +179,9 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             idleTimeoutSecs: actor.actorStandby?.idleTimeoutSecs,
         });
         const policy = getActorToolPolicy(actorFullName)?.serverTool;
-        const schemas = buildServerActorToolSchemas(toolInfo);
+        const { inputSchema, ajvValidate } = buildServerActorToolSchemas(toolInfo);
         for (const [name, text] of Object.entries(policy?.inputDescriptions ?? {})) {
-            const property = schemas.inputSchema.properties?.[name] as { description?: string } | undefined;
+            const property = inputSchema.properties?.[name] as { description?: string } | undefined;
             if (property) property.description = text;
         }
         const buildDescription = (context: ToolDescriptionContext): string => {
@@ -205,7 +205,8 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             actorFullName,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
-            ...schemas,
+            inputSchema,
+            ajvValidate,
             outputSchema: serverActorRequestOutputSchema,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {

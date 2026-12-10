@@ -247,14 +247,14 @@ Legend for the **Enabled by default** column:
 | Tool name | Category | Description | Enabled by default |
 | :--- | :--- | :--- | :---: |
 | `search-actors` | actors | Search for Actors in Apify Store. | ✅ |
-| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. | ✅ |
+| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. When `output` sets any flag, `structuredContent.actorInfo` leaves out the sections not set to `true`. | ✅ |
 | `call-actor` | actors | Run an Actor and return its run status, storage IDs and any `output` links. Use `fetch-actor-details` first to get the input schema. | ✅ |
 | `fetch-actor-mcp-tool-list` | actors | List the tools of an Actor that runs an MCP server, with their schemas, annotations, and metadata. | ✅ |
 | `call-actor-mcp-tool` | actors | Call one tool on an Actor's MCP server and return its result. | ✅ |
 | `send-server-actor-request` | actors | Send one HTTP request to a Server Actor's API, as documented by its API schema, and return the response. | ✅ |
 | `get-actor-run` | runs | Get details about an Actor run. | ⚡ |
-| `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. | ⚡ |
-| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. A missing key in an existing store returns a normal result with `value: null`. | ⚡ |
+| `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. Takes a dataset ID or name, or a `runId` to read that run's default dataset. | ⚡ |
+| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. Takes a store ID or name, or a `runId` to read from that run's default store. A missing key in an existing store returns a normal result with `value: null`. | ⚡ |
 | `abort-actor-run` | runs | Abort a running Actor run, optionally gracefully. | ⚡ |
 | `search-apify-docs` | docs | Search the Apify and Crawlee documentation for relevant pages. | ✅ |
 | `fetch-apify-docs` | docs | Fetch the full content of a documentation page by its URL. | ✅ |

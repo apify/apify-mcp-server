@@ -333,7 +333,7 @@ export function makeArgsRecorderTool(name = 'recorder-tool'): {
 }
 
 /**
- * A synthetic internal tool that records what the server passed into `call` (whether it ran, and the
+ * A synthetic internal tool that records what the server passed into `call` (whether it ran, its `args` and the
  * `progressTracker` it received). Generalizes to any "did the server pass X to the tool?" assertion.
  * `taskSupport` lets a caller drive the pre-flight task path.
  */
@@ -344,12 +344,11 @@ export function makeRecorderTool(
     } = {},
 ): {
     tool: ToolEntry;
-    received: { called: boolean; progressTracker: InternalToolArgs['progressTracker'] | undefined };
+    received: { called: boolean } & Partial<Pick<InternalToolArgs, 'args' | 'progressTracker'>>;
 } {
     const { taskSupport } = options;
-    const received: { called: boolean; progressTracker: InternalToolArgs['progressTracker'] | undefined } = {
+    const received: { called: boolean } & Partial<Pick<InternalToolArgs, 'args' | 'progressTracker'>> = {
         called: false,
-        progressTracker: undefined,
     };
     const tool: ToolEntry = {
         type: TOOL_TYPE.INTERNAL,
@@ -361,6 +360,7 @@ export function makeRecorderTool(
         ...(taskSupport ? { execution: { taskSupport } } : {}),
         call: async (toolArgs: InternalToolArgs) => {
             received.called = true;
+            received.args = toolArgs.args;
             received.progressTracker = toolArgs.progressTracker;
             return respondRaw({ content: [{ type: 'text', text: 'ok' }] });
         },

@@ -430,18 +430,6 @@ describe('createStatelessServer() tools/call', () => {
         });
     });
 
-    it('answers arguments failing the input schema with an isError tool result', async () => {
-        const tool = makeStrictSchemaTool();
-
-        await withStatelessServer(async ({ server, call }) => {
-            await loadSource(server, [tool]);
-
-            const response = await call('tools/call', { name: tool.name, arguments: {} });
-
-            expect(response.result?.isError).toBe(true);
-        });
-    });
-
     it('appends the input-error report-problem sentence to arguments failing the input schema', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const tool = makeStrictSchemaTool();

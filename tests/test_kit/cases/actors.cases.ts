@@ -57,7 +57,7 @@ type ActorDetailsMirror = {
 
 /**
  * The `output` sections a `fetch-actor-details` result carries, read as a text-only client reads it: from the JSON
- * mirror in `content[0]`. The card keeps excluded sections empty (no description, stats, pricing or developer).
+ * mirror in `content[0]`. The card omits excluded sections (no description, stats, pricing or developer).
  * Rating is not reported: the fixture Actor has no reviews, so the card has no rating either way.
  */
 function getActorDetailsSections(result: unknown) {
@@ -66,10 +66,10 @@ function getActorDetailsSections(result: unknown) {
     ) as ActorDetailsMirror;
     return {
         card: actorInfo !== undefined,
-        description: Boolean(actorInfo?.description),
+        description: actorInfo?.description !== undefined,
         stats: actorInfo?.stats !== undefined,
         pricing: actorInfo?.pricing !== undefined,
-        metadata: Boolean(actorInfo?.developer?.username),
+        metadata: actorInfo?.developer !== undefined,
         readme: readme !== undefined,
         inputSchema: inputSchema !== undefined,
     };

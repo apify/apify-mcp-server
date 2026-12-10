@@ -137,17 +137,17 @@ export async function getActorDefinition(
  */
 export async function resolveServerInterfaceDefinition(
     actor: Pick<Actor, 'id' | 'username' | 'name' | 'actorStandby' | 'taggedBuilds'>,
-    defaultBuild: Build,
+    defaultBuild: Build | undefined,
     apifyClient: ApifyClient,
 ): Promise<ActorDefinitionWithServerInterface | undefined> {
-    if (actor.actorStandby?.isEnabled !== true) return defaultBuild.actorDefinition;
+    if (actor.actorStandby?.isEnabled !== true) return defaultBuild?.actorDefinition;
 
     // With no build named, the platform starts Standby runs on the default build.
     const reference = actor.actorStandby.build;
-    if (!reference) return defaultBuild.actorDefinition;
+    if (!reference) return defaultBuild?.actorDefinition;
 
     const buildId = await resolveStandbyBuildId(actor, reference, apifyClient);
-    if (buildId === defaultBuild.id) return defaultBuild.actorDefinition;
+    if (defaultBuild && buildId === defaultBuild.id) return defaultBuild.actorDefinition;
 
     const build = buildId === undefined ? undefined : await apifyClient.build(buildId).get();
     if (build?.actorDefinition) return build.actorDefinition;
