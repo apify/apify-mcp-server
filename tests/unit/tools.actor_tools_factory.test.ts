@@ -178,7 +178,6 @@ describe('getNormalActorsAsTools()', () => {
             expect(tool.ajvValidate({ internal: {} })).toBe(false);
         });
 
-        // A malformed Actor schema is the Actor's problem: only its tool is skipped.
         it('loads the other Actors when one input schema cannot be transformed', async () => {
             const { tools, errors } = await getNormalActorsAsTools([
                 createMockActorInfo('someone/good'),

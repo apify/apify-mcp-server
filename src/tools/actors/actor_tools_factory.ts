@@ -85,7 +85,6 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     );
 }
 
-/** Returns a tool for each Actor, and an error for each Actor skipped because its input schema cannot be loaded. */
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
     options?: { mcpSessionId?: string; isDirectTool?: boolean },
@@ -125,8 +124,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                 { actorName: actorFullName, mcpSessionId },
             );
         } catch (error) {
-            // The Actor's schema could not be transformed or compiled: skip only this Actor, and as a soft fail, since
-            // the fault is the Actor's, not ours.
+            // The fault is the Actor's: skip only this Actor, with a soft fail.
             const loadError = ActorLoadError.invalidInputSchema(definition.actorFullName);
             log.softFail('Skipped an Actor whose input schema cannot be loaded', {
                 actorName: definition.actorFullName,

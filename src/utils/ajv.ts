@@ -38,8 +38,7 @@ export function createAjv(options: Options = {}): Ajv {
  * breaks AJV compilation.
  *
  * Uses a value-check (`field.default !== undefined`), not key-presence (`'default' in field`):
- * `default: undefined` must mean "no default" regardless of producer. Hand-built schemas and future
- * call sites can emit it — apify-core's
+ * `default: undefined` must mean "no default" regardless of producer, since hand-built schemas can emit it. apify-core's
  * equivalent (`getAjvValidator`, `input_schema.both.ts`) applies the same value-check rule.
  *
  * @see https://github.com/apify/apify-mcp-server/issues/637

@@ -213,13 +213,8 @@ export function markInputPropertiesAsRequired(input: ActorInputSchema): Record<s
     return properties;
 }
 
-/**
- * Builds the Actor input schema an Actor tool validates its input against; `omitHiddenProperties()` derives what an
- * agent is shown from it.
- */
 export function buildActorInputSchema(input: ActorInputSchema | undefined): ActorInputSchema {
-    // `fixZodSchemaRequired()` drops `$schema` and makes a required property with a default optional, since the
-    // platform fills it in. `schemaVersion` broke Gemini CLI, and AJV cannot resolve a `$ref`.
+    // `schemaVersion` broke Gemini CLI, AJV cannot resolve `$ref`, and `fixZodSchemaRequired()` drops `$schema`.
     const {
         schemaVersion: _schemaVersion,
         $ref: _ref,
@@ -227,8 +222,7 @@ export function buildActorInputSchema(input: ActorInputSchema | undefined): Acto
     } = fixZodSchemaRequired(input ?? { type: 'object', properties: {}, required: [] }) as ActorInputSchema & {
         $ref?: string;
     };
-    // A `__proto__` field can be neither validated (Ajv skips it) nor sent (Zod strips it from arguments), and a
-    // client that merges schemas naively would take it as a prototype.
+    // Ajv skips a `__proto__` field and Zod strips it from arguments, so it can be neither validated nor sent.
     if (schema.properties) {
         schema.properties = Object.fromEntries(
             Object.entries(transformActorInputSchemaProperties(schema)).filter(([name]) => name !== '__proto__'),
@@ -253,12 +247,7 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
     );
 }
 
-/**
- * Adds prefill/default values to descriptions as examples, for clients that ignore JSON Schema
- * `examples`, and to `examples` unless the Actor declares its own, then drops `prefill` and an `example` with the same
- * value. Never duplicates `enum` here — a kept enum already carries its values in the schema; only
- * `shortenProperties()`'s dropped-enum note needs to spell them out in text.
- */
+/** Example values also go into descriptions, for clients that ignore JSON Schema `examples`. */
 export function addExampleValuesToDescriptions(
     properties: Record<string, SchemaProperties>,
 ): Record<string, SchemaProperties> {
@@ -286,10 +275,7 @@ function buildEnumDroppedNote(rawValues: string[]): string {
     return `\n\nThe complete list of accepted values is too long to include.${exampleText}`;
 }
 
-/**
- * Whether a value list is kept whole; a list over the limit is dropped, never cut, because a cut list falsely implies
- * exhaustiveness to the LLM and AJV.
- */
+/** A list over the limit is dropped, never cut: a cut list would look exhaustive to the LLM and AJV. */
 function isWithinEnumLimit(values: unknown): boolean {
     return (
         Array.isArray(values) &&
@@ -326,7 +312,6 @@ function applyEnumLimits(holder: SchemaProperties, descriptionHost: SchemaProper
     }
 }
 
-/** Caps description length; drops (not truncates) oversized value lists, noting examples instead of a dropped enum. */
 export function shortenProperties(properties: { [key: string]: SchemaProperties }): {
     [key: string]: SchemaProperties;
 } {
@@ -379,9 +364,8 @@ export function decodeDotPropertyNames(properties: Record<string, unknown>): Rec
 }
 
 /**
- * The tool still validates a hidden field against the full schema and passes it on. A required hidden field has lost
- * its marker in `removeAgentOmittedFields()`, so it stays: the run needs a value for it. Returns `schema` itself when
- * nothing is hidden, so sessions keep sharing the cached object.
+ * The tool still validates a hidden field and passes it on. Returns `schema` itself when nothing is hidden, so sessions
+ * keep sharing the cached object.
  */
 export function omitHiddenProperties<T extends { properties?: Record<string, unknown> }>(schema: T): T {
     if (!schema.properties || !Object.values(schema.properties).some(isHiddenField)) return schema;
@@ -398,9 +382,8 @@ function isHiddenField(property: unknown): boolean {
 }
 
 /**
- * Fields an agent gets nothing from: Console layout and widgets, deprecated Console-only regexes, and `$ref`/`$id`
- * in an input property, which cannot be resolved and would turn off local validation of the whole tool
- * (`findExceededCompileLimit()`).
+ * Console-only fields, and `$ref`/`$id` in a field: Ajv cannot resolve those, and they turn off validation of the whole
+ * tool.
  */
 const AGENT_OMITTED_FIELDS = [
     'editor',
@@ -419,8 +402,8 @@ const AGENT_OMITTED_FIELDS = [
 ] as const;
 
 /**
- * Runs after every step that reads `editor`. `editor: 'hidden'` stays only where `omitHiddenProperties()` reads it: on
- * an optional top-level field.
+ * Must run after every step that reads `editor`. Keeps `editor: 'hidden'` on an optional top-level field, for
+ * `omitHiddenProperties()`.
  */
 function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false): void {
     if (typeof property !== 'object' || property === null || Array.isArray(property)) return;
