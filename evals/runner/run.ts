@@ -74,11 +74,11 @@ export const DEFAULT_TOOL_TIMEOUT_SECONDS = 60;
 /**
  * Default `--pass-threshold` (passed trials / requested trials) for exit code 0.
  *
- * Below 1.0 because two tool-call cases in `evals/cases/pr` are kept although Haiku misses them
- * about one run in three: `pr/call-actor/ecommerce-scraper-iphone` (searches for an Actor the query
- * names) and `pr/search-apify-docs/error-handling-actors` (answers from memory). The miss is
- * the signal, not a case defect. 0.9 is the same gate CI applies, under the 0.93 floor of three
- * local runs and the 0.97 a hosted runner measured (111/115).
+ * Below 1.0 because a few tool-call cases in `evals/cases/pr` fail often on Haiku. In the 29
+ * master runs from 2026-11-20 to 2026-12-10, `pr/search-apify-docs/mcp-server-docs`,
+ * `pr/apify--rag-web-browser/sf-weather-forecast` and `pr/fetch-actor-details/typo-actor-name`
+ * each failed in 14 to 24 runs, and every other case passed in at least 23. 27 of the 29 runs
+ * scored 0.97 to 0.99. CI applies the same 0.9 gate.
  */
 export const DEFAULT_PASS_THRESHOLD = 0.9;
 
