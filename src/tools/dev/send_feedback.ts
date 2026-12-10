@@ -9,8 +9,8 @@ import { sendFeedbackToolOutputSchema } from '../structured_output_schemas.js';
 
 const SEND_FEEDBACK_DESCRIPTION = `Send feedback about Apify's MCP server and its tools to the Apify team. \
 It covers Apify only: not other MCP servers, other tools, or the host app. \
-Use it when a tool or an Actor call fails or is unclear. Do not use it to rate an Actor's data quality or price, \
-or to send a message to the Actor's developer.
+Use it when a tool or an Actor call fails or is unclear. \
+It is not for pricing, and it does not reach an Actor's developer.
 
 Reports can describe missing tools, errors, timeouts, confusing results, an unclear README or input, \
 steps that took several attempts, or tasks that the available tools could not complete. \
