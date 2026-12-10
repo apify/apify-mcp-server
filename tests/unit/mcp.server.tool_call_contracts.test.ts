@@ -280,7 +280,7 @@ describe('CallToolRequestSchema handler', () => {
             silenceLogs();
             const { tool, received } = makeStrictSchemaTool();
             server.upsertTools([tool]);
-            // failInvalidParams awaits sendLoggingMessage before throwing McpError; the harness has
+            // The handler awaits sendLoggingMessage before throwing McpError; the harness has
             // no transport (notification would throw "Not connected"), so stub it to observe the
             // protocol error.
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
