@@ -13,8 +13,10 @@ import { toMcpAgentTestCase } from '../langfuse/dataset.js';
  * in the flat shape `toMcpAgentTestCase()` writes, and each case is validated as the dataset
  * item it stands for.
  *
- * The experiment item carries the case id as `metadata.caseId`, not as `id`: the Langfuse
+ * The experiment item carries the case id as `input.caseId`, not as `id`: the Langfuse
  * client reads `id` as the id of a hosted dataset item and tries to link the run to it.
+ * Without an `id`, the client keys the item by a hash of its input, so the case id there
+ * keeps two cases with the same query apart.
  */
 export function readCaseFiles(dir: string): (McpAgentTestCase & { item: ExperimentItem })[] {
     const cases = fs
@@ -37,7 +39,7 @@ export function readCaseFiles(dir: string): (McpAgentTestCase & { item: Experime
                     }
                     return {
                         ...toMcpAgentTestCase({ id, ...item }),
-                        item: { ...item, metadata: { ...metadata, caseId: id } },
+                        item: { ...item, input: { query, caseId: id } },
                     };
                 });
             } catch (error) {
@@ -57,6 +59,6 @@ export function readCaseFiles(dir: string): (McpAgentTestCase & { item: Experime
 
 /** Gives an item built by `readCaseFiles()` its `id` back. A hosted dataset item passes through. */
 export function restoreCaseId(item: unknown): unknown {
-    const { caseId, ...metadata } = (item as { metadata?: Record<string, unknown> }).metadata ?? {};
-    return caseId === undefined ? item : { ...(item as object), id: caseId, metadata };
+    const { caseId, ...input } = (item as { input?: Record<string, unknown> }).input ?? {};
+    return caseId === undefined ? item : { ...(item as object), id: caseId, input };
 }
