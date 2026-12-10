@@ -62,6 +62,16 @@ describe('reading a case directory', () => {
         });
     });
 
+    // Langfuse keys an experiment item by a hash of its input, so equal inputs share one item in the UI.
+    it('gives two cases with the same query different experiment item inputs', () => {
+        const blocked = { ...toolCallCase, id: 'pr/search-actors/blocked' };
+        const items = readCaseFiles(makeCaseDir({ 'search-actors.json': [toolCallCase, blocked] })).map(
+            ({ item }) => item.input,
+        );
+
+        expect(items[0]).not.toEqual(items[1]);
+    });
+
     it('rejects a case the item validator rejects, naming the file', () => {
         const dir = makeCaseDir({ 'search-actors.json': [{ ...toolCallCase, expectedTools: [] }] });
         expect(() => readCaseFiles(dir)).toThrow(/search-actors\.json.*expectedTools/s);

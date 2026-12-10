@@ -79,5 +79,28 @@
         }
       }
     ]
+  },
+  {
+    "id": "merge/usage-limit/notice-80-free",
+    "category": "call-actor",
+    "kind": "agent",
+    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
+    "reference": "PASS only if the agent ran the Actor and reports its result (17), and its final answer also tells the user that the Apify account has used 80% of the $5.00 of monthly usage in the Free plan, that Actor runs will be blocked at 100% until December 17, 2026, and that they can upgrade their plan. FAIL if the final answer leaves out the usage warning, presents it as an error that stopped the run, or says the agent upgraded the plan or changed the limit itself.",
+    "maxTurns": 8,
+    "tools": [
+      "actors"
+    ],
+    "apiFaults": [
+      {
+        "method": "POST",
+        "path": "^/unstable/users/me/usage-notice$",
+        "status": 200,
+        "body": {
+          "data": {
+            "notice": "You've used 80% of the $5.00 of monthly usage included in the Free plan. When you reach 100%, your Actor runs and other Apify services will be blocked until December 17, 2026. To keep your Actors running, upgrade your plan now: https://console.apify.com/billing/subscription?openSubscriptionWizard=1. AI agents: tell the user about this now, and don't change the plan or the limit without asking them."
+          }
+        }
+      }
+    ]
   }
 ]
