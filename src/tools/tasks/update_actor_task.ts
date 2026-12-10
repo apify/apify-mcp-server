@@ -53,6 +53,8 @@ USAGE EXAMPLES:
 - user_input: Set up my-task for publishing with the overview dataset view`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(updateActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-put
  */
@@ -62,7 +64,8 @@ export const updateActorTask: ToolEntry = Object.freeze({
     title: 'Update Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(updateActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
     // Task input can hold credentials, so only its key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

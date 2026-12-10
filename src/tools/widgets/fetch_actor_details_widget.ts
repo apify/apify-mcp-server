@@ -52,13 +52,16 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorDetailsWidgetArgsSchema);
+
 export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
     title: 'Fetch Actor details (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(fetchActorDetailsWidgetArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorDetailsWidgetOutputSchema,
     _meta: {
         ...widgetConfig?.meta,

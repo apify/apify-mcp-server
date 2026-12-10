@@ -36,6 +36,8 @@ USAGE EXAMPLES:
 - user_input: When does schedule E2jjCZBezvAZnX8Rb run next?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getScheduleArgs);
+
 /**
  * https://docs.apify.com/api/v2/schedule-get
  */
@@ -45,7 +47,8 @@ export const getSchedule: ToolEntry = Object.freeze({
     title: 'Get schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getScheduleArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: scheduleOutputSchema,
     annotations: {
         title: 'Get schedule',

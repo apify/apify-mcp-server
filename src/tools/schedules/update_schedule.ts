@@ -59,6 +59,8 @@ USAGE EXAMPLES:
 - user_input: Add my task weekly-report to schedule insta-daily`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(updateScheduleArgs);
+
 /**
  * https://docs.apify.com/api/v2/schedule-put
  */
@@ -68,7 +70,8 @@ export const updateSchedule: ToolEntry = Object.freeze({
     title: 'Update schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(updateScheduleArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: scheduleOutputSchema,
     redactArgs: (args: Record<string, unknown>) => redactScheduleToolArgs(args, Object.keys(updateScheduleArgs.shape)),
     annotations: {

@@ -90,6 +90,8 @@ USAGE EXAMPLES:
 - user_input: List the builds of john/my-actor`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorBuildListArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-builds-get (all builds of the user)
  * https://docs.apify.com/api/v2/act-builds-get (builds of one Actor, when `actorId` is given)
@@ -102,7 +104,8 @@ export const getActorBuildList: ToolEntry = Object.freeze({
     title: 'Get Actor build list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getActorBuildListArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorBuildListToolOutputSchema,
     annotations: {
         title: 'Get Actor build list',

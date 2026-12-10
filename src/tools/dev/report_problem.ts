@@ -96,12 +96,15 @@ export const reportProblemArgsSchema = z.object({
         .describe('Optional. Names of the MCP tools involved in this problem (up to 20).'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(reportProblemArgsSchema);
+
 export const reportProblem: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.PROBLEM_REPORT,
     title: 'Report a problem',
     description: REPORT_PROBLEM_DESCRIPTION,
-    ...buildZodToolInput(reportProblemArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: reportProblemToolOutputSchema,
     annotations: {
         title: 'Report a problem',

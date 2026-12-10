@@ -41,6 +41,8 @@ const getUserRunsListArgs = z.object({
         .describe('Return only runs with the provided status.'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getUserRunsListArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-runs-get (all runs of the user)
  * https://docs.apify.com/api/v2/act-runs-get (runs of one Actor, when `actorId` is given)
@@ -61,7 +63,8 @@ USAGE EXAMPLES:
 - user_input: List my last 10 runs (newest first)
 - user_input: Show only SUCCEEDED runs
 - user_input: Show the latest run of apify/web-scraper`,
-    ...buildZodToolInput(getUserRunsListArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunListOutputSchema,
     annotations: {
         title: 'Get user runs list',

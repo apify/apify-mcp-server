@@ -120,6 +120,8 @@ const getDatasetItemsArgs = z.object({
         `),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getDatasetItemsArgs);
+
 /**
  * https://docs.apify.com/api/v2/dataset-items-get
  */
@@ -141,7 +143,8 @@ export const getDatasetItems: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Retrieve results from dataset abc123
         - user_input: Get only metadata.url and title from dataset username~my-dataset`,
-    ...buildZodToolInput(getDatasetItemsArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: datasetItemsOutputSchema,
     annotations: {
         title: 'Get dataset items',

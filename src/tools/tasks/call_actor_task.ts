@@ -55,6 +55,8 @@ USAGE EXAMPLES:
 - user_input: Run task E2jjCZBezvAZnX8Rb with maxResults set to 10`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-runs-post
  */
@@ -64,7 +66,8 @@ export const callActorTask: ToolEntry = Object.freeze({
     title: 'Call Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(callActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorCallOutputSchema,
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorTaskArgs.shape)),
     annotations: {

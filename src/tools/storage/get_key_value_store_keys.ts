@@ -45,6 +45,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Continue listing keys in store a123 from key data.json`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreKeysArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-keys-get
  */
@@ -54,7 +56,8 @@ export const getKeyValueStoreKeys: ToolEntry = Object.freeze({
     title: 'Get key-value store keys',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getKeyValueStoreKeysArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreKeysOutputSchema,
     annotations: {
         title: 'Get key-value store keys',

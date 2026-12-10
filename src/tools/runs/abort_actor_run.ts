@@ -17,6 +17,8 @@ const abortRunArgs = z.object({
         .describe('If true, the Actor run will abort gracefully with a 30-second timeout.'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(abortRunArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-run-abort-post
  */
@@ -34,7 +36,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Abort run y2h7sK3Wc
 - user_input: Gracefully abort run y2h7sK3Wc`,
-    ...buildZodToolInput(abortRunArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunOutputSchema,
     annotations: {
         title: 'Abort Actor run',

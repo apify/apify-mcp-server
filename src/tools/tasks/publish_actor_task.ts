@@ -39,6 +39,8 @@ USAGE EXAMPLES:
 - user_input: Publish task E2jjCZBezvAZnX8Rb`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(publishActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-put
  */
@@ -48,7 +50,8 @@ export const publishActorTask: ToolEntry = Object.freeze({
     title: 'Publish Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(publishActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
     annotations: {
         title: 'Publish Actor task',

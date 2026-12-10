@@ -56,6 +56,8 @@ function readActorJsonVersion(entries: readonly ActorVersionSourceFile[]): strin
     }
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorArgs);
+
 /**
  * https://docs.apify.com/api/v2/actors-post
  *  /v2/actors
@@ -79,7 +81,8 @@ export const createActor: ToolEntry = Object.freeze({
 
         USAGE EXAMPLES:
         - user_input: Create an Actor called hacker-news-scraper from these files`,
-    ...buildZodToolInput(createActorArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: createActorToolOutputSchema,
     annotations: {
         title: 'Create Actor',

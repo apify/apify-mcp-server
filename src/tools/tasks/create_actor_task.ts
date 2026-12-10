@@ -62,6 +62,8 @@ USAGE EXAMPLES:
 - user_input: Save this instagram-scraper config as a task called daily-posts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-tasks-post
  */
@@ -71,7 +73,8 @@ export const createActorTask: ToolEntry = Object.freeze({
     title: 'Create Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(createActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
     // Task input can hold credentials, so only its key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

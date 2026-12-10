@@ -183,6 +183,8 @@ export function buildSearchActorsFooter(
     return [detailsHint, verbatimLinksNudge, callabilityCaveat].filter(Boolean).join('\n');
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsBaseArgsSchema);
+
 /**
  * Default mode search-actors tool.
  * Returns text-based Actor cards without widget metadata.
@@ -193,7 +195,8 @@ export const searchActors: ToolEntry = Object.freeze({
     title: 'Search Actors',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(searchActorsBaseArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorSearchOutputSchema,
     annotations: {
         title: 'Search Actors',

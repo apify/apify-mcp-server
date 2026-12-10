@@ -28,6 +28,8 @@ const deleteActorArgs = z.object({
 const UNFINISHED_RUN_STATUSES = ['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'] as const;
 const LISTED_RUN_IDS_MAX = 5;
 
+const { inputSchema, ajvValidate } = buildZodToolInput(deleteActorArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-delete
  *  /v2/actors/{actorId}
@@ -52,7 +54,8 @@ export const deleteActor: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Delete my Actor john/my-test-scraper
         - user_input: Remove Actor E2jjCZBezvAZnX8Rb`,
-    ...buildZodToolInput(deleteActorArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: deleteActorToolOutputSchema,
     annotations: {
         title: 'Delete Actor',

@@ -13,6 +13,8 @@ const getActorBuildLogArgs = z.object({
     lines: logLinesSchema,
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorBuildLogArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-build-log-get
  *  /v2/actor-builds/{buildId}/log
@@ -31,7 +33,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Show last 20 lines of the log for build 7aB3xYz9Kq
 - user_input: Why did build 7aB3xYz9Kq fail?`,
-    ...buildZodToolInput(getActorBuildLogArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorBuildLogToolOutputSchema,
     annotations: {
         title: 'Get Actor build log',

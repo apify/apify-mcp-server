@@ -49,6 +49,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Show schema of username~my-dataset (clean items only)`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getDatasetSchemaArgs);
+
 /**
  * Generates a JSON schema from dataset items
  */
@@ -58,7 +60,8 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
     title: 'Get dataset schema',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getDatasetSchemaArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: datasetSchemaOutputSchema,
     annotations: {
         title: 'Get dataset schema',

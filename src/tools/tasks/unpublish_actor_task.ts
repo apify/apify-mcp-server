@@ -32,6 +32,8 @@ USAGE EXAMPLES:
 - user_input: Unpublish task E2jjCZBezvAZnX8Rb`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(unpublishActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-put
  */
@@ -41,7 +43,8 @@ export const unpublishActorTask: ToolEntry = Object.freeze({
     title: 'Unpublish Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(unpublishActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
     annotations: {
         title: 'Unpublish Actor task',

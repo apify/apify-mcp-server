@@ -34,6 +34,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces a null query value to "", which is sent as ?name=.
+const { inputSchema, ajvValidate } = buildZodToolInput(apifyApiReadArgs, { coerceTypes: false });
+
 /**
  * Sends a GET to a path of the Apify API, https://docs.apify.com/api/v2, as a proxy.
  */
@@ -43,8 +46,8 @@ export const apifyApiRead: ToolEntry = Object.freeze({
     title: 'Read Apify API',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // The shared validator coerces a null query value to "", which is sent as ?name=.
-    ...buildZodToolInput(apifyApiReadArgs, { coerceTypes: false }),
+    inputSchema,
+    ajvValidate,
     outputSchema: apifyApiCallOutputSchema,
     annotations: {
         title: 'Read Apify API',

@@ -655,6 +655,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
+const { inputSchema, ajvValidate } = buildZodToolInput(sendServerActorRequestArgs, { coerceTypes: false });
+
 /** Sends one HTTP request to a Server Actor's API, the server interface its `webServerSchema` documents. */
 export const sendServerActorRequest: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -662,8 +665,8 @@ export const sendServerActorRequest: ToolEntry = Object.freeze({
     title: 'Send Server Actor request',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
-    ...buildZodToolInput(sendServerActorRequestArgs, { coerceTypes: false }),
+    inputSchema,
+    ajvValidate,
     outputSchema: serverActorRequestOutputSchema,
     actorInterface: 'server',
     annotations: {

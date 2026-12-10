@@ -72,13 +72,16 @@ You can increase this limit if you need more results, but keep in mind that the 
 Use this to paginate through the search results. For example, if you want to get the next 5 results, set the offset to 5 and limit to 5.`),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(searchApifyDocsToolArgsSchema);
+
 export const searchApifyDocs: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.DOCS_SEARCH,
     title: 'Search Apify docs',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(searchApifyDocsToolArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: searchApifyDocsToolOutputSchema,
     annotations: {
         title: 'Search Apify docs',

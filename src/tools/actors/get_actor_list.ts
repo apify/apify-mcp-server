@@ -72,6 +72,8 @@ function buildNextStep(
     return 'No more pages.';
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorListArgs);
+
 /**
  * https://docs.apify.com/api/v2/acts-get
  */
@@ -81,7 +83,8 @@ export const getActorList: ToolEntry = Object.freeze({
     title: 'Get user Actors list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getActorListArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorListOutputSchema,
     annotations: {
         title: 'Get user Actors list',

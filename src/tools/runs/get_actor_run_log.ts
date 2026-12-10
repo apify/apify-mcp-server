@@ -13,6 +13,8 @@ const GetRunLogArgs = z.object({
     lines: logLinesSchema,
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(GetRunLogArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-run-log-get
  *  /v2/actor-runs/{runId}/log{?token}
@@ -30,7 +32,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Show last 20 lines of logs for run y2h7sK3Wc
 - user_input: Get logs for run y2h7sK3Wc`,
-    ...buildZodToolInput(GetRunLogArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorRunLogToolOutputSchema,
     annotations: {
         title: 'Get Actor run log',

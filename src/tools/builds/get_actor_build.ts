@@ -23,6 +23,8 @@ const getActorBuildArgs = z.object({
     waitSecs: buildWaitSecsField('0 returns immediately with the current status.'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorBuildArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-build-get
  *  /v2/actor-builds/{buildId}
@@ -43,7 +45,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Did build 7aB3xYz9Kq finish?
 - user_input: Wait for build 7aB3xYz9Kq to finish`,
-    ...buildZodToolInput(getActorBuildArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorBuildToolOutputSchema,
     annotations: {
         title: 'Get Actor build',

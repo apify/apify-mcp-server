@@ -32,6 +32,8 @@ USAGE EXAMPLES:
 - user_input: Is task E2jjCZBezvAZnX8Rb published?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-get
  */
@@ -41,7 +43,8 @@ export const getActorTask: ToolEntry = Object.freeze({
     title: 'Get Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getActorTaskArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
     annotations: {
         title: 'Get Actor task',

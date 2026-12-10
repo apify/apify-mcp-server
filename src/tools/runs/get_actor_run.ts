@@ -116,6 +116,8 @@ export function buildGetActorRunWidgetResponse(params: FetchActorRunResult): Too
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorRunArgs);
+
 /**
  * Default mode `get-actor-run` — returns without any widget metadata.
  */
@@ -124,7 +126,8 @@ export const getActorRun: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.ACTOR_RUNS_GET,
     title: 'Get Actor run',
     description: GET_ACTOR_RUN_DESCRIPTION,
-    ...buildZodToolInput(getActorRunArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunOutputSchema,
     annotations: {
         title: 'Get Actor run',

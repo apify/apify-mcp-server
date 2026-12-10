@@ -393,6 +393,8 @@ function respondToUnconfirmedSave(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(updateActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -427,7 +429,8 @@ export const updateActorVersion: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Fix the typo in src/main.js of my Actor john/my-scraper
         - user_input: Add a README to my Actor and rebuild it`,
-    ...buildZodToolInput(updateActorVersionArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: updateActorVersionToolOutputSchema,
     annotations: {
         title: 'Update Actor version',

@@ -72,14 +72,17 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorWidgetArgsSchema);
+
 export const callActorWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_CALL_WIDGET,
     title: 'Call Actor (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
-    ...buildZodToolInput(callActorWidgetArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorCallOutputSchema,
     actorInterface: 'input',
     redactArgs: (args: Record<string, unknown>) =>

@@ -49,6 +49,8 @@ const getKeyValueStoreRecordArgs = z.object({
     recordKey: z.string().min(1).max(KEY_VALUE_STORE_KEY_MAX_LENGTH).describe('Key of the record to retrieve.'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreRecordArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-record-get
  */
@@ -69,7 +71,8 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Get record INPUT from store abc123
         - user_input: Get record data.json from store username~my-store`,
-    ...buildZodToolInput(getKeyValueStoreRecordArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreRecordOutputSchema,
     annotations: {
         title: 'Get key-value store record',

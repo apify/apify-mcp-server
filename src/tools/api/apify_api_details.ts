@@ -41,6 +41,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(apifyApiDetailsArgs);
+
 /**
  * Returns the operations on one path of the published Apify API spec, https://docs.apify.com/api/v2.
  */
@@ -50,7 +52,8 @@ export const apifyApiDetails: ToolEntry = Object.freeze({
     title: 'Get Apify API operation details',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(apifyApiDetailsArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: apifyApiDetailsOutputSchema,
     annotations: {
         title: 'Get Apify API operation details',

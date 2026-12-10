@@ -31,6 +31,8 @@ USAGE EXAMPLES:
 - user_input: Remove schedule E2jjCZBezvAZnX8Rb`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(deleteScheduleArgs);
+
 /**
  * https://docs.apify.com/api/v2/schedule-delete
  */
@@ -40,7 +42,8 @@ export const deleteSchedule: ToolEntry = Object.freeze({
     title: 'Delete schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(deleteScheduleArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: scheduleDeleteOutputSchema,
     annotations: {
         title: 'Delete schedule',

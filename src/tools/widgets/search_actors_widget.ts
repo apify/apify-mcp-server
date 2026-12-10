@@ -45,13 +45,16 @@ function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): str
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsWidgetArgsSchema);
+
 export const searchActorsWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.STORE_SEARCH_WIDGET,
     title: 'Search Actors (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(searchActorsWidgetArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorSearchWidgetOutputSchema,
     _meta: {
         ...getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS)?.meta,

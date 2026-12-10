@@ -345,13 +345,16 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     return respondOk([JSON.stringify(structuredContent), ...texts], { structuredContent });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorDetailsToolArgsSchema);
+
 export const fetchActorDetails: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS,
     title: 'Fetch Actor details',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(fetchActorDetailsToolArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorDetailsOutputSchema,
     annotations: {
         title: 'Fetch Actor details',

@@ -52,6 +52,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: How many items does dataset xyz123 have?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getDatasetArgs);
+
 /**
  * https://docs.apify.com/api/v2/dataset-get
  */
@@ -61,7 +63,8 @@ export const getDataset: ToolEntry = Object.freeze({
     title: 'Get dataset',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getDatasetArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: datasetMetadataOutputSchema,
     annotations: {
         title: 'Get dataset',

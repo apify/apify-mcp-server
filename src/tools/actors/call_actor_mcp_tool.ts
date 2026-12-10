@@ -190,6 +190,8 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
     });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorMcpToolArgs);
+
 /** Calls one tool on an MCP server Actor and passes its `CallToolResult` through. */
 export const callActorMcpTool: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -197,7 +199,8 @@ export const callActorMcpTool: ToolEntry = Object.freeze({
     title: 'Call Actor MCP tool',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(callActorMcpToolArgs),
+    inputSchema,
+    ajvValidate,
     actorInterface: 'mcp',
     // The remote tool's arguments can hold credentials, so only their key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

@@ -81,6 +81,8 @@ function formatSecretEnvVarsWarning(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -108,7 +110,8 @@ export const createActorVersion: ToolEntry = Object.freeze({
 
         USAGE EXAMPLES:
         - user_input: Copy version 0.1 of my Actor john/my-scraper to a new version 0.2`,
-    ...buildZodToolInput(createActorVersionArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: createActorVersionToolOutputSchema,
     annotations: {
         title: 'Create Actor version',

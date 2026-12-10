@@ -54,6 +54,8 @@ USAGE EXAMPLES:
 - user_input: Build version 0.2 of john/my-actor and tag it latest`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(buildActorArgs);
+
 /**
  * https://docs.apify.com/api/v2/actors-builds-post
  *  /v2/acts/{actorId}/builds
@@ -64,7 +66,8 @@ export const buildActor: ToolEntry = Object.freeze({
     title: 'Build Actor',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(buildActorArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: buildActorToolOutputSchema,
     annotations: {
         title: 'Build Actor',

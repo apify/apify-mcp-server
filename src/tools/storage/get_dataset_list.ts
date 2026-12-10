@@ -49,6 +49,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: List unnamed datasets`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getUserDatasetsListArgs);
+
 /**
  * https://docs.apify.com/api/v2/datasets-get
  */
@@ -58,7 +60,8 @@ export const getDatasetList: ToolEntry = Object.freeze({
     title: 'Get user datasets list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getUserDatasetsListArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: storageListOutputSchema,
     annotations: {
         title: 'Get user datasets list',

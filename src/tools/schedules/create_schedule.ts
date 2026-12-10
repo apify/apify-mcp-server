@@ -72,6 +72,8 @@ USAGE EXAMPLES:
 - user_input: Schedule apify/instagram-scraper every Monday morning with this input`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createScheduleArgs);
+
 /**
  * https://docs.apify.com/api/v2/schedules-post
  */
@@ -81,7 +83,8 @@ export const createSchedule: ToolEntry = Object.freeze({
     title: 'Create schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(createScheduleArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: scheduleOutputSchema,
     redactArgs: (args: Record<string, unknown>) => redactScheduleToolArgs(args, Object.keys(createScheduleArgs.shape)),
     annotations: {

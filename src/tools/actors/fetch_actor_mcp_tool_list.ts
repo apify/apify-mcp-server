@@ -78,6 +78,8 @@ export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): 
     });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorMcpToolListArgs);
+
 /** Lists an MCP server Actor's tools with `tools/list`, uncached; discovery may wake the Actor. */
 export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -85,7 +87,8 @@ export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     title: 'Fetch Actor MCP tool list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(fetchActorMcpToolListArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: actorMcpToolListOutputSchema,
     actorInterface: 'mcp',
     annotations: {

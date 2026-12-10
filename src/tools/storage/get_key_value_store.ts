@@ -38,6 +38,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Get details for store adb123`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-get
  */
@@ -47,7 +49,8 @@ export const getKeyValueStore: ToolEntry = Object.freeze({
     title: 'Get key-value store',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(getKeyValueStoreArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreOutputSchema,
     annotations: {
         title: 'Get key-value store',

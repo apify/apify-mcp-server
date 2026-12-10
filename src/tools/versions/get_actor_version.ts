@@ -129,6 +129,8 @@ function selectContents(files: readonly SourceFile[], paths: readonly string[], 
     };
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -156,7 +158,8 @@ export const getActorVersion: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Show me the source code of john/my-scraper
         - user_input: What does src/main.js of my Actor E2jjCZBezvAZnX8Rb do?`,
-    ...buildZodToolInput(getActorVersionArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorVersionToolOutputSchema,
     annotations: {
         title: 'Get Actor version',

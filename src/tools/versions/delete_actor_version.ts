@@ -61,6 +61,8 @@ function validateRevision(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(deleteActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -83,7 +85,8 @@ export const deleteActorVersion: ToolEntry = Object.freeze({
 
         USAGE EXAMPLES:
         - user_input: Delete version 0.2 of my Actor john/my-scraper`,
-    ...buildZodToolInput(deleteActorVersionArgs),
+    inputSchema,
+    ajvValidate,
     outputSchema: deleteActorVersionToolOutputSchema,
     annotations: {
         title: 'Delete Actor version',

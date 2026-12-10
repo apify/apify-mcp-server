@@ -119,13 +119,16 @@ USAGE EXAMPLES:
 - user_input: Fetch https://crawlee.dev/docs/guides/basic-concepts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchApifyDocsToolArgsSchema);
+
 export const fetchApifyDocs: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.DOCS_FETCH,
     title: 'Fetch Apify docs',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    ...buildZodToolInput(fetchApifyDocsToolArgsSchema),
+    inputSchema,
+    ajvValidate,
     outputSchema: fetchApifyDocsToolOutputSchema,
     annotations: {
         title: 'Fetch Apify docs',
