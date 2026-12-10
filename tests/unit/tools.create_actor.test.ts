@@ -654,7 +654,7 @@ describe('create-actor', () => {
         const result = await callTool({ files: [ACTOR_JSON] }, controller.signal);
 
         expect(actorsCreateMock).not.toHaveBeenCalled();
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
     });
 
     it('keeps the Actor and starts no build when the request is cancelled during the POST', async () => {
@@ -667,7 +667,7 @@ describe('create-actor', () => {
 
         const result = await callTool({ autoBuild: true, files: [ACTOR_JSON] }, controller.signal);
 
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(actorMock).not.toHaveBeenCalled();
         expect(buildMock).not.toHaveBeenCalled();
@@ -686,7 +686,7 @@ describe('create-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         expect(getUserInfoCached).toHaveBeenCalledTimes(1);
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(buildMock).not.toHaveBeenCalled();

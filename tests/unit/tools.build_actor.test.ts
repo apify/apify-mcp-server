@@ -281,7 +281,7 @@ describe('build-actor', () => {
         });
 
         // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         // The build was started by then, so it is aborted rather than left running for nobody.
         expect(buildClientMock).toHaveBeenCalledWith('build-1');
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
@@ -302,7 +302,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
     });
 
@@ -316,7 +316,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
     });
 
     it('reports progress while waiting, like call-actor', async () => {

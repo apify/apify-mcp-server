@@ -474,7 +474,9 @@ describe('call-actor-mcp-tool', () => {
         const controller = new AbortController();
         controller.abort();
 
-        expect(await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal })).toEqual({});
+        expect(
+            await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal }),
+        ).not.toHaveProperty('content');
         expect(requestHeaders).toHaveLength(0);
     });
 
@@ -567,7 +569,7 @@ describe.each([
         await vi.waitFor(() => expect(remoteCalls.length + listCursors.length).toBe(1));
         controller.abort();
 
-        expect(await pending).toEqual({});
+        expect(await pending).not.toHaveProperty('content');
     });
 
     it('tells the remote server that a request which timed out is cancelled', async () => {

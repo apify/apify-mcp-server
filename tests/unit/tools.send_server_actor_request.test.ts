@@ -976,7 +976,7 @@ describe('reporting an incomplete response', () => {
         await vi.waitFor(() => expect(received).toHaveLength(1));
         controller.abort();
 
-        await expect(pending).resolves.toEqual({});
+        await expect(pending).resolves.not.toHaveProperty('content');
     });
 });
 

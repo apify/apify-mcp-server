@@ -371,7 +371,7 @@ describe('delete-actor-version', () => {
 
         const result = await callTool({}, controller.signal);
 
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         expect(versionDeleteMock).not.toHaveBeenCalled();
         expectNoOtherWrite();
     });

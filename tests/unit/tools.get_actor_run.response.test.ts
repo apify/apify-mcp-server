@@ -422,7 +422,7 @@ describe('get-actor-run default response', () => {
         });
 
         // Cancelled requests return no payload per MCP spec — see `getActorRun`.
-        expect(result).toEqual({});
+        expect(result).not.toHaveProperty('content');
         // ≤1 because raceAbort may short-circuit before or after `run().get()` is invoked; what
         // matters is that the call returns instead of hanging on the never-resolving promise.
         expect(getCalls).toBeLessThanOrEqual(1);

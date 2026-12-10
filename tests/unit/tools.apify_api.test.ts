@@ -823,7 +823,7 @@ describe('apify-api-read', () => {
         const context = stubToolCallContext({ path: '/v2/datasets/abc' }, stubClient);
         context.signal = controller.signal;
 
-        await expect((apifyApiRead as HelperTool).call(context)).resolves.toEqual({});
+        await expect((apifyApiRead as HelperTool).call(context)).resolves.not.toHaveProperty('content');
     });
 
     it('describes a binary body instead of returning it', async () => {

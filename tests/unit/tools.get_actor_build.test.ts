@@ -212,7 +212,7 @@ describe('get-actor-build', () => {
             });
 
             // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-            expect(result).toEqual({});
+            expect(result).not.toHaveProperty('content');
         });
     });
 

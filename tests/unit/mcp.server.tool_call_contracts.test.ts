@@ -26,7 +26,7 @@ import type { ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import * as logging from '../../src/utils/logging.js';
-import { hashSessionId } from '../../src/utils/mcp.js';
+import { hashSessionId, respondAborted } from '../../src/utils/mcp.js';
 import {
     getLegacyServer,
     getRequestHandler,
@@ -265,6 +265,30 @@ describe('CallToolRequestSchema handler', () => {
                 ]);
             });
         });
+    });
+
+    it('records an internal tool that stops on abort as ABORTED with an empty result', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        await withServer(
+            async (server) => {
+                const { tool } = makeRecorderTool('get-actor-run');
+                server.upsertTools([{ ...tool, call: async () => respondAborted() } as ToolEntry]);
+                const handler = getRequestHandler(server, 'tools/call');
+                const result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: { name: 'get-actor-run', arguments: {}, _meta: { mcpSessionId: 's1' } },
+                    },
+                    { signal: new AbortController().signal, sendNotification: vi.fn() },
+                );
+
+                // An empty `result` surfaces as `{ content: [] }` — CallToolResultSchema defaults `content`.
+                expect(result).toEqual({ content: [] });
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+        expect(trackSpy.mock.calls).toHaveLength(1);
+        expect(trackSpy.mock.calls[0][2].tool_status).toBe(TOOL_STATUS.ABORTED);
     });
 
     function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
