@@ -29,6 +29,7 @@ import { TOOL_STATUS } from '../const.js';
 import type { createPromptService } from '../prompts/prompt_service.js';
 import type { createResourceService } from '../resources/resource_service.js';
 import { getServerInfo } from '../server_card.js';
+import { withReportProblemNudge } from '../tools/dev/report_problem.js';
 import type {
     ActorsMcpServerOptions,
     ActorStore,
@@ -42,6 +43,7 @@ import type {
 } from '../types.js';
 import { isMcpError } from '../utils/tool_status.js';
 import { getToolFullName, getToolPublicFieldOnly } from '../utils/tools.js';
+import { getUsageNoticeOptions } from '../utils/usage_notice.js';
 import { buildMcpClientContext } from './client_context.js';
 import type { McpClientContext } from './client_context.js';
 import { InternalError, InvalidParamsError } from './errors.js';
@@ -255,6 +257,16 @@ class StatelessMcpServer {
                         validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
                         ...prepared.logFields,
                     });
+                    if (prepared.isToolExecutionError) {
+                        const result = withReportProblemNudge({
+                            result: { content: [{ type: 'text', text: prepared.message }], isError: true },
+                            tools: snapshot.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        });
+                        toolResult = result;
+                        return this.projectResult(result, outputSchema);
+                    }
                     throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
                 }
 
@@ -275,6 +287,7 @@ class StatelessMcpServer {
                     signal,
                     sendNotification: this.buildNotificationForwarder(ctx),
                     emitLog: emitLogServerSide,
+                    usageNotice: getUsageNoticeOptions(this.host, clientContext),
                 });
                 toolStatus = outcome.toolStatus;
                 callDiagnostics = outcome.callDiagnostics;

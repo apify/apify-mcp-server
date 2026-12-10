@@ -37,7 +37,7 @@ import {
 } from '../actor_tool_naming.js';
 import {
     buildEnrichedDirectActorOutputSchema,
-    actorRunOutputSchema,
+    actorCallOutputSchema,
     serverActorRequestOutputSchema,
 } from '../structured_output_schemas.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from './actor_run_response.js';
@@ -146,7 +146,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
-                    : actorRunOutputSchema,
+                    : actorCallOutputSchema,
             ajvValidate: compiled.validate,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {

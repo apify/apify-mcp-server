@@ -81,7 +81,11 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
 
         const { userPlanTier } = await getUserInfoCached(apifyToken, apifyClient);
         const cardOptions = { ...buildCardOptions(actorDetailsOutputDefaults), userTier: userPlanTier };
-        const details = await fetchActorDetails(apifyClient, actorName, { cardOptions, actorStore });
+        const details = await fetchActorDetails(apifyClient, actorName, {
+            cardOptions,
+            actorStore,
+            shouldRequireServerInterface: false,
+        });
         if (!details) {
             return buildActorNotFoundResponse(actorName, loadedToolNames);
         }

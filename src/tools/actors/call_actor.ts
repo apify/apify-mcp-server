@@ -50,7 +50,7 @@ import { extractActorId } from '../../utils/tools.js';
 import { findServerTool, getOwnServerRemedy } from '../actor_tool_naming.js';
 import { isRecord } from '../api/apify_api_spec.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
-import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { actorCallOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 import {
     abortRunOnSignal,
     buildStartRunResponse,
@@ -615,7 +615,7 @@ export const callActor: ToolEntry = Object.freeze({
     description: buildCallActorDescription(ALL_TOOLS_PRESENT),
     buildDescription: buildCallActorDescription,
     inputSchema: callActorInputSchema,
-    outputSchema: actorRunOutputSchema,
+    outputSchema: actorCallOutputSchema,
     ajvValidate: callActorAjvValidate,
     actorInterface: 'input',
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorArgs.shape)),

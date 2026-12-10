@@ -21,9 +21,6 @@ import type { RemoteMcpCallOutcome } from './remote_tool_call.js';
 import { withRemoteMcpClient } from './remote_tool_call.js';
 
 /**
- * The sync and task callers map thrown errors at their own boundaries. Remote MCP failures already
- * carry `isError` in the result, so the task caller stores them as completed results.
- *
  * Dispatch removes embedded telemetry before returning, so callers use the returned diagnostics.
  * Task callers pass the cancellation watcher's signal so a client disconnect cannot cancel a task.
  * They suppress remote MCP notification forwarding because the original request has already ended.
@@ -116,12 +113,6 @@ export async function dispatchToolCall(params: {
         }
 
         case TOOL_TYPE.ACTOR_MCP: {
-            // This case never throws: connect/exec failures resolve to a soft-fail `result`
-            // (isError body) below instead, and an abort resolves to an empty one. As a task, that
-            // means the outer completeTask stores it via the 'completed' path (isError body) —
-            // deliberately matching sync's own soft-fail semantics, unlike ACTOR/INTERNAL, whose
-            // thrown errors land in the task caller's 'failed' path.
-
             // Gated off for tasks (shouldForwardNotifications=false): the originating request is
             // already answered, so forwarding against its progressToken would misroute.
             const shouldForward = shouldForwardNotifications && progressToken !== undefined && progressToken !== null;
