@@ -247,7 +247,10 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
     );
 }
 
-/** Example values also go into descriptions, for clients that ignore JSON Schema `examples`. */
+/**
+ * Copies example values into descriptions, for clients that ignore JSON Schema `examples`, and into `examples` when
+ * the Actor declares none. `prefill` itself is not served.
+ */
 export function addExampleValuesToDescriptions(
     properties: Record<string, SchemaProperties>,
 ): Record<string, SchemaProperties> {
@@ -256,9 +259,9 @@ export function addExampleValuesToDescriptions(
         if (value && !(Array.isArray(value) && value.length === 0)) {
             property.examples ??= Array.isArray(value) ? value : [value];
             property.description = `${property.description}\nExample values: ${JSON.stringify(value)}`;
-            delete property.prefill;
             if (JSON.stringify(property.example) === JSON.stringify(value)) delete property.example;
         }
+        delete property.prefill;
     }
     return properties;
 }
@@ -364,8 +367,9 @@ export function decodeDotPropertyNames(properties: Record<string, unknown>): Rec
 }
 
 /**
- * The tool still validates a hidden field and passes it on. Returns `schema` itself when nothing is hidden, so sessions
- * keep sharing the cached object.
+ * The tool still validates a hidden field and passes it on. A required hidden field has no marker left
+ * (`removeAgentOmittedFields()`), so it stays in `properties` and `required`. Returns `schema` itself when nothing is
+ * hidden, so sessions keep sharing the cached object.
  */
 export function omitHiddenProperties<T extends { properties?: Record<string, unknown> }>(schema: T): T {
     if (!schema.properties || !Object.values(schema.properties).some(isHiddenField)) return schema;

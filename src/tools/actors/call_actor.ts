@@ -171,7 +171,7 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
 function respondActorRejection(error: ActorLoadError, opts: { mcpSessionId?: string; actorId?: string }): ToolResponse {
     log.softFail('Rejecting a tool call for an Actor that cannot be served', {
         // The error's canonical Actor name, not the caller's identifier, which may be an Actor ID.
-        // `actorLoadErrorKind` distinguishes which cell rejected it.
+        // `actorLoadErrorKind` says why the Actor was rejected.
         actorName: error.actorName,
         mcpSessionId: opts.mcpSessionId,
         actorLoadErrorKind: error.kind,
