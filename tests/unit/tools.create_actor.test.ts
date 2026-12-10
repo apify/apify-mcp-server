@@ -12,6 +12,7 @@ import { getActorVersion } from '../../src/tools/versions/get_actor_version.js';
 import { buildFilesRevision } from '../../src/tools/versions/source_files.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -654,7 +655,7 @@ describe('create-actor', () => {
         const result = await callTool({ files: [ACTOR_JSON] }, controller.signal);
 
         expect(actorsCreateMock).not.toHaveBeenCalled();
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
     });
 
     it('keeps the Actor and starts no build when the request is cancelled during the POST', async () => {
@@ -667,7 +668,7 @@ describe('create-actor', () => {
 
         const result = await callTool({ autoBuild: true, files: [ACTOR_JSON] }, controller.signal);
 
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(actorMock).not.toHaveBeenCalled();
         expect(buildMock).not.toHaveBeenCalled();
@@ -686,7 +687,7 @@ describe('create-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         expect(getUserInfoCached).toHaveBeenCalledTimes(1);
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(buildMock).not.toHaveBeenCalled();

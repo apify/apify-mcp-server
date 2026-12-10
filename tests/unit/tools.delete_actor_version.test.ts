@@ -7,6 +7,7 @@ import { deleteActorVersionToolOutputSchema } from '../../src/tools/structured_o
 import { deleteActorVersion } from '../../src/tools/versions/delete_actor_version.js';
 import { getActorVersion } from '../../src/tools/versions/get_actor_version.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
@@ -371,7 +372,7 @@ describe('delete-actor-version', () => {
 
         const result = await callTool({}, controller.signal);
 
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         expect(versionDeleteMock).not.toHaveBeenCalled();
         expectNoOtherWrite();
     });

@@ -17,6 +17,7 @@ import { getActorRun } from '../../src/tools/runs/get_actor_run.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -422,7 +423,7 @@ describe('get-actor-run default response', () => {
         });
 
         // Cancelled requests return no payload per MCP spec — see `getActorRun`.
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         // ≤1 because raceAbort may short-circuit before or after `run().get()` is invoked; what
         // matters is that the call returns instead of hanging on the never-resolving promise.
         expect(getCalls).toBeLessThanOrEqual(1);

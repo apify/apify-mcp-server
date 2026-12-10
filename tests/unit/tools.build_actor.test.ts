@@ -7,6 +7,7 @@ import { BUILD_WAIT_SECS_DEFAULT } from '../../src/tools/builds/build_helpers.js
 import { buildActorToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -281,7 +282,7 @@ describe('build-actor', () => {
         });
 
         // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         // The build was started by then, so it is aborted rather than left running for nobody.
         expect(buildClientMock).toHaveBeenCalledWith('build-1');
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
@@ -302,7 +303,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
     });
 
@@ -316,7 +317,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).not.toHaveProperty('content');
+        expect(result).toEqual(respondAborted());
     });
 
     it('reports progress while waiting, like call-actor', async () => {

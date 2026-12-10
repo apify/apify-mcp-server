@@ -22,6 +22,7 @@ import {
 } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { API_SPEC_FIXTURE } from './helpers/apify_api_spec_fixture.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -823,7 +824,7 @@ describe('apify-api-read', () => {
         const context = stubToolCallContext({ path: '/v2/datasets/abc' }, stubClient);
         context.signal = controller.signal;
 
-        await expect((apifyApiRead as HelperTool).call(context)).resolves.not.toHaveProperty('content');
+        await expect((apifyApiRead as HelperTool).call(context)).resolves.toEqual(respondAborted());
     });
 
     it('describes a binary body instead of returning it', async () => {
