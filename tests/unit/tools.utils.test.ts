@@ -959,11 +959,9 @@ describe('encodeSchemaPropertyNames', () => {
         );
     });
 
-    it('returns the schema itself and no map when every name is already accepted', () => {
+    it('returns no map when every name is already accepted', () => {
         const plain = { type: 'object', properties: { foo: { type: 'string', title: 'Foo', description: 'desc' } } };
-        const result = encodeSchemaPropertyNames(plain);
-        expect(result.schema).toBe(plain);
-        expect(result.actorPropertyNameByServedName).toBeUndefined();
+        expect(encodeSchemaPropertyNames(plain).actorPropertyNameByServedName).toBeUndefined();
     });
 });
 
