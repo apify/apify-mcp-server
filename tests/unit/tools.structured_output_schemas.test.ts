@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import {
+    actorCallOutputSchema,
     actorDetailsOutputSchema,
     actorInfoSchema,
+    actorSearchOutputSchema,
+    actorSearchWidgetOutputSchema,
     buildEnrichedDirectActorOutputSchema,
     datasetItemsOutputSchema,
     actorRunOutputSchema,
@@ -161,13 +164,43 @@ describe('Structured Output Schemas', () => {
         });
     });
 
+    describe('search Actor cards require the sections search always returns', () => {
+        // fetch-actor-details omits unrequested sections, so the shared `actorInfoSchema` makes them
+        // optional. Search always builds full cards, so its schemas keep them required.
+        it.each([
+            ['search-actors', actorSearchOutputSchema],
+            ['search-actors-widget', actorSearchWidgetOutputSchema],
+        ])('rejects a %s card without developer', (_toolName, schema) => {
+            const validate = compileSchema(schema);
+            const structuredContent = {
+                actors: [
+                    {
+                        url: 'https://apify.com/apify/web-scraper',
+                        id: 'actor-id',
+                        fullName: 'apify/web-scraper',
+                        description: 'Scrapes stuff.',
+                        categories: ['SCRAPING'],
+                        isDeprecated: false,
+                    },
+                ],
+                query: 'web scraper',
+                count: 1,
+                widgetActors: [],
+            };
+            expect(validate(structuredContent)).toBe(false);
+            expect(validate.errors).toContainEqual(
+                expect.objectContaining({ params: { missingProperty: 'developer' } }),
+            );
+        });
+    });
+
     describe('getNormalActorsAsTools output schema', () => {
         it('uses the canonical RunResponse schema for an Actor that declares no dataset fields', async () => {
             const tools = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
 
             expect(tools).toHaveLength(1);
             const tool = tools[0] as ActorTool;
-            expect(tool.outputSchema).toBe(actorRunOutputSchema);
+            expect(tool.outputSchema).toBe(actorCallOutputSchema);
         });
 
         it('injects waitSecs as an optional integer (0–45) into the input schema', async () => {
