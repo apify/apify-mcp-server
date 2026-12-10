@@ -4,7 +4,7 @@ const USER_DATA_DESCRIPTION = `User data object. A JSON object with custom user 
 const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that will sent with the request.`;
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE'];
 
-/** Array items shared by the request editors; `subject` names the item in the method and payload descriptions. */
+/** `subject` names the item in the method and payload descriptions. */
 function addRequestItemProperties(
     property: SchemaProperties,
     item: {

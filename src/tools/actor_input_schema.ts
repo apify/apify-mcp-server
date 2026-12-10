@@ -133,7 +133,6 @@ export function compileUntrustedSchema<T extends object>(
     return compiled as CompiledSchema & { schema: T };
 }
 
-/** Per Console editor: the structure to spell out for the agent, and the item type `inferArrayItemType()` uses. */
 const EDITOR_RULES: Record<
     string,
     {
