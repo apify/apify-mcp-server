@@ -31,6 +31,7 @@ import { buildActorInputSchema, compileUntrustedSchema, omitHiddenProperties } f
 import {
     actorNameToToolName,
     getActorToolModeFromInterfaces,
+    getToolSchemaID,
     resolveActorInterfaces,
     resolveActorTenancy,
     resolveActorToolMode,
@@ -84,13 +85,14 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     );
 }
 
-/** `loadErrors` collects an error for each Actor skipped because its input schema cannot be transformed or compiled. */
+/** Returns a tool for each Actor, and an error for each Actor skipped because its input schema cannot be loaded. */
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
-    options?: { mcpSessionId?: string; isDirectTool?: boolean; loadErrors?: ActorLoadError[] },
-): Promise<ToolEntry[]> {
-    const { mcpSessionId, isDirectTool = true, loadErrors } = options ?? {};
+    options?: { mcpSessionId?: string; isDirectTool?: boolean },
+): Promise<{ tools: ToolEntry[]; errors: ActorLoadError[] }> {
+    const { mcpSessionId, isDirectTool = true } = options ?? {};
     const tools: ToolEntry[] = [];
+    const errors: ActorLoadError[] = [];
 
     for (const actorInfo of actorsInfo) {
         const { definition } = actorInfo;
@@ -113,16 +115,15 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
 
         let compiled;
         try {
-            const { inputSchema } = buildActorInputSchema(definition.actorFullName, contract.input);
-            const inputSchemaWithWaitSecs = inputSchema as { properties?: Record<string, unknown> };
-            inputSchemaWithWaitSecs.properties = {
-                ...(inputSchemaWithWaitSecs.properties ?? {}),
-                waitSecs: WAIT_SECS_INPUT_PROPERTY,
-            };
-            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
-                actorName: definition.actorFullName,
-                mcpSessionId,
-            });
+            const inputSchema = buildActorInputSchema(contract.input);
+            compiled = compileUntrustedSchema(
+                {
+                    ...inputSchema,
+                    $id: getToolSchemaID(actorFullName),
+                    properties: { ...inputSchema.properties, waitSecs: WAIT_SECS_INPUT_PROPERTY },
+                } as ToolInputSchema,
+                { actorName: actorFullName, mcpSessionId },
+            );
         } catch (error) {
             // The Actor's schema could not be transformed or compiled: skip only this Actor, and as a soft fail, since
             // the fault is the Actor's, not ours.
@@ -134,7 +135,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                 errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
                 failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
             });
-            loadErrors?.push(loadError);
+            errors.push(loadError);
             continue;
         }
 
@@ -166,7 +167,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
         });
     }
 
-    return tools;
+    return { tools, errors };
 }
 
 /** Builds a `send-server-actor-request` tool bound to each Actor. */
@@ -391,10 +392,13 @@ export async function getActorsAsTools(
         else normalActorsInfo.push(actorInfo);
     }
 
-    const [normalTools, mcpServerTools] = await Promise.all([
-        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool, loadErrors: errors }),
+    const [normal, mcpServerTools] = await Promise.all([
+        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool }),
         getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 
-    return { tools: [...normalTools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools], errors };
+    return {
+        tools: [...normal.tools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools],
+        errors: [...errors, ...normal.errors],
+    };
 }
