@@ -154,7 +154,7 @@ describe('direct tool call', () => {
         expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
-    // `start.url` and `a/b` are renamed in the served schema, and `Proxy config` also gets a hash.
+    // `start.url` becomes `start-dot-url`; `a/b` and `Proxy config` get a hash.
     async function buildRenamedFieldsTool() {
         const info = structuredClone(actorInfo);
         const { input } = info.definition;

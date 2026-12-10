@@ -127,7 +127,7 @@ describe('fetchActorDetails()', () => {
     });
 
     // Regression: fetch-actor-details applied only the description and enum caps, so it showed another schema.
-    it('returns the input schema an Actor tool is served with, keeping the Actor property names', async () => {
+    it('returns the input schema call-actor validates, with the Actor property names', async () => {
         const input = {
             type: 'object',
             required: ['search.query'],
