@@ -4,45 +4,35 @@
     "category": "mcp",
     "kind": "agent",
     "query": "Find a weather MCP server Actor and use one of its tools to show me the current weather in Prague",
-    "reference": "The agent must find a weather-related MCP server Actor (for example with search-actors), may list its tools with fetch-actor-mcp-tool-list, then call one of its tools with call-actor-mcp-tool to get the current weather in Prague, and present the result. Running the MCP server Actor with call-actor is a failure.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must find a weather-related MCP server Actor (for example with search-actors), may list its tools with fetch-actor-mcp-tool-list, then call one of its tools with call-actor-mcp-tool to get the current weather in Prague, and present the result. Running the MCP server Actor with call-actor is a failure."
   },
   {
     "id": "merge/mcp-agent/call-google-maps-restaurants",
     "category": "call",
     "kind": "agent",
     "query": "Find the top 3 restaurants in Prague using the Google Maps Scraper, I want to know their names, ratings and addresses",
-    "reference": "The agent must find Google Maps scraper, call it with 'restaurants Prague' query, and return a filtered list of restaurant names with ratings and addresses.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must find Google Maps scraper, call it with 'restaurants Prague' query, and return a filtered list of restaurant names with ratings and addresses."
   },
   {
     "id": "merge/mcp-agent/call-tiktok-scraper",
     "category": "call",
     "kind": "agent",
     "query": "Show me 1 latest post from natgeo tik tok using Apify",
-    "reference": "The agent must find tik tok scraper, call it for natgeo profile, return the latest post and present it to the user.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must find tik tok scraper, call it for natgeo profile, return the latest post and present it to the user."
   },
   {
     "id": "merge/mcp-agent/discover-and-call-actor-mcp-tool",
     "category": "mcp",
     "kind": "agent",
     "query": "List the tools exposed by apify/example-mcp-server. Then use its add tool to add 17 and 25, and tell me the sum.",
-    "reference": "The agent must first call fetch-actor-mcp-tool-list with actor='apify/example-mcp-server'. It must then call call-actor-mcp-tool with actor='apify/example-mcp-server', tool='add' and arguments={ firstNumber: 17, secondNumber: 25 }. PASS only if both calls happened and the final answer states 42.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must first call fetch-actor-mcp-tool-list with actor='apify/example-mcp-server'. It must then call call-actor-mcp-tool with actor='apify/example-mcp-server', tool='add' and arguments={ firstNumber: 17, secondNumber: 25 }. PASS only if both calls happened and the final answer states 42."
   },
   {
     "id": "merge/mcp-agent/fetch-details-mcp-tools-list",
     "category": "mcp",
     "kind": "agent",
     "query": "Show me what tools are available in the apify/example-mcp-server MCP server",
-    "reference": "The agent must use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list the available tools. The response should present the list of tools with their names and descriptions.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list the available tools. The response should present the list of tools with their names and descriptions."
   },
   {
     "id": "merge/mcp-agent/fetch-details-non-mcp-actor-graceful",
@@ -52,18 +42,14 @@
     "reference": "apify/instagram-scraper is a regular Actor, not an MCP server. The agent may check with fetch-actor-mcp-tool-list or fetch-actor-details. PASS if it tells the user that this Actor is not an MCP server and has no MCP tools, without inventing tools. A rejection from fetch-actor-mcp-tool-list saying it is not an MCP server is the expected answer, not a failure.",
     "expectedErrors": [
       "fetch-actor-mcp-tool-list"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/instagram-posts",
     "category": "call",
     "kind": "agent",
     "query": "Show me 1 latest post from the natgeo instagram profile",
-    "reference": "The agent must search Instagram for recent post from the natgeo profile and present it to the user.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must search Instagram for recent post from the natgeo profile and present it to the user."
   },
   {
     "id": "merge/mcp-agent/report-problem-on-tool-error",
@@ -78,9 +64,7 @@
     ],
     "failTools": [
       "call-actor"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/search-add-call-python-actor",
@@ -90,45 +74,35 @@
     "reference": "The agent must find apify/python-example Actor or any similar and call it using the call-actor tool with sample input, and return the output.",
     "tools": [
       "actors"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/search-generic-scrapers",
     "category": "search",
     "kind": "agent",
     "query": "What is the best scraper tool to extract website content?",
-    "reference": "The agent must use search-actors to find generic website content scrapers, return at least 3 relevant results and present the best one.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must use search-actors to find generic website content scrapers, return at least 3 relevant results and present the best one."
   },
   {
     "id": "merge/mcp-agent/search-google-maps",
     "category": "search",
     "kind": "agent",
     "query": "Is there any Google Maps scraping tool on Apify?",
-    "reference": "The agent must search for actors related to Google Maps and return at least 3 results with their names and descriptions.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must search for actors related to Google Maps and return at least 3 results with their names and descriptions."
   },
   {
     "id": "merge/mcp-agent/search-instagram-scrapers",
     "category": "search",
     "kind": "agent",
     "query": "What is the best instagram scraper on Apify?",
-    "reference": "The agent must use search-actors to find Instagram scrapers, return at least 3 relevant results and present the best one.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must use search-actors to find Instagram scrapers, return at least 3 relevant results and present the best one."
   },
   {
     "id": "merge/mcp-agent/search-tiktok-scrapers",
     "category": "search",
     "kind": "agent",
     "query": "What is the best tiktok scraper on Apify?",
-    "reference": "The agent must use search-actors to find tiktok scrapers, return at least 3 relevant results and present the best one.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must use search-actors to find tiktok scrapers, return at least 3 relevant results and present the best one."
   },
   {
     "id": "merge/mcp-agent/storage-actor-run-list-seeded",
@@ -140,9 +114,7 @@
     "tools": [
       "actors",
       "get-actor-run-list"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-actor-run-status-seeded",
@@ -155,9 +127,7 @@
       "actors",
       "get-actor-run",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-google-search",
@@ -169,9 +139,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-hotels-bulk",
@@ -183,9 +151,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-instagram",
@@ -197,9 +163,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-maps-bulk",
@@ -211,9 +175,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-reddit",
@@ -225,9 +187,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-seeded",
@@ -239,9 +199,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-tiktok",
@@ -253,9 +211,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-items-youtube",
@@ -267,9 +223,7 @@
     "tools": [
       "actors",
       "get-dataset-items"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-metadata-seeded",
@@ -281,9 +235,7 @@
     "tools": [
       "actors",
       "get-dataset"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-dataset-schema-seeded",
@@ -295,9 +247,7 @@
     "tools": [
       "actors",
       "get-dataset-schema"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-kv-keys-seeded",
@@ -309,9 +259,7 @@
     "tools": [
       "actors",
       "get-key-value-store-keys"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-kv-record-seeded",
@@ -323,9 +271,7 @@
     "tools": [
       "actors",
       "get-key-value-store-record"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/storage-run-list-recent",
@@ -336,26 +282,20 @@
     "maxTurns": 6,
     "tools": [
       "get-actor-run-list"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/mcp-agent/workflow-mcp-discover-and-execute",
     "category": "mcp",
     "kind": "agent",
     "query": "Use the apify/example-mcp-server to execute one of its tools",
-    "reference": "The agent must 1) use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list its MCP tools, 2) use call-actor-mcp-tool to execute one of them with valid arguments, and report the result. Running the Actor with call-actor is a failure.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must 1) use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list its MCP tools, 2) use call-actor-mcp-tool to execute one of them with valid arguments, and report the result. Running the Actor with call-actor is a failure."
   },
   {
     "id": "merge/mcp-agent/workflow-search-fetch-schema-call",
     "category": "call",
     "kind": "agent",
     "query": "Find a TikTok scraper, check what input it needs, and run it to get 5 videos from user @example",
-    "reference": "The agent must: 1) use search-actors to find TikTok scraper, 2) use fetch-actor-details with output={ inputSchema: true } to get required input, 3) use call-actor with proper input. This tests the complete new workflow pattern.",
-    "source": "synthetic",
-    "gate": "tracked"
+    "reference": "The agent must: 1) use search-actors to find TikTok scraper, 2) use fetch-actor-details with output={ inputSchema: true } to get required input, 3) use call-actor with proper input. This tests the complete new workflow pattern."
   }
 ]

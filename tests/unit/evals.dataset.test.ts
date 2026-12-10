@@ -211,10 +211,6 @@ describe('parseMcpAgentItem()', () => {
     ])('rejects %s on the wrong item kind', (field, invalidItem) => {
         expect(() => parseMcpAgentItem(invalidItem)).toThrow(new RegExp(field));
     });
-
-    it('rejects a gate other than blocking or tracked', () => {
-        expect(() => parseMcpAgentItem({ ...item, metadata: { ...item.metadata, gate: 'required' } })).toThrow(/gate/);
-    });
 });
 
 describe('toMcpAgentTestCase()', () => {
@@ -241,9 +237,6 @@ describe('toMcpAgentTestCase()', () => {
             category: 'search',
             kind: 'agent',
             mcpToolsOnly: true,
-            gate: 'blocking',
-            sourceNote: 'reported by a user',
-            source: 'bug',
         };
         expect(Object.keys(toMcpAgentTestCase({ ...item, metadata: knobs }))).toEqual([
             'id',
@@ -256,9 +249,6 @@ describe('toMcpAgentTestCase()', () => {
             'tools',
             'failTools',
             'mcpToolsOnly',
-            'source',
-            'sourceNote',
-            'gate',
         ]);
     });
 

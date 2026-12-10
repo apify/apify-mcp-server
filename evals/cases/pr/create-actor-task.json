@@ -13,9 +13,7 @@
     "tools": [
       "tasks"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/create-actor-task/instagram-insta-daily",
@@ -31,9 +29,7 @@
     },
     "tools": [
       "tasks"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/create-actor-task/not-a-schedule",
@@ -47,8 +43,6 @@
       "schedules",
       "tasks"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   }
 ]

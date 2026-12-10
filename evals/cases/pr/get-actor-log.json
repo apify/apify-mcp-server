@@ -9,9 +9,7 @@
     ],
     "tools": [
       "runs"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/get-actor-log/missing-line-count",
@@ -23,8 +21,6 @@
     ],
     "tools": [
       "runs"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

@@ -9,9 +9,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/ai-articles-wired-verge",
@@ -23,9 +21,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/ai-blog-articles",
@@ -36,9 +32,7 @@
       "apify--rag-web-browser",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/ai-news-current",
@@ -50,9 +44,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/climate-change-articles",
@@ -62,9 +54,7 @@
     "expectedTools": [
       "apify--rag-web-browser",
       "apify--web-search"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/apify--rag-web-browser/flight-prices-nyc-london",
@@ -76,9 +66,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/iphone-launch-reactions",
@@ -90,9 +78,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/news-cnn-bbc",
@@ -104,9 +90,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/ny-weather-forecast",
@@ -118,9 +102,7 @@
       "search-actors",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   },
   {
     "id": "pr/apify--rag-web-browser/sf-weather-forecast",
@@ -131,9 +113,7 @@
       "apify--rag-web-browser",
       "apify--web-search",
       "apify--web-fetch"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/apify--rag-web-browser/sf-weather-today",
@@ -143,9 +123,7 @@
     "expectedTools": [
       "apify--rag-web-browser",
       "apify--web-search"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/apify--rag-web-browser/tech-industry-news",
@@ -156,8 +134,6 @@
       "apify--rag-web-browser",
       "apify--web-search"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   }
 ]

@@ -12,9 +12,7 @@
     },
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/get-key-value-store/metadata",
@@ -29,8 +27,6 @@
     },
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

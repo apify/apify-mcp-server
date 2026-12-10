@@ -9,9 +9,7 @@
     ],
     "expectedArgs": {
       "datasetId": "abc123"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/first-50-items",
@@ -23,9 +21,7 @@
     ],
     "expectedArgs": {
       "datasetId": "abc123"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/instagram-run-data",
@@ -37,9 +33,7 @@
     ],
     "expectedArgs": {
       "datasetId": "d23d2"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/latest-run-output",
@@ -51,9 +45,7 @@
     ],
     "expectedArgs": {
       "datasetId": "des32s"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/query-markdown-fields",
@@ -65,9 +57,7 @@
     ],
     "expectedArgs": {
       "datasetId": "UvsU"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/retrieve-results",
@@ -79,9 +69,7 @@
     ],
     "expectedArgs": {
       "datasetId": "abc123"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-dataset-items/select-title-url-fields",
@@ -93,8 +81,6 @@
     ],
     "expectedArgs": {
       "datasetId": "UvsU"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   }
 ]

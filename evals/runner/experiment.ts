@@ -212,9 +212,9 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
 }
 
 /**
- * `blocking 12/12 (1.00), tracked 110/113 (0.97)`: the passed and requested trials per `gate`.
- * Report only: the exit code stays `resolveExitCode()` over all cases. A case that is not in
- * `blockingIds` counts as tracked, which covers hosted items written before the field existed.
+ * `blocking 80/83 (0.96), tracked 44/44 (1.00)`: the passed and requested trials of the
+ * blocking cases and of all other cases. Report only: the exit code stays `resolveExitCode()`
+ * over all cases.
  */
 export function formatGateBreakdown(summary: RunSummary, blockingIds: ReadonlySet<string>): string {
     const formatGate = (label: string, isBlocking: boolean) => {

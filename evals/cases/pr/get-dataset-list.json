@@ -9,9 +9,7 @@
     ],
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/get-dataset-list/last-10-newest-first",
@@ -23,9 +21,7 @@
     ],
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/get-dataset-list/list-all",
@@ -38,8 +34,6 @@
     "tools": [
       "storage"
     ],
-    "mcpToolsOnly": true,
-    "source": "synthetic",
-    "gate": "tracked"
+    "mcpToolsOnly": true
   }
 ]

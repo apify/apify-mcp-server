@@ -10,9 +10,7 @@
     "expectedArgs": {
       "recordKey": "data.json",
       "keyValueStoreId": "UvsU"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-key-value-store-record/input-record",
@@ -25,9 +23,7 @@
     "expectedArgs": {
       "recordKey": "INPUT",
       "keyValueStoreId": "abc123"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   },
   {
     "id": "pr/get-key-value-store-record/output-record",
@@ -40,8 +36,6 @@
     "expectedArgs": {
       "recordKey": "OUTPUT",
       "keyValueStoreId": "des32s"
-    },
-    "source": "synthetic",
-    "gate": "tracked"
+    }
   }
 ]

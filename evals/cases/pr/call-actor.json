@@ -7,9 +7,7 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/google-search-restaurants",
@@ -19,9 +17,7 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/hashtag-research-ai",
@@ -31,9 +27,7 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/instagram-scraper-hashtag",
@@ -43,9 +37,7 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/rag-web-browser",
@@ -57,9 +49,7 @@
       "apify--rag-web-browser",
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/tweet-scraper-profiles",
@@ -69,9 +59,7 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor/weather-scraper-nyc",
@@ -81,8 +69,6 @@
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

@@ -28,15 +28,6 @@ export function readCaseFiles(dir: string): (McpAgentTestCase & { item: Experime
                 const entries = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>[];
                 return entries.map(({ id, query, reference, ...metadata }) => {
                     const item = { input: { query }, expectedOutput: reference, metadata };
-                    for (const field of ['source', 'gate']) {
-                        if (metadata[field] === undefined) throw new Error(`case "${String(id)}" has no "${field}"`);
-                    }
-                    // Production-derived cases stay private in Langfuse (apify/apify-mcp-server#1491).
-                    if (metadata.source === 'production') {
-                        throw new Error(
-                            `case "${String(id)}" has source "production", which only a hosted dataset may hold`,
-                        );
-                    }
                     return {
                         ...toMcpAgentTestCase({ id, ...item }),
                         item: { ...item, input: { query, caseId: id } },

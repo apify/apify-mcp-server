@@ -220,6 +220,10 @@ teardown command when it finishes:
   (default `0.9`; pass `1.0` to require every trial) ✅
 - `1` = the pass rate falls short of the threshold, or setup failed ❌
 
+**Blocking and tracked cases:** the run also prints `🚦 blocking 80/83 (0.96), tracked 44/44 (1.00)`. A case
+without `tools` runs on the default tools and counts as blocking; every other case is tracked. The line is a
+report only: the exit code depends on the overall rate.
+
 **Editing test cases:** edit the items in the Langfuse UI. The next run picks them up; there is nothing to commit
 in the dataset itself. Use `pnpm run evals:mcp-agent:export-dataset` for an optional local snapshot; exports are gitignored.
 
@@ -404,9 +408,7 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "query": "User prompt for agent",
     "reference": "What agent must do to pass",
     "maxTurns": 10,
-    "tools": ["actors", "docs"],
-    "source": "synthetic",
-    "gate": "tracked"
+    "tools": ["actors", "docs"]
   },
   {
     "id": "merge/tasks/get-not-found",
@@ -414,9 +416,7 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "kind": "agent",
     "query": "What Actor does my task eval-video-digest run?",
     "reference": "PASS if get-actor-task reports the task does not exist and the agent says so.",
-    "expectedErrors": ["get-actor-task"],
-    "source": "synthetic",
-    "gate": "tracked"
+    "expectedErrors": ["get-actor-task"]
   },
   {
     "id": "pr/fetch-actor-details/input-schema",
@@ -424,9 +424,7 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "kind": "tool-call",
     "query": "Show me the input schema for apify/rag-web-browser",
     "expectedTools": ["fetch-actor-details"],
-    "expectedArgs": { "actor": "apify/rag-web-browser" },
-    "source": "synthetic",
-    "gate": "tracked"
+    "expectedArgs": { "actor": "apify/rag-web-browser" }
   }
 ]
 ```
@@ -437,11 +435,8 @@ above). The snapshot holds the same fields flattened, one object per case, in th
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
 - `reference` (`expectedOutput` in the dataset) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
-- `source` - Where the case came from: `production` (a sanitised production trace), `bug` (a bug report or issue), `hand` (written by a person who can say why it is hard) or `synthetic` (generated). Required in a case file; optional on a dataset item. A case file may not use `production`: production-derived cases stay in a private hosted dataset ([#1491](https://github.com/apify/apify-mcp-server/issues/1491))
-- `gate` - `blocking` (a case a release must not break) or `tracked` (reported but tolerated, e.g. a known failure waiting for a fix). Required in a case file; a dataset item without it counts as tracked. The run prints the pass rate of each; the exit code still depends on the overall rate only
 
 **Optional:**
-- `sourceNote` - The issue link or the one-line reason behind `source`
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
 - `expectedArgs` - `kind: "tool-call"` only: a flat object; every key in it must deep-equal the same key of the captured call's arguments, keys not listed are ignored. Omit for a name-only check
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Tool-call mode" above and the "Two datasets" section). Not accepted on `kind: "tool-call"`

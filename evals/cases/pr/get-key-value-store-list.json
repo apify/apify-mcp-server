@@ -9,9 +9,7 @@
     ],
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/get-key-value-store-list/list-all",
@@ -23,8 +21,6 @@
     ],
     "tools": [
       "storage"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

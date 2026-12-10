@@ -10,9 +10,7 @@
     "tools": [
       "actors",
       "tasks"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "pr/call-actor-task/run-by-name",
@@ -28,8 +26,6 @@
     "tools": [
       "actors",
       "tasks"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

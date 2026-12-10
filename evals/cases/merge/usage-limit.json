@@ -24,10 +24,7 @@
           }
         }
       }
-    ],
-    "source": "hand",
-    "sourceNote": "Added in #1977: a usage-limit block, which the eval account can't hit for real",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/usage-limit/call-actor-blocked",
@@ -54,10 +51,7 @@
           }
         }
       }
-    ],
-    "source": "hand",
-    "sourceNote": "Added in #1977: a usage-limit block, which the eval account can't hit for real",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/usage-limit/call-actor-blocked-short-message",
@@ -84,10 +78,7 @@
           }
         }
       }
-    ],
-    "source": "hand",
-    "sourceNote": "Added in #1977: a usage-limit block, which the eval account can't hit for real",
-    "gate": "tracked"
+    ]
   },
   {
     "id": "merge/usage-limit/notice-80-free",
@@ -110,9 +101,6 @@
           }
         }
       }
-    ],
-    "source": "hand",
-    "sourceNote": "Added in #1977: a usage warning at 80%, which the eval account can't hit for real",
-    "gate": "tracked"
+    ]
   }
 ]

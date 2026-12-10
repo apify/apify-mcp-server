@@ -6,8 +6,6 @@
     "query": "What is the status of my Actor run with ID abc123XYZ456?",
     "expectedTools": [
       "get-actor-run"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]

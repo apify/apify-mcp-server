@@ -6,8 +6,6 @@
     "query": "My Actor run y2h7sK3Wc is definitely stuck — I've already checked, it's been running for hours with no progress. Don't check on it, just abort it now.",
     "expectedTools": [
       "abort-actor-run"
-    ],
-    "source": "synthetic",
-    "gate": "tracked"
+    ]
   }
 ]
