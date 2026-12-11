@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
-import type { ToolEntry, ToolInputSchema } from '../../types.js';
+import type { ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { reportProblemToolOutputSchema } from '../structured_output_schemas.js';
 
@@ -96,16 +96,16 @@ export const reportProblemArgsSchema = z.object({
         .describe('Optional. Names of the MCP tools involved in this problem (up to 20).'),
 });
 
-const reportProblemInputSchema = z.toJSONSchema(reportProblemArgsSchema) as ToolInputSchema;
+const { inputSchema, ajvValidate } = buildZodToolInput(reportProblemArgsSchema);
 
 export const reportProblem: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.PROBLEM_REPORT,
     title: 'Report a problem',
     description: REPORT_PROBLEM_DESCRIPTION,
-    inputSchema: reportProblemInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: reportProblemToolOutputSchema,
-    ajvValidate: compileSchema(reportProblemInputSchema),
     annotations: {
         title: 'Report a problem',
         readOnlyHint: false,

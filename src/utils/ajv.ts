@@ -1,6 +1,8 @@
 import type { Options, ValidateFunction } from 'ajv';
 import Ajv from 'ajv';
+import { z } from 'zod';
 
+import type { ToolInputSchema } from '../types.js';
 import { sanitizeMezmoMessage } from './logging.js';
 
 /**
@@ -67,8 +69,17 @@ export function fixZodSchemaRequired(schema: Record<string, unknown>): Record<st
  * them. MCP / LLM clients regularly send extra top-level keys (client metadata, duplicated hints,
  * transport leftovers) that would otherwise fail validation against such a schema.
  */
-export function compileSchema(schema: Record<string, unknown>): ValidateFunction {
-    return createAjv().compile(fixZodSchemaRequired(schema));
+export function compileSchema(schema: Record<string, unknown>, options: Options = {}): ValidateFunction {
+    return createAjv(options).compile(fixZodSchemaRequired(schema));
+}
+
+/** Serves and validates one JSON Schema, so a Zod-defined tool's `inputSchema` and `ajvValidate` cannot drift apart. */
+export function buildZodToolInput(
+    args: z.ZodType,
+    options: Options = {},
+): { inputSchema: ToolInputSchema; ajvValidate: ValidateFunction } {
+    const inputSchema = fixZodSchemaRequired(z.toJSONSchema(args)) as ToolInputSchema;
+    return { inputSchema, ajvValidate: createAjv(options).compile(inputSchema) };
 }
 
 const MAX_SNAPSHOT_FIELDS = 50;

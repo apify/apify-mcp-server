@@ -1,13 +1,12 @@
 import dedent from 'dedent';
-import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { formatActorForWidget } from '../../utils/actor_card.js';
 import { searchAgentSafeActors } from '../../utils/actor_search.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
@@ -46,15 +45,17 @@ function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): str
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsWidgetArgsSchema);
+
 export const searchActorsWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.STORE_SEARCH_WIDGET,
     title: 'Search Actors (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(searchActorsWidgetArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorSearchWidgetOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(searchActorsWidgetArgsSchema)),
     _meta: {
         ...getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS)?.meta,
     },

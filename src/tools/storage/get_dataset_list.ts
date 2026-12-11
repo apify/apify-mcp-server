@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { storageListOutputSchema } from '../structured_output_schemas.js';
 import { buildStorageListSummaryNextStep, buildStorageResponse, resolveSiblingNextStep } from './storage_helpers.js';
 
@@ -49,6 +49,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: List unnamed datasets`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getUserDatasetsListArgs);
+
 /**
  * https://docs.apify.com/api/v2/datasets-get
  */
@@ -58,9 +60,9 @@ export const getDatasetList: ToolEntry = Object.freeze({
     title: 'Get user datasets list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getUserDatasetsListArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: storageListOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getUserDatasetsListArgs)),
     annotations: {
         title: 'Get user datasets list',
         readOnlyHint: true,

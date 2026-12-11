@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
 import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { toSafeResourceId } from '../../utils/apify_resource_id.js';
 import { respondOk } from '../../utils/mcp.js';
 import { actorTaskOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
@@ -62,6 +62,8 @@ USAGE EXAMPLES:
 - user_input: Save this instagram-scraper config as a task called daily-posts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-tasks-post
  */
@@ -71,9 +73,9 @@ export const createActorTask: ToolEntry = Object.freeze({
     title: 'Create Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(createActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(createActorTaskArgs)),
     // Task input can hold credentials, so only its key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({
         ...pickLoggedValues(args, Object.keys(createActorTaskArgs.shape)),

@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { apifyApiDetailsOutputSchema } from '../structured_output_schemas.js';
 import { normalizeApiPath } from './apify_api_path.js';
@@ -41,6 +41,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(apifyApiDetailsArgs);
+
 /**
  * Returns the operations on one path of the published Apify API spec, https://docs.apify.com/api/v2.
  */
@@ -50,9 +52,9 @@ export const apifyApiDetails: ToolEntry = Object.freeze({
     title: 'Get Apify API operation details',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(apifyApiDetailsArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: apifyApiDetailsOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(apifyApiDetailsArgs)),
     annotations: {
         title: 'Get Apify API operation details',
         readOnlyHint: true,

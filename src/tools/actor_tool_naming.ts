@@ -96,18 +96,17 @@ export function parseActorFullName(actorFullName: string): { escapedUsername: st
     };
 }
 
+/** The hash of `hashSource` keeps two names apart that are cut or escaped alike. */
+export function buildCappedName(name: string, hashSource: string): string {
+    const hash = createHash('sha256').update(hashSource).digest('hex').slice(0, TOOL_NAME_HASH_LENGTH);
+    return `${name.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
+}
+
 export function actorNameToToolName(actorFullName: string): string {
     const normalizedActorFullName = actorFullName.replace(/^([^~]+)~/, '$1/');
     const { escapedUsername, actorName } = parseActorFullName(normalizedActorFullName);
     const fullName = escapedUsername === null ? actorName : `${escapedUsername}--${actorName}`;
-
-    if (fullName.length <= MAX_TOOL_NAME_LENGTH) {
-        return fullName;
-    }
-
-    // Truncate and add hash for uniqueness
-    const hash = createHash('sha256').update(normalizedActorFullName).digest('hex').slice(0, TOOL_NAME_HASH_LENGTH);
-    return `${fullName.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
+    return fullName.length <= MAX_TOOL_NAME_LENGTH ? fullName : buildCappedName(fullName, normalizedActorFullName);
 }
 
 /**

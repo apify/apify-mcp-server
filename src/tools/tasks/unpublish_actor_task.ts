@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { actorTaskOutputSchema } from '../structured_output_schemas.js';
 import { setTaskPublication, taskResult } from './task_helpers.js';
@@ -32,6 +32,8 @@ USAGE EXAMPLES:
 - user_input: Unpublish task E2jjCZBezvAZnX8Rb`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(unpublishActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-put
  */
@@ -41,9 +43,9 @@ export const unpublishActorTask: ToolEntry = Object.freeze({
     title: 'Unpublish Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(unpublishActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(unpublishActorTaskArgs)),
     annotations: {
         title: 'Unpublish Actor task',
         readOnlyHint: false,

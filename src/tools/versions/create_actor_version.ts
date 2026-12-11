@@ -4,9 +4,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondAborted, respondUserError } from '../../utils/mcp.js';
 import { createActorVersionToolOutputSchema } from '../structured_output_schemas.js';
 import {
@@ -81,6 +81,8 @@ function formatSecretEnvVarsWarning(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -108,10 +110,9 @@ export const createActorVersion: ToolEntry = Object.freeze({
 
         USAGE EXAMPLES:
         - user_input: Copy version 0.1 of my Actor john/my-scraper to a new version 0.2`,
-    // `fixZodSchemaRequired` strips `autoBuild` from `required` because it has a default.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(createActorVersionArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: createActorVersionToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(createActorVersionArgs)),
     annotations: {
         title: 'Create Actor version',
         readOnlyHint: false,

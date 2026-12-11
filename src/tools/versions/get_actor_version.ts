@@ -5,9 +5,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
 import { UserInputError } from '../../errors.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { getActorVersionToolOutputSchema } from '../structured_output_schemas.js';
 import type { SourceFile } from './source_files.js';
@@ -129,6 +129,8 @@ function selectContents(files: readonly SourceFile[], paths: readonly string[], 
     };
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -156,9 +158,9 @@ export const getActorVersion: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Show me the source code of john/my-scraper
         - user_input: What does src/main.js of my Actor E2jjCZBezvAZnX8Rb do?`,
-    inputSchema: z.toJSONSchema(getActorVersionArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorVersionToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorVersionArgs)),
     annotations: {
         title: 'Get Actor version',
         readOnlyHint: true,

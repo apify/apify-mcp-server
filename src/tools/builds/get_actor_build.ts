@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { respondAborted, respondUserError } from '../../utils/mcp.js';
 import { TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
@@ -22,6 +22,8 @@ const getActorBuildArgs = z.object({
     buildId: z.string().min(1).describe('Build ID, as returned when a build is started'),
     waitSecs: buildWaitSecsField('0 returns immediately with the current status.'),
 });
+
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorBuildArgs);
 
 /**
  * https://docs.apify.com/api/v2/actor-build-get
@@ -43,11 +45,9 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Did build 7aB3xYz9Kq finish?
 - user_input: Wait for build 7aB3xYz9Kq to finish`,
-    // `fixZodSchemaRequired` strips fields with a real `default` from `required` so MCP clients
-    // that read `tools/list` see `waitSecs` as optional (matching its runtime behavior).
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(getActorBuildArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorBuildToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorBuildArgs)),
     annotations: {
         title: 'Get Actor build',
         readOnlyHint: true,
