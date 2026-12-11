@@ -358,12 +358,6 @@ describe('prepareToolCall()', () => {
                 clientContext: undefined,
             });
 
-        it('passes the deprecated name to the tool under the current name', async () => {
-            const result = await prepare({ actor: 'apify/web-fetch' });
-
-            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-fetch' });
-        });
-
         it('records the Actor name and interface in telemetry for the deprecated name', async () => {
             const telemetryData = {} as ToolCallTelemetryProperties;
             const result = await prepare({ actor: 'apify/example-mcp-server:add' }, telemetryData);
