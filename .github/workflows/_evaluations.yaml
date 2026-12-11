@@ -61,7 +61,7 @@ jobs:
             -   name: Run pr-tier evals
                 if: inputs.tier == 'pr'
                 run: >
-                    pnpm run evals:mcp-agent -- --dataset mcp-server-evals-pr
+                    pnpm run evals:mcp-agent -- --cases evals/cases/pr
                     --pass-threshold 0.9
                     --agent-model claude-haiku-4-5 --claude-judge
                 env:
@@ -77,7 +77,7 @@ jobs:
             -   name: Run merge-tier evals
                 if: inputs.tier == 'merge'
                 run: >
-                    pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge
+                    pnpm run evals:mcp-agent -- --cases evals/cases/merge
                     --pass-threshold 0.6
                     --agent-model claude-haiku-4-5
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}

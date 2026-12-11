@@ -1,0 +1,245 @@
+[
+  {
+    "id": "pr/search-actors/amazon-product-details",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I need to find solution to scrape details of Amazon products",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/amazon-product-scrapers",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Show me Amazon product scrapers",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/data-extraction-tasks",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find actors for data extraction tasks",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/ecommerce-data-extraction",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What tools can extract data from e-commerce sites?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/facebook-data",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor to get Facebook data",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/flight-data-booking-sites",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor that scrapes flight data from booking sites",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/flight-data-extraction",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find actors for flight data extraction",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-ai-posts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find posts about AI on Instagram",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-posts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What Actors can scrape Instagram posts?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-posts-ai",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Scrape Instagram posts about AI",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-posts-generic",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor to get instagram posts",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-posts-the-rock",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find posts about the Rock on Instagram",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-profile-scraping",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I need to find Actor for instagram profile scraping",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/instagram-scrapers-best",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What are the best Instagram scrapers?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/news-articles",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find actors that can scrape news articles",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/playwright-mcp-server",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor that can automate a headless browser using Playwright.",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/skyscanner-flights",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor to get flight information from Skyscanner",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/social-media-scraping",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find actors for scraping social media",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/stackoverflow-quicksort",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Use Apify to scrape StackOverflow for the top 10 most upvoted quicksort implementations in Python",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/tiktok-comments-lazy-budget",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I'm new to Apify, I can't really code, I need data from my project, I need tiktok comments. I'm also price sensitive",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/tiktok-content",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What actors can scrape TikTok content?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/tiktok-scraper",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What is the best TikTok scraper on Apify?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/twitter-ai-posts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor to fetch posts from Twitter about AI",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/twitter-scraping-tools",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Show me Twitter scraping tools",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/vague-scraping-need",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I want to scrape LinkedIn profiles but I don't know which Actor to use for that.",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/weather-data-scraping",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Can you find actors to scrape weather data?",
+    "expectedTools": [
+      "search-actors"
+    ]
+  },
+  {
+    "id": "pr/search-actors/weather-scraping-tools",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Search for weather data scraping tools",
+    "expectedTools": [
+      "search-actors"
+    ]
+  }
+]

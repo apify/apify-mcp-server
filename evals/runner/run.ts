@@ -10,7 +10,7 @@
  * Langfuse.
  *
  * Usage:
- *   pnpm run evals:mcp-agent                       # the pr dataset
+ *   pnpm run evals:mcp-agent                       # the pr cases in evals/cases/pr
  *   pnpm run evals:mcp-agent -- --cases <dir>      # the case files in <dir> instead of a dataset
  *   pnpm run evals:mcp-agent -- --category search
  *   pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge --id '^merge/tasks/'  # one family, by its id prefix
@@ -39,7 +39,7 @@ import { MODELS } from '../config.js';
 import { findMissingEnvVars, LANGFUSE_ENV_VARS, sanitizeProcessEnv } from '../environment.js';
 import { ClaudeJudgeClient } from '../judge/claude_client.js';
 import { OpenRouterClient } from '../judge/openrouter_client.js';
-import { fetchMcpAgentCases, MCP_AGENT_PR_DATASET_NAME } from '../langfuse/dataset.js';
+import { fetchMcpAgentCases } from '../langfuse/dataset.js';
 import { initTracing, shutdownTracing } from '../langfuse/tracing.js';
 import { createRunId, validateRunId } from '../run_id.js';
 import { readCaseFiles } from './case_files.js';
@@ -81,6 +81,9 @@ export const DEFAULT_TOOL_TIMEOUT_SECONDS = 60;
  * local runs and the 0.97 a hosted runner measured (111/115).
  */
 export const DEFAULT_PASS_THRESHOLD = 0.9;
+
+/** The pr cases, run when neither `--cases` nor `--dataset` is given. Resolved from this module so cwd cannot change it. */
+const DEFAULT_CASES_DIR = path.resolve(import.meta.dirname, '../cases/pr');
 
 type CliArgs = {
     category?: string;
@@ -151,13 +154,11 @@ async function parseCliArgs(): Promise<ParsedCliArgs> {
             id: { type: 'string', description: 'Run test cases whose ID matches this regex' },
             cases: {
                 type: 'string',
-                description: 'Directory of case files (*.json) to run instead of a dataset; its name is the tier',
+                description: 'Directory of case files (*.json) to run; its name is the tier (default: evals/cases/pr)',
             },
             dataset: {
                 type: 'string',
-                description:
-                    'Langfuse dataset to run; mcp-server-evals-merge holds the judged agent items ' +
-                    `(default without --cases: ${MCP_AGENT_PR_DATASET_NAME})`,
+                description: 'Langfuse dataset to run instead of case files',
             },
             'agent-model': { type: 'string', description: 'LLM model for the agent', default: MODELS.agent },
             'judge-model': {
@@ -257,10 +258,12 @@ async function main() {
     const langfuse = new LangfuseClient();
     // Non-empty: checked in parseCliArgs(). Sanitized at module load.
     const apifyToken = process.env.APIFY_TOKEN as string;
-    const datasetName = argv.dataset ?? MCP_AGENT_PR_DATASET_NAME;
+    // Set exactly when `casesDir` is not: a run without --dataset reads case files.
+    const datasetName = argv.dataset as string;
+    const casesDir = argv.dataset === undefined ? (argv.cases ?? DEFAULT_CASES_DIR) : undefined;
     // `evals/cases/pr` -> `pr`. Undefined for a dataset run.
-    const tier = argv.cases && path.basename(path.resolve(argv.cases));
-    const source = argv.cases ? `"${argv.cases}"` : `dataset "${datasetName}"`;
+    const tier = casesDir && path.basename(path.resolve(casesDir));
+    const source = casesDir ? `"${casesDir}"` : `dataset "${datasetName}"`;
 
     let exitCode = 1;
     let runId: string | undefined;
@@ -268,7 +271,7 @@ async function main() {
     try {
         console.log(`📇 Reading cases from ${source}...`);
         // Read-only: a dataset is edited in the Langfuse UI.
-        const cases = argv.cases ? readCaseFiles(argv.cases) : await fetchMcpAgentCases(langfuse, datasetName);
+        const cases = casesDir ? readCaseFiles(casesDir) : await fetchMcpAgentCases(langfuse, datasetName);
 
         // Shared helpers, so every entry point filters test cases by the same rule.
         let selected = cases;

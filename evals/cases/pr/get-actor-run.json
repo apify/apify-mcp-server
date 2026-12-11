@@ -1,0 +1,11 @@
+[
+  {
+    "id": "pr/get-actor-run/status",
+    "category": "get-actor-run",
+    "kind": "tool-call",
+    "query": "What is the status of my Actor run with ID abc123XYZ456?",
+    "expectedTools": [
+      "get-actor-run"
+    ]
+  }
+]

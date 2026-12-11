@@ -1,0 +1,26 @@
+[
+  {
+    "id": "pr/get-key-value-store-list/account-stores",
+    "category": "get-key-value-store-list",
+    "kind": "tool-call",
+    "query": "What key-value stores do I have in my account?",
+    "expectedTools": [
+      "get-key-value-store-list"
+    ],
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-key-value-store-list/list-all",
+    "category": "get-key-value-store-list",
+    "kind": "tool-call",
+    "query": "List all my key-value stores",
+    "expectedTools": [
+      "get-key-value-store-list"
+    ],
+    "tools": [
+      "storage"
+    ]
+  }
+]

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "pr/call-actor/ecommerce-scraper-iphone",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Scrape iPhone15 at Amazon using apify/e-commerce-scraping-tool",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/google-search-restaurants",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Call apify/google-search-scraper to find restaurants in London",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/hashtag-research-ai",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Run apify/social-media-hashtag-research for #AI",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/instagram-scraper-hashtag",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Run apify/instagram-scraper to scrape #dwaynejohnson",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/rag-web-browser",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Use the RAG web browser Actor (apify/rag-web-browser) to search the web for 'latest news on AI regulation' and summarize the top results.",
+    "expectedTools": [
+      "send-server-actor-request",
+      "apify--rag-web-browser",
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/tweet-scraper-profiles",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Run apidojo/tweet-scraper to scrape twitter profiles",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  },
+  {
+    "id": "pr/call-actor/weather-scraper-nyc",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Call epctex/weather-scraper for New York",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ]
+  }
+]

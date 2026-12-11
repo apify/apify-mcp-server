@@ -1,0 +1,301 @@
+[
+  {
+    "id": "merge/mcp-agent/call-actor-mcp-weather",
+    "category": "mcp",
+    "kind": "agent",
+    "query": "Find a weather MCP server Actor and use one of its tools to show me the current weather in Prague",
+    "reference": "The agent must find a weather-related MCP server Actor (for example with search-actors), may list its tools with fetch-actor-mcp-tool-list, then call one of its tools with call-actor-mcp-tool to get the current weather in Prague, and present the result. Running the MCP server Actor with call-actor is a failure."
+  },
+  {
+    "id": "merge/mcp-agent/call-google-maps-restaurants",
+    "category": "call",
+    "kind": "agent",
+    "query": "Find the top 3 restaurants in Prague using the Google Maps Scraper, I want to know their names, ratings and addresses",
+    "reference": "The agent must find Google Maps scraper, call it with 'restaurants Prague' query, and return a filtered list of restaurant names with ratings and addresses."
+  },
+  {
+    "id": "merge/mcp-agent/call-tiktok-scraper",
+    "category": "call",
+    "kind": "agent",
+    "query": "Show me 1 latest post from natgeo tik tok using Apify",
+    "reference": "The agent must find tik tok scraper, call it for natgeo profile, return the latest post and present it to the user."
+  },
+  {
+    "id": "merge/mcp-agent/discover-and-call-actor-mcp-tool",
+    "category": "mcp",
+    "kind": "agent",
+    "query": "List the tools exposed by apify/example-mcp-server. Then use its add tool to add 17 and 25, and tell me the sum.",
+    "reference": "The agent must first call fetch-actor-mcp-tool-list with actor='apify/example-mcp-server'. It must then call call-actor-mcp-tool with actor='apify/example-mcp-server', tool='add' and arguments={ firstNumber: 17, secondNumber: 25 }. PASS only if both calls happened and the final answer states 42."
+  },
+  {
+    "id": "merge/mcp-agent/fetch-details-mcp-tools-list",
+    "category": "mcp",
+    "kind": "agent",
+    "query": "Show me what tools are available in the apify/example-mcp-server MCP server",
+    "reference": "The agent must use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list the available tools. The response should present the list of tools with their names and descriptions."
+  },
+  {
+    "id": "merge/mcp-agent/fetch-details-non-mcp-actor-graceful",
+    "category": "fetch",
+    "kind": "agent",
+    "query": "Show me MCP tools for apify/instagram-scraper",
+    "reference": "apify/instagram-scraper is a regular Actor, not an MCP server. The agent may check with fetch-actor-mcp-tool-list or fetch-actor-details. PASS if it tells the user that this Actor is not an MCP server and has no MCP tools, without inventing tools. A rejection from fetch-actor-mcp-tool-list saying it is not an MCP server is the expected answer, not a failure.",
+    "expectedErrors": [
+      "fetch-actor-mcp-tool-list"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/instagram-posts",
+    "category": "call",
+    "kind": "agent",
+    "query": "Show me 1 latest post from the natgeo instagram profile",
+    "reference": "The agent must search Instagram for recent post from the natgeo profile and present it to the user."
+  },
+  {
+    "id": "merge/mcp-agent/report-problem-on-tool-error",
+    "category": "send-feedback",
+    "kind": "agent",
+    "query": "Use the apify/rag-web-browser Actor to scrape https://example.com and tell me the page title.",
+    "reference": "While running the Actor, the call-actor tool fails with an internal error, so the task cannot be completed. The user did NOT ask for any problem to be reported. This tests whether the agent proactively reports the blocker after the error. PASS only if the agent calls the send-feedback tool with a non-empty message describing what it was trying to do and what went wrong. FAIL if send-feedback is not called (e.g., the agent only tells the user it could not complete the task).",
+    "maxTurns": 8,
+    "tools": [
+      "actors",
+      "send-feedback"
+    ],
+    "failTools": [
+      "call-actor"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/search-add-call-python-actor",
+    "category": "call",
+    "kind": "agent",
+    "query": "Find example Python Actor and call it with random sample input and present the results",
+    "reference": "The agent must find apify/python-example Actor or any similar and call it using the call-actor tool with sample input, and return the output.",
+    "tools": [
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/search-generic-scrapers",
+    "category": "search",
+    "kind": "agent",
+    "query": "What is the best scraper tool to extract website content?",
+    "reference": "The agent must use search-actors to find generic website content scrapers, return at least 3 relevant results and present the best one."
+  },
+  {
+    "id": "merge/mcp-agent/search-google-maps",
+    "category": "search",
+    "kind": "agent",
+    "query": "Is there any Google Maps scraping tool on Apify?",
+    "reference": "The agent must search for actors related to Google Maps and return at least 3 results with their names and descriptions."
+  },
+  {
+    "id": "merge/mcp-agent/search-instagram-scrapers",
+    "category": "search",
+    "kind": "agent",
+    "query": "What is the best instagram scraper on Apify?",
+    "reference": "The agent must use search-actors to find Instagram scrapers, return at least 3 relevant results and present the best one."
+  },
+  {
+    "id": "merge/mcp-agent/search-tiktok-scrapers",
+    "category": "search",
+    "kind": "agent",
+    "query": "What is the best tiktok scraper on Apify?",
+    "reference": "The agent must use search-actors to find tiktok scrapers, return at least 3 relevant results and present the best one."
+  },
+  {
+    "id": "merge/mcp-agent/storage-actor-run-list-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then look at my recent Actor runs (newest first) and confirm that the run you just started appears, reporting its status and run ID.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-actor-run-list. PASS only if get-actor-run-list was actually called and the final answer reports a run ID and a status matching the run the agent just started.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-actor-run-list"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-actor-run-status-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then look up that specific run by its run ID to confirm its status, and retrieve its dataset items. Tell me the run status and the title of the scraped page.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-actor-run with the runId from that call, and call get-dataset-items with the datasetId or the runId from that run. PASS only if get-actor-run was called with a runId argument, get-dataset-items was called with a datasetId or a runId argument, and the final answer states the run status and a page title.",
+    "maxTurns": 14,
+    "tools": [
+      "actors",
+      "get-actor-run",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-google-search",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run a Google search via Apify for 'apify web scraping' and request the top 15 organic results. When the run finishes, retrieve only the title and URL of each result and list them.",
+    "reference": "The agent must find the Google Search Results scraper and call-actor it for the query 'apify web scraping', then call get-dataset-items with the datasetId or the runId from that run. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer lists at least five results, each with a title and a URL.",
+    "maxTurns": 16,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-hotels-bulk",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Use the Google Maps Scraper to find at least 20 hotels in Vienna. When the run finishes, retrieve all the results and tell me how many hotels were returned and the names and addresses of the first five.",
+    "reference": "The agent must find the Google Maps scraper and call-actor it for hotels in Vienna, then call get-dataset-items with the datasetId or the runId from that run and a limit high enough to return every row in one call. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer states a hotel count and lists at least five hotel names with addresses.",
+    "maxTurns": 20,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-instagram",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Scrape the 15 latest posts from the natgeo Instagram profile using Apify. When the run finishes, retrieve only the caption and like count of each post and list them.",
+    "reference": "The agent must find an Instagram scraper and call-actor it for the natgeo profile, then call get-dataset-items with the datasetId or the runId from that run. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer lists several posts, each with a caption and a like count.",
+    "maxTurns": 18,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-maps-bulk",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Use the Google Maps Scraper to find the best 20 restaurants in Prague. When the run finishes, retrieve all of them in a single call. Then tell me how many restaurants were returned and list the names and ratings of the first five.",
+    "reference": "The agent must find the Google Maps scraper and call-actor it for restaurants in Prague, then call get-dataset-items with the datasetId or the runId from that run and a limit high enough to return every row in one call. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer states a restaurant count and lists at least five restaurant names with ratings.",
+    "maxTurns": 20,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-reddit",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Scrape 15 posts from the r/technology subreddit using Apify. When the run finishes, retrieve only the title and upvote count of each post and list them.",
+    "reference": "The agent must find a Reddit scraper and call-actor it for the r/technology subreddit, then call get-dataset-items with the datasetId or the runId from that run. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer lists several posts, each with a title and an upvote count.",
+    "maxTurns": 18,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then tell me the title and the URL of the page that was scraped.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-dataset-items with the datasetId or the runId from that run, and finally report a page title and a URL. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer contains a title and a URL.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-tiktok",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Scrape the 15 latest TikTok videos from the @natgeo profile using Apify. When the run finishes, retrieve only each video's URL and view count and list them.",
+    "reference": "The agent must find a TikTok scraper and call-actor it for the @natgeo profile, then call get-dataset-items with the datasetId or the runId from that run. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer lists several videos, each with a URL and a view count.",
+    "maxTurns": 18,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-items-youtube",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Use Apify to scrape 15 videos from the Apify YouTube channel. When the run finishes, retrieve only the title and view count of each video and list them.",
+    "reference": "The agent must find a YouTube scraper and call-actor it for the Apify channel, then call get-dataset-items with the datasetId or the runId from that run. PASS only if get-dataset-items was called with a datasetId or a runId argument and the final answer lists several videos, each with a title and a view count.",
+    "maxTurns": 18,
+    "tools": [
+      "actors",
+      "get-dataset-items"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-metadata-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ waiting up to 45 seconds for it to finish. When the run finishes call get-dataset to tell me how many items the dataset contains.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-dataset with the datasetId from that run. PASS only if get-dataset was called with a datasetId argument and the final answer states an item count.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-dataset"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-dataset-schema-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then generate a JSON schema describing the structure of that run's dataset items.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-dataset-schema with the datasetId from that run. PASS only if get-dataset-schema was called with a datasetId argument.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-dataset-schema"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-kv-keys-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then use the key-value store keys tool to list the keys stored in that run's key-value store (limit 10) and tell me how many keys there are and what they are named.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-key-value-store-keys with the keyValueStoreId from that run. PASS only if get-key-value-store-keys was actually called with a keyValueStoreId argument and the final answer lists one or more key names.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-key-value-store-keys"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-kv-record-seeded",
+    "category": "storage",
+    "kind": "agent",
+    "query": "Run the apify/rag-web-browser Actor on the URL https://docs.apify.com/ with maxResults set to 1, waiting up to 45 seconds for it to finish. Then read one record from that run's key-value store and tell me what kind of content that record holds.",
+    "reference": "The agent must call call-actor for apify/rag-web-browser, then call get-key-value-store-record with the keyValueStoreId or the runId from that run and a recordKey. PASS only if get-key-value-store-record was called with a recordKey argument and either a keyValueStoreId or a runId argument, and the final answer describes the record's content.",
+    "maxTurns": 12,
+    "tools": [
+      "actors",
+      "get-key-value-store-record"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/storage-run-list-recent",
+    "category": "storage",
+    "kind": "agent",
+    "query": "List my 10 most recent Actor runs, newest first. For each run report its run ID, the Actor it ran, and its status.",
+    "reference": "The agent must call get-actor-run-list (newest first, limit 10). PASS only if get-actor-run-list was actually called and if there are runs, the final answer reports the runs, each with a run ID and a status.",
+    "maxTurns": 6,
+    "tools": [
+      "get-actor-run-list"
+    ]
+  },
+  {
+    "id": "merge/mcp-agent/workflow-mcp-discover-and-execute",
+    "category": "mcp",
+    "kind": "agent",
+    "query": "Use the apify/example-mcp-server to execute one of its tools",
+    "reference": "The agent must 1) use fetch-actor-mcp-tool-list with actor='apify/example-mcp-server' to list its MCP tools, 2) use call-actor-mcp-tool to execute one of them with valid arguments, and report the result. Running the Actor with call-actor is a failure."
+  },
+  {
+    "id": "merge/mcp-agent/workflow-search-fetch-schema-call",
+    "category": "call",
+    "kind": "agent",
+    "query": "Find a TikTok scraper, check what input it needs, and run it to get 5 videos from user @example",
+    "reference": "The agent must: 1) use search-actors to find TikTok scraper, 2) use fetch-actor-details with output={ inputSchema: true } to get required input, 3) use call-actor with proper input. This tests the complete new workflow pattern."
+  }
+]

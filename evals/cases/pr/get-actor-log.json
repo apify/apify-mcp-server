@@ -1,0 +1,26 @@
+[
+  {
+    "id": "pr/get-actor-log/debug-failed-run",
+    "category": "get-actor-log",
+    "kind": "tool-call",
+    "query": "Show me the last 20 log lines for Actor run y2h7sK3Wc — I need to see why it failed.",
+    "expectedTools": [
+      "get-actor-run-log"
+    ],
+    "tools": [
+      "runs"
+    ]
+  },
+  {
+    "id": "pr/get-actor-log/missing-line-count",
+    "category": "get-actor-log",
+    "kind": "tool-call",
+    "query": "Show me the log for Actor run y2h7sK3Wc.",
+    "expectedTools": [
+      "get-actor-run-log"
+    ],
+    "tools": [
+      "runs"
+    ]
+  }
+]
