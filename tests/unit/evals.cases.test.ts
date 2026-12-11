@@ -9,7 +9,10 @@ import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import { CATEGORY_NAME_SET } from '../../src/tools/index.js';
 
 const CASES_DIR = path.resolve(import.meta.dirname, '../../evals/cases');
-const TIERS = ['pr', 'merge'];
+const TIERS = fs
+    .readdirSync(CASES_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name);
 
 /** Helper tools no pr case expects yet. Remove a name here when its first case lands. */
 const HELPER_TOOLS_WITHOUT_CASES: string[] = [
@@ -34,7 +37,7 @@ const HELPER_TOOLS_WITHOUT_CASES: string[] = [
     HELPER_TOOLS.API_DETAILS,
     HELPER_TOOLS.API_READ,
     HELPER_TOOLS.API_WRITE,
-    HELPER_TOOLS.PROBLEM_REPORT,
+    HELPER_TOOLS.FEEDBACK_SEND,
 ];
 
 // readCaseFiles() validates every case and rejects an id repeated within a tier.
