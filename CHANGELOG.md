@@ -3,7 +3,15 @@
 All notable changes to this project will be documented in this file.
 
 <!-- git-cliff-unreleased-start -->
-## 0.23.6 - **not yet released**
+## 0.24.1 - **not yet released**
+
+### 🚀 Features
+
+- [**breaking**] Rename report-problem to send-feedback ([#1963](https://github.com/apify/apify-mcp-server/pull/1963)) ([62ac234](https://github.com/apify/apify-mcp-server/commit/62ac2348ee33b05cc82aa7900011667bb83d0b34)) by [@patrikbraborec](https://github.com/patrikbraborec)
+
+
+<!-- git-cliff-unreleased-end -->
+## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)
 
 ### 🚀 Features
 
@@ -15,9 +23,11 @@ All notable changes to this project will be documented in this file.
 - Search the latest released Crawlee docs ([#1781](https://github.com/apify/apify-mcp-server/pull/1781)) ([ca7fe3a](https://github.com/apify/apify-mcp-server/commit/ca7fe3a3ff8b501108c93c6dcf08f80b9fa30266)) by [@jirispilka](https://github.com/jirispilka), closes [#786](https://github.com/apify/apify-mcp-server/issues/786)
 - Stop caching private Actor definitions ([#2013](https://github.com/apify/apify-mcp-server/pull/2013)) ([d6b2de9](https://github.com/apify/apify-mcp-server/commit/d6b2de95be72a43ec25fe39e544ba2a358bd0357)) by [@jirispilka](https://github.com/jirispilka)
 - Omit unrequested fields from structured Actor details ([#1779](https://github.com/apify/apify-mcp-server/pull/1779)) ([9d71a35](https://github.com/apify/apify-mcp-server/commit/9d71a359672b04b26940b882e2523dea93b20a70)) by [@jirispilka](https://github.com/jirispilka), closes [#1726](https://github.com/apify/apify-mcp-server/issues/1726)
+- Return validation errors for plain tool calls ([#1927](https://github.com/apify/apify-mcp-server/pull/1927)) ([7df7b21](https://github.com/apify/apify-mcp-server/commit/7df7b21e5c320632ca3d358530c22eeb254f9df9)) by [@jirispilka](https://github.com/jirispilka), closes [#1829](https://github.com/apify/apify-mcp-server/issues/1829)
+- Accept omitted tool arguments ([#2010](https://github.com/apify/apify-mcp-server/pull/2010)) ([06a5c74](https://github.com/apify/apify-mcp-server/commit/06a5c74bb77cf0581d27443e5785e86c19d8578e)) by [@jirispilka](https://github.com/jirispilka), closes [#1360](https://github.com/apify/apify-mcp-server/issues/1360)
+- [**breaking**] Follow MCP task failure semantics ([#2011](https://github.com/apify/apify-mcp-server/pull/2011)) ([513d558](https://github.com/apify/apify-mcp-server/commit/513d558fbe044e02bc860803361a8ea9be2b54c8)) by [@jirispilka](https://github.com/jirispilka)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.23.5](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.5) (2026-12-07)
 
 ### 🚀 Features
