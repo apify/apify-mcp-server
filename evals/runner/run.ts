@@ -4,19 +4,19 @@
 /**
  * Main CLI entry point for MCP agent evaluations (Langfuse backend).
  *
- * Every run reads its test cases from the Langfuse dataset and executes the matching
- * items as an experiment: a Claude Code agent (Claude Agent SDK) driving its own freshly
- * spawned Apify MCP server, then an LLM judge. Traces, scores, and the dataset live in
- * Langfuse.
+ * Every run reads its test cases from the JSON files in `evals/cases/<tier>` (or from a Langfuse
+ * dataset with `--dataset`) and executes the matching ones as an experiment: a Claude Code agent
+ * (Claude Agent SDK) driving its own freshly spawned Apify MCP server, then an LLM judge.
+ * Traces and scores live in Langfuse.
  *
  * Usage:
  *   pnpm run evals:mcp-agent                       # the pr cases in evals/cases/pr
- *   pnpm run evals:mcp-agent -- --cases <dir>      # the case files in <dir> instead of a dataset
+ *   pnpm run evals:mcp-agent -- --cases <dir>      # the case files in <dir>
  *   pnpm run evals:mcp-agent -- --category search
- *   pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge --id '^merge/tasks/'  # one family, by its id prefix
+ *   pnpm run evals:mcp-agent -- --cases evals/cases/merge --id '^merge/tasks/'  # one family, by its id prefix
  *   pnpm run evals:mcp-agent -- --concurrency 8
  *   pnpm run evals:mcp-agent -- --subscription     # bill the local Claude Code login, not the API
- *   pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge  # the judged agent items
+ *   pnpm run evals:mcp-agent -- --cases evals/cases/merge  # the judged agent cases
  *   pnpm run evals:mcp-agent -- --iterations 3      # 3 trials per item, pass@k / pass^k in the summary
  *   pnpm run evals:mcp-agent -- --pass-threshold 0.9 # exit 0 while the aggregate pass rate is >= 0.9
  *   pnpm run evals:mcp-agent -- --run-id ci-42          # name this run's resources after ci-42
@@ -75,11 +75,11 @@ export const DEFAULT_TOOL_TIMEOUT_SECONDS = 60;
 /**
  * Default `--pass-threshold` (passed trials / requested trials) for exit code 0.
  *
- * Below 1.0 because two tool-call items in the pr dataset are kept although Haiku misses them
- * about one run in three: `pr/call-actor/ecommerce-scraper-iphone` (searches for an Actor the query
- * names) and `pr/search-apify-docs/error-handling-actors` (answers from memory). The miss is
- * the signal, not a case defect. 0.9 is the same gate CI applies, under the 0.93 floor of three
- * local runs and the 0.97 a hosted runner measured (111/115).
+ * Below 1.0 because a few tool-call cases in `evals/cases/pr` fail often on Haiku. In the 29
+ * master runs from 2026-11-20 to 2026-12-10, `pr/search-apify-docs/mcp-server-docs`,
+ * `pr/apify--rag-web-browser/sf-weather-forecast` and `pr/fetch-actor-details/typo-actor-name`
+ * each failed in 14 to 24 runs, and every other case passed in at least 23. 27 of the 29 runs
+ * scored 0.97 to 0.99. CI applies the same 0.9 gate.
  */
 export const DEFAULT_PASS_THRESHOLD = 0.9;
 
@@ -271,7 +271,6 @@ async function main() {
     let hasAgentCases = false;
     try {
         console.log(`📇 Reading cases from ${source}...`);
-        // Read-only: a dataset is edited in the Langfuse UI.
         const cases = casesDir ? readCaseFiles(casesDir) : await fetchMcpAgentCases(langfuse, datasetName);
 
         // Shared helpers, so every entry point filters test cases by the same rule.

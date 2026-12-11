@@ -1,21 +1,21 @@
 # Reference: commands, shapes, probes
 
-Repo: `apify-mcp-server`. Harness docs: `evals/README.md` (read it first; it documents the two datasets, `mcp-server-evals-pr` and `mcp-server-evals-merge`, the id scheme, `kind`/`expectedErrors`, scores, and flags).
+Repo: `apify-mcp-server`. Harness docs: `evals/README.md` (read it first; it documents the two case directories, `evals/cases/pr` and `evals/cases/merge`, the id scheme, `kind`/`expectedErrors`, scores, and flags).
 
 ## Running evals
 
 ```bash
-# The default dataset, mcp-server-evals-pr; the gate is the aggregate pass rate
+# The default, evals/cases/pr; the gate is the aggregate pass rate
 # >= DEFAULT_PASS_THRESHOLD (0.9, rationale in evals/runner/run.ts).
 # --pass-threshold 1.0 restores the strict all-pass gate.
-# A bare run is the fast PR-gating set: the kind: "tool-call" items.
+# A bare run is the fast PR-gating set: the kind: "tool-call" cases.
 pnpm run evals:mcp-agent --agent-model claude-haiku-4-5 --subscription
 
-# The merge set: the kind: "agent" items, run on push to master
-pnpm run evals:mcp-agent --dataset mcp-server-evals-merge --agent-model <m> --subscription
+# The merge set: the kind: "agent" cases, run on push to master
+pnpm run evals:mcp-agent --cases evals/cases/merge --agent-model <m> --subscription
 
 # One family, by its id prefix
-pnpm run evals:mcp-agent --dataset mcp-server-evals-merge --id '^merge/<family>/' --agent-model <m> --subscription
+pnpm run evals:mcp-agent --cases evals/cases/merge --id '^merge/<family>/' --agent-model <m> --subscription
 
 # Narrow further: --category <name>; --concurrency N; --tool-timeout secs; --iterations N (pass@k/pass^k)
 ```
@@ -27,27 +27,30 @@ pnpm run evals:mcp-agent --dataset mcp-server-evals-merge --id '^merge/<family>/
 - Between runs of suites that create named resources: `pnpm run evals:mcp-agent:fixtures` deletes `eval-*` leftovers older than 6 h (with `--run-id`, only that run's) and reseeds the permanent fixtures. Web-target families that create no named state need no fixtures — say so in the README instead.
 - After a run of the schedules or tasks family, delete what it created: `pnpm run evals:mcp-agent:fixtures -- --run-id <id>`, with the id the run's summary printed. CI passes `<github.run_id>-<github.run_attempt>` to the run and to its teardown step.
 
-## Dataset item shape (Langfuse)
+## Case shape
+
+One object in the JSON array of `evals/cases/<tier>/<tool-or-family>.json`, keys in this order:
 
 ```json
 {
-  "datasetName": "mcp-server-evals-merge",
   "id": "merge/<family>/<tool>-<difficulty>-1",
-  "input": { "query": "<user-language prompt, no tool names; a name the case creates ends in -{{uniq}}>" },
-  "expectedOutput": "PASS only if <tool> was called with <args> and the final answer states <fact>. FAIL if <specific bad behavior>.",
-  "metadata": { "category": "<tool-or-chain>", "kind": "agent", "maxTurns": 10, "tools": ["<family>", "actors"] }
+  "category": "<tool-or-chain>",
+  "kind": "agent",
+  "query": "<user-language prompt, no tool names; a name the case creates ends in -{{uniq}}>",
+  "reference": "PASS only if <tool> was called with <args> and the final answer states <fact>. FAIL if <specific bad behavior>.",
+  "maxTurns": 10,
+  "tools": ["<family>", "actors"]
 }
 ```
 
-- `{{uniq}}` in `query` and `expectedOutput` is replaced by the runner with `<runId>-n<runId length>-t<trial>r<attempt>`; put it in both or neither, and keep the static part of the name at 34 characters or fewer (63-char platform cap). Not substituted in `expectedArgs`.
-- `datasetName` is one of the two: `mcp-server-evals-merge` for a `kind: "agent"` case, `mcp-server-evals-pr` for a `kind: "tool-call"` one.
-- `metadata` is strict-validated (`langfuse/dataset.ts`): unknown keys fail the run before LLM spend. Knobs: `category`, `kind`, `expectedTools`, `expectedArgs`, `expectedErrors`, `maxTurns`, `tools`, `failTools`, `apiFaults`, `mcpToolsOnly`, `gate` (`"blocking"` for a case on the default tools; omit otherwise).
+- `pnpm run test:unit` (`tests/unit/evals.cases.test.ts`) checks the files: valid cases, the right file for each id, only tools and tool categories that exist.
+- `{{uniq}}` in `query` and `reference` is replaced by the runner with `<runId>-n<runId length>-t<trial>r<attempt>`; put it in both or neither, and keep the static part of the name at 34 characters or fewer (63-char platform cap). Not substituted in `expectedArgs`.
+- A case is strict-validated (`langfuse/dataset.ts`): unknown keys fail the run before LLM spend. Knobs: `category`, `kind`, `expectedTools`, `expectedArgs`, `expectedErrors`, `maxTurns`, `tools`, `failTools`, `apiFaults`, `gate` (`"blocking"` for a case on the default tools; omit otherwise), `mcpToolsOnly` (accepted, no effect).
 - `category` = tool under test (what `--category` filters); difficulty goes in the id's `<slug>` half.
-- `kind: "agent"` requires `expectedOutput` (multi-turn, judged, `expectedErrors`/`failTools`/`apiFaults`/`maxTurns` apply); `kind: "tool-call"` requires a non-empty `expectedTools` instead, and rejects `expectedOutput`, `expectedErrors`, `failTools`, `apiFaults`, and `maxTurns` (turns are fixed at 2). `expectedArgs` (optional, `kind: "tool-call"` only): a flat object, every key deep-equals the captured call's same key, unlisted keys ignored — use it to pin an argument the tool-name check alone would miss (e.g. a resolved vs. guessed Actor slug). Only pin `expectedArgs` when `expectedTools` names a single tool, or when every tool it lists shares the pinned keys with the same expected values — a flat object can't apply differently per tool. `pr/call-actor/rag-web-browser` is the example: `apify/rag-web-browser` resolves to either the generic `call-actor` tool (`{actor, input}`) or, when the session selects the Actor, its `apify--rag-web-browser` Server Actor tool (`{method, path, query}`), two incompatible argument shapes, so that item lists both tools in `expectedTools` and carries no `expectedArgs`.
+- `kind: "agent"` requires `reference` (multi-turn, judged, `expectedErrors`/`failTools`/`apiFaults`/`maxTurns` apply); `kind: "tool-call"` requires a non-empty `expectedTools` instead, and rejects `reference`, `expectedErrors`, `failTools`, `apiFaults`, and `maxTurns` (turns are fixed at 2). `expectedArgs` (optional, `kind: "tool-call"` only): a flat object, every key deep-equals the captured call's same key, unlisted keys ignored — use it to pin an argument the tool-name check alone would miss (e.g. a resolved vs. guessed Actor slug). Only pin `expectedArgs` when `expectedTools` names a single tool, or when every tool it lists shares the pinned keys with the same expected values — a flat object can't apply differently per tool. `pr/call-actor/rag-web-browser` is the example: `apify/rag-web-browser` resolves to either the generic `call-actor` tool (`{actor, input}`) or, when the session selects the Actor, its `apify--rag-web-browser` Server Actor tool (`{method, path, query}`), two incompatible argument shapes, so that item lists both tools in `expectedTools` and carries no `expectedArgs`.
 - A `kind: "agent"` case that provokes an error on purpose sets `expectedErrors: ["<tool-name>", ...]` — the tool(s) allowed to fail on that item; there is no run-wide error-tolerance flag.
-- `mcpToolsOnly: true` on a `kind: "tool-call"` item drops Claude Code's built-ins for that item alone (OR-ed with the run-wide `--mcp-tools-only`) — use it when a case must isolate MCP-vs-MCP tool choice, or when the built-in's own tool-search meta-tool (`ToolSearch`) would otherwise be a false first capture.
-- The id carries its dataset as the first segment: `pr/<tool>/<slug>` (e.g. `pr/search-actors/flight-data-booking-sites`) or `merge/<family>/<slug>` (e.g. `merge/tasks/chain-hard-1`), where the middle segment is the tool or the coarse family (`mcp-agent`, `tasks`, `web-fetch`, `web-selection`), distinct from the fine-grained `metadata.category` above. Filter one family with `--id '^merge/<family>/'`.
-- Items upsert on `id`. Ids are **project-unique forever**, even after archive/delete-and-recreate elsewhere. Retire a case by upserting `"status": "ARCHIVED"`.
+- The id carries its tier as the first segment: `pr/<tool>/<slug>` (e.g. `pr/search-actors/flight-data-booking-sites`) or `merge/<family>/<slug>` (e.g. `merge/tasks/chain-hard-1`), where the middle segment is the tool or the coarse family (`mcp-agent`, `schedules`, `storage`, `tasks`, `usage-limit`, `web-fetch`, `web-selection`), distinct from the fine-grained `category` above. Filter one family with `--id '^merge/<family>/'`.
+- Retire a case by deleting it from its file.
 - `maxTurns` guide: single tool 6–8, create+verify 10, chains 12–18. Budget for the longest path the reference permits (explore → decline → fallback), not the happy path; Actor-run cases need headroom for a poll cycle when the run outlives the wait cap.
 
 ## Langfuse environment
@@ -73,14 +76,7 @@ Working preamble for CLI calls:
 cd /tmp && export $(grep -E '^LANGFUSE' <repo>/.env | xargs) && export LANGFUSE_HOST="$LANGFUSE_BASE_URL"
 ```
 
-```bash
-npx -y langfuse-cli api datasets list --json                # both mcp-server-evals-pr and mcp-server-evals-merge already exist; no need to create them
-jq -c '.[0]' items.json | npx -y langfuse-cli api dataset-items create --body-file -   # create = UPSERT on id: iterate on a case by re-posting the same id
-npx -y langfuse-cli api dataset-items get <id>
-npx -y langfuse-cli api dataset-items delete <id>          # irreversible, frees nothing (id stays burned) — archive instead (status: "ARCHIVED")
-```
-
-The edit loop per case: upsert item → re-run just that item with `--id '<substring-regex>'` → read the transcript.
+The edit loop per case: edit the case file → re-run just that case with `--cases evals/cases/<tier> --id '<substring-regex>'` → read the transcript.
 
 Read failing transcripts (judge reason + per-turn tool calls). `--from-start-time` is **required**;
 the item's `output` field is a JSON **string** — pipe through `fromjson`:
@@ -119,7 +115,7 @@ One script for every stateful family, `evals/scripts/fixtures.ts` (`pnpm run eva
 
 The sweep: `--run-id <id>` deletes only names with that run's `-<id>-n<id length>-t` token. Without it, the seed sweep deletes `eval-*` schedules and tasks older than `LEFTOVER_MAX_AGE_MS` (6 h). The rule is a pure function in a side-effect-free sibling module (`evals/scripts/sweep.ts`), so a unit test imports it without the CLI's `dotenv` load running.
 
-## Coverage matrix (definition of done for the dataset)
+## Coverage matrix (definition of done for the family)
 
 For each tool: at least one dedicated case, plus every argument group exercised somewhere (create: input/name/config; get: found + not-found; update: each independently updatable group; lifecycle tools: a clean happy-path case plus a requirement-discovery case with `expectedErrors` set). A tool exercised only as the tail of another case (like unpublish) is acceptable if a dedicated case would duplicate an existing one — say so explicitly when reporting coverage.
 
