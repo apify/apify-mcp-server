@@ -43,6 +43,8 @@ pnpm run evals:mcp-agent
 
 Run `pnpm run evals:mcp-agent --help` for all options. `--dataset` selects the dataset, `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
+`--cases <dir>` runs the cases from the `*.json` files in a directory instead of a dataset; it cannot be combined with `--dataset`. Each file is a JSON array in the flat shape shown under [Test case format](#test-case-format). The run is the experiment `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>`, where `<tier>` is the directory name. It is not a dataset run: the runner stores `pass_rate` on the experiment and prints a link to it.
+
 ### Two datasets: kind, id scheme, and expectedErrors
 
 Each CI tier has a dataset: the default `mcp-server-evals-pr` holds `tool-call` items and `mcp-server-evals-merge` holds `agent` items. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
@@ -339,6 +341,7 @@ experiment-item-run     Langfuse SDK, holds the scores
 - `run_id.ts` - The `<static>-<runId>-n<runId length>-t<trial>r<attempt>` name grammar and `--run-id` parsing, shared by the runner and the fixtures script
 - `runner/run.ts` - Main CLI entry, runner defaults
 - `runner/experiment.ts` - Experiment task (agent + tool-call dispatch), `EVALUATORS`, run summary, exit gate
+- `runner/case_files.ts` - Reads and validates the case files of `--cases`
 - `runner/filters.ts` - Test case filtering by category and id
 - `runner/tool_call_mode.ts` - Tool-call-mode scoring: the deny wording, `ToolSearch` skip, `first_tool_match` name/args matching
 - `agent/claude_agent.ts` - The agent under test: Claude Agent SDK options, MCP server registration, failure injection, the tool-call-mode deny-all hook, `canUseTool`, stderr forwarding
