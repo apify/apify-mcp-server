@@ -127,12 +127,12 @@ describe('fetchActorDetails()', () => {
     });
 
     // Regression: fetch-actor-details applied only the description and enum caps, so it showed another schema.
-    it('returns the input schema an Actor tool is served with', async () => {
+    it('returns the input schema call-actor validates, with the Actor property names', async () => {
         const input = {
             type: 'object',
-            required: ['query'],
+            required: ['search.query'],
             properties: {
-                query: {
+                'search.query': {
                     type: 'string',
                     title: 'Query',
                     description: 'Search query',
@@ -150,10 +150,11 @@ describe('fetchActorDetails()', () => {
         const result = await fetchActorDetails(client, 'someone/search');
 
         const inputSchema = result?.inputSchema as ActorInputSchema;
-        expect(Object.keys(inputSchema.properties)).toEqual(['query']);
+        expect(Object.keys(inputSchema.properties)).toEqual(['search.query']);
+        expect(inputSchema.required).toEqual(['search.query']);
         expect(inputSchema).not.toHaveProperty('$id');
-        expect(inputSchema.properties.query).not.toHaveProperty('sectionCaption');
-        expect(inputSchema.properties.query).not.toHaveProperty('prefill');
+        expect(inputSchema.properties['search.query']).not.toHaveProperty('sectionCaption');
+        expect(inputSchema.properties['search.query']).not.toHaveProperty('prefill');
     });
 
     it('returns null on a genuine 404 (Actor does not exist)', async () => {

@@ -11,8 +11,8 @@ import { SchemaTooLargeError } from '../../src/errors.js';
 import {
     buildActorInputSchema,
     buildApifySpecificProperties,
-    decodeDotPropertyNames,
-    encodeDotPropertyNames,
+    decodePropertyNames,
+    encodeSchemaPropertyNames,
     compileUntrustedSchema,
     inferArrayItemsTypeIfMissing,
     inferArrayItemType,
@@ -906,53 +906,62 @@ describe('shortenProperties', () => {
     });
 });
 
-describe('encodeDotPropertyNames', () => {
-    it('replaces dots in property names with -dot-', () => {
-        const input = {
+describe('encodeSchemaPropertyNames', () => {
+    const longName = 'information-communication-technology-product-management-development';
+    const schema = {
+        type: 'object',
+        required: ['foo.bar', 'baz', longName],
+        properties: {
             'foo.bar': { type: 'string', title: 'Foo Bar', description: 'desc' },
             baz: { type: 'number', title: 'Baz', description: 'desc2' },
-            'a.b.c': { type: 'boolean', title: 'A B C', description: 'desc3' },
-        };
-        const result = encodeDotPropertyNames(input);
-        expect(result['foo-dot-bar']).toBeDefined();
-        expect(result['a-dot-b-dot-c']).toBeDefined();
-        expect(result.baz).toBeDefined();
-        expect(result['foo.bar']).toBeUndefined();
-        expect(result['a.b.c']).toBeUndefined();
+            'Proxy config': { type: 'object', title: 'Proxy', description: 'desc3' },
+            'filter:twimg': { type: 'boolean', title: 'Filter', description: 'desc4' },
+            [longName]: { type: 'boolean', title: 'Long', description: 'desc5' },
+        },
+    };
+
+    it('serves every field name as [a-zA-Z0-9_-]{1,64}, renaming required alike', () => {
+        const { schema: served } = encodeSchemaPropertyNames(schema);
+        const names = Object.keys(served.properties);
+        expect(names[0]).toBe('foo-dot-bar');
+        expect(names[1]).toBe('baz');
+        for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+        expect(names).toHaveLength(5);
+        expect(served.required).toEqual(['foo-dot-bar', 'baz', names[4]]);
+        expect(schema.properties).toHaveProperty('foo.bar');
     });
 
-    it('does not modify property names without dots', () => {
-        const input = {
-            foo: { type: 'string', title: 'Foo', description: 'desc' },
-            bar: { type: 'number', title: 'Bar', description: 'desc2' },
-        };
-        const result = encodeDotPropertyNames(input);
-        expect(result).toEqual(input);
-    });
-});
-
-describe('decodeDotPropertyNames', () => {
-    it('replaces -dot- in property names with dots', () => {
-        const input = {
-            'foo-dot-bar': { type: 'string', title: 'Foo Bar', description: 'desc' },
-            baz: { type: 'number', title: 'Baz', description: 'desc2' },
-            'a-dot-b-dot-c': { type: 'boolean', title: 'A B C', description: 'desc3' },
-        };
-        const result = decodeDotPropertyNames(input);
-        expect(result['foo.bar']).toBeDefined();
-        expect(result['a.b.c']).toBeDefined();
-        expect(result.baz).toBeDefined();
-        expect(result['foo-dot-bar']).toBeUndefined();
-        expect(result['a-dot-b-dot-c']).toBeUndefined();
+    it('maps each served name back to the Actor field name', () => {
+        const { schema: served, actorPropertyNameByServedName } = encodeSchemaPropertyNames(schema);
+        const args = Object.fromEntries(Object.keys(served.properties).map((name, index) => [name, index]));
+        expect(decodePropertyNames(args, actorPropertyNameByServedName ?? new Map())).toEqual({
+            'foo.bar': 0,
+            baz: 1,
+            'Proxy config': 2,
+            'filter:twimg': 3,
+            [longName]: 4,
+        });
     });
 
-    it('does not modify property names without -dot-', () => {
-        const input = {
-            foo: { type: 'string', title: 'Foo', description: 'desc' },
-            bar: { type: 'number', title: 'Bar', description: 'desc2' },
-        };
-        const result = decodeDotPropertyNames(input);
-        expect(result).toEqual(input);
+    it('keeps names apart that would be served alike, including a renamed name another field already has', () => {
+        const actorNames = ['a b', 'a:b', 'a-dot-b', 'a.b'];
+        const { schema: served, actorPropertyNameByServedName } = encodeSchemaPropertyNames({
+            type: 'object',
+            properties: Object.fromEntries(actorNames.map((name) => [name, { type: 'string' }])),
+        });
+        const servedNames = Object.keys(served.properties);
+
+        expect(servedNames).toHaveLength(4);
+        expect(servedNames).toContain('a-dot-b');
+        const args = Object.fromEntries(servedNames.map((name) => [name, true]));
+        expect(Object.keys(decodePropertyNames(args, actorPropertyNameByServedName ?? new Map()))).toEqual(
+            expect.arrayContaining(actorNames),
+        );
+    });
+
+    it('returns no map when every name is already accepted', () => {
+        const plain = { type: 'object', properties: { foo: { type: 'string', title: 'Foo', description: 'desc' } } };
+        expect(encodeSchemaPropertyNames(plain).actorPropertyNameByServedName).toBeUndefined();
     });
 });
 
@@ -1101,13 +1110,6 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.arrayOfStrings.items).toBeDefined();
         expect(result.arrayOfStrings.items?.type).toBe('string');
         expect(result.arrayOfStrings.description).toContain('**REQUIRED**');
-
-        // Dotted property name
-        expect(result['dotted-dot-name']).toBeDefined();
-        expect(result['dotted-dot-name'].type).toBe('number');
-        expect(result['dotted-dot-name'].description).toContain('**REQUIRED**');
-        // Should not have the original dotted name
-        expect(result['dotted.name']).toBeUndefined();
     });
     it('applies all transformations in the correct order', () => {
         const input = {
@@ -1148,7 +1150,7 @@ describe('transformActorInputSchemaProperties', () => {
         };
         const result = transformActorInputSchemaProperties(input);
         // 1. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
-        expect(result['foo-dot-bar'].description).toContain('**REQUIRED**');
+        expect(result['foo.bar'].description).toContain('**REQUIRED**');
         expect(result.enumProp.description).toContain('**REQUIRED**');
         // 2. buildNestedProperties: proxy gets useApifyProxy, sources gets url
         expect(result.proxy.properties).toBeDefined();
@@ -1156,15 +1158,12 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.sources.items).toBeDefined();
         expect(result.sources.items?.properties?.url).toBeDefined();
         // 3. Upstream keys pass through, except the Console-only ones: 'foo.bar' only declares title/description/type.
-        expect(Object.keys(result['foo-dot-bar']).sort()).toEqual(['description', 'title', 'type']);
+        expect(Object.keys(result['foo.bar']).sort()).toEqual(['description', 'title', 'type']);
         // 4. shortenProperties: longDesc is truncated and the fitting enum stays whole.
         expect(result.longDesc.description.endsWith('…\n\n[Description truncated]')).toBe(true);
         expect(result.enumProp.enum).toEqual(input.properties.enumProp.enum);
         // 5. Enum fits the cap (30 short values) — kept in full, no "Possible values" duplication.
         expect(result.enumProp.description).not.toMatch(/Possible values:/);
-        // 6. encodeDotPropertyNames: foo.bar becomes foo-dot-bar
-        expect(result['foo-dot-bar']).toBeDefined();
-        expect(result['foo.bar']).toBeUndefined();
     });
 
     it('handles input with no required, no enums, no dots', () => {
@@ -1183,22 +1182,6 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.simple.description).toBe('desc');
         expect(result.simple.enum).toBeUndefined();
         expect(result.simple).toBeDefined();
-    });
-
-    it('encodes all dotted property names', () => {
-        const input = {
-            title: 'Dots',
-            type: 'object',
-            properties: {
-                'a.b': { type: 'string', title: 'A B', description: 'desc' },
-                'c.d.e': { type: 'number', title: 'CDE', description: 'desc2' },
-            },
-        };
-        const result = transformActorInputSchemaProperties(input);
-        expect(result['a-dot-b']).toBeDefined();
-        expect(result['c-dot-d-dot-e']).toBeDefined();
-        expect(result['a.b']).toBeUndefined();
-        expect(result['c.d.e']).toBeUndefined();
     });
 
     it('does not mutate the input object', () => {
