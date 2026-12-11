@@ -15,6 +15,7 @@ import {
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     RAG_WEB_BROWSER,
+    RENAMED_TOOL_NAMES,
     TOOL_STATUS,
     WEB_FETCH,
     WEB_SEARCH,
@@ -28,7 +29,7 @@ import {
     getDirectActorPolicy,
 } from '../tools/actors/actor_tool_contract.js';
 import { buildLegacyMcpSyntaxRejection } from '../tools/actors/call_actor.js';
-import { withReportProblemNudge } from '../tools/dev/report_problem.js';
+import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
 import type {
     ActorStore,
     CallDiagnostics,
@@ -210,7 +211,7 @@ export function buildPreflightFailureOutcome(
  * `outputSchema`) must resolve it the same way, or the two can disagree about which tool was called.
  */
 export function resolveToolEntry(name: string, tools: Map<string, ToolEntry>): ToolEntry | undefined {
-    const newName = legacyToolNameToNew(name) ?? name;
+    const newName = RENAMED_TOOL_NAMES.get(name) ?? legacyToolNameToNew(name) ?? name;
     return Array.from(tools.values()).find((tool) => tool.name === newName || getToolFullName(tool) === newName);
 }
 
@@ -498,7 +499,7 @@ export async function executeSyncToolCall(
     const resolvedToolName = getToolFullName(tool);
 
     const nudge = (result: unknown, callDiagnostics: CallDiagnostics): Record<string, unknown> =>
-        withReportProblemNudge({
+        withSendFeedbackNudge({
             result,
             tools,
             failingToolName: resolvedToolName,
@@ -567,7 +568,7 @@ export async function executeSyncToolCall(
     }
 }
 
-/** Maps non-protocol errors to v1 tool results, including diagnostics and report-problem nudges. */
+/** Maps non-protocol errors to v1 tool results, including diagnostics and send-feedback nudges. */
 export function classifyToolCallError(
     error: unknown,
     params: {
@@ -583,7 +584,7 @@ export function classifyToolCallError(
     const { tools, toolName, failingToolName, actorName, actorId, isAborted, mcpSessionId } = params;
 
     const nudge = (result: unknown, callDiagnostics: CallDiagnostics): Record<string, unknown> =>
-        withReportProblemNudge({
+        withSendFeedbackNudge({
             result,
             tools,
             failingToolName,

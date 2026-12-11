@@ -15,10 +15,10 @@ import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import * as telemetry from '../../src/telemetry.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
 import {
-    REPORT_PROBLEM_INVALID_INPUT_NUDGE,
-    REPORT_PROBLEM_NUDGE,
-    reportProblem,
-} from '../../src/tools/dev/report_problem.js';
+    SEND_FEEDBACK_INVALID_INPUT_NUDGE,
+    SEND_FEEDBACK_NUDGE,
+    sendFeedback,
+} from '../../src/tools/dev/send_feedback.js';
 import { getActorRunList } from '../../src/tools/runs/get_actor_run_list.js';
 import { getDatasetList } from '../../src/tools/storage/get_dataset_list.js';
 import { getKeyValueStoreList } from '../../src/tools/storage/get_key_value_store_list.js';
@@ -309,7 +309,7 @@ describe('CallToolRequestSchema handler', () => {
                 silenceLogs();
                 vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
                 const { tool, received } = makeStrictSchemaTool({ taskSupport: 'optional' });
-                server.upsertTools([tool, { ...reportProblem }]);
+                server.upsertTools([tool, { ...sendFeedback }]);
                 const handler = getRequestHandler(server, 'tools/call');
                 const params = { name: tool.name, _meta: { mcpSessionId: 's1' } };
                 const extra = { signal: { aborted: false }, sendNotification: vi.fn() };
@@ -318,7 +318,7 @@ describe('CallToolRequestSchema handler', () => {
                 expect(syncResult.isError).toBe(true);
                 const [diagnostic, nudge] = syncResult.content as { text: string }[];
                 expect(diagnostic.text).toContain(tool.name);
-                expect(nudge.text).toBe(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
+                expect(nudge.text).toBe(SEND_FEEDBACK_INVALID_INPUT_NUDGE);
                 const taskResult = (await handler(
                     { method: 'tools/call', params: { ...params, arguments: {}, task: { ttl: 60_000 } } },
                     extra,
@@ -432,6 +432,133 @@ describe('CallToolRequestSchema handler', () => {
         );
 
         expect(trackSpy.mock.calls[0][2]).toMatchObject({ mcp_url_client: '' });
+    });
+
+    it('sends feedback called by the old report-problem name with only a message', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'The apify/rag-web-browser README does not say which input is required.';
+        await withServer(
+            async (server) => {
+                // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            // Clients with a cached tool list keep calling the old name.
+                            name: 'report-problem',
+                            arguments: { message },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
+    it('sends feedback with only its message when every optional field is not valid', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+        let result: unknown;
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: {
+                                message,
+                                category: 'bug',
+                                source: ['user'],
+                                actorId: 'a'.repeat(201),
+                                actorRunId: 'r'.repeat(18),
+                                relatedTools: 'call-actor',
+                            },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(result).toMatchObject({ isError: false, structuredContent: { reported: true } });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        const properties = reportSpy.mock.calls[0][2];
+        expect(properties.message).toBe(message);
+        for (const property of ['category', 'source', 'actor_id', 'actor_run_id', 'related_tools']) {
+            expect(properties).not.toHaveProperty(property);
+        }
+    });
+
+    it('sends feedback whose optional actorId is null', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'call-actor timed out twice on apify/rag-web-browser.';
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, actorId: null },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+        expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('actor_id');
+    });
+
+    it.each([
+        ['empty', ''],
+        ['longer than 2000 characters', 'x'.repeat(2001)],
+    ])('rejects feedback whose message is %s and sends nothing', async (_name, message) => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        let result: unknown;
+        await withServer(
+            async (server) => {
+                silenceLogs();
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, source: 'user' },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(result).toMatchObject({ isError: true });
+        expect(reportSpy).not.toHaveBeenCalled();
     });
 });
 
@@ -734,12 +861,12 @@ describe('executeToolAndUpdateTask()', () => {
         expect(trackSpy.mock.calls[0][2].tool_status).toBe(TOOL_STATUS.SUCCEEDED);
     });
 
-    it('suppresses the report-problem nudge for a 402-carrying ACTOR_MCP task failure', async () => {
+    it('suppresses the send-feedback nudge for a 402-carrying ACTOR_MCP task failure', async () => {
         // Pins the accepted task-mode delta. The ACTOR_MCP dispatch catch now carries
-        // failure_http_status, so a contained remote 402 reaches withReportProblemNudge with
+        // failure_http_status, so a contained remote 402 reaches withSendFeedbackNudge with
         // failureHttpStatus === 402 and the nudge is suppressed (402 is a billing state, not a defect).
         // If the ACTOR_MCP path stopped carrying failure_http_status, this INVALID_INPUT failure would
-        // instead append REPORT_PROBLEM_INVALID_INPUT_NUDGE and this test would fail.
+        // instead append SEND_FEEDBACK_INVALID_INPUT_NUDGE and this test would fail.
         await withServer(async (server) => {
             silenceLogs();
             const rejectingClient = {
@@ -748,23 +875,23 @@ describe('executeToolAndUpdateTask()', () => {
                 setNotificationHandler: vi.fn(),
             } as unknown as Client;
             vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(rejectingClient);
-            // report-problem must be served for the nudge to be a candidate at all (spread the frozen
+            // send-feedback must be served for the nudge to be a candidate at all (spread the frozen
             // tool so server.close() can null its ajvValidate on teardown).
-            server.upsertTools([{ ...reportProblem }]);
+            server.upsertTools([{ ...sendFeedback }]);
             const { task, result } = await runTaskAndReadBack(server, makeActorMcpTool());
             expect(task.status).toBe('failed');
             expect(result.isError).toBe(true);
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts.some((t) => t.includes('Failed to call MCP tool'))).toBe(true);
-            expect(texts).not.toContain(REPORT_PROBLEM_NUDGE);
-            expect(texts).not.toContain(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
+            expect(texts).not.toContain(SEND_FEEDBACK_NUDGE);
+            expect(texts).not.toContain(SEND_FEEDBACK_INVALID_INPUT_NUDGE);
         });
     });
 
     it.each([
-        ['an internal failure gets the general sentence', 500, REPORT_PROBLEM_NUDGE],
-        ['a 4xx failure gets the friction sentence', 404, REPORT_PROBLEM_INVALID_INPUT_NUDGE],
-    ])('appends one report-problem sentence to an ACTOR_MCP task failure: %s', async (_label, code, sentence) => {
+        ['an internal failure gets the general sentence', 500, SEND_FEEDBACK_NUDGE],
+        ['a 4xx failure gets the friction sentence', 404, SEND_FEEDBACK_INVALID_INPUT_NUDGE],
+    ])('appends one send-feedback sentence to an ACTOR_MCP task failure: %s', async (_label, code, sentence) => {
         await withServer(async (server) => {
             silenceLogs();
             const rejectingClient = {
@@ -773,7 +900,7 @@ describe('executeToolAndUpdateTask()', () => {
                 setNotificationHandler: vi.fn(),
             } as unknown as Client;
             vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(rejectingClient);
-            server.upsertTools([{ ...reportProblem }]);
+            server.upsertTools([{ ...sendFeedback }]);
             const { result } = await runTaskAndReadBack(server, makeActorMcpTool());
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts).toHaveLength(2);
@@ -1114,7 +1241,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             silenceLogs();
             vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
             const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-            server.upsertTools([tool, { ...reportProblem }]);
+            server.upsertTools([tool, { ...sendFeedback }]);
             const handler = getRequestHandler(server, 'tools/call');
 
             const syncResult = await handler(
