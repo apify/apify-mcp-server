@@ -6,6 +6,7 @@ import {
     createExperimentTask,
     EVALUATORS,
     expandIterations,
+    formatGateBreakdown,
     formatRunSummary,
     formatRunSummaryMarkdown,
     formatTeardownHint,
@@ -722,7 +723,12 @@ describe('markdown run summary', () => {
             1,
         );
 
-        const markdown = formatRunSummaryMarkdown({ runName: 'pr-feat-x-abc1234', summary, passThreshold: 0.9 });
+        const markdown = formatRunSummaryMarkdown({
+            runName: 'pr-feat-x-abc1234',
+            summary,
+            passThreshold: 0.9,
+            gateBreakdown: '',
+        });
 
         expect(listedIds(markdown)).toEqual(['pr/call-actor/iphone', 'pr/get-actor-run/status']);
     });
@@ -732,7 +738,12 @@ describe('markdown run summary', () => {
         const ids = Array.from({ length: MAX_SUMMARY_FAILED_IDS + extra }, (_, index) => `pr/call-actor/case-${index}`);
         const summary = buildRunSummary(ids, [], 1);
 
-        const markdown = formatRunSummaryMarkdown({ runName: 'pr-feat-x-abc1234', summary, passThreshold: 0.9 });
+        const markdown = formatRunSummaryMarkdown({
+            runName: 'pr-feat-x-abc1234',
+            summary,
+            passThreshold: 0.9,
+            gateBreakdown: '',
+        });
 
         expect(listedIds(markdown)).toEqual(ids.slice(0, MAX_SUMMARY_FAILED_IDS));
         const overflowLines = markdown.split('\n').filter((line) => line.startsWith('- ') && !line.includes('`'));
@@ -752,6 +763,7 @@ describe('markdown run summary', () => {
             runName: 'pr-feat-x-abc1234',
             summary,
             passThreshold: 0.9,
+            gateBreakdown: '',
             experimentUrl,
         });
 
@@ -766,6 +778,27 @@ describe('PR number from GITHUB_REF', () => {
 
     it('returns undefined for a branch ref', () => {
         expect(parsePullRequestNumber('refs/heads/master')).toBeUndefined();
+    });
+});
+
+describe('formatGateBreakdown()', () => {
+    const summary = buildRunSummary(
+        ['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail', 'pr/call-actor/tracked-pass'],
+        [
+            makeScoredToolCallItem('pr/call-actor/blocking-pass', 1),
+            makeScoredToolCallItem('pr/call-actor/blocking-fail', 0),
+            makeScoredToolCallItem('pr/call-actor/tracked-pass', 1),
+        ],
+        1,
+    );
+
+    it('counts the trials of blocking cases apart from all other cases', () => {
+        const blockingIds = new Set(['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail']);
+        expect(formatGateBreakdown(summary, blockingIds)).toBe('blocking 1/2 (0.50), tracked 1/1 (1.00)');
+    });
+
+    it('prints no rate for a gate without cases', () => {
+        expect(formatGateBreakdown(summary, new Set())).toBe('blocking 0/0, tracked 2/3 (0.67)');
     });
 });
 

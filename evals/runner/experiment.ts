@@ -211,6 +211,23 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
     };
 }
 
+/**
+ * `blocking 80/83 (0.96), tracked 44/44 (1.00)`: the passed and requested trials of the
+ * blocking cases and of all other cases. Report only: the exit code stays `resolveExitCode()`
+ * over all cases.
+ */
+export function formatGateBreakdown(summary: RunSummary, blockingIds: ReadonlySet<string>): string {
+    const formatGate = (label: string, isBlocking: boolean) => {
+        const trials = summary.items
+            .filter((item) => blockingIds.has(item.id) === isBlocking)
+            .flatMap((item) => item.trials);
+        const passed = trials.filter((trial) => trial.passed).length;
+        const rate = trials.length > 0 ? ` (${(passed / trials.length).toFixed(2)})` : '';
+        return `${label} ${passed}/${trials.length}${rate}`;
+    };
+    return `${formatGate('blocking', true)}, ${formatGate('tracked', false)}`;
+}
+
 /** The gate: `0` while the aggregate pass rate meets the threshold, `1` otherwise. */
 export function resolveExitCode(summary: RunSummary, passThreshold: number): number {
     return summary.passRate >= passThreshold ? 0 : 1;
@@ -299,15 +316,18 @@ export function formatRunSummaryMarkdown(options: {
     runName: string;
     summary: RunSummary;
     passThreshold: number;
+    gateBreakdown: string;
     experimentUrl?: string;
 }): string {
-    const { runName, summary, passThreshold, experimentUrl } = options;
+    const { runName, summary, passThreshold, gateBreakdown, experimentUrl } = options;
     const failedIds = summary.items.filter((item) => item.trials.some((trial) => !trial.passed)).map((item) => item.id);
     const lines = [
         `### ${resolveExitCode(summary, passThreshold) === 0 ? '✅' : '❌'} MCP agent evals: ${runName}`,
         '',
         `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
             `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${passThreshold.toFixed(2)})`,
+        '',
+        gateBreakdown,
         '',
     ];
     if (failedIds.length > 0) {

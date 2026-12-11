@@ -48,6 +48,7 @@ import {
     createExperimentTask,
     EVALUATORS,
     expandIterations,
+    formatGateBreakdown,
     formatRunSummary,
     formatRunSummaryMarkdown,
     formatTeardownHint,
@@ -372,11 +373,17 @@ async function main() {
         for (const { stream, text } of formatRunSummary(summary, argv.passThreshold, iterations)) {
             (stream === 'error' ? console.error : console.log)(text);
         }
+        const gateBreakdown = formatGateBreakdown(
+            summary,
+            new Set(selected.filter((mcpAgentCase) => mcpAgentCase.gate === 'blocking').map(({ id }) => id)),
+        );
+        console.log(`🚦 ${gateBreakdown}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
         const markdown = formatRunSummaryMarkdown({
             runName,
             summary,
             passThreshold: argv.passThreshold,
+            gateBreakdown,
             experimentUrl,
         });
         if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
