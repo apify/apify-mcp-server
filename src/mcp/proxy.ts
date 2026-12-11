@@ -69,7 +69,13 @@ export async function getMCPServerTools(
     let slowestToolBuildMillis = 0;
     const toolEntries = tools.map((tool): ActorMcpTool => {
         const toolStartedAt = performance.now();
-        const compiled = compileUntrustedSchema(tool.inputSchema, { actorName: actorFullName, toolName: tool.name });
+        // AJV here is draft-07 only. A declared `$schema` makes compile throw
+        // and drops every tool from this Actor. Copy first so the client object stays intact.
+        const inputSchema = { ...tool.inputSchema };
+        if ('$schema' in inputSchema) {
+            delete (inputSchema as { $schema?: string }).$schema;
+        }
+        const compiled = compileUntrustedSchema(inputSchema, { actorName: actorFullName, toolName: tool.name });
         const name = getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername);
         const toolBuildMillis = performance.now() - toolStartedAt;
         if (slowestToolName === undefined || toolBuildMillis > slowestToolBuildMillis) {
