@@ -132,23 +132,24 @@ export function compileUntrustedSchema<T extends object>(
     return compiled as CompiledSchema & { schema: T };
 }
 
-const EDITOR_RULES: Record<
+const STRUCTURE_BY_EDITOR: Record<
     string,
-    {
-        fieldType?: 'object' | 'array';
-        addStructure?: (property: SchemaProperties) => SchemaProperties;
-        itemType?: string;
-    }
+    { fieldType: 'object' | 'array'; add: (property: SchemaProperties) => SchemaProperties }
 > = {
-    proxy: { fieldType: 'object', addStructure: addProxyProperties },
-    requestListSources: { fieldType: 'array', addStructure: addRequestListSourcesProperties, itemType: 'object' },
-    pseudoUrls: { fieldType: 'array', addStructure: addPseudoUrlsProperties },
-    globs: { fieldType: 'array', addStructure: addGlobsProperties, itemType: 'object' },
-    keyValue: { fieldType: 'array', addStructure: addKeyValueProperties },
-    resourcePicker: { fieldType: 'array', addStructure: addArrayResourcePickerProperties },
-    stringList: { itemType: 'string' },
-    json: { itemType: 'object' },
-    select: { itemType: 'string' },
+    proxy: { fieldType: 'object', add: addProxyProperties },
+    requestListSources: { fieldType: 'array', add: addRequestListSourcesProperties },
+    pseudoUrls: { fieldType: 'array', add: addPseudoUrlsProperties },
+    globs: { fieldType: 'array', add: addGlobsProperties },
+    keyValue: { fieldType: 'array', add: addKeyValueProperties },
+    resourcePicker: { fieldType: 'array', add: addArrayResourcePickerProperties },
+};
+
+const ITEM_TYPE_BY_EDITOR: Record<string, string> = {
+    requestListSources: 'object',
+    globs: 'object',
+    stringList: 'string',
+    json: 'object',
+    select: 'string',
 };
 
 export function buildApifySpecificProperties(
@@ -157,9 +158,9 @@ export function buildApifySpecificProperties(
     const clonedProperties = { ...properties };
 
     for (const [propertyName, property] of Object.entries(clonedProperties)) {
-        const rule = property.editor ? EDITOR_RULES[property.editor] : undefined;
-        if (rule?.addStructure && property.type === rule.fieldType) {
-            clonedProperties[propertyName] = rule.addStructure(property);
+        const rule = property.editor ? STRUCTURE_BY_EDITOR[property.editor] : undefined;
+        if (rule && property.type === rule.fieldType) {
+            clonedProperties[propertyName] = rule.add(property);
         }
     }
 
@@ -242,7 +243,7 @@ export function inferArrayItemType(property: SchemaProperties): string | null {
         property.items?.type ||
         (Array.isArray(property.prefill) && property.prefill.length > 0 && typeof property.prefill[0]) ||
         (Array.isArray(property.default) && property.default.length > 0 && typeof property.default[0]) ||
-        (property.editor && EDITOR_RULES[property.editor]?.itemType) ||
+        (property.editor && ITEM_TYPE_BY_EDITOR[property.editor]) ||
         null
     );
 }
