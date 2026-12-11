@@ -72,7 +72,7 @@ jobs:
                     npx mcpc @dev ping
                     npx mcpc --json @dev tools-list | jq -e 'length > 0'
                     npx mcpc --json @dev tools-call search-actors keywords:="web scraper" | jq -e '.content[0].text'
-                    npx mcpc --json @dev tools-call fetch-actor-details actor:="apify/web-scraper" | jq -e '.content[0].text'
+                    npx mcpc --json @dev tools-call fetch-actor-details actorId:="apify/web-scraper" | jq -e '.content[0].text'
                     npx mcpc --json @dev tools-call search-apify-docs query:="web scraping" docSource:="apify" | jq -e '(.isError | not) and .content[0].text'
                     npx mcpc --json @dev tools-call fetch-apify-docs url:="https://docs.apify.com/platform/actors" | jq -e '(.isError | not) and .content[0].text'
                     npx mcpc @dev close

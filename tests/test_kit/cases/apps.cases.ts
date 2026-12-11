@@ -14,7 +14,7 @@ export const appsCases: Case[] = [
             // fetch-actor-details-widget is only available in apps mode
             const result = await client.callTool({
                 name: 'fetch-actor-details-widget',
-                arguments: { actor: ACTOR_NORMAL_MODE },
+                arguments: { actorId: ACTOR_NORMAL_MODE },
             });
 
             expect(result.content).toBeDefined();
@@ -103,7 +103,7 @@ export const appsCases: Case[] = [
         run: withClient({ tools: ['actors'], serverMode: 'apps' }, async (client) => {
             const result = await client.callTool({
                 name: 'fetch-actor-details-widget',
-                arguments: { actor: ACTOR_NORMAL_MODE },
+                arguments: { actorId: ACTOR_NORMAL_MODE },
             });
 
             const content = result as {

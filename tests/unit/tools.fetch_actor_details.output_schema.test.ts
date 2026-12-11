@@ -29,7 +29,7 @@ async function callFetchActorDetails(output: Record<string, unknown> | undefined
         store: () => ({ list: async () => ({ total: 0, count: 0, offset: 0, limit: 10, desc: false, items: [] }) }),
     });
     const context = stubToolCallContext(
-        { actor: 'apify/instagram-profile-scraper', ...(output && { output }) },
+        { actorId: 'apify/instagram-profile-scraper', ...(output && { output }) },
         client,
     );
     const result = await buildFetchActorDetailsResult(context);

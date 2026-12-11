@@ -65,7 +65,7 @@ describe('fetch-actor-details-widget response', () => {
 
         // call-actor loaded: this assertion is about the widget's content shape, not the guidance.
         const result = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient(), {
+            stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
             }),
         );
@@ -105,7 +105,7 @@ describe('fetch-actor-details-widget response', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue({ ...MOCK_DETAILS, readme: undefined, readmeSummary: '   ' });
 
         const result = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient()),
+            stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient()),
         );
 
         const { readme } = (result.structuredContent as { actorDetails: { readme: string } }).actorDetails;
@@ -137,12 +137,12 @@ describe('fetch-actor-details-widget response', () => {
             required?: string[];
         };
         expect(schema.additionalProperties).toBe(false);
-        expect(Object.keys(schema.properties ?? {})).toEqual(['actor']);
-        expect(schema.required).toEqual(['actor']);
+        expect(Object.keys(schema.properties ?? {})).toEqual(['actorId']);
+        expect(schema.required).toEqual(['actorId']);
 
         // Runtime: AJV is configured with `removeAdditional: true`, so stray keys are silently
         // stripped from the input object in place — the widget contract can't be overridden.
-        const input: Record<string, unknown> = { actor: 'apify/web-scraper', output: { readme: true } };
+        const input: Record<string, unknown> = { actorId: 'apify/web-scraper', output: { readme: true } };
         const ok = tool.ajvValidate(input);
         expect(ok).toBe(true);
         expect('output' in input).toBe(false);
@@ -150,7 +150,7 @@ describe('fetch-actor-details-widget response', () => {
 
     it('accepts a valid actor-only input', () => {
         const tool = fetchActorDetailsWidget as HelperTool;
-        const ok = tool.ajvValidate({ actor: 'apify/web-scraper' });
+        const ok = tool.ajvValidate({ actorId: 'apify/web-scraper' });
         expect(ok).toBe(true);
     });
 
@@ -160,7 +160,7 @@ describe('fetch-actor-details-widget response', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue(null as unknown as ActorDetailsResult);
 
         const served = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'jane.doe/typo' }, mockApifyClient(), {
+            stubToolCallContext({ actorId: 'jane.doe/typo' }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH],
             }),
         );
@@ -169,7 +169,7 @@ describe('fetch-actor-details-widget response', () => {
         expect(servedText).toContain(HELPER_TOOLS.STORE_SEARCH);
 
         const unserved = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'jane.doe/typo' }, mockApifyClient(), { loadedToolNames: [] }),
+            stubToolCallContext({ actorId: 'jane.doe/typo' }, mockApifyClient(), { loadedToolNames: [] }),
         );
         const unservedText = (unserved.content ?? []).map(textOf).join('\n');
         expect(unservedText).toContain('was not found');
@@ -180,7 +180,7 @@ describe('fetch-actor-details-widget response', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue(MOCK_DETAILS);
 
         const result = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient(), { loadedToolNames: [] }),
+            stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient(), { loadedToolNames: [] }),
         );
         const text = ((result.content ?? []) as { text: string }[]).map((c) => c.text).join('\n');
 
@@ -191,7 +191,7 @@ describe('fetch-actor-details-widget response', () => {
         vi.mocked(fetchActorDetails).mockResolvedValue(MOCK_DETAILS);
 
         const result = await (fetchActorDetailsWidget as HelperTool).call(
-            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient(), {
+            stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
             }),
         );
@@ -211,7 +211,7 @@ describe('fetch-actor-details-widget response', () => {
 
         await expect(
             (fetchActorDetailsWidget as HelperTool).call(
-                stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient(), { loadedToolNames: [] }),
+                stubToolCallContext({ actorId: 'apify/web-scraper' }, mockApifyClient(), { loadedToolNames: [] }),
             ),
         ).rejects.toMatchObject({ statusCode: 401 });
     });

@@ -1193,7 +1193,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
     }
 
     /** `call-actor` with the removed `actor:tool` syntax: the one pre-flight rejection `prepareToolCall` returns. */
-    const LEGACY_SYNTAX_ARGS = { actor: 'apify/example-mcp-server:add' };
+    const LEGACY_SYNTAX_ARGS = { actorId: 'apify/example-mcp-server:add' };
 
     it('resolves a pre-flight rejection as a failed task and emits one failed notification', async () => {
         await withServer(async (server) => {
@@ -1352,7 +1352,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
                     method: 'tools/call',
                     params: {
                         name: HELPER_TOOLS.ACTOR_CALL,
-                        arguments: { actor: 'apify/some-actor' },
+                        arguments: { actorId: 'apify/some-actor' },
                         _meta: { mcpSessionId: 's1' },
                     },
                 },
@@ -1449,7 +1449,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
                         method: 'tools/call',
                         params: {
                             name: HELPER_TOOLS.ACTOR_CALL,
-                            arguments: { actor: 'apify/some-actor' },
+                            arguments: { actorId: 'apify/some-actor' },
                             _meta: { mcpSessionId: 's1' },
                         },
                     },

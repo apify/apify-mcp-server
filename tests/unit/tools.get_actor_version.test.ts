@@ -81,7 +81,7 @@ function sha256Prefix(data: Buffer | string): string {
 
 const callTool = async (args: Record<string, unknown>) =>
     (await (getActorVersion as HelperTool).call(
-        stubToolCallContext({ actor: 'john/my-actor', ...args }, stubClient),
+        stubToolCallContext({ actorId: 'john/my-actor', ...args }, stubClient),
     )) as VersionResult;
 
 /** Calls the tool expecting a soft-fail result and returns its first text block. */
@@ -160,7 +160,7 @@ describe('get-actor-version', () => {
         {
             // The version document carries the env vars.
             outcome: 'a sub-resource that is not an Actor',
-            args: { actor: 'john/my-actor/versions/0.1' },
+            args: { actorId: 'john/my-actor/versions/0.1' },
             setup: () => actorGetMock.mockResolvedValue(mockVersion()),
         },
     ])('makes only the Actor GET and returns no env var for $outcome', async ({ args, setup, succeeds = false }) => {
@@ -876,7 +876,7 @@ describe('get-actor-version', () => {
         });
 
         it('reads the only version for a null versionNumber, which the input check turns into an empty string', async () => {
-            const args = { actor: 'john/my-actor', versionNumber: null };
+            const args = { actorId: 'john/my-actor', versionNumber: null };
 
             expect((getActorVersion as HelperTool).ajvValidate(args)).toBe(true);
             const { structuredContent } = await callTool(args);
@@ -887,7 +887,7 @@ describe('get-actor-version', () => {
         it.each(['qGXMy0NAkWsIIb9LZ', 'john~my-actor'])(
             'names the Actor by the full name in its document when given as %s',
             async (actor) => {
-                const result = await callTool({ actor });
+                const result = await callTool({ actorId: actor });
 
                 expect(actorMock.mock.calls).toEqual([[actor]]);
                 expect(result.structuredContent.fullName).toBe('john/my-actor');
@@ -896,7 +896,7 @@ describe('get-actor-version', () => {
         );
 
         it('looks up a bare name once, as the name of one of your own Actors', async () => {
-            const result = await callTool({ actor: 'my-actor' });
+            const result = await callTool({ actorId: 'my-actor' });
 
             expect(actorMock.mock.calls).toEqual([['~my-actor']]);
             expect(result.structuredContent.fullName).toBe('john/my-actor');
@@ -907,7 +907,7 @@ describe('get-actor-version', () => {
                 .mockResolvedValueOnce(undefined)
                 .mockResolvedValueOnce({ ...mockActor(), name: 'myscraperversion2' });
 
-            const result = await callTool({ actor: 'myscraperversion2' });
+            const result = await callTool({ actorId: 'myscraperversion2' });
 
             expect(actorMock.mock.calls).toEqual([['myscraperversion2'], ['~myscraperversion2']]);
             expect(result.structuredContent.fullName).toBe('john/myscraperversion2');
@@ -916,11 +916,11 @@ describe('get-actor-version', () => {
         it.each(['john/missing', 'john~missing', '~missing'])('looks up %s once', async (actor) => {
             actorGetMock.mockResolvedValue(undefined);
 
-            const text = await callToolExpectingUserError({ actor });
+            const text = await callToolExpectingUserError({ actorId: actor });
 
             expect(actorMock.mock.calls).toEqual([[actor]]);
             expect(text).toBe(
-                `Actor '${actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                `Actor '${actor}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
             );
         });
 
@@ -952,11 +952,11 @@ describe('get-actor-version', () => {
         ])('reports %s as a missing Actor', async (_, actor, document) => {
             actorGetMock.mockResolvedValue(document);
 
-            const text = await callToolExpectingUserError({ actor });
+            const text = await callToolExpectingUserError({ actorId: actor });
 
             expect(actorMock.mock.calls).toEqual([[actor]]);
             expect(text).toBe(
-                `Actor '${actor}' not found. The actor argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+                `Actor '${actor}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
             );
         });
 

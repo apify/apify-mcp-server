@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
@@ -22,14 +22,14 @@ import { actorDetailsWidgetOutputSchema } from '../structured_output_schemas.js'
 const widgetConfig = getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS);
 
 /**
- * Widget-only input: `actor` only. `additionalProperties: false` + AJV's
+ * Widget-only input: `actorId` only. `additionalProperties: false` + AJV's
  * `removeAdditional: true` means stray keys like `output` are silently stripped
  * at the server boundary; the `.strict()` Zod parse below is belt-and-braces
  * for any path that bypasses AJV.
  */
 const fetchActorDetailsWidgetArgsSchema = z
     .object({
-        actor: z
+        actorId: z
             .string()
             .min(1)
             .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
@@ -61,6 +61,7 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(fetchActorDetailsWidgetArgsSchema) as ToolInputSchema,
     outputSchema: actorDetailsWidgetOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsWidgetArgsSchema)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     _meta: {
         ...widgetConfig?.meta,
         'openai/toolInvocation/invoking': 'Fetching Actor details...',
@@ -76,7 +77,7 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
     call: async (toolArgs: InternalToolArgs) => {
         const { apifyToken, apifyClient, actorStore, loadedToolNames, loadedActorIds } = toolArgs;
         const parsed = fetchActorDetailsWidgetArgsSchema.parse(toolArgs.args);
-        const actorName = fixActorNameInput(parsed.actor);
+        const actorName = fixActorNameInput(parsed.actorId);
         if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
         const { userPlanTier } = await getUserInfoCached(apifyToken, apifyClient);
@@ -108,7 +109,7 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
             An interactive widget has been rendered with detailed Actor information.
         `,
         ];
-        // Resolved Actor ID, not the raw `actor` input.
+        // Resolved Actor ID, not the raw `actorId` input.
         const runnableGuidance = buildActorNotRunnableGuidance(details.actorInfo.id, loadedToolNames, loadedActorIds);
         if (runnableGuidance) texts.push(runnableGuidance);
 

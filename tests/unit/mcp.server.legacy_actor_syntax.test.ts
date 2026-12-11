@@ -29,7 +29,7 @@ describe('legacy Actor MCP syntax rejection', () => {
                         method: 'tools/call',
                         params: {
                             name: tool.name,
-                            arguments: { actor, input: {} },
+                            arguments: { actorId: actor, input: {} },
                             _meta: { mcpSessionId: 'legacy-syntax' },
                         },
                     },
@@ -56,7 +56,7 @@ describe('legacy Actor MCP syntax rejection', () => {
                     method: 'tools/call',
                     params: {
                         name: callActor.name,
-                        arguments: { actor: 'apify/example-mcp-server:add', input: {} },
+                        arguments: { actorId: 'apify/example-mcp-server:add', input: {} },
                         _meta: { mcpSessionId: 'legacy-syntax' },
                     },
                 },

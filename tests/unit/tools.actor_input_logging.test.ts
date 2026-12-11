@@ -51,14 +51,14 @@ describe('Actor input stays out of the logged arguments', () => {
             'call-actor',
             callActor,
             {
-                actor: 'apify/website-content-crawler',
+                actorId: 'apify/website-content-crawler',
                 input: { startUrls: [{ url: 'https://apify.com' }], password: SECRET },
                 waitSecs: 10,
                 callOptions: { memory: 1024, build: 'latest', undeclared: SECRET },
                 undeclared: SECRET,
             },
             {
-                actor: 'apify/website-content-crawler',
+                actorId: 'apify/website-content-crawler',
                 input: { startUrls: '[REDACTED]', password: '[REDACTED]' },
                 waitSecs: 10,
                 callOptions: { memory: 1024, build: 'latest' },
@@ -68,13 +68,13 @@ describe('Actor input stays out of the logged arguments', () => {
             'call-actor-widget',
             callActorWidget,
             {
-                actor: 'apify/website-content-crawler',
+                actorId: 'apify/website-content-crawler',
                 input: { password: SECRET },
                 waitSecs: 10,
                 callOptions: { timeout: 60 },
             },
             {
-                actor: 'apify/website-content-crawler',
+                actorId: 'apify/website-content-crawler',
                 input: { password: '[REDACTED]' },
                 callOptions: { timeout: 60 },
             },
@@ -148,8 +148,8 @@ describe('Actor input stays out of the logged arguments', () => {
         [
             'call-actor-mcp-tool',
             callActorMcpTool,
-            { actor: 'apify/actors-mcp-server', tool: 'search', arguments: { apiKey: SECRET }, undeclared: SECRET },
-            { actor: 'apify/actors-mcp-server', tool: 'search', arguments: { apiKey: '[REDACTED]' } },
+            { actorId: 'apify/actors-mcp-server', tool: 'search', arguments: { apiKey: SECRET }, undeclared: SECRET },
+            { actorId: 'apify/actors-mcp-server', tool: 'search', arguments: { apiKey: '[REDACTED]' } },
         ],
         [
             'a direct Actor tool',
@@ -174,9 +174,9 @@ describe('Actor input stays out of the logged arguments', () => {
     });
 
     it.each<[string, ToolEntry, Record<string, unknown>]>([
-        ['input that is a string', callActor, { actor: 'apify/website-content-crawler', input: SECRET }],
+        ['input that is a string', callActor, { actorId: 'apify/website-content-crawler', input: SECRET }],
         ['input that is a list', createActorTask, { actorId: 'apify/website-content-crawler', input: [SECRET] }],
-        ['callOptions that are not an object', callActor, { actor: 'a', input: {}, callOptions: [SECRET] }],
+        ['callOptions that are not an object', callActor, { actorId: 'a', input: {}, callOptions: [SECRET] }],
         ['actions that are not a list', createSchedule, { name: 'nightly', actions: SECRET }],
         ['actions that are not objects', updateSchedule, { scheduleId: 'nightly', actions: [SECRET, null] }],
     ])('accepts %s without logging its value', (_, tool, args) => {

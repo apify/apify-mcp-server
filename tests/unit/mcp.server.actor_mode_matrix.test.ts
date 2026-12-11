@@ -96,7 +96,9 @@ async function loadedToolNames(actorFullName: string): Promise<string[]> {
 
 function preExecute(actor: string, loadedToolNames?: string[]) {
     return callActorPreExecute(
-        stubToolCallContext({ actor, input: {} }, new ApifyClient({ token: 'test-token' }), { loadedToolNames }),
+        stubToolCallContext({ actorId: actor, input: {} }, new ApifyClient({ token: 'test-token' }), {
+            loadedToolNames,
+        }),
         { route: HELPER_TOOLS.ACTOR_CALL },
     );
 }
@@ -175,7 +177,7 @@ describe('Actor run/standby mode decision table', () => {
         it('leaves the MCP server of apify/web-search reachable through call-actor-mcp-tool', async () => {
             const response = await executeCallActorMcpTool(
                 stubToolCallContext(
-                    { actor: WEB_SEARCH, tool: 'search', arguments: { query: 'apify' } },
+                    { actorId: WEB_SEARCH, tool: 'search', arguments: { query: 'apify' } },
                     new ApifyClient({ token: 'test-token' }),
                 ),
             );
@@ -234,7 +236,7 @@ describe('Actor run/standby mode decision table', () => {
 
             const bare = await executeCallActor(
                 stubToolCallContext(
-                    { actor: STANDBY_EMPTY, input: {} },
+                    { actorId: STANDBY_EMPTY, input: {} },
                     new ApifyClient({ token: 'test-token' }),
                     options,
                 ),
@@ -252,7 +254,7 @@ describe('Actor run/standby mode decision table', () => {
                 loadedToolNames: hasRequestTool ? [HELPER_TOOLS.ACTOR_SERVER_REQUEST] : [],
             };
             const bare = await executeCallActor(
-                stubToolCallContext({ actor: STANDBY_EMPTY, input: {} }, client, options),
+                stubToolCallContext({ actorId: STANDBY_EMPTY, input: {} }, client, options),
             );
             const text = firstText(bare);
             expect(text.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST)).toBe(hasRequestTool);

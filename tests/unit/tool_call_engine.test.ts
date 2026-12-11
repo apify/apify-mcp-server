@@ -215,7 +215,7 @@ describe('prepareToolCall()', () => {
                 return telemetryData;
             };
 
-            const serverCall = await prepare(HELPER_TOOLS.ACTOR_SERVER_REQUEST, { actor: 'apify/server-actor-test' });
+            const serverCall = await prepare(HELPER_TOOLS.ACTOR_SERVER_REQUEST, { actorId: 'apify/server-actor-test' });
             expect(serverCall.actor_interface).toBe('server');
             expect(await prepare('recorder-tool', {})).not.toHaveProperty('actor_interface');
         });
@@ -313,6 +313,57 @@ describe('prepareToolCall()', () => {
 
             expect(message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
             expect(message).toContain('tools/list');
+        });
+    });
+
+    describe('a deprecated argument name still works', () => {
+        // The schema strips undeclared keys, so without the rename `actor` would be dropped and `actorId` reported missing.
+        const ACTOR_ID_SCHEMA = {
+            type: 'object',
+            properties: { actorId: { type: 'string', minLength: 1 } },
+            required: ['actorId'],
+            additionalProperties: false,
+        };
+
+        const renamingTool: ToolEntry = {
+            type: TOOL_TYPE.INTERNAL,
+            name: HELPER_TOOLS.ACTOR_GET_DETAILS,
+            description: 'takes actorId, formerly actor',
+            inputSchema: ACTOR_ID_SCHEMA as ToolInputSchema,
+            ajvValidate: compileSchema(ACTOR_ID_SCHEMA),
+            argumentAliases: { actor: 'actorId' },
+            actorInterface: 'input',
+            call: async () => respondRaw({ content: [] }),
+        };
+
+        const prepare = async (
+            args: Record<string, unknown>,
+            telemetryData: ToolCallTelemetryProperties | null = null,
+        ) =>
+            prepareToolCall({
+                tools: new Map([[renamingTool.name, renamingTool]]),
+                apifyToken: 'fake-token',
+                name: renamingTool.name,
+                args,
+                meta: undefined,
+                isTaskRequest: false,
+                mcpSessionId: 's1',
+                telemetryData,
+                clientContext: undefined,
+            });
+
+        it('records the Actor name and interface in telemetry for the deprecated name', async () => {
+            const telemetryData = {} as ToolCallTelemetryProperties;
+            const result = await prepare({ actor: 'apify/example-mcp-server:add' }, telemetryData);
+
+            expect((result as PreparedCall).actorName).toBe('apify/example-mcp-server');
+            expect(telemetryData.actor_interface).toBe('mcp');
+        });
+
+        it('keeps actorId when both names hold different values', async () => {
+            const result = await prepare({ actor: 'apify/web-fetch', actorId: 'apify/web-search' });
+
+            expect((result as PreparedCall).toolArgs).toEqual({ actorId: 'apify/web-search' });
         });
     });
 

@@ -436,6 +436,14 @@ describe('serving a selected Server Actor through its server interface', () => {
         expect(tool.execution).toBeUndefined();
     });
 
+    it('leaves an actorId the client sends out of the logged arguments', async () => {
+        const tool = await loadServerTool(SCHEMA);
+        if (tool.type !== TOOL_TYPE.ACTOR_SERVER) throw new Error('Expected a Server Actor tool');
+        const logged = tool.redactArgs?.({ method: 'GET', path: '/add', actorId: 'apify_api_abcdefghijklmnop' });
+
+        expect(JSON.stringify(logged)).not.toContain('apify_api_abcdefghijklmnop');
+    });
+
     it('keeps a run tool for call-actor', async () => {
         const { tools } = await loadTools(SCHEMA, { isDirectTool: false });
 
@@ -599,7 +607,7 @@ describe('the operations in a Server Actor tool description', () => {
             '- GET /empty: Return no content.';
 
         expect(tool.buildDescription?.(only(HELPER_TOOLS.ACTOR_GET_DETAILS))).toContain(
-            `${lines}\n${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actor":"acme/server-actor-${actorCount}","output":{"serverInterface":"GET /add"}} returns one operation in full.`,
+            `${lines}\n${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actorId":"acme/server-actor-${actorCount}","output":{"serverInterface":"GET /add"}} returns one operation in full.`,
         );
         expect(tool.buildDescription?.(only()).endsWith(lines)).toBe(true);
     });

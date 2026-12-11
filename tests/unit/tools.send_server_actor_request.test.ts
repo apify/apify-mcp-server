@@ -238,7 +238,7 @@ async function callTool(
     } = {},
 ): Promise<ToolResult> {
     const context = stubToolCallContext(
-        { actor: SERVER_ACTOR, method: 'GET', ...args },
+        { actorId: SERVER_ACTOR, method: 'GET', ...args },
         options.apifyClient ?? client,
         {
             loadedToolNames: options.loadedToolNames,
@@ -260,7 +260,7 @@ async function dispatchTool(
                     method: 'tools/call',
                     params: {
                         name: HELPER_TOOLS.ACTOR_SERVER_REQUEST,
-                        arguments: { actor: SERVER_ACTOR, method: 'POST', path: '/echo', ...args },
+                        arguments: { actorId: SERVER_ACTOR, method: 'POST', path: '/echo', ...args },
                         _meta: { mcpSessionId: 's1' },
                     },
                 },
@@ -361,9 +361,9 @@ describe('sending the request', () => {
             definition: { webServerCommaJoinedQueryParameters: { 'GET /echo': ['formats'] } },
         });
 
-        await callTool({ actor: 'apify/comma-actor', path: '/echo', query: { formats: ['a', 'b'], n: [1, 2] } });
-        await callTool({ actor: 'apify/comma-actor', path: '/echo?x=1', query: { formats: ['a', 'b'] } });
-        await callTool({ actor: 'apify/comma-actor', method: 'POST', path: '/echo', query: { formats: ['a', 'b'] } });
+        await callTool({ actorId: 'apify/comma-actor', path: '/echo', query: { formats: ['a', 'b'], n: [1, 2] } });
+        await callTool({ actorId: 'apify/comma-actor', path: '/echo?x=1', query: { formats: ['a', 'b'] } });
+        await callTool({ actorId: 'apify/comma-actor', method: 'POST', path: '/echo', query: { formats: ['a', 'b'] } });
 
         expect(received.map((request) => request.url)).toEqual([
             '/echo?formats=a%2Cb&n=1&n=2',
@@ -385,7 +385,7 @@ describe('sending the request', () => {
     });
 
     it('keeps a string body as a string', () => {
-        const args = { actor: 'apify/web-fetch', method: 'POST', path: '/', body: 'text' };
+        const args = { actorId: 'apify/web-fetch', method: 'POST', path: '/', body: 'text' };
         expect(sendServerActorRequest.ajvValidate(args)).toBe(true);
         expect(args.body).toBe('text');
     });
@@ -395,7 +395,7 @@ describe('sending the request', () => {
         // An MCP path off the standby origin fails only an MCP call; the HTTP interface does not depend on it.
         seedActor('apify/server-and-mcp', { definition: { webServerMcpPath: 'https://other.example/mcp' } });
 
-        const result = await callTool({ actor: 'apify/server-and-mcp', path: '/echo' });
+        const result = await callTool({ actorId: 'apify/server-and-mcp', path: '/echo' });
 
         expect(result.isError).toBe(false);
         expect(received).toHaveLength(1);
@@ -436,7 +436,7 @@ describe('returning the response', () => {
             actor: { actorStandby: { isEnabled: true, tenancy: 'MULTI_TENANT' } },
         });
 
-        const result = await callTool({ actor: 'apify/multi-tenant-server', path: '/echo' });
+        const result = await callTool({ actorId: 'apify/multi-tenant-server', path: '/echo' });
 
         expect(result.structuredContent).toMatchObject({ tenancy: ACTOR_TENANCY.MULTI_TENANT });
         expect(result.toolTelemetry).toMatchObject({ actorTenancy: ACTOR_TENANCY.MULTI_TENANT });
@@ -719,7 +719,7 @@ describe('returning an Actor Server error', () => {
             expect(result.isError).toBe(true);
             expect(result.content.at(-1)?.text).toBe((result.structuredContent as { nextStep: string }).nextStep);
             if (hasDetails) {
-                expect(text).toContain(JSON.stringify({ actor: SERVER_ACTOR, output: { serverInterface: true } }));
+                expect(text).toContain(JSON.stringify({ actorId: SERVER_ACTOR, output: { serverInterface: true } }));
             } else {
                 expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
                 expect(text).toContain('README');
@@ -733,7 +733,7 @@ describe('returning an Actor Server error', () => {
             definition: { webServerOperations: ['GET / (required: query)', 'POST / (required: request body)'] },
         });
 
-        const result = await callTool({ actor: webSearch, path: '/status/404' });
+        const result = await callTool({ actorId: webSearch, path: '/status/404' });
 
         expect(result.structuredContent).toMatchObject({
             nextStep: expect.stringContaining(
@@ -747,7 +747,7 @@ describe('returning an Actor Server error', () => {
         const operations = Array.from({ length: RECOVERY_MAX_OPERATIONS + 3 }, (_, i) => `GET /op${i}`);
         seedActor(manyOperations, { definition: { webServerOperations: operations } });
 
-        const result = await callTool({ actor: manyOperations, path: '/status/404' });
+        const result = await callTool({ actorId: manyOperations, path: '/status/404' });
         const { nextStep } = result.structuredContent as { nextStep: string };
 
         expect(nextStep).toContain(`GET /op${RECOVERY_MAX_OPERATIONS - 1}, and 3 more.`);
@@ -852,12 +852,12 @@ describe('rejecting a call before sending', () => {
         const lookup = vi.fn();
 
         const result = await callTool(
-            { actor: '   ', path: '/echo' },
+            { actorId: '   ', path: '/echo' },
             { apifyClient: mockApifyClient({ actor: lookup }) },
         );
 
         expectSoftFailInvalidInput(result);
-        expect(result.content[0].text).toContain('"actor" must not be empty');
+        expect(result.content[0].text).toContain('"actorId" must not be empty');
         expect(lookup).not.toHaveBeenCalled();
     });
 
@@ -867,7 +867,7 @@ describe('rejecting a call before sending', () => {
             mockApifyClient({ actor: () => ({ get: async () => undefined }) }),
         );
 
-        const result = await callTool({ actor: 'apify/missing', path: '/echo' }, { apifyClient: unknownActorClient });
+        const result = await callTool({ actorId: 'apify/missing', path: '/echo' }, { apifyClient: unknownActorClient });
 
         expectSoftFailInvalidInput(result);
         expect(result.content[0].text).toContain("Actor information for 'apify/missing' was not found.");
@@ -877,9 +877,9 @@ describe('rejecting a call before sending', () => {
         const received = recordRequests();
         seedActor('apify/server-off', { actor: { actorStandby: { isEnabled: false } } });
 
-        const withCallActor = await callTool({ actor: 'apify/server-off', path: '/echo' });
+        const withCallActor = await callTool({ actorId: 'apify/server-off', path: '/echo' });
         const withoutCallActor = await callTool(
-            { actor: 'apify/server-off', path: '/echo' },
+            { actorId: 'apify/server-off', path: '/echo' },
             { loadedToolNames: [HELPER_TOOLS.ACTOR_SERVER_REQUEST] },
         );
 
@@ -894,9 +894,9 @@ describe('rejecting a call before sending', () => {
         const received = recordRequests();
         seedActor('apify/mcp-only', { definition: { webServerMcpPath: '/mcp', hasWebServerSchema: false } });
 
-        const withMcpTool = await callTool({ actor: 'apify/mcp-only', path: '/echo' });
+        const withMcpTool = await callTool({ actorId: 'apify/mcp-only', path: '/echo' });
         const withoutMcpTool = await callTool(
-            { actor: 'apify/mcp-only', path: '/echo' },
+            { actorId: 'apify/mcp-only', path: '/echo' },
             { loadedToolNames: [HELPER_TOOLS.ACTOR_SERVER_REQUEST, HELPER_TOOLS.ACTOR_CALL] },
         );
 
@@ -912,7 +912,7 @@ describe('rejecting a call before sending', () => {
         const received = recordRequests();
         seedActor('apify/no-standby-url', { actor: { standbyUrl: null } });
 
-        const result = await callTool({ actor: 'apify/no-standby-url', path: '/echo' });
+        const result = await callTool({ actorId: 'apify/no-standby-url', path: '/echo' });
 
         expect(result.isError).toBe(true);
         expect(result.content[0].text).toContain('has no valid Actor Server URL');
@@ -998,7 +998,7 @@ describe('describing the tool', () => {
         const description = sendServerActorRequest.buildDescription!(only(actorNameToToolName(RAG_WEB_BROWSER)));
 
         expect(description).not.toContain(RAG_WEB_BROWSER);
-        expect(description).toContain(`"actor": "${WEB_SEARCH}"`);
+        expect(description).toContain(`"actorId": "${WEB_SEARCH}"`);
     });
 
     it("gives a placeholder example when the session has both web Actors' own tools", () => {
@@ -1008,7 +1008,7 @@ describe('describing the tool', () => {
 
         expect(description).not.toContain(RAG_WEB_BROWSER);
         expect(description).not.toContain(WEB_SEARCH);
-        expect(description).toContain('"actor": "username/name"');
+        expect(description).toContain('"actorId": "username/name"');
     });
 });
 
@@ -1054,7 +1054,7 @@ describe("a selected Server Actor's own tool", () => {
     it('ignores an actor argument and sends to its own Actor', async () => {
         const received = recordRequests();
 
-        const result = await callOwnTool({ actor: 'apify/web-fetch', path: '/echo', body: { a: 1 } });
+        const result = await callOwnTool({ actorId: 'apify/web-fetch', path: '/echo', body: { a: 1 } });
 
         expect(received).toHaveLength(1);
         expect(result.structuredContent).toMatchObject({ actorName: SERVER_ACTOR });
@@ -1065,7 +1065,7 @@ describe('logging the call', () => {
     it('logs the body and every query value as redacted, and keeps the Actor name and query names', () => {
         const { redactArgs } = sendServerActorRequest as HelperTool;
         const args = {
-            actor: SERVER_ACTOR,
+            actorId: SERVER_ACTOR,
             method: 'POST',
             path: '/echo',
             query: { apiKey: 'secret', limit: 5 },
@@ -1074,7 +1074,7 @@ describe('logging the call', () => {
 
         expect(JSON.stringify(redactArgs?.(args))).not.toContain('secret');
         expect(redactArgs?.(args)).toMatchObject({
-            actor: SERVER_ACTOR,
+            actorId: SERVER_ACTOR,
             method: 'POST',
             path: '/echo',
             query: { apiKey: '[REDACTED]', limit: '[REDACTED]' },

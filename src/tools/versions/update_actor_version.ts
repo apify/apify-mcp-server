@@ -4,7 +4,7 @@ import { ActorSourceType, ApifyApiError } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS } from '../../const.js';
 import { UserInputError } from '../../errors.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -98,7 +98,7 @@ type OperationArgs = z.infer<typeof operationArgs>;
 type TextEdit = NonNullable<OperationArgs['edits']>[number];
 
 const updateActorVersionArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .describe(
@@ -431,6 +431,7 @@ export const updateActorVersion: ToolEntry = Object.freeze({
     inputSchema: fixZodSchemaRequired(z.toJSONSchema(updateActorVersionArgs)) as ToolInputSchema,
     outputSchema: updateActorVersionToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(updateActorVersionArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Update Actor version',
         readOnlyHint: false,
@@ -442,7 +443,7 @@ export const updateActorVersion: ToolEntry = Object.freeze({
     },
     redactArgs: (args: Record<string, unknown>) =>
         redactSourceToolArgs(args, {
-            keys: ['actor', 'versionNumber', 'expectedRevision', 'autoBuild'],
+            keys: ['actorId', 'versionNumber', 'expectedRevision', 'autoBuild'],
             listKey: 'operations',
             entryKeys: ['type', 'path', 'encoding', 'expectedHash'],
         }),
@@ -465,8 +466,8 @@ export const updateActorVersion: ToolEntry = Object.freeze({
             // edit reads the whole version here and writes all its files back with the PUT below. That read and write
             // is also what leaves a save landing between them undetected. Once the API can apply atomic changes to an
             // Actor's source, send only the changed files instead.
-            const { actor, fullName } = await fetchActor(client, parsed.actor);
-            const version = resolveVersion(actor, parsed.versionNumber, parsed.actor);
+            const { actor, fullName } = await fetchActor(client, parsed.actorId);
+            const version = resolveVersion(actor, parsed.versionNumber, parsed.actorId);
             const { versionNumber } = version;
             const storedEntries = extractSourceFiles(version, `Version ${versionNumber} of ${fullName}`);
             const before = new Map(buildFilesManifest(storedEntries).map((file) => [file.path, file]));

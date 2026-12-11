@@ -162,7 +162,7 @@ async function execute(
     options: { signal?: AbortSignal; apifyClient?: ApifyClient } = {},
 ): Promise<ToolResult> {
     const context = stubToolCallContext(
-        { actor: MCP_ACTOR, ...args },
+        { actorId: MCP_ACTOR, ...args },
         options.apifyClient ?? new ApifyClient({ token: TOKEN }),
     );
     if (options.signal) context.signal = options.signal;
@@ -233,7 +233,7 @@ beforeEach(() => {
 
 describe('call-actor-mcp-tool', () => {
     it('returns the remote CallToolResult unchanged, with no run fields', async () => {
-        const result = await dispatch(callActorMcpTool, { actor: MCP_ACTOR, tool: 'add', arguments: { a: 2, b: 3 } });
+        const result = await dispatch(callActorMcpTool, { actorId: MCP_ACTOR, tool: 'add', arguments: { a: 2, b: 3 } });
 
         expect(result).toEqual(REMOTE_RESULTS.add);
         expect(remoteCalls).toEqual([{ name: 'add', arguments: { a: 2, b: 3 } }]);
@@ -259,7 +259,7 @@ describe('call-actor-mcp-tool', () => {
     it('rejects an MCP path that leaves the standby origin without connecting, and reports the Actor ID', async () => {
         seedActor('apify/off-origin-mcp-server', { definition: { webServerMcpPath: 'https://elsewhere.example/mcp' } });
 
-        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/off-origin-mcp-server' });
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actorId: 'apify/off-origin-mcp-server' });
 
         expect(result.isError).toBe(true);
         expect(JSON.stringify(result.content)).toContain('resolves outside its standby origin');
@@ -285,7 +285,7 @@ describe('call-actor-mcp-tool', () => {
     it('sends APIFY_AI as the request origin of the MCP connection for an Apify AI client session', async () => {
         await dispatch(
             callActorMcpTool,
-            { actor: MCP_ACTOR, tool: 'add' },
+            { actorId: MCP_ACTOR, tool: 'add' },
             {
                 token: TOKEN,
                 initializeRequestData: {
@@ -314,7 +314,7 @@ describe('call-actor-mcp-tool', () => {
     it('rejects an Actor that is not an MCP server without connecting, naming the tool that serves it', async () => {
         seedActor('apify/server-actor-test', { definition: { webServerMcpPath: undefined, hasWebServerSchema: true } });
 
-        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/server-actor-test' });
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actorId: 'apify/server-actor-test' });
 
         expectSoftFailInvalidInput(result);
         expect((result.content as { text: string }[])[0].text).toBe(
@@ -327,7 +327,7 @@ describe('call-actor-mcp-tool', () => {
     it("names the Actor's own server tool when the session has it", async () => {
         seedActor('apify/server-actor-test', { definition: { webServerMcpPath: undefined, hasWebServerSchema: true } });
         const context = stubToolCallContext(
-            { actor: 'apify/server-actor-test', tool: 'add' },
+            { actorId: 'apify/server-actor-test', tool: 'add' },
             new ApifyClient({ token: TOKEN }),
             { loadedToolNames: ['apify--server-actor-test', HELPER_TOOLS.ACTOR_SERVER_REQUEST] },
         );
@@ -347,7 +347,7 @@ describe('call-actor-mcp-tool', () => {
 
         const result = await execute(
             executeCallActorMcpTool,
-            { tool: 'add', actor: 'apify/missing' },
+            { tool: 'add', actorId: 'apify/missing' },
             { apifyClient: unknownActorClient },
         );
 
@@ -358,7 +358,7 @@ describe('call-actor-mcp-tool', () => {
     it('requires a token without connecting', async () => {
         const result = await dispatch(
             callActorMcpTool,
-            { actor: MCP_ACTOR, tool: 'add' },
+            { actorId: MCP_ACTOR, tool: 'add' },
             { token: '', allowUnauthMode: true },
         );
 
@@ -374,7 +374,7 @@ describe('call-actor-mcp-tool', () => {
         await new Promise<void>((resolve) => closed.close(() => resolve()));
         seedActor('apify/unreachable-mcp-server', { actor: { standbyUrl: `http://127.0.0.1:${port}` } });
 
-        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/unreachable-mcp-server' });
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actorId: 'apify/unreachable-mcp-server' });
 
         expect(result.isError).toBe(true);
         expect(JSON.stringify(result.content)).toContain('Failed to connect to MCP server');
@@ -383,7 +383,7 @@ describe('call-actor-mcp-tool', () => {
     it('passes through a usage-limit block that Actor Standby answers before the server starts', async () => {
         seedActor('apify/blocked-mcp-server', { definition: { webServerMcpPath: '/mcp-usage-blocked' } });
 
-        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/blocked-mcp-server' });
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actorId: 'apify/blocked-mcp-server' });
 
         expect(result.isError).toBe(true);
         const text = JSON.stringify(result.content);
@@ -424,7 +424,7 @@ describe('call-actor-mcp-tool', () => {
             new McpError(ErrorCode.InternalError, 'Unknown tool: fetch-actor-details'),
         );
         const context = stubToolCallContext(
-            { actor: MCP_ACTOR, tool: 'fetch-actor-details' },
+            { actorId: MCP_ACTOR, tool: 'fetch-actor-details' },
             new ApifyClient({ token: TOKEN }),
             { loadedToolNames: isToolListLoaded ? [HELPER_TOOLS.ACTOR_MCP_TOOL_LIST] : [] },
         );
@@ -440,7 +440,7 @@ describe('call-actor-mcp-tool', () => {
         // The SDK client prefixes the message of a thrown McpError a second time.
         seedActor('apify/strict-mcp-server', { definition: { webServerMcpPath: '/mcp-unknown-tool' } });
 
-        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/strict-mcp-server' });
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actorId: 'apify/strict-mcp-server' });
 
         expectSoftFailInvalidInput(result);
     });
@@ -491,7 +491,7 @@ describe('call-actor-mcp-tool', () => {
 
 describe('fetch-actor-mcp-tool-list', () => {
     it("returns every page's tool definitions unchanged, with one text item per tool", async () => {
-        const result = await dispatch(fetchActorMcpToolList, { actor: MCP_ACTOR });
+        const result = await dispatch(fetchActorMcpToolList, { actorId: MCP_ACTOR });
 
         expect(result.structuredContent).toEqual({ tools: REMOTE_TOOL_PAGES.flat() });
         expect(listCursors).toEqual([undefined, 'page-2']);
@@ -507,7 +507,7 @@ describe('fetch-actor-mcp-tool-list', () => {
     it('fails the listing when a page fails, without a partial list', async () => {
         seedActor('apify/broken-pages-mcp-server', { definition: { webServerMcpPath: '/mcp-broken-pages' } });
 
-        const result = await execute(executeFetchActorMcpToolList, { actor: 'apify/broken-pages-mcp-server' });
+        const result = await execute(executeFetchActorMcpToolList, { actorId: 'apify/broken-pages-mcp-server' });
 
         expect(result.isError).toBe(true);
         expect(result).not.toHaveProperty('structuredContent');
@@ -517,7 +517,7 @@ describe('fetch-actor-mcp-tool-list', () => {
     it('fails the listing when the cursors never run out', async () => {
         seedActor('apify/endless-mcp-server', { definition: { webServerMcpPath: '/mcp-endless' } });
 
-        const result = await execute(executeFetchActorMcpToolList, { actor: 'apify/endless-mcp-server' });
+        const result = await execute(executeFetchActorMcpToolList, { actorId: 'apify/endless-mcp-server' });
 
         expect(result.isError).toBe(true);
         expect(JSON.stringify(result.content)).toContain(`more than ${MAX_TOOL_LIST_PAGES} pages`);
@@ -563,7 +563,7 @@ describe.each([
         seedActor('apify/slow-mcp-server', { definition: { webServerMcpPath: '/mcp-slow' } });
         const controller = new AbortController();
 
-        const pending = execute(run, { ...args, actor: 'apify/slow-mcp-server' }, { signal: controller.signal });
+        const pending = execute(run, { ...args, actorId: 'apify/slow-mcp-server' }, { signal: controller.signal });
         await vi.waitFor(() => expect(remoteCalls.length + listCursors.length).toBe(1));
         controller.abort();
 
@@ -577,7 +577,7 @@ describe.each([
             return request.call(this, req, schema, { ...options, timeout: 100 });
         });
 
-        const result = await execute(run, { ...args, actor: 'apify/slow-mcp-server' });
+        const result = await execute(run, { ...args, actorId: 'apify/slow-mcp-server' });
 
         expect(result.isError).toBe(true);
         // A cancellation from the previous test may still arrive, so look for this one among them.

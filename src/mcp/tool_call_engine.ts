@@ -214,6 +214,29 @@ export function resolveToolEntry(name: string, tools: Map<string, ToolEntry>): T
     return Array.from(tools.values()).find((tool) => tool.name === newName || getToolFullName(tool) === newName);
 }
 
+/**
+ * Renames the deprecated arguments a helper tool declares in `argumentAliases` to their current names. It runs before
+ * anything reads the arguments: validation strips keys the schema does not declare, so an alias left in place would be
+ * dropped and the current name reported missing. A call that sends both names keeps the current one, so no reply
+ * names the old one.
+ */
+function renameArgumentAliases(
+    tool: ToolEntry,
+    args: Record<string, unknown>,
+    mcpSessionId: string | undefined,
+): Record<string, unknown> {
+    if (tool.type !== TOOL_TYPE.INTERNAL || !tool.argumentAliases) return args;
+    const renamed = { ...args };
+    for (const [alias, current] of Object.entries(tool.argumentAliases)) {
+        if (!Object.hasOwn(renamed, alias)) continue;
+        if (!Object.hasOwn(renamed, current)) renamed[current] = renamed[alias];
+        delete renamed[alias];
+        // The count of these logs shows when few enough clients send the old name to remove the alias.
+        log.info('Deprecated tool argument used', { toolName: tool.name, argument: alias, mcpSessionId });
+    }
+    return renamed;
+}
+
 /** Prepares a call; protocol errors are left to the shell. */
 export async function prepareToolCall(params: {
     apifyToken: string;
@@ -230,7 +253,7 @@ export async function prepareToolCall(params: {
     signal?: AbortSignal;
 }): Promise<PreparedCall | InvalidToolCall | PreparedCallError> {
     const { apifyToken, name, meta, isTaskRequest, telemetryData, clientContext, tools, allowUnauthMode } = params;
-    const args = params.args ?? {};
+    let args = params.args ?? {};
     const requestOrigin = getRequestOriginForClient(clientContext);
     const storeSearchTracking = telemetryData
         ? resolveStoreSearchTracking(requestOrigin, meta, params.mcpSessionId)
@@ -290,6 +313,7 @@ export async function prepareToolCall(params: {
 
     const tool = toolEntry;
     const resolvedToolName = getToolFullName(tool);
+    args = renameArgumentAliases(tool, args, params.mcpSessionId);
     if (telemetryData) {
         telemetryData.tool_name = resolvedToolName;
         const actorInterface = extractActorInterface(tool, args);
@@ -423,7 +447,7 @@ export async function prepareToolCall(params: {
             });
         }
 
-        const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
+        const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actorId, Array.from(tools.keys()));
 
         return {
             tool,

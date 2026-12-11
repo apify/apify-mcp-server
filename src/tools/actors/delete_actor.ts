@@ -2,7 +2,7 @@ import { ApifyApiError } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
 import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
@@ -11,7 +11,7 @@ import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { deleteActorToolOutputSchema } from '../structured_output_schemas.js';
 
 const deleteActorArgs = z.object({
-    actor: z.string().min(1).describe(dedent`
+    actorId: z.string().min(1).describe(dedent`
             The Actor to delete: its ID, or its full name as username/name or username~name.
             A name without the username is not enough. It must be in your own account.
         `),
@@ -56,6 +56,7 @@ export const deleteActor: ToolEntry = Object.freeze({
     inputSchema: fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs)) as ToolInputSchema,
     outputSchema: deleteActorToolOutputSchema,
     ajvValidate: compileSchema(fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs))),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Delete Actor',
         readOnlyHint: false,
@@ -75,11 +76,11 @@ export const deleteActor: ToolEntry = Object.freeze({
         try {
             // The client swallows a 404 on delete, so read first to report a missing Actor and to name the
             // one that was removed. apify-client turns username/name into the API's username~name.
-            const actor = await client.actor(parsed.actor).get();
+            const actor = await client.actor(parsed.actorId).get();
             // Extra path segments, such as username/name/runs/last, reach a sub-resource that is not an Actor.
             if (!actor || typeof actor.name !== 'string' || typeof actor.username !== 'string') {
                 return respondUserError(
-                    `Actor ${parsed.actor} not found. Give its ID or its full name, username/name; ` +
+                    `Actor ${parsed.actorId} not found. Give its ID or its full name, username/name; ` +
                         'a name without the username is not enough.',
                 );
             }

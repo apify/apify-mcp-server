@@ -83,7 +83,7 @@ describe.each([
         });
         const input = { url: 'https://example.com', pageFunction: 'async () => {}', initialCookies: [] };
         const result = await (tool as HelperTool).call(
-            stubToolCallContext({ actor, input, ...options }, mockApifyClient({ actor: () => ({ start }) })),
+            stubToolCallContext({ actorId: actor, input, ...options }, mockApifyClient({ actor: () => ({ start }) })),
         );
         expect(result.isError).not.toBe(true);
         expect(start.mock.calls[0]?.[0]).toEqual(input);
@@ -96,7 +96,7 @@ describe.each([
         const start = vi.fn();
         const result = await (tool as HelperTool).call(
             stubToolCallContext(
-                { actor: ACTOR_FULL_NAME, input: {}, ...options },
+                { actorId: ACTOR_FULL_NAME, input: {}, ...options },
                 mockApifyClient({ actor: () => ({ start }) }),
             ),
         );

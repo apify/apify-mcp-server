@@ -9,6 +9,8 @@ import { renderWidget } from '../utils/init-widget';
     // ext-apps#696 workaround: both tools rendering this widget are read-only, so a
     // Desktop-stripped result can be recovered by re-calling the tool through the host proxy.
     renderWidget(ActorSearch, {
-        refetchToolForArgs: (args) => ('actor' in args ? 'fetch-actor-details-widget' : 'search-actors-widget'),
+        // A call recorded before the rename to actorId still carries `actor`; the server accepts both.
+        refetchToolForArgs: (args) =>
+            'actorId' in args || 'actor' in args ? 'fetch-actor-details-widget' : 'search-actors-widget',
     });
 })();

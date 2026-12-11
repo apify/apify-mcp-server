@@ -1314,30 +1314,30 @@ describe('extractActorName', () => {
 
     it('parses actor name from call-actor args', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: 'apify/web-scraper' })).toBe('apify/web-scraper');
+        expect(extractActorName(tool, { actorId: 'apify/web-scraper' })).toBe('apify/web-scraper');
     });
 
     it('strips :toolName suffix from call-actor args', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: 'apify/example-mcp-server:add' })).toBe('apify/example-mcp-server');
+        expect(extractActorName(tool, { actorId: 'apify/example-mcp-server:add' })).toBe('apify/example-mcp-server');
     });
 
     // call-actor runs the name after the same clean-up, so telemetry records the Actor that ran.
     it('returns the cleaned-up name for a quoted actor arg', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: '"apify / web-scraper"' })).toBe('apify/web-scraper');
+        expect(extractActorName(tool, { actorId: '"apify / web-scraper"' })).toBe('apify/web-scraper');
     });
 
     // The args are read before validation.
     it('returns undefined for an actor arg longer than the argument limit', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: 'a'.repeat(RESOURCE_ID_OR_NAME_MAX_LENGTH + 1) })).toBeUndefined();
+        expect(extractActorName(tool, { actorId: 'a'.repeat(RESOURCE_ID_OR_NAME_MAX_LENGTH + 1) })).toBeUndefined();
     });
 
     // A client config pasted as the Actor name reaches telemetry and the logs unless it is dropped here.
     it('returns undefined for an actor arg that is not an Actor ID or name', () => {
         const tool = { type: TOOL_TYPE.INTERNAL, name: 'call-actor' } as unknown as ToolEntry;
-        expect(extractActorName(tool, { actor: '--header "Authorization: Bearer secret-value"' })).toBeUndefined();
+        expect(extractActorName(tool, { actorId: '--header "Authorization: Bearer secret-value"' })).toBeUndefined();
     });
 
     it('returns undefined for internal tools without actor arg', () => {
@@ -1351,12 +1351,12 @@ describe('the Actor interface a tool call goes through', () => {
         ['an Actor run tool', { type: TOOL_TYPE.ACTOR } as unknown as ToolEntry, {}, 'input'],
         ['a proxied MCP tool', { type: TOOL_TYPE.ACTOR_MCP } as unknown as ToolEntry, {}, 'mcp'],
         ["a Server Actor's own tool", { type: TOOL_TYPE.ACTOR_SERVER } as unknown as ToolEntry, {}, 'server'],
-        ['call-actor with an Actor', callActor, { actor: 'apify/rag-web-browser' }, 'input'],
-        ['call-actor with an MCP tool of an Actor', callActor, { actor: 'apify/example-mcp-server:add' }, 'mcp'],
-        ['send-server-actor-request', sendServerActorRequest, { actor: 'apify/web-fetch' }, 'server'],
-        ['call-actor-mcp-tool', callActorMcpTool, { actor: 'apify/example-mcp-server' }, 'mcp'],
-        ['fetch-actor-mcp-tool-list', fetchActorMcpToolList, { actor: 'apify/example-mcp-server' }, 'mcp'],
-        ['a tool that calls no Actor', fetchActorDetails, { actor: 'apify/web-fetch' }, undefined],
+        ['call-actor with an Actor', callActor, { actorId: 'apify/rag-web-browser' }, 'input'],
+        ['call-actor with an MCP tool of an Actor', callActor, { actorId: 'apify/example-mcp-server:add' }, 'mcp'],
+        ['send-server-actor-request', sendServerActorRequest, { actorId: 'apify/web-fetch' }, 'server'],
+        ['call-actor-mcp-tool', callActorMcpTool, { actorId: 'apify/example-mcp-server' }, 'mcp'],
+        ['fetch-actor-mcp-tool-list', fetchActorMcpToolList, { actorId: 'apify/example-mcp-server' }, 'mcp'],
+        ['a tool that calls no Actor', fetchActorDetails, { actorId: 'apify/web-fetch' }, undefined],
     ] as const)('is read for %s', (_label, tool, args, expected) => {
         expect(extractActorInterface(tool, args)).toBe(expected);
     });

@@ -4,7 +4,13 @@ import { CallToolResultSchema, McpError } from '@modelcontextprotocol/sdk/types.
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH, TOOL_STATUS } from '../../const.js';
+import {
+    ACTOR_ID_ARGUMENT_ALIASES,
+    FAILURE_CATEGORY,
+    HELPER_TOOLS,
+    RESOURCE_ID_OR_NAME_MAX_LENGTH,
+    TOOL_STATUS,
+} from '../../const.js';
 import { getActorMCPServerPath, getActorMCPServerURL } from '../../mcp/actors.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
 import { withRemoteMcpClient } from '../../mcp/remote_tool_call.js';
@@ -33,7 +39,7 @@ import { buildActorNotFoundResponse } from './fetch_actor_details.js';
 export const MCP_TOOL_NAME_MAX_LENGTH = 128;
 
 const callActorMcpToolArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
@@ -52,7 +58,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         Call one tool on an Actor's MCP server and return its result.${toolList}
         It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event. What the tool itself does depends on the Actor.
 
-        Example call: {"actor": "username/name", "tool": "search", "arguments": {"query": "apify"}}
+        Example call: {"actorId": "username/name", "tool": "search", "arguments": {"query": "apify"}}
 
         USAGE:
         - Use when the user asks to call a tool on an Actor's MCP server.
@@ -165,7 +171,7 @@ function isUnknownRemoteToolError(error: unknown, toolName: string): boolean {
 export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promise<ToolResponse> {
     const parsed = callActorMcpToolArgs.parse(toolArgs.args);
     return runOnActorMcpServer(toolArgs, {
-        actor: parsed.actor,
+        actor: parsed.actorId,
         operation: `call MCP tool '${parsed.tool}'`,
         run: async (client) => {
             let remoteResult: Awaited<ReturnType<Client['callTool']>>;
@@ -181,7 +187,7 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
                 const hint = toolArgs.loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
                     ? ` ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools.`
                     : '';
-                return respondUserError(`Actor '${parsed.actor}' has no MCP tool named '${parsed.tool}'.${hint}`);
+                return respondUserError(`Actor '${parsed.actorId}' has no MCP tool named '${parsed.tool}'.${hint}`);
             }
             // `toolTelemetry` is this server's internal channel, so a remote result must not set it.
             const { toolTelemetry: _remoteTelemetry, ...result } = remoteResult;
@@ -205,6 +211,7 @@ export const callActorMcpTool: ToolEntry = Object.freeze({
     buildDescription,
     inputSchema: z.toJSONSchema(callActorMcpToolArgs) as ToolInputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(callActorMcpToolArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     actorInterface: 'mcp',
     // The remote tool's arguments can hold credentials, so only their key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

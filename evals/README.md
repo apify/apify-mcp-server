@@ -417,7 +417,7 @@ above). The snapshot holds the same fields flattened, one object per case, in th
     "kind": "tool-call",
     "query": "Show me the input schema for apify/rag-web-browser",
     "expectedTools": ["fetch-actor-details"],
-    "expectedArgs": { "actor": "apify/rag-web-browser" }
+    "expectedArgs": { "actorId": "apify/rag-web-browser" }
   }
 ]
 ```

@@ -28,10 +28,14 @@ async function callDetails(
     const { apifyClient } = mockActorBuildClient({ actor, defaultBuild: mockBuild(DEFAULT_BUILD_ID, definition) });
     // inputSchema only: no pricing, so no users/me lookup.
     const result = await (fetchActorDetails as HelperTool).call(
-        stubToolCallContext({ actor: `${actor.username}/${actor.name}`, output: { inputSchema: true } }, apifyClient, {
-            loadedToolNames,
-            loadedActorIds,
-        }),
+        stubToolCallContext(
+            { actorId: `${actor.username}/${actor.name}`, output: { inputSchema: true } },
+            apifyClient,
+            {
+                loadedToolNames,
+                loadedActorIds,
+            },
+        ),
     );
     return {
         result,
@@ -111,7 +115,7 @@ describe('identifying an MCP server Actor in fetch-actor-details', () => {
 
         const call = (output: Record<string, boolean>) =>
             (fetchActorDetails as HelperTool).call(
-                stubToolCallContext({ actor: actor.id, output }, apifyClient, {
+                stubToolCallContext({ actorId: actor.id, output }, apifyClient, {
                     loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS],
                 }),
             );

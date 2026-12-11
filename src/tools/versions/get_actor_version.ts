@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
+import { ACTOR_ID_ARGUMENT_ALIASES, HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
 import { UserInputError } from '../../errors.js';
 import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -17,7 +17,7 @@ import { extractSourceFiles, fetchActor, resolveVersion, respondToSourceToolErro
 const INLINE_LIMIT_KIB = MAX_INLINE_BYTES / 1024;
 
 const getActorVersionArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .describe(
@@ -159,6 +159,7 @@ export const getActorVersion: ToolEntry = Object.freeze({
     inputSchema: z.toJSONSchema(getActorVersionArgs) as ToolInputSchema,
     outputSchema: getActorVersionToolOutputSchema,
     ajvValidate: compileSchema(z.toJSONSchema(getActorVersionArgs)),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     annotations: {
         title: 'Get Actor version',
         readOnlyHint: true,
@@ -177,8 +178,8 @@ export const getActorVersion: ToolEntry = Object.freeze({
         }
         try {
             // TODO: The Actor GET returns every file of every version; read only the files asked for once the API can.
-            const { actor, fullName } = await fetchActor(client, parsed.actor);
-            const version = resolveVersion(actor, parsed.versionNumber, parsed.actor);
+            const { actor, fullName } = await fetchActor(client, parsed.actorId);
+            const version = resolveVersion(actor, parsed.versionNumber, parsed.actorId);
             const files = buildFilesManifest(
                 extractSourceFiles(version, `Version ${version.versionNumber} of ${fullName}`),
             );

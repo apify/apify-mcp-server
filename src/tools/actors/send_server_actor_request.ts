@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ApifyClient } from '../../apify_client.js';
 import { readBodyToCap, sendApifyApiRequest } from '../../apify_client.js';
 import {
+    ACTOR_ID_ARGUMENT_ALIASES,
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     HTTP_FORBIDDEN,
@@ -57,7 +58,7 @@ const serverActorQuery = z
     .optional();
 
 const sendServerActorRequestArgs = z.object({
-    actor: z
+    actorId: z
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
@@ -83,7 +84,7 @@ const sendServerActorRequestArgs = z.object({
 type SendServerActorRequestArgs = z.infer<typeof sendServerActorRequestArgs>;
 
 /**
- * The input schema and validator of a selected Server Actor's tool: this tool's arguments without `actor`, `method`
+ * The input schema and validator of a selected Server Actor's tool: this tool's arguments without `actorId`, `method`
  * narrowed to the documented ones with a default for a single method, and `body` only when an operation takes one.
  * `path` is a plain string, not an enum: a creator can document thousands of paths, and the Actor Server answers an
  * unknown one with a 404.
@@ -402,7 +403,7 @@ function buildRequestRecoveryText({
     const documentation =
         formatDocumentedOperations(operations) +
         (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
-            ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
+            ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actorId: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
             : 'The Actor README may describe its HTTP endpoints.');
     return hasErrorMessage
         ? `The Actor Server error may name the expected HTTP method, path, or parameters. ${documentation}`
@@ -531,7 +532,7 @@ export async function executeSendServerActorRequest(
         return respondUserError('A GET request cannot have a body. Send the data in query instead.');
     }
 
-    const actorName = fixActorNameInput(args.actor);
+    const actorName = fixActorNameInput(args.actorId);
     if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
     const cached = await getActorDefinitionCached(actorName, apifyClient);
     if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
@@ -601,9 +602,9 @@ export async function executeSendServerActorRequest(
 }
 
 /** The logged arguments: the body can carry secrets, and an Actor Server can take a credential under any query name. */
-export function redactServerActorRequestArgs({ actor, query, ...rest }: Record<string, unknown>) {
+export function redactServerActorRequestArgs({ actorId, query, ...rest }: Record<string, unknown>) {
     return {
-        actor,
+        actorId,
         ...redactApiCallArgs(rest),
         ...(query !== undefined && {
             query: isRecord(query)
@@ -620,18 +621,18 @@ export function redactServerActorRequestArgs({ actor, query, ...rest }: Record<s
 const EXAMPLE_ACTORS = [
     {
         actor: RAG_WEB_BROWSER,
-        call: `{"actor": "${RAG_WEB_BROWSER}", "method": "GET", "path": "/search", "query": {"query": "AI news", "maxResults": 3}}`,
+        call: `{"actorId": "${RAG_WEB_BROWSER}", "method": "GET", "path": "/search", "query": {"query": "AI news", "maxResults": 3}}`,
         usage: `- user_input: Search the web for the latest AI news and read the top pages with ${RAG_WEB_BROWSER}\n- user_input: Read https://docs.apify.com as Markdown with ${RAG_WEB_BROWSER}`,
     },
     {
         actor: WEB_SEARCH,
-        call: `{"actor": "${WEB_SEARCH}", "method": "GET", "path": "/", "query": {"query": "AI news", "maxResults": 5}}`,
+        call: `{"actorId": "${WEB_SEARCH}", "method": "GET", "path": "/", "query": {"query": "AI news", "maxResults": 5}}`,
         usage: `- user_input: Search the web for the latest AI news with ${WEB_SEARCH}\n- user_input: Find articles about Apify from the past week with ${WEB_SEARCH}`,
     },
 ] as const;
 
 const PLACEHOLDER_EXAMPLE = {
-    call: '{"actor": "username/name", "method": "GET", "path": "/search", "query": {"query": "AI news"}}',
+    call: '{"actorId": "username/name", "method": "GET", "path": "/search", "query": {"query": "AI news"}}',
     usage: '- user_input: Call the /search endpoint of username/name for AI news',
 };
 
@@ -675,6 +676,7 @@ export const sendServerActorRequest: ToolEntry = Object.freeze({
     ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
         fixZodSchemaRequired(z.toJSONSchema(sendServerActorRequestArgs)),
     ),
+    argumentAliases: ACTOR_ID_ARGUMENT_ALIASES,
     actorInterface: 'server',
     annotations: {
         title: 'Send Server Actor request',

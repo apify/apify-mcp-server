@@ -13,11 +13,20 @@ export type PrepareToolCallContextResult = {
     apifyClient: ApifyClient;
 };
 
-/** Replaces a logged `actor` that is not shaped like an Actor ID or name: it can be a pasted secret. */
+/**
+ * Replaces a logged `actorId` that is not shaped like an Actor ID or name: it can be a pasted secret. The old name
+ * `actor` is checked too, because a tool without the `actor` alias logs it as sent. A non-string value is replaced
+ * too: it is logged before validation, and a selected Server Actor's tool, which takes no `actorId`, logs it as sent.
+ */
 function redactLoggedActorName(loggedArgs: Record<string, unknown>): Record<string, unknown> {
-    const { actor } = loggedArgs;
-    if (typeof actor !== 'string' || isValidResourceId(actor.trim())) return loggedArgs;
-    return { ...loggedArgs, actor: REDACTION_PLACEHOLDER };
+    let redacted = loggedArgs;
+    for (const key of ['actorId', 'actor']) {
+        const value = redacted[key];
+        if (value !== undefined && (typeof value !== 'string' || !isValidResourceId(value.trim()))) {
+            redacted = { ...redacted, [key]: REDACTION_PLACEHOLDER };
+        }
+    }
+    return redacted;
 }
 
 /** Runs before validation: AJV's in-place `removeAdditional` must not change the copy that is logged. */
