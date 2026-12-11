@@ -41,6 +41,7 @@ import {
     getToolsForServerMode,
     isSendFeedbackExplicitlySelected,
     resolveToolNamesFromInput,
+    storeTool,
     toolNamesToInput,
     withoutUseCaseField,
 } from '../utils/tools_loader.js';
@@ -332,7 +333,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         const tools = new Map<string, ToolEntry>();
         for (const source of this.toolSources.values()) {
             for (const tool of this.composeToolsForClient(source, view)) {
-                tools.set(tool.name, tool);
+                storeTool(tools, tool);
             }
         }
 
@@ -508,7 +509,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         // Client gating happens earlier, in composeToolsForClient. Do not filter here: this is a
         // low-level commit point reached before the client is known too.
         for (const tool of tools) {
-            this.tools.set(tool.name, tool);
+            storeTool(this.tools, tool);
         }
         return tools;
     }

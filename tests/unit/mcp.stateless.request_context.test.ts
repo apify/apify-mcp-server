@@ -415,10 +415,10 @@ describe('createStatelessServer() request context', () => {
     });
 
     describe('retained tool sources', () => {
-        it('recomposes every distinct retained source, the last load winning a name collision', async () => {
+        it("recomposes every distinct retained source, the last load replacing the same Actor's tool", async () => {
             // A facade retains one source per distinct input, so a request composes the whole set.
-            // Two sources sharing a tool name pin the merge order: last load wins, matching how the
-            // stateful path upserts them.
+            // Both `shared-tool` entries belong to one Actor (`makeSourceTool` derives the ID from the
+            // name), so the last load replaces it, matching how the stateful path upserts them.
             await withStatelessServer(async ({ server, call }) => {
                 await loadSource(
                     server,
