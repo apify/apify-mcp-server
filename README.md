@@ -427,12 +427,14 @@ TELEMETRY_ENABLED=false npx @apify/actors-mcp-server
 
 The server adapts Actor input schemas so that more clients and models can use them:
 
+- Every keyword the Actor declares reaches the agent, including limits such as `minimum`, `maximum`, `maxItems` and `pattern`, except Console-only ones (`editor`, section and group captions, placeholders, `patternKey`/`patternValue`, `resourcePermissions` and `mcpServers`), field-level `$ref`/`$id`, which the server cannot resolve, and `prefill`, whose value is copied as described below.
+- Top-level fields with the `hidden` editor are not shown to the agent unless they are required and have no default.
 - Descriptions longer than 500 characters are cut at the last complete sentence and marked `[Description truncated]`.
-- Enums are kept in full up to 2,000 combined characters. Larger enums are replaced by a short note with example values.
+- Enums and suggested values are kept in full up to 2,000 combined characters. Larger enums are replaced by a short note with example values, and larger suggested values are dropped. Enum titles go with the list they label, and are dropped when they exceed 2,000 characters themselves.
 - Required fields get a `REQUIRED` prefix in their descriptions for frameworks that ignore the JSON Schema `required` list.
 - Nested properties are built for special inputs such as proxy configuration and request lists.
 - Missing array item types are inferred from the item type, the prefill, the default value, or the editor type, in that order.
-- Prefill and default values are copied into descriptions as examples, for clients that ignore JSON Schema `examples`.
+- Prefill and default values are copied into descriptions as examples, for clients that ignore JSON Schema `examples`, and into `examples` when the Actor declares none. An `example` with the same value is dropped.
 
 </details>
 

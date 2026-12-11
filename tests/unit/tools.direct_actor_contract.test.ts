@@ -103,8 +103,9 @@ describe.each([
         expect(result.isError).toBe(true);
         expect(start).not.toHaveBeenCalled();
         const text = JSON.stringify(result.content);
-        expect(text).toContain('pageFunction');
+        // `initialCookies` is denied to the direct tool; `pageFunction` is hidden in the Console, so no agent sees it.
         expect(text).toContain('initialCookies');
+        expect(text).not.toContain('pageFunction');
     });
 });
 
@@ -112,7 +113,7 @@ describe('direct tool call', () => {
     async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
         const info = structuredClone(actorInfo);
         if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = await getNormalActorsAsTools([info]);
+        const [tool] = (await getNormalActorsAsTools([info])).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],
