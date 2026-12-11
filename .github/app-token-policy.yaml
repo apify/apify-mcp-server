@@ -1,0 +1,32 @@
+# Which workflows may get GitHub App tokens for this repository through apify/actions/get-github-app-token.
+# Read from the default branch by https://github.com/apify/github-app-oidc-server, see its README for the format.
+# apify-open-source-release-bot has no organization permissions; every rule still lists explicit `permissions`.
+version: 1
+apps:
+  apify-open-source-release-bot:
+    # Pre-release (through _update_release_metadata.yaml): git-cliff reads PRs and their linked issues
+    # for the changelog, then the changelog and versions are committed to master.
+    - workflow: .github/workflows/on_master.yaml
+      refs:
+        - refs/heads/master
+      environments:
+        - npm
+      events:
+        - push
+      permissions:
+        contents: write
+        pull_requests: read
+        issues: read
+
+    # Stable release (through _update_release_metadata.yaml): the same changelog and version commit to master.
+    - workflow: .github/workflows/manual_release_stable.yaml
+      refs:
+        - refs/heads/master
+      environments:
+        - npm
+      events:
+        - workflow_dispatch
+      permissions:
+        contents: write
+        pull_requests: read
+        issues: read
