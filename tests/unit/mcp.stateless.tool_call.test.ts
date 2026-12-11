@@ -12,7 +12,7 @@ import * as telemetry from '../../src/telemetry.js';
 import { getOwnServerRemedy } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
-import { REPORT_PROBLEM_INVALID_INPUT_NUDGE } from '../../src/tools/dev/report_problem.js';
+import { SEND_FEEDBACK_INVALID_INPUT_NUDGE } from '../../src/tools/dev/send_feedback.js';
 import type { ActorsMcpServerOptions, Input, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
@@ -430,22 +430,43 @@ describe('createStatelessServer() tools/call', () => {
         });
     });
 
-    it('appends the input-error report-problem sentence to arguments failing the input schema', async () => {
+    it('appends the input-error send-feedback sentence to arguments failing the input schema', async () => {
         vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const tool = makeStrictSchemaTool();
 
-        // report-problem is served only with telemetry on; no token skips the telemetry user lookup.
+        // send-feedback is served only with telemetry on; no token skips the telemetry user lookup.
         await withStatelessServer(
             async ({ server, call }) => {
-                await loadSource(server, [tool], { tools: [HELPER_TOOLS.PROBLEM_REPORT] });
+                await loadSource(server, [tool], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
 
                 const response = await call('tools/call', { name: tool.name, arguments: {} });
 
                 const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
-                expect(texts).toEqual([expect.stringContaining(tool.name), REPORT_PROBLEM_INVALID_INPUT_NUDGE]);
+                expect(texts).toEqual([expect.stringContaining(tool.name), SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
             },
             { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
         );
+    });
+
+    it('runs send-feedback when a client calls it by the old report-problem name', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: 'report-problem', arguments: { message } });
+
+                expect(response.result?.structuredContent).toEqual({ reported: true });
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({ tool_name: HELPER_TOOLS.FEEDBACK_SEND });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
     });
 
     it('executes a tool with no required fields when arguments are omitted', async () => {
