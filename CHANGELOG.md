@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 ### 🚀 Features
 
 - [**breaking**] Rename report-problem to send-feedback ([#1963](https://github.com/apify/apify-mcp-server/pull/1963)) ([62ac234](https://github.com/apify/apify-mcp-server/commit/62ac2348ee33b05cc82aa7900011667bb83d0b34)) by [@patrikbraborec](https://github.com/patrikbraborec)
+- **evals:** Run eval cases from a directory ([#1964](https://github.com/apify/apify-mcp-server/pull/1964)) ([e98ea8a](https://github.com/apify/apify-mcp-server/commit/e98ea8aa1d61bdc1c8d7242b09fdf0dbd9f0859a)) by [@jirispilka](https://github.com/jirispilka), closes [#1492](https://github.com/apify/apify-mcp-server/issues/1492)
+- **evals:** Move eval cases into Git files ([#1972](https://github.com/apify/apify-mcp-server/pull/1972)) ([a58b52e](https://github.com/apify/apify-mcp-server/commit/a58b52e814abe320c538fc9579dba260ec6eec9b)) by [@jirispilka](https://github.com/jirispilka), closes [#1493](https://github.com/apify/apify-mcp-server/issues/1493)
+- **evals:** Report blocking and tracked pass rates ([#1974](https://github.com/apify/apify-mcp-server/pull/1974)) ([028259f](https://github.com/apify/apify-mcp-server/commit/028259f7bfc5856a20b07cd47ed48b44c41b4912)) by [@jirispilka](https://github.com/jirispilka), closes [#1971](https://github.com/apify/apify-mcp-server/issues/1971)
 
 
 <!-- git-cliff-unreleased-end -->
