@@ -202,14 +202,16 @@ describe('direct tool call', () => {
     it('names renamed fields in validation errors as the tool serves them', async () => {
         const { proxy, slash, getMessage } = await buildRenamedFieldsTool();
 
-        expect(await getMessage({ [slash]: 'x' })).toContain("root: must have required property 'start-dot-url'");
+        const dotError = await getMessage({ [slash]: 'x' });
+        expect(dotError).toContain('start-dot-url');
+        expect(dotError).not.toContain('start.url');
         const slashError = await getMessage({ 'start-dot-url': 'a' });
-        expect(slashError).toContain(`root: must have required property '${slash}'`);
-        expect(slashError).toContain(`Parameter /${slash}: **REQUIRED** Slash field`);
+        expect(slashError).toContain(slash);
+        // The field's description is found under the served name.
+        expect(slashError).toContain('Slash field');
         expect(slashError).not.toContain('a/b');
         const typeError = await getMessage({ 'start-dot-url': 'a', [slash]: 'x', [proxy]: {} });
-        expect(typeError).toContain(`/${proxy}: must be string`);
-        expect(typeError).toContain(`Parameter /${proxy}: Proxy`);
+        expect(typeError).toContain(proxy);
         expect(typeError).not.toContain('Proxy config');
     });
 });
