@@ -37,7 +37,7 @@ const HELPER_TOOLS_WITHOUT_CASES: string[] = [
     HELPER_TOOLS.API_DETAILS,
     HELPER_TOOLS.API_READ,
     HELPER_TOOLS.API_WRITE,
-    HELPER_TOOLS.PROBLEM_REPORT,
+    HELPER_TOOLS.FEEDBACK_SEND,
 ];
 
 // readCaseFiles() validates every case and rejects an id repeated within a tier.
