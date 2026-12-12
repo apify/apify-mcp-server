@@ -722,6 +722,8 @@ function createResolver(root: unknown): Resolver {
     const getBaseUri = memoize((baseUri, id) => resolveReference(baseUri, normalizeId(id))?.split('#')[0] ?? baseUri);
     const rootUri = isObject(root) && typeof root.$id === 'string' ? normalizeId(root.$id) : '';
     const resources = new Map<string, RefTarget>([[rootUri, { schema: root, baseUri: rootUri }]]);
+    // Where a chain of `$ref`-only targets ends, by the URI of each link, so that building follows every link once.
+    let chainEnds: Map<string, RefTarget> | undefined;
     // As Ajv's `getSchemaRefs`, which resolves an `$id` only against a base URI that is not empty.
     const getSchemaId = (baseUri: string, id: string) => {
         const resolved = baseUri ? resolveReference(baseUri, id) : id;
@@ -767,7 +769,13 @@ function createResolver(root: unknown): Resolver {
         // compile a cycle of them.
         if (isObject(schema) && typeof schema.$ref === 'string' && isOnlyRef(schema)) {
             if (followedUris.has(uri)) return undefined;
-            return resolve(targetUri, schema.$ref, followedUris.add(uri)) ?? { schema, baseUri: targetUri };
+            chainEnds ??= new Map();
+            let chainEnd = chainEnds.get(uri);
+            if (!chainEnd) {
+                chainEnd = resolve(targetUri, schema.$ref, followedUris.add(uri)) ?? { schema, baseUri: targetUri };
+                chainEnds.set(uri, chainEnd);
+            }
+            return chainEnd;
         }
         return { schema, baseUri: targetUri };
     };
