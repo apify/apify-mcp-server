@@ -36,7 +36,13 @@ const PROPERTY_NAMES = [
     'a/b',
     'a~b',
     '',
+    'default',
 ];
+/** Nested `$id`s, and refs to them or to property names escaped in a JSON pointer. */
+const NESTED_IDS = ['item.json', 'https://apify.com/other.json', '#item'];
+const NESTED_REFS = [...NESTED_IDS, 'item.json#/properties/url', '#/properties/a~1b', '#/properties/a%7E0b'];
+/** About 90% of the 5,091 cases the seeded comparison compares today. */
+const COMPARED_FLOOR = 4500;
 const STRINGS = ['', 'abc', '42', '-3', '1.5', '0', '1e3', ' 7 ', 'true', 'false', 'null', '😀😀', 'https://apify.com'];
 const NUMBERS = [0, 1, -1, 2, 3.5, -0.5, 10, 1e21, 0.1, 42];
 const TYPES = ['string', 'number', 'integer', 'boolean', 'null', 'array', 'object'];
@@ -118,6 +124,7 @@ function createGenerator(seed: number) {
         if (chance(0.05)) schema.not = subschema();
         if (chance(0.06)) Object.assign(schema, { if: subschema(), then: subschema(), else: subschema() });
         if (refs.length && chance(0.15)) schema.$ref = pick(refs);
+        if (depth > 0 && chance(0.05)) schema.$id = pick(NESTED_IDS);
         if (chance(0.1)) schema.default = generateJson(2);
         return schema;
     };
@@ -125,7 +132,11 @@ function createGenerator(seed: number) {
     const generateRootSchema = (): SchemaObject => {
         const names = Array.from({ length: integer(0, 3) }, (_, index) => `source${index}`);
         const keyword = pick(['definitions', '$defs']);
-        const refs = [...names.map((name) => `#/${keyword}/${name}`), ...(names.length && chance(0.2) ? ['#'] : [])];
+        const refs = [
+            ...names.map((name) => `#/${keyword}/${name}`),
+            ...(names.length && chance(0.2) ? ['#'] : []),
+            ...(chance(0.3) ? NESTED_REFS : []),
+        ];
         const root = generateSchema(refs);
         const schema = typeof root === 'object' ? root : { allOf: [root] };
         if (names.length) schema[keyword] = Object.fromEntries(names.map((name) => [name, generateSchema(refs, 1)]));
@@ -171,9 +182,10 @@ const describeErrors = (errors: ErrorObject[] | null | undefined) =>
         })),
     );
 
-describe('createSchemaValidator', () => {
+describe('validating input as Ajv does', () => {
     it('matches Ajv on random schemas and inputs: validity, coerced and removed data, errors and served schema', () => {
         const differences: string[] = [];
+        let comparedCount = 0;
         for (let seed = 1; seed <= 300; seed++) {
             const { generateRootSchema, generateInput } = createGenerator(seed);
             const schema = generateRootSchema();
@@ -205,9 +217,12 @@ describe('createSchemaValidator', () => {
                     JSON.stringify(ourInput) === JSON.stringify(ajvInput) &&
                     describeErrors(validate.errors) === describeErrors(ajvValidate.errors);
                 if (!isSame) differences.push(`seed ${seed}, input ${JSON.stringify(input)}`);
+                comparedCount++;
             }
         }
         expect(differences).toEqual([]);
+        // Guards against a change that makes Ajv reject, or the validator skip, most cases.
+        expect(comparedCount).toBeGreaterThan(COMPARED_FLOOR);
     });
 
     it('validates a schema that Ajv does not compile', () => {
@@ -243,11 +258,32 @@ describe('createSchemaValidator', () => {
             type: 'array',
             items: { anyOf: [{ const: 'apify' }, { const: 'crawlee' }] },
         });
-        // Each item takes three steps; only the last item fails, after the step limit.
-        expect(validate([...Array.from({ length: 70_000 }, () => 'crawlee'), 'puppeteer'])).toBe(true);
+        // Only the last item fails, after the step limit.
+        expect(validate([...Array.from({ length: 50_000 }, () => 'crawlee'), 'puppeteer'])).toBe(true);
         expect(validate.isSkipped).toBe(true);
         expect(validate(['puppeteer'])).toBe(false);
         expect(validate.isSkipped).toBe(false);
+    });
+
+    it('counts the property names each visit walks toward the step limit', () => {
+        const properties = Object.fromEntries(
+            Array.from({ length: 10_000 }, (_, i) => [`field${i}`, { type: 'string' }]),
+        );
+        const validate = createSchemaValidator({ type: 'array', items: { type: 'object', properties } });
+        expect(validate(Array.from({ length: 100 }, () => ({})))).toBe(true);
+        expect(validate.isSkipped).toBe(true);
+    });
+
+    it('validates a $ref with a malformed escape leniently, as an unresolvable reference', () => {
+        const schema = {
+            type: 'object',
+            properties: { url: { type: 'string' }, query: { $ref: '#/definitions/%zz' } },
+        };
+        expect(() => createAjv().compile(structuredClone(schema))).toThrow();
+
+        const validate = createSchemaValidator(schema);
+        expect(validate({ url: 'https://apify.com', query: 1 })).toBe(true);
+        expect(validate({ url: {} })).toBe(false);
     });
 
     it('skips validation of a $ref cycle that never reaches the data', () => {

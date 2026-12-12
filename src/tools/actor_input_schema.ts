@@ -18,19 +18,20 @@ import { getToolSchemaID } from './actor_tool_naming.js';
 
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 
-// Real Apify Actor input schemas run up to ~140 KB post-transform; a larger untrusted schema is rejected.
+// Real Apify Actor input schemas run up to ~140 KB post-transform; a larger untrusted schema is rejected, which keeps
+// the work of building and caching validators bounded.
 export const MAX_UNTRUSTED_SCHEMA_BYTES = 262_144;
 
-type CompiledSchema = { validate: SchemaValidator; schema: object };
+type UntrustedSchemaValidator = { validate: SchemaValidator; schema: object };
 
 const UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE = 1000;
-const untrustedValidatorCache = new LruCache<CompiledSchema>(UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE);
+const untrustedValidatorCache = new LruCache<UntrustedSchemaValidator>(UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE);
 
 /**
  * Builds the validator of an Actor or proxied-MCP input schema, one validator per schema content.
  * Returns the schema to serve: a copy without the root `$async`, which is what the validator checks against.
  */
-export function compileUntrustedSchema<T extends object>(schema: T): { validate: SchemaValidator; schema: T } {
+export function buildUntrustedSchemaValidator<T extends object>(schema: T): { validate: SchemaValidator; schema: T } {
     // Validation is synchronous, so the served schema does not claim to be async.
     const syncSchema = { ...schema };
     delete (syncSchema as { $async?: unknown }).$async;
@@ -41,13 +42,13 @@ export function compileUntrustedSchema<T extends object>(schema: T): { validate:
     }
 
     const cacheKey = createHash('sha256').update(serialized).digest('base64');
-    let compiled = untrustedValidatorCache.get(cacheKey);
-    if (!compiled) {
-        compiled = { validate: createSchemaValidator(syncSchema), schema: syncSchema };
-        untrustedValidatorCache.set(cacheKey, compiled);
+    let validator = untrustedValidatorCache.get(cacheKey);
+    if (!validator) {
+        validator = { validate: createSchemaValidator(syncSchema), schema: syncSchema };
+        untrustedValidatorCache.set(cacheKey, validator);
     }
     // A hit holds a schema with the same content as `syncSchema`, so it is still a T.
-    return compiled as CompiledSchema & { schema: T };
+    return validator as UntrustedSchemaValidator & { schema: T };
 }
 
 /**

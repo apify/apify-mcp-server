@@ -4,7 +4,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import log from '@apify/log';
 
-import { compileUntrustedSchema } from '../tools/actor_input_schema.js';
+import { buildUntrustedSchemaValidator } from '../tools/actor_input_schema.js';
 import { parseActorFullName } from '../tools/actor_tool_naming.js';
 import type { ActorMcpTool, ToolEntry } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
@@ -69,7 +69,7 @@ export async function getMCPServerTools(
     let slowestToolBuildMillis = 0;
     const toolEntries = tools.map((tool): ActorMcpTool => {
         const toolStartedAt = performance.now();
-        const compiled = compileUntrustedSchema(tool.inputSchema);
+        const validator = buildUntrustedSchemaValidator(tool.inputSchema);
         const name = getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername);
         const toolBuildMillis = performance.now() - toolStartedAt;
         if (slowestToolName === undefined || toolBuildMillis > slowestToolBuildMillis) {
@@ -84,8 +84,8 @@ export async function getMCPServerTools(
             originToolName: tool.name,
             name,
             description: tool.description || '',
-            inputSchema: compiled.schema,
-            ajvValidate: compiled.validate,
+            inputSchema: validator.schema,
+            ajvValidate: validator.validate,
             annotations: tool.annotations,
         };
     });
@@ -97,7 +97,7 @@ export async function getMCPServerTools(
         toolCount: tools.length,
         // Includes any synchronous work that held the event loop while the list was on its way.
         listToolsMillis: Math.round(buildStartedAt - listStartedAt),
-        // Schema compilation is synchronous, so this is time the event loop was blocked.
+        // Building validators is synchronous, so this is time the event loop was blocked.
         buildToolsMillis: Math.round(performance.now() - buildStartedAt),
         // The served name, which is capped in length.
         slowestToolName: slowestToolName && sanitizeMezmoMessage(slowestToolName),

@@ -22,7 +22,7 @@ export class InvalidRequestPathError extends UserInputError {
 export const INVALID_REQUEST_PATH_DETAIL = 'Invalid identifier, record key or request path';
 
 /**
- * Thrown by `compileUntrustedSchema` when an untrusted Actor / proxied-MCP input schema exceeds the byte cap.
+ * Thrown by `buildUntrustedSchemaValidator` when an untrusted Actor / proxied-MCP input schema exceeds the byte cap.
  * It's a property of the schema, not a server fault, so `logHttpError` logs it as a soft fail and the caller
  * drops just that one tool.
  */

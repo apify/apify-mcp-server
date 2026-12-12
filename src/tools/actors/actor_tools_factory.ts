@@ -27,7 +27,7 @@ import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { logHttpError } from '../../utils/logging.js';
-import { buildActorInputSchema, compileUntrustedSchema } from '../actor_input_schema.js';
+import { buildActorInputSchema, buildUntrustedSchemaValidator } from '../actor_input_schema.js';
 import {
     actorNameToToolName,
     getActorToolModeFromInterfaces,
@@ -118,9 +118,9 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             return description;
         };
 
-        let compiled;
+        let validator;
         try {
-            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema);
+            validator = buildUntrustedSchemaValidator(inputSchema as ToolInputSchema);
         } catch (e) {
             // `logHttpError` logs `SchemaTooLargeError` as a soft fail.
             logHttpError(e, 'Failed to compile schema', {
@@ -139,12 +139,12 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
             // Sessions share the cached schema object.
-            inputSchema: compiled.schema,
+            inputSchema: validator.schema,
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorCallOutputSchema,
-            ajvValidate: compiled.validate,
+            ajvValidate: validator.validate,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,

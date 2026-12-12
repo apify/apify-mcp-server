@@ -145,7 +145,7 @@ describe('actorExecutor', () => {
             expect(spies.startInput).toEqual({ query: 'foo' });
         });
 
-        // A schema that is costly to compile skips AJV, so the executor is the only check of waitSecs.
+        // An input that is too costly to validate skips validation, so the executor is the only check of waitSecs.
         it.each([WAIT_SECS_MAX + 1, -5, 1.5, 'soon', '', null])(
             'falls back to the default wait when waitSecs is %j',
             async (waitSecs) => {

@@ -423,7 +423,7 @@ export async function prepareToolCall(params: {
             });
         }
         if ('isSkipped' in tool.ajvValidate && tool.ajvValidate.isSkipped) {
-            log.info('Input validation skipped at its step limit', {
+            log.info('Input validation skipped, the input is too costly to validate', {
                 toolName: tool.name,
                 mcpSessionId: params.mcpSessionId,
             });

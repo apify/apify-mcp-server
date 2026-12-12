@@ -11,7 +11,7 @@ import {
     buildApifySpecificProperties,
     decodeDotPropertyNames,
     encodeDotPropertyNames,
-    compileUntrustedSchema,
+    buildUntrustedSchemaValidator,
     inferArrayItemsTypeIfMissing,
     inferArrayItemType,
     MAX_UNTRUSTED_SCHEMA_BYTES,
@@ -33,9 +33,9 @@ import {
     getToolPublicFieldOnly,
 } from '../../src/utils/tools.js';
 
-describe('compileUntrustedSchema', () => {
+describe('buildUntrustedSchemaValidator', () => {
     it('applies the server validation policy: strips unknown properties and ignores `pattern`', () => {
-        const { validate } = compileUntrustedSchema({
+        const { validate } = buildUntrustedSchemaValidator({
             type: 'object',
             properties: { url: { type: 'string', pattern: '^(a+)+$' } },
             additionalProperties: false,
@@ -46,7 +46,7 @@ describe('compileUntrustedSchema', () => {
     });
 
     it('compiles a synchronous validator for a schema that sets `$async`', () => {
-        const { validate, schema } = compileUntrustedSchema({
+        const { validate, schema } = buildUntrustedSchemaValidator({
             $async: true,
             type: 'object',
             properties: { url: { type: 'string' } },
@@ -57,7 +57,7 @@ describe('compileUntrustedSchema', () => {
     });
 
     it('validates a schema that sets `$async` below the root', () => {
-        const { validate } = compileUntrustedSchema({
+        const { validate } = buildUntrustedSchemaValidator({
             type: 'object',
             properties: { url: { $async: true, type: 'string' } },
             required: ['url'],
@@ -67,13 +67,13 @@ describe('compileUntrustedSchema', () => {
 
     it('caches validator for identical schemas', () => {
         const schema = () => ({ type: 'object', properties: { url: { type: 'string' } }, required: ['url'] });
-        const first = compileUntrustedSchema(schema());
-        expect(compileUntrustedSchema(schema())).toBe(first);
-        expect(compileUntrustedSchema({ ...schema(), required: [] })).not.toBe(first);
+        const first = buildUntrustedSchemaValidator(schema());
+        expect(buildUntrustedSchemaValidator(schema())).toBe(first);
+        expect(buildUntrustedSchemaValidator({ ...schema(), required: [] })).not.toBe(first);
     });
 
     it.each(['definitions', '$defs'])('validates through a $ref to #/%s and does not inline it', (keyword) => {
-        const { validate } = compileUntrustedSchema({
+        const { validate } = buildUntrustedSchemaValidator({
             type: 'object',
             properties: { startUrls: { type: 'array', items: { $ref: `#/${keyword}/requestSource` } } },
             [keyword]: {
@@ -92,14 +92,14 @@ describe('compileUntrustedSchema', () => {
         for (let i = 0; i < 16000; i++) properties[`p${i}`] = { type: 'string' };
         const huge = { type: 'object', properties };
         expect(JSON.stringify(huge).length).toBeGreaterThan(MAX_UNTRUSTED_SCHEMA_BYTES);
-        expect(() => compileUntrustedSchema(huge)).toThrow(SchemaTooLargeError);
+        expect(() => buildUntrustedSchemaValidator(huge)).toThrow(SchemaTooLargeError);
     });
 
     it('validates a schema with hundreds of properties and a $ref to one of them', () => {
         const properties = Object.fromEntries(
             Array.from({ length: 500 }, (_, index) => [`field${index}`, { type: 'string' }]),
         );
-        const { validate } = compileUntrustedSchema({
+        const { validate } = buildUntrustedSchemaValidator({
             type: 'object',
             properties: { ...properties, startUrls: { $ref: '#/properties/field0' } },
             required: ['field0'],
@@ -1291,7 +1291,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
                 description: '',
                 inputSchema,
             } as ToolBase);
-            const { validate } = compileUntrustedSchema(inputSchema);
+            const { validate } = buildUntrustedSchemaValidator(inputSchema);
 
             expect(inputSchema.required).toEqual(['query']);
             expect((pub.inputSchema as { required?: string[] }).required).toEqual(['query']);
@@ -1337,7 +1337,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(displayProperties.categoryFilterWords.description).toContain('kept-0');
 
         // A value that a partial enum would have cut is now accepted; only `type` is enforced.
-        const { validate } = compileUntrustedSchema(inputSchema);
+        const { validate } = buildUntrustedSchemaValidator(inputSchema);
         expect(validate({ categoryFilterWords: [droppedValue] })).toBe(true);
     });
 });

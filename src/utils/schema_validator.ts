@@ -7,18 +7,29 @@
  * It differs from Ajv only where Ajv fails: a schema Ajv does not compile (an invalid keyword value, an unresolvable
  * `$ref`, a 2020-12 `$schema`) is validated leniently; data with its own `toString` or `valueOf` key is compared
  * instead of throwing; `additionalProperties` next to `patternProperties` keeps every key, as `patternProperties` is
- * not evaluated. A call that takes more than `MAX_STEPS` steps, or more stack than is left, skips validation.
+ * not evaluated. A call over `MAX_STEPS`, or over the stack that is left, stops and skips validation; what it coerced
+ * or removed until then stays.
  */
+import { createRequire } from 'node:module';
+
+import type AjvUri from 'ajv/dist/runtime/uri.js';
+
 import { getJsonTypeName } from './ajv.js';
 
-type Location = { instancePath: string; schemaPath: string; keyword: string };
-export type ValidationError = Location & { params: Record<string, unknown>; message: string; propertyName?: string };
+type ErrorLocation = { instancePath: string; schemaPath: string; keyword: string };
+type ValidationError = ErrorLocation & { params: Record<string, unknown>; message: string; propertyName?: string };
 /** `isSkipped`: the last call ran out of steps or stack; it reports valid and leaves the rest unchecked. */
 export type SchemaValidator = { (data: unknown): boolean; errors: ValidationError[] | null; isSkipped: boolean };
 
 type JsonObject = Record<string, unknown>;
-type Target = { schema: unknown; baseUri: string };
-type Resolve = (baseUri: string, ref: string) => Target | undefined;
+type RefTarget = { schema: unknown; baseUri: string };
+type Resolver = {
+    /** The base URI of the root schema. */
+    baseUri: string;
+    resolve: (baseUri: string, ref: string) => RefTarget | undefined;
+    /** The base URI inside a schema with this `$id`. */
+    getBaseUri: (baseUri: string, id: string) => string;
+};
 /** The current data, shared like Ajv's `data` variable within one data level, and where coercion writes it back. */
 type DataCell = { value: unknown; parent?: JsonObject; key?: string | number };
 /** One Ajv function (the root or a `$ref` target): its errors, whether it returned, and unassigned `valid` flags. */
@@ -30,7 +41,7 @@ type Frame = { errors: ValidationError[]; isDone: boolean; validFlags: Map<strin
 type ValidationContext = {
     isComposite?: boolean;
     propertyName?: string;
-    run: { steps: number; resolve: Resolve };
+    run: { steps: number; resolver: Resolver };
     frame: Frame;
     data: DataCell;
     instancePath: string;
@@ -51,33 +62,86 @@ type KeywordFailure = { params: JsonObject; message: string; isAppended?: boolea
 /** A keyword returns true, `SKIP_GROUP`, false once it has recorded its errors, or a failure to record. */
 type Keyword = (call: KeywordCall<never, never>) => boolean | typeof SKIP_GROUP | KeywordFailure;
 type ChildParams = { key: string | number; schema: unknown; schemaPath: string };
-/** Subschema visits one call may take; a call over the limit skips validation. */
+
+/**
+ * The work one call may do. A schema visit takes one step plus the length of the lists it walks (see
+ * `getListLength`); walking the data takes a step per object key or per 100 characters of a string.
+ */
 const MAX_STEPS = 200_000;
 /** Ajv's unassigned `valid` flag of `propertyNames` or a tuple `items` skips the rest of the keyword group. */
 const SKIP_GROUP = 'skip-group';
 /** A `$ref` target's function starts outside the caller's composite and `propertyNames` contexts. */
 const FUNCTION_ENTRY = { isComposite: false, propertyName: undefined };
-const DATA_KEYWORDS = /^(enum|const|default|examples)$/;
+/** Bound keywords: Ajv's comparison and, for a size, what the message counts. */
+const BOUNDS: Record<string, { operator: '<=' | '>=' | '<' | '>'; unit?: string }> = {
+    maximum: { operator: '<=' },
+    minimum: { operator: '>=' },
+    exclusiveMaximum: { operator: '<' },
+    exclusiveMinimum: { operator: '>' },
+    maxLength: { operator: '<=', unit: 'characters' },
+    minLength: { operator: '>=', unit: 'characters' },
+    maxItems: { operator: '<=', unit: 'items' },
+    minItems: { operator: '>=', unit: 'items' },
+    maxProperties: { operator: '<=', unit: 'properties' },
+    minProperties: { operator: '>=', unit: 'properties' },
+};
+const OBJECT_KEYWORDS = [
+    'maxProperties',
+    'minProperties',
+    'required',
+    'propertyNames',
+    'additionalProperties',
+    'dependencies',
+    'properties',
+];
 /** Keyword groups in Ajv's evaluation order; a typed group runs only on data of its type. */
-const KEYWORD_GROUPS = Object.entries({
-    '': '$ref const enum not anyOf oneOf allOf if',
-    number: 'maximum minimum exclusiveMaximum exclusiveMinimum multipleOf',
-    string: 'maxLength minLength',
-    array: 'maxItems minItems additionalItems items contains',
-    object: 'maxProperties minProperties required propertyNames additionalProperties dependencies properties',
-}).map(([type, keywords]) => [type, keywords.split(' ')] as const);
+const KEYWORD_GROUPS: [type: string, keywords: string[]][] = [
+    ['', ['$ref', 'const', 'enum', 'not', 'anyOf', 'oneOf', 'allOf', 'if']],
+    ['number', ['maximum', 'minimum', 'exclusiveMaximum', 'exclusiveMinimum', 'multipleOf']],
+    ['string', ['maxLength', 'minLength']],
+    ['array', ['maxItems', 'minItems', 'additionalItems', 'items', 'contains']],
+    ['object', OBJECT_KEYWORDS],
+];
 const ALL_KEYWORDS = KEYWORD_GROUPS.flatMap(([, keywords]) => keywords);
-const OBJECT_KEYWORDS = KEYWORD_GROUPS[4][1];
 /** Keywords that give a schema rules for Ajv; a schema without any is always valid. */
 const RULE_KEYWORDS = new Set(['$comment', 'id', 'type', 'nullable', 'then', 'else', ...ALL_KEYWORDS]);
+/** Keywords whose whole list a visit walks: the items of an array, or the names of a map. */
+const LIST_KEYWORDS = ['type', 'required', 'anyOf', 'oneOf', 'allOf', 'items'];
+const MAP_KEYWORDS = ['properties', 'patternProperties', 'dependencies'];
+/**
+ * The keyword lists of json-schema-traverse, which Ajv uses to find each `$id`:
+ * https://github.com/epoberezkin/json-schema-traverse/blob/master/index.js. Its `in` lookups are kept.
+ */
+const TRAVERSE = {
+    arrays: { items: true, allOf: true, anyOf: true, oneOf: true },
+    maps: { $defs: true, definitions: true, properties: true, patternProperties: true, dependencies: true },
+    skipped: {
+        ...BOUNDS,
+        default: true,
+        enum: true,
+        const: true,
+        required: true,
+        multipleOf: true,
+        pattern: true,
+        format: true,
+        uniqueItems: true,
+    },
+};
 const isObject = (value: unknown): value is JsonObject =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 const isSchema = (value: unknown) => typeof value === 'boolean' || isObject(value);
+/** Ajv's `PREVENT_SCOPE_CHANGE`: a `$ref` pointer through these keys does not apply the `$id` it reaches. */
+const SCOPE_KEEPING_KEYWORDS = new Set(['properties', 'patternProperties', 'enum', 'dependencies', 'definitions']);
 
-/** What Ajv accepts as each keyword's value; a keyword with any other value is ignored. */
+/** The negation of Ajv's `schemaHasRulesButRef`: the schema has no rule besides `$ref`. */
+function isOnlyRef(schema: JsonObject): boolean {
+    return !Object.keys(schema).some((keyword) => keyword !== '$ref' && RULE_KEYWORDS.has(keyword));
+}
+
+/** What Ajv accepts as a keyword's value; a keyword with any other value is ignored. */
 function getKeywordValueCheck(keyword: string): (value: unknown) => boolean {
-    if (/^(max|min|exclusive|multipleOf)/.test(keyword)) return (value) => typeof value === 'number';
-    if (/^(enum|anyOf|oneOf|allOf|required)$/.test(keyword)) return Array.isArray;
+    if (Object.hasOwn(BOUNDS, keyword) || keyword === 'multipleOf') return (value) => typeof value === 'number';
+    if (['enum', 'anyOf', 'oneOf', 'allOf', 'required'].includes(keyword)) return Array.isArray;
     if (keyword === 'properties' || keyword === 'dependencies') return isObject;
     if (keyword === '$ref') return (value) => typeof value === 'string';
     if (keyword === 'const') return (value) => value !== undefined;
@@ -88,14 +152,15 @@ const KEYWORD_VALUE_CHECKS = Object.fromEntries(
 );
 
 export function createSchemaValidator(schema: unknown): SchemaValidator {
-    const { baseUri, resolve } = createResolver(schema);
-    addNullToNullableTypeLists(schema, baseUri, resolve);
+    const resolver = createResolver(schema);
+    addNullToNullableTypeLists(schema, resolver);
     const validator = ((data: unknown): boolean => {
         const frame: Frame = { errors: [], isDone: false, validFlags: new Map() };
-        const run = { steps: 0, resolve };
+        const run = { steps: 0, resolver };
         validator.errors = null;
         validator.isSkipped = false;
         try {
+            const { baseUri } = resolver;
             const isValid = validate(
                 { ...FUNCTION_ENTRY, run, frame, data: { value: data }, instancePath: '', schemaPath: '#', baseUri },
                 schema,
@@ -112,12 +177,59 @@ export function createSchemaValidator(schema: unknown): SchemaValidator {
     return Object.assign(validator, { errors: null, isSkipped: false });
 }
 
+const LIST_LENGTHS = new WeakMap<JsonObject, number>();
+/**
+ * The length of the lists one visit of the schema walks, dependency lists included, or -1 when Ajv treats the schema
+ * as always valid. Kept per visited schema, so a visit looks it up in constant time.
+ */
+function getListLength(schema: JsonObject): number {
+    let length = LIST_LENGTHS.get(schema);
+    if (length === undefined) {
+        length = Object.keys(schema).some((keyword) => RULE_KEYWORDS.has(keyword)) ? countListItems(schema) : -1;
+        LIST_LENGTHS.set(schema, length);
+    }
+    return length;
+}
+
+function countListItems(schema: JsonObject): number {
+    let count = 0;
+    for (const keyword of LIST_KEYWORDS) {
+        const list = schema[keyword];
+        if (Array.isArray(list)) count += list.length;
+    }
+    for (const keyword of MAP_KEYWORDS) {
+        const map = schema[keyword];
+        if (!isObject(map)) continue;
+        for (const value of Object.values(map)) count += 1 + (Array.isArray(value) ? value.length : 0);
+    }
+    return count;
+}
+
 function isAlwaysValid(schema: unknown): boolean {
     if (typeof schema === 'boolean') return schema;
-    return !isObject(schema) || !Object.keys(schema).some((keyword) => RULE_KEYWORDS.has(keyword));
+    if (!isObject(schema)) return true;
+    const knownLength = LIST_LENGTHS.get(schema);
+    if (knownLength !== undefined) return knownLength < 0;
+    const keywords = Object.keys(schema);
+    // A schema with many keys is kept, so checking it again takes constant time.
+    if (keywords.length > 8) return getListLength(schema) < 0;
+    return !keywords.some((keyword) => RULE_KEYWORDS.has(keyword));
 }
 
 // --- the interpreter ---
+
+/** Counts work toward `MAX_STEPS`; a call over it stops and skips validation. */
+function takeSteps(context: ValidationContext, steps: number): void {
+    context.run.steps += steps;
+    if (context.run.steps > MAX_STEPS) throw new RangeError('Validation step limit reached');
+}
+
+/** Steps to walk the data once: one per key of an object or item of an array, one per full 100 characters. */
+function getDataWalkSteps(data: unknown): number {
+    if (typeof data === 'string') return Math.floor(data.length / 100);
+    if (Array.isArray(data)) return data.length;
+    return isObject(data) ? Object.keys(data).length : 0;
+}
 
 /** Records an error the way Ajv does: appended in a composite context, otherwise it replaces the errors and ends the
  * current function. */
@@ -169,13 +281,15 @@ function getPropertySchemaPath(schemaPath: string, name: string): string {
 function validateChild(context: ValidationContext, { key, schema, schemaPath }: ChildParams): boolean {
     // An array item is read and written by its index the same way as a property.
     const parent = context.data.value as JsonObject;
+    // Escaping a key walks it.
+    if (typeof key === 'string') takeSteps(context, getDataWalkSteps(key));
     const instancePath = `${context.instancePath}/${escapePointerToken(key)}`;
     return validateSubschema(context, schema, { data: { value: parent[key], parent, key }, instancePath, schemaPath });
 }
 
 const KEYWORDS: Record<string, Keyword> = {
     $ref({ context, value: ref }: KeywordCall<string>) {
-        const target = context.run.resolve(context.baseUri, ref);
+        const target = context.run.resolver.resolve(context.baseUri, ref);
         if (!target) return true;
         // Ajv inlines a boolean target; any other target is its own function with its own `data` and errors, whose
         // coercion reaches the parent object but not the caller's `data`.
@@ -192,12 +306,19 @@ const KEYWORDS: Record<string, Keyword> = {
             data: { ...context.data },
         };
         const isValid = validateSubschema(context, target.schema, targetContext);
-        if (!isValid) context.frame.errors.push(...frame.errors);
-        return isValid;
+        if (isValid) return true;
+        takeSteps(context, frame.errors.length);
+        context.frame.errors.push(...frame.errors);
+        return false;
     },
-    const: ({ value, data }: KeywordCall) =>
-        deepEqual(data, value) || { params: { allowedValue: value }, message: 'must be equal to constant' },
-    enum({ value: values, data }: KeywordCall<unknown[]>) {
+    const({ context, value, data }: KeywordCall) {
+        takeSteps(context, getDataWalkSteps(data));
+        return deepEqual(data, value) || { params: { allowedValue: value }, message: 'must be equal to constant' };
+    },
+    enum({ context, value: values, data }: KeywordCall<unknown[]>) {
+        // Object data is compared with every value; other data is looked up in a set.
+        const isComparedWithEach = typeof data === 'object' && data !== null;
+        takeSteps(context, isComparedWithEach ? values.length * (1 + getDataWalkSteps(data)) : getDataWalkSteps(data));
         if (!values.length || isInEnum(values, data)) return true;
         return { params: { allowedValues: values }, message: 'must be equal to one of the allowed values' };
     },
@@ -287,6 +408,7 @@ const KEYWORDS: Record<string, Keyword> = {
     },
     propertyNames({ context, value, data, schemaPath }: KeywordCall<unknown, JsonObject>) {
         if (isAlwaysValid(value)) return true;
+        takeSteps(context, getDataWalkSteps(data));
         const names = Object.keys(data);
         const isValidName = (name: string) => {
             const nameContext = { schemaPath, isComposite: true, propertyName: name, data: { value: name } };
@@ -301,6 +423,7 @@ const KEYWORDS: Record<string, Keyword> = {
         const hasPatterns =
             isObject(patternProperties) && Object.keys(patternProperties).some((pattern) => pattern !== '__proto__');
         if (isAlwaysValid(value) || hasPatterns) return true;
+        takeSteps(context, getDataWalkSteps(data));
         const knownProperties = isObject(properties) ? properties : {};
         const extraNames = Object.keys(data).filter(
             (name) => name === '__proto__' || !Object.hasOwn(knownProperties, name),
@@ -349,36 +472,49 @@ function getBoundedSize(data: unknown): number {
     return isObject(data) ? Object.keys(data).length : Number(data);
 }
 
-const BOUND_OPERATORS: Record<string, string> = { max: '<=', min: '>=', exclusiveMax: '<', exclusiveMin: '>' };
-for (const keyword of ALL_KEYWORDS) {
-    // `maximum` splits into `max`; `maxLength` into `max` and the unit `Length`.
-    const [bound, unit] = keyword.split(/imum|(Length|Items|Properties)/);
-    const operator = BOUND_OPERATORS[bound];
-    if (!operator) continue;
-    const noun = unit === 'Length' ? 'characters' : unit?.toLowerCase();
-    KEYWORDS[keyword] = ({ value: limit, data }: KeywordCall<number>) => {
-        const size = getBoundedSize(data);
-        const isWithin = { '<=': size <= limit, '>=': size >= limit, '<': size < limit, '>': size > limit }[operator];
-        if (isWithin) return true;
+function isWithinBound(size: number, operator: string, limit: number): boolean {
+    switch (operator) {
+        case '<=':
+            return size <= limit;
+        case '>=':
+            return size >= limit;
+        case '<':
+            return size < limit;
+        default:
+            return size > limit;
+    }
+}
+
+for (const [keyword, { operator, unit }] of Object.entries(BOUNDS)) {
+    KEYWORDS[keyword] = ({ context, value: limit, data }: KeywordCall<number>) => {
+        // An array's length is known without walking it.
+        if (!Array.isArray(data)) takeSteps(context, getDataWalkSteps(data));
+        if (isWithinBound(getBoundedSize(data), operator, limit)) return true;
         if (!unit) return { params: { comparison: operator, limit }, message: `must be ${operator} ${limit}` };
-        const message = `must NOT have ${bound === 'max' ? 'more' : 'fewer'} than ${limit} ${noun}`;
+        const message = `must NOT have ${operator === '<=' ? 'more' : 'fewer'} than ${limit} ${unit}`;
         return { params: { limit }, message };
     };
 }
 
 function validate(context: ValidationContext, schema: unknown): boolean {
-    if (++context.run.steps > MAX_STEPS) throw new RangeError('Validation step limit reached');
+    takeSteps(context, 1);
     if (schema === false) return addError(context, 'false schema', { params: {}, message: 'boolean schema is false' });
-    if (!isObject(schema) || isAlwaysValid(schema)) return true;
+    if (!isObject(schema)) return true;
+    const listLength = getListLength(schema);
+    if (listLength < 0) return true;
+    takeSteps(context, listLength);
     if (typeof schema.$id === 'string' && context.schemaPath !== '#') {
-        context = { ...context, baseUri: getBaseUri(context.baseUri, schema.$id) };
+        context = { ...context, baseUri: context.run.resolver.getBaseUri(context.baseUri, schema.$id) };
     }
     const { data } = context;
     const types = getSchemaTypes(schema);
     const coerceTo = types.filter((type) => type !== 'object');
+    // As in Ajv's `coerceAndCheckDataType`, a lone `object` type next to object keywords is checked by the object
+    // keyword group below instead.
     const hasObjectKeywords = OBJECT_KEYWORDS.some((keyword) => schema[keyword] !== undefined);
     const shouldCheckTypes = types.length > 0 && (coerceTo.length > 0 || types.length > 1 || !hasObjectKeywords);
     const isWrongType = shouldCheckTypes && checkDataTypes(types, data.value, false);
+    if (isWrongType && coerceTo.length) takeSteps(context, getDataWalkSteps(data.value));
     const coerced = isWrongType && coerceTo.length ? coerceData(types, coerceTo, data) : undefined;
     const hasTypeError = isWrongType && coerced === undefined;
     if (hasTypeError) {
@@ -393,6 +529,7 @@ function validate(context: ValidationContext, schema: unknown): boolean {
     for (const [type, keywords] of hasTypeError ? KEYWORD_GROUPS.slice(0, 1) : KEYWORD_GROUPS) {
         if (!keywords.some((keyword) => schema[keyword] !== undefined)) continue;
         const isOtherType = type !== '' && !isOfType(type, data.value);
+        // The deferred check of a lone `object` type.
         if (isOtherType && types.length === 1 && types[0] === type && !shouldCheckTypes) {
             return addTypeError(context, schema);
         }
@@ -417,7 +554,7 @@ function validate(context: ValidationContext, schema: unknown): boolean {
     return !hasTypeError;
 }
 
-// --- types and coercion (Ajv's dataType.ts) ---
+// --- types and coercion, after https://github.com/ajv-validator/ajv/blob/master/lib/compile/validate/dataType.ts ---
 
 function getSchemaTypes({ type, nullable }: JsonObject): string[] {
     const types = Array.isArray(type) ? [...type] : type ? [type] : [];
@@ -468,7 +605,7 @@ function coerceData(types: string[], coerceTo: string[], cell: DataCell): unknow
     return undefined;
 }
 
-/** fast-deep-equal on JSON values, as Ajv's `const` and `enum` use it. */
+/** https://github.com/epoberezkin/fast-deep-equal/blob/master/src/index.jst on JSON values, as Ajv uses it. */
 function deepEqual(left: unknown, right: unknown): boolean {
     if (!left || !right || typeof left !== 'object' || typeof right !== 'object') {
         return left === right || (Number.isNaN(left) && Number.isNaN(right));
@@ -500,55 +637,115 @@ function isInEnum(values: unknown[], data: unknown): boolean {
 
 // --- $ref resolution (draft-07: $id, plain-name fragments, JSON pointers) ---
 
-/** Resolves `id` against `baseUri` as Ajv does; a schema without a base URI resolves against a placeholder. */
-function resolveUri(baseUri: string, id: string): string {
-    const from = baseUri || 'urn:root:/';
-    const uri = URL.canParse(id, from) ? new URL(id, from).href.replace(/^urn:root:\//, '') : id;
-    return uri.replace(/#\/?$/, '');
+// Ajv resolves `$id` and `$ref` with this module (fast-uri), and its standalone code loads it the same way. The module
+// is CommonJS with only a `default` export, which an ESM default import does not unwrap.
+const ajvUri: typeof AjvUri = createRequire(import.meta.url)('ajv/dist/runtime/uri').default;
+
+/** Ajv's `normalizeId`: drops a trailing `#` or `#/`. */
+const normalizeId = (id: string) => id.replace(/#\/?$/, '');
+
+/** Resolves a URI reference with Ajv's resolver, or returns undefined where it throws and Ajv fails to compile. */
+function resolveReference(baseUri: string, reference: string): string | undefined {
+    try {
+        return ajvUri.resolve(baseUri, reference);
+    } catch {
+        return undefined;
+    }
 }
 
-/** The base URI inside a schema with this `$id`. */
-function getBaseUri(baseUri: string, id: string): string {
-    return resolveUri(baseUri, id).split('#')[0];
+/** A JSON Pointer token of a `$ref`, or undefined for a malformed `%` escape, which Ajv does not compile. */
+function decodePointerToken(token: string): string | undefined {
+    try {
+        return decodeURIComponent(token).replace(/~1/g, '/').replace(/~0/g, '~');
+    } catch (error) {
+        if (error instanceof URIError) return undefined;
+        throw error;
+    }
 }
 
-function createResolver(root: unknown): { baseUri: string; resolve: Resolve } {
-    const rootUri = isObject(root) && typeof root.$id === 'string' ? resolveUri('', root.$id) : '';
-    const resources = new Map<string, Target>([[rootUri, { schema: root, baseUri: rootUri }]]);
-    const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
-        if (Array.isArray(schema)) {
-            for (const item of schema) collect(item, baseUri);
-            return;
+/** Remembers a function of two strings, as Ajv resolves each `$ref` and `$id` once, when it compiles. */
+function memoize<Result>(
+    compute: (first: string, second: string) => Result,
+): (first: string, second: string) => Result {
+    // Created on first use, as most schemas have no `$ref` or nested `$id`.
+    let results: Map<string, Map<string, Result>> | undefined;
+    return (first, second) => {
+        results ??= new Map();
+        let bySecond = results.get(first);
+        if (!bySecond) {
+            bySecond = new Map();
+            results.set(first, bySecond);
         }
+        // `has` is checked first, as a result may itself be undefined.
+        if (bySecond.has(second)) return bySecond.get(second) as Result;
+        const result = compute(first, second);
+        bySecond.set(second, result);
+        return result;
+    };
+}
+
+function createResolver(root: unknown): Resolver {
+    // As Ajv's `resolveUrl`, which sets the base URI inside a schema with an `$id`.
+    const getBaseUri = memoize((baseUri, id) => resolveReference(baseUri, normalizeId(id))?.split('#')[0] ?? baseUri);
+    const rootUri = isObject(root) && typeof root.$id === 'string' ? normalizeId(root.$id) : '';
+    const resources = new Map<string, RefTarget>([[rootUri, { schema: root, baseUri: rootUri }]]);
+    // As Ajv's `getSchemaRefs`, which resolves an `$id` only against a base URI that is not empty.
+    const getSchemaId = (baseUri: string, id: string) => {
+        const resolved = baseUri ? resolveReference(baseUri, id) : id;
+        return resolved === undefined ? undefined : normalizeId(resolved);
+    };
+    const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
         if (!isObject(schema)) return;
-        const id = !isRoot && typeof schema.$id === 'string' ? resolveUri(baseUri, schema.$id) : undefined;
+        const id = !isRoot && typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
         if (id !== undefined && !resources.has(id)) resources.set(id, { schema, baseUri: id.split('#')[0] });
-        for (const key in schema) if (!DATA_KEYWORDS.test(key)) collect(schema[key], id?.split('#')[0] ?? baseUri);
+        const innerBaseUri = id?.split('#')[0] ?? baseUri;
+        for (const [key, value] of Object.entries(schema)) {
+            if (Array.isArray(value)) {
+                if (key in TRAVERSE.arrays) for (const item of value) collect(item, innerBaseUri);
+                continue;
+            }
+            if (key in TRAVERSE.maps) {
+                if (isObject(value)) for (const subschema of Object.values(value)) collect(subschema, innerBaseUri);
+                continue;
+            }
+            if (!(key in TRAVERSE.skipped)) collect(value, innerBaseUri);
+        }
     };
     collect(root, rootUri, true);
-    const resolve = (baseUri: string, ref: string): Target | undefined => {
-        const uri = resolveUri(baseUri, ref);
+    const resolve = (baseUri: string, ref: string, followedUris = new Set<string>()): RefTarget | undefined => {
+        const uri = resolveReference(baseUri, normalizeId(ref));
+        if (uri === undefined) return undefined;
         if (resources.has(uri)) return resources.get(uri);
         const [resourceUri, fragment = ''] = uri.split(/#(.*)/s);
         const resource = fragment === '' || fragment[0] === '/' ? resources.get(resourceUri) : undefined;
         let schema = resource?.schema;
         let targetUri = resource?.baseUri ?? '';
         for (const token of fragment.split('/').slice(1)) {
-            const part = decodeURIComponent(token).replace(/~1/g, '/').replace(/~0/g, '~');
-            if (typeof schema !== 'object' || schema === null || !Object.hasOwn(schema, part)) return undefined;
+            const part = decodePointerToken(token);
+            if (part === undefined || typeof schema !== 'object' || schema === null || !Object.hasOwn(schema, part)) {
+                return undefined;
+            }
             schema = (schema as JsonObject)[part];
-            if (isObject(schema) && typeof schema.$id === 'string') targetUri = getBaseUri(targetUri, schema.$id);
+            const id = isObject(schema) && !SCOPE_KEEPING_KEYWORDS.has(token) ? schema.$id : undefined;
+            if (typeof id === 'string') targetUri = getBaseUri(targetUri, id);
         }
-        return isSchema(schema) ? { schema, baseUri: targetUri } : undefined;
+        if (!isSchema(schema)) return undefined;
+        // Ajv's `getJsonPointer` resolves a target that holds only a `$ref` to that `$ref`'s target; it does not
+        // compile a cycle of them.
+        if (isObject(schema) && typeof schema.$ref === 'string' && isOnlyRef(schema)) {
+            if (followedUris.has(uri)) return undefined;
+            return resolve(targetUri, schema.$ref, followedUris.add(uri)) ?? { schema, baseUri: targetUri };
+        }
+        return { schema, baseUri: targetUri };
     };
-    return { baseUri: rootUri, resolve };
+    return { baseUri: rootUri, resolve: memoize(resolve), getBaseUri };
 }
 
 /**
  * Ajv's `getSchemaTypes` pushes "null" into the `type` list of a `nullable: true` schema it compiles, which the served
  * tool schema shows. Mutates the same subschemas Ajv compiles, in one linear pass.
  */
-function addNullToNullableTypeLists(root: unknown, rootUri: string, resolve: Resolve): void {
+function addNullToNullableTypeLists(root: unknown, { baseUri: rootUri, resolve, getBaseUri }: Resolver): void {
     const seen = new Set<object>();
     const visit = (schema: unknown, baseUri: string): void => {
         if (!isObject(schema) || seen.has(schema) || isAlwaysValid(schema)) return;
@@ -564,11 +761,12 @@ function addNullToNullableTypeLists(root: unknown, rootUri: string, resolve: Res
             schema.propertyNames,
             schema.items,
         ];
-        // Ajv compiles `if` only next to a `then` or `else` with rules, and no `anyOf` that has an always-valid branch.
+        // Ajv compiles `if` only next to a `then` or `else` with rules.
         if (schema.if !== undefined && !(isAlwaysValid(schema.then) && isAlwaysValid(schema.else))) {
             subschemas.push(schema.if, schema.then, schema.else);
         }
         if (Array.isArray(schema.items)) subschemas.push(...schema.items, schema.additionalItems);
+        // Ajv does not compile an `anyOf` that has an always-valid branch.
         if (Array.isArray(schema.anyOf) && !schema.anyOf.some(isAlwaysValid)) subschemas.push(...schema.anyOf);
         for (const branches of [schema.oneOf, schema.allOf]) if (Array.isArray(branches)) subschemas.push(...branches);
         for (const map of [schema.properties, schema.dependencies]) {

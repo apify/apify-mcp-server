@@ -62,7 +62,7 @@ export const actorExecutor: ActorExecutor = {
         const { waitSecs: argsWaitSecs, ...actorInput } = params.input;
         // Task mode waits until terminal; honoring waitSecs would let the task complete
         // before the Actor produced output. Mirrors executeCallActor.
-        // AJV doesn't fill `default` values, and it does not validate a schema that is costly to compile,
+        // Input validation doesn't fill `default` values, and it skips an input that is too costly to validate,
         // so an omitted or invalid waitSecs gets the 30 s default here.
         const waitSecs = taskMode ? undefined : waitSecsSchema.parse(argsWaitSecs);
 
