@@ -140,7 +140,9 @@ function createGenerator(seed: number) {
         const root = generateSchema(refs);
         const schema = typeof root === 'object' ? root : { allOf: [root] };
         if (names.length) schema[keyword] = Object.fromEntries(names.map((name) => [name, generateSchema(refs, 1)]));
-        if (chance(0.3)) schema.$id = 'https://apify.com/schemas/input.json';
+        // The last two are rewritten by Ajv's URI resolver.
+        if (chance(0.3))
+            schema.$id = pick(['https://apify.com/schemas/input.json', 'My Schema', 'HTTPS://Apify.com/a/../b']);
         return schema;
     };
 

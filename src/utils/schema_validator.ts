@@ -7,8 +7,8 @@
  * It differs from Ajv only where Ajv fails: a schema Ajv does not compile (an invalid keyword value, an unresolvable
  * `$ref`, a 2020-12 `$schema`) is validated leniently; data with its own `toString` or `valueOf` key is compared
  * instead of throwing; `additionalProperties` next to `patternProperties` keeps every key, as `patternProperties` is
- * not evaluated. A call over `MAX_STEPS`, or over the stack that is left, stops and skips validation; what it coerced
- * or removed until then stays.
+ * not evaluated. A call over `MAX_STEPS` or `MAX_RESOLVED_URI_CHARACTERS`, or over the stack that is left, stops and
+ * skips validation; what it coerced or removed until then stays.
  */
 import { createRequire } from 'node:module';
 
@@ -24,7 +24,7 @@ type ValidationError = {
     message: string;
     propertyName?: string;
 };
-/** `isSkipped`: the last call ran out of steps or stack; it reports valid and leaves the rest unchecked. */
+/** `isSkipped`: the last call ran over a limit or the stack; it reports valid and leaves the rest unchecked. */
 export type SchemaValidator = { (data: unknown): boolean; errors: ValidationError[] | null; isSkipped: boolean };
 
 type JsonObject = Record<string, unknown>;
@@ -75,8 +75,9 @@ type ChildParams = { key: string | number; schema: unknown; schemaPath: string }
  */
 const MAX_STEPS = 200_000;
 /**
- * Characters Ajv's URI resolver may read for one validator: it reads the whole base URI on each `$ref` and `$id`, so a
- * long `$id` with many references is costly. Over the limit, building or calling the validator skips validation.
+ * Characters Ajv's URI resolver may read or write for one validator: it reads the whole base URI on each `$ref` and
+ * `$id`, so a long `$id` with many references is costly. Over the limit, building or calling the validator skips
+ * validation.
  */
 const MAX_RESOLVED_URI_CHARACTERS = 2_000_000;
 /** Ajv's unassigned `valid` flag of `propertyNames` or a tuple `items` skips the rest of the keyword group. */
@@ -177,7 +178,7 @@ export function createSchemaValidator(schema: unknown): SchemaValidator {
         resolver = createResolver(schema);
         addNullToNullableTypeLists(schema, resolver);
     } catch (error) {
-        // A schema nested deeper than the stack allows, which Ajv does not compile either: every call skips.
+        // A schema nested deeper than the stack allows, or over the URI resolution limit: every call skips.
         if (!(error instanceof RangeError)) throw error;
         return Object.assign(() => true, { errors: null, isSkipped: true });
     }
@@ -195,7 +196,7 @@ export function createSchemaValidator(schema: unknown): SchemaValidator {
             if (!isValid) validator.errors = frame.errors;
             return isValid;
         } catch (error) {
-            // The step limit, or a stack overflow, which Ajv hits as well.
+            // A limit, or a stack overflow, which Ajv hits as well.
             if (!(error instanceof RangeError)) throw error;
             validator.isSkipped = true;
             return true;
@@ -727,7 +728,11 @@ function createResolver(root: unknown): Resolver {
     const resolveWithinLimit = (baseUri: string, reference: string) => {
         resolvableCharacters -= baseUri.length + reference.length;
         if (resolvableCharacters < 0) throw new RangeError('URI resolution limit reached');
-        return resolveReference(baseUri, reference);
+        // The resolver percent-encodes, so its result can be several times longer than what it read.
+        const uri = resolveReference(baseUri, reference);
+        resolvableCharacters -= uri?.length ?? 0;
+        if (resolvableCharacters < 0) throw new RangeError('URI resolution limit reached');
+        return uri;
     };
     // As Ajv's `resolveUrl`, which sets the base URI inside a schema with an `$id`.
     const getBaseUri = memoize((baseUri, id) => resolveWithinLimit(baseUri, normalizeId(id))?.split('#')[0] ?? baseUri);
@@ -740,9 +745,10 @@ function createResolver(root: unknown): Resolver {
         const resolved = baseUri ? resolveWithinLimit(baseUri, id) : id;
         return resolved === undefined ? undefined : normalizeId(resolved);
     };
-    const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
+    // Ajv's `getSchemaRefs` keys the root by its resolved `$id` as well, which is how a `$ref` reaches it.
+    const collect = (schema: unknown, baseUri: string): void => {
         if (!isObject(schema)) return;
-        const id = !isRoot && typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
+        const id = typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
         if (id !== undefined && !resources.has(id)) resources.set(id, { schema, baseUri: id.split('#')[0] });
         const innerBaseUri = id?.split('#')[0] ?? baseUri;
         for (const [key, value] of Object.entries(schema)) {
@@ -757,7 +763,7 @@ function createResolver(root: unknown): Resolver {
             if (!(key in TRAVERSE.skipped)) collect(value, innerBaseUri);
         }
     };
-    collect(root, rootUri, true);
+    collect(root, rootUri);
     const resolve = (baseUri: string, ref: string, followedUris = new Set<string>()): RefTarget | undefined => {
         const uri = resolveWithinLimit(baseUri, normalizeId(ref));
         if (uri === undefined) return undefined;
