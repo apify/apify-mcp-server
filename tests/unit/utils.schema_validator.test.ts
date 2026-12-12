@@ -318,6 +318,15 @@ describe('validating input as Ajv does', () => {
         expect(validate.isSkipped).toBe(true);
     });
 
+    it("resolves '#' to the root when a nested $id names the root's URI", () => {
+        const validate = createSchemaValidator({
+            $id: 'https://apify.com/input.json#main',
+            type: 'object',
+            properties: { nested: { $id: 'https://apify.com/input.json', type: 'string' }, self: { $ref: '#' } },
+        });
+        expect(validate({ self: 'text' })).toBe(false);
+    });
+
     it('validates a $ref with a malformed escape leniently, as an unresolvable reference', () => {
         const schema = {
             type: 'object',
