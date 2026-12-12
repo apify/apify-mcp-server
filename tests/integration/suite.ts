@@ -5,6 +5,7 @@ import {
     actorsCases,
     actorTasksCases,
     appsCases,
+    envVarsCases,
     registerCases,
     registrationCases,
     schedulesCases,
@@ -61,6 +62,7 @@ export function createIntegrationTestsSuite(options: IntegrationTestsSuiteOption
             registerCases('storage', storageCases, ctx);
             registerCases('schedules', schedulesCases, ctx);
             registerCases('versions', versionsCases, ctx);
+            registerCases('env-vars', envVarsCases, ctx);
         },
     );
 }
