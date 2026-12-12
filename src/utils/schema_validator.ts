@@ -275,13 +275,15 @@ function dropErrorsSince(context: ValidationContext, errorCount: number): true {
     return true;
 }
 
-/** Stores a `valid` flag that Ajv may read again later, unassigned, and passes it on. */
+/** Stores a `valid` flag that Ajv may read again later, unassigned, and passes it on. A lookup reads the whole path. */
 function storeValidFlag(context: ValidationContext, schemaPath: string, isValid: boolean): boolean {
+    takeSteps(context, getDataWalkSteps(schemaPath));
     context.frame.validFlags.set(schemaPath, isValid);
     return isValid;
 }
 
 function isStoredFlagValid(context: ValidationContext, schemaPath: string): boolean {
+    takeSteps(context, getDataWalkSteps(schemaPath));
     return context.frame.validFlags.get(schemaPath) === true;
 }
 
@@ -677,7 +679,9 @@ const normalizeId = (id: string) => id.replace(/#\/?$/, '');
 function resolveReference(baseUri: string, reference: string): string | undefined {
     try {
         return ajvUri.resolve(baseUri, reference);
-    } catch {
+    } catch (error) {
+        // A stack overflow belongs to the call, which then skips validation; it does not make the `$ref` unresolvable.
+        if (error instanceof RangeError) throw error;
         return undefined;
     }
 }

@@ -11,10 +11,11 @@ export function createAjv(options: Options = {}): Ajv {
     const instance = new Ajv({ coerceTypes: 'array', strict: false, removeAdditional: true, ...options });
 
     // `pattern`, `patternProperties` and `format` are not enforced, the same policy `createSchemaValidator` applies to
-    // Actor and proxied-MCP input: this layer only sanitizes LLM args, and the Actor re-validates its real input on the
-    // run. Consequence for `src/` schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches
-    // `tools/list` and still fires in a tool body's `parse()`, which the server reports as invalid arguments.
-    // `taskNameSchema` (`tools/tasks/task_helpers.ts`) carries one.
+    // Actor and proxied-MCP input: a regular expression from an input schema can take very long to match, this layer
+    // only sanitizes LLM args, and the Actor re-validates its real input on the run. Consequence for `src/` schemas: a
+    // `.regex()` on a Zod field is NOT enforced here. It still reaches `tools/list` and still fires in a tool body's
+    // `parse()`, which the server reports as invalid arguments. `taskNameSchema` (`tools/tasks/task_helpers.ts`)
+    // carries one.
     instance.removeKeyword('pattern');
     instance.removeKeyword('patternProperties');
     instance.removeKeyword('format');

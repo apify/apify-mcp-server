@@ -282,7 +282,7 @@ describe('validating input as Ajv does', () => {
         expect(validate.isSkipped).toBe(true);
     });
 
-    it('skips every call for a schema nested deeper than the stack allows', () => {
+    it('skips validation for a schema nested deeper than the stack allows', () => {
         let schema: Record<string, unknown> = { type: 'string' };
         for (let depth = 0; depth < 100_000; depth++) schema = { not: schema };
         const validate = createSchemaValidator(schema);
