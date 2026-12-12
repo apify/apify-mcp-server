@@ -35,6 +35,7 @@ import type {
 import { ACTOR_TENANCY } from '../../src/types.js';
 import { mockActor } from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
+import { mockTask, mockTaskApiClient } from './helpers/task_client.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
@@ -388,6 +389,23 @@ describe('sending the request', () => {
         const args = { actor: 'apify/web-fetch', method: 'POST', path: '/', body: 'text' };
         expect(sendServerActorRequest.ajvValidate(args)).toBe(true);
         expect(args.body).toBe('text');
+    });
+
+    it("sends to the task's standby URL when given a task, and names the task's Actor", async () => {
+        const received = recordRequests();
+        // The Actor has no standby URL, so the request is sent only to the task's.
+        seedActor('apify/task-server-actor', { actor: { standbyUrl: null } });
+        const cached = actorDefinitionCache.get('apify/task-server-actor')!;
+        actorDefinitionCache.set(cached.info.id, cached);
+        const { apifyClient } = mockTaskApiClient(mockTask({ actId: cached.info.id, standbyUrl }));
+
+        const result = await callTool(
+            { actor: undefined, taskId: 'my-task', path: '/echo' },
+            { apifyClient: Object.assign(new ApifyClient({ token: TOKEN }), apifyClient) },
+        );
+
+        expect(received).toHaveLength(1);
+        expect(result.structuredContent).toMatchObject({ actorId: cached.info.id, status: 200 });
     });
 
     it('sends to an Actor with both an API schema and an MCP path, even one that would not resolve', async () => {

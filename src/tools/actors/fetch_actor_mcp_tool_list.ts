@@ -11,6 +11,7 @@ import { compileSchema } from '../../utils/ajv.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondOk, respondServerError } from '../../utils/mcp.js';
 import { actorMcpToolListOutputSchema } from '../structured_output_schemas.js';
+import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
 import { runOnActorMcpServer } from './call_actor_mcp_tool.js';
 
 /** The remote server is third-party code; a cursor that never runs out must not keep the listing going. */
@@ -21,7 +22,11 @@ const fetchActorMcpToolListArgs = z.object({
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-        .describe('The MCP server Actor: its ID, or its name in the "username/name" form.'),
+        .optional()
+        .describe(
+            'The MCP server Actor: its ID, or its name in the "username/name" form. Provide exactly one of actor or taskId.',
+        ),
+    taskId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).optional().describe(TASK_ID_DESCRIPTION),
 });
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
@@ -30,6 +35,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         : '';
     return dedent`
         List an Actor's MCP tools with each tool's name, description, input schema, annotations, and metadata, as the server reports them.${callTool}
+        Give taskId instead of actor to connect through one of the Actor's tasks; a run started then uses the task's saved input.
         Each call asks the server again; nothing is cached. It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event.
 
         USAGE:
@@ -51,9 +57,10 @@ function buildToolListResponse(tools: Tool[]): ToolResponse {
 }
 
 export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): Promise<ToolResponse> {
-    const { actor } = fetchActorMcpToolListArgs.parse(toolArgs.args);
+    const { actor, taskId } = fetchActorMcpToolListArgs.parse(toolArgs.args);
     return runOnActorMcpServer(toolArgs, {
         actor,
+        taskId,
         operation: 'list the MCP tools',
         run: async (client) => {
             const tools: Tool[] = [];

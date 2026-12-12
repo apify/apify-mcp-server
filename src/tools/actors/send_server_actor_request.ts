@@ -35,8 +35,6 @@ import type {
     ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { fixZodSchemaRequired } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { toPlainError } from '../../utils/logging.js';
@@ -47,8 +45,8 @@ import { redactApiCallArgs } from '../api/apify_api_request.js';
 import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js';
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
+import { resolveServerActorTarget } from './call_actor_mcp_tool.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
 /** Scalars and arrays: an Actor Server can document an array parameter. One flat union, so a bad value gets one error per shape. */
@@ -61,7 +59,11 @@ const sendServerActorRequestArgs = z.object({
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-        .describe('The Actor: its ID, or its name in the "username/name" form, such as "apify/web-fetch".'),
+        .optional()
+        .describe(
+            'The Actor: its ID, or its name in the "username/name" form, such as "apify/web-fetch". Provide exactly one of actor or taskId.',
+        ),
+    taskId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).optional().describe(TASK_ID_DESCRIPTION),
     method: z
         .enum(API_METHODS)
         .describe('HTTP method: GET, POST, PUT, PATCH, or DELETE. The Actor accepts or rejects it.'),
@@ -531,11 +533,9 @@ export async function executeSendServerActorRequest(
         return respondUserError('A GET request cannot have a body. Send the data in query instead.');
     }
 
-    const actorName = fixActorNameInput(args.actor);
-    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
-    const cached = await getActorDefinitionCached(actorName, apifyClient);
-    if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
-    const { definition, info } = cached;
+    const resolved = await resolveServerActorTarget(toolArgs, args);
+    if ('error' in resolved) return resolved.error;
+    const { definition, info } = resolved;
     const tenancy = resolveActorTenancy(info);
     // Every response from here on names the Actor, and the status once one arrived, in telemetry.
     const withActorTelemetry = (response: ToolResponse, httpStatus?: number): ToolResponse => ({
@@ -601,9 +601,10 @@ export async function executeSendServerActorRequest(
 }
 
 /** The logged arguments: the body can carry secrets, and an Actor Server can take a credential under any query name. */
-export function redactServerActorRequestArgs({ actor, query, ...rest }: Record<string, unknown>) {
+export function redactServerActorRequestArgs({ actor, taskId, query, ...rest }: Record<string, unknown>) {
     return {
         actor,
+        taskId,
         ...redactApiCallArgs(rest),
         ...(query !== undefined && {
             query: isRecord(query)
@@ -647,6 +648,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         Send one HTTP request to an Actor Server, the live HTTP API of a Server Actor.
         The Actor's API schema (OpenAPI) and README describe its endpoints.${details}
         Give the method, the path, and optionally query parameters and a JSON body; the Actor Server's host and your Apify API token are added for you.
+        Give taskId instead of actor to send through one of the Actor's tasks; a run started then uses the task's saved input.
         Only an Actor with an Actor Server and an API schema takes requests here; the Actor accepts or rejects the method and path.
         A request to a single-tenant Actor Server can start a run of the Actor in your account, kept until its idle timeout; a multi-tenant Actor Server charges per event.
         ${SERVER_REQUEST_TRANSPORT_NOTE}

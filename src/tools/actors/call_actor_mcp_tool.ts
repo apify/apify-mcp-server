@@ -1,6 +1,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CallToolResultSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
+import type { Task } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
@@ -10,13 +11,14 @@ import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
 import { withRemoteMcpClient } from '../../mcp/remote_tool_call.js';
 import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
 import type {
+    ActorDefinitionWithInfo,
     ActorInterfaces,
     InternalToolArgs,
     ToolDescriptionContext,
     ToolEntry,
     ToolInputSchema,
 } from '../../types.js';
-import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
+import { ACTOR_TENANCY, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { compileSchema } from '../../utils/ajv.js';
@@ -24,8 +26,10 @@ import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
-import { findServerTool, resolveActorInterfaces } from '../actor_tool_naming.js';
+import { findServerTool, resolveActorInterfaces, resolveActorTenancy } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { getTaskByIdOrName, TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
+import { getActorDefinition } from './actor_definition.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import { buildActorNotFoundResponse } from './fetch_actor_details.js';
 
@@ -37,7 +41,11 @@ const callActorMcpToolArgs = z.object({
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-        .describe('The MCP server Actor: its ID, or its name in the "username/name" form.'),
+        .optional()
+        .describe(
+            'The MCP server Actor: its ID, or its name in the "username/name" form. Provide exactly one of actor or taskId.',
+        ),
+    taskId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).optional().describe(TASK_ID_DESCRIPTION),
     tool: z.string().min(1).max(MCP_TOOL_NAME_MAX_LENGTH).describe("The name of the tool on the Actor's MCP server."),
     arguments: anyJsonObjectSchema
         .optional()
@@ -50,6 +58,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         : '';
     return dedent`
         Call one tool on an Actor's MCP server and return its result.${toolList}
+        Give taskId instead of actor to connect through one of the Actor's tasks; a run started then uses the task's saved input.
         It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event. What the tool itself does depends on the Actor.
 
         Example call: {"actor": "username/name", "tool": "search", "arguments": {"query": "apify"}}
@@ -78,6 +87,59 @@ function buildNotMcpServerText(
 }
 
 /**
+ * Resolves the Actor a Server Actor tool reaches from exactly one of `actor` or `taskId`. For a task, the Actor's
+ * `standbyUrl` is replaced by the task's, whose runs use the task's input.
+ */
+export async function resolveServerActorTarget(
+    { apifyClient, loadedToolNames }: Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>,
+    { actor, taskId }: { actor?: string; taskId?: string },
+): Promise<ActorDefinitionWithInfo | { error: ToolResponse }> {
+    const identifierError = { error: respondUserError('Provide exactly one of actor or taskId.') };
+    if (actor !== undefined) {
+        if (taskId !== undefined) return identifierError;
+        const actorName = fixActorNameInput(actor);
+        if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
+        const cached = await getActorDefinitionCached(actorName, apifyClient);
+        return (
+            cached ?? {
+                error: buildActorNotFoundResponse(
+                    actorName,
+                    loadedToolNames,
+                    'An Actor task is given in taskId, not in actor.',
+                ),
+            }
+        );
+    }
+    if (taskId === undefined) return identifierError;
+    const task = await getTaskByIdOrName(apifyClient, taskId);
+    if (!task)
+        return { error: respondUserError(`Task ${taskId} was not found. An Actor is given in actor, not in taskId.`) };
+    const cached = await getActorDefinitionCached(task.actId, apifyClient);
+    if (!cached) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
+    if (resolveActorTenancy(cached.info) === ACTOR_TENANCY.MULTI_TENANT) {
+        return {
+            error: respondUserError(
+                `Task ${taskId} belongs to the multi-tenant Server Actor '${cached.definition.actorFullName}'. ` +
+                    'The Apify platform does not serve tasks of multi-tenant Server Actors.',
+                { actorId: cached.info.id },
+            ),
+        };
+    }
+    // The platform runs the task on the Standby build it names, so its server interface is read from that build.
+    // That definition is the task's, so it bypasses the cache.
+    const standbyBuild = task.actorStandby?.build;
+    const target =
+        standbyBuild && standbyBuild !== cached.info.actorStandby?.build
+            ? await getActorDefinition(task.actId, apifyClient, { standbyBuild })
+            : cached;
+    if (!target) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
+    // apify-client's `Task` type lacks `standbyUrl`, which the API returns. `target` can be the process-wide entry
+    // of a public Actor, so the task's URL goes on a copy.
+    const { standbyUrl } = task as Task & { standbyUrl?: string | null };
+    return { ...target, info: { ...target.info, standbyUrl } };
+}
+
+/**
  * Runs one operation on an MCP server Actor's server under the caller's token: resolves the Actor, rejects one
  * without the `mcp` interface before connecting, and turns a failed connection, an abort or a thrown error into
  * a response. `operation` completes "Failed to … on Actor 'name'". Every response after the lookup, except an
@@ -85,7 +147,7 @@ function buildNotMcpServerText(
  */
 export async function runOnActorMcpServer(
     toolArgs: InternalToolArgs,
-    params: { actor: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
+    params: { actor?: string; taskId?: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
 ): Promise<ToolResponse> {
     const { apifyToken, apifyClient, mcpSessionId, loadedToolNames, signal } = toolArgs;
     if (!apifyToken) {
@@ -96,11 +158,9 @@ export async function runOnActorMcpServer(
             },
         );
     }
-    const actorName = fixActorNameInput(params.actor);
-    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
-    const cached = await getActorDefinitionCached(actorName, apifyClient);
-    if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
-    const { definition, info } = cached;
+    const resolved = await resolveServerActorTarget(toolArgs, params);
+    if ('error' in resolved) return resolved.error;
+    const { definition, info } = resolved;
     const { actorFullName } = definition;
     const withActorId = (response: ToolResponse): ToolResponse => ({
         ...response,
@@ -166,6 +226,7 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
     const parsed = callActorMcpToolArgs.parse(toolArgs.args);
     return runOnActorMcpServer(toolArgs, {
         actor: parsed.actor,
+        taskId: parsed.taskId,
         operation: `call MCP tool '${parsed.tool}'`,
         run: async (client) => {
             let remoteResult: Awaited<ReturnType<Client['callTool']>>;
@@ -181,7 +242,8 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
                 const hint = toolArgs.loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
                     ? ` ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools.`
                     : '';
-                return respondUserError(`Actor '${parsed.actor}' has no MCP tool named '${parsed.tool}'.${hint}`);
+                const target = parsed.taskId === undefined ? `Actor '${parsed.actor}'` : `Task ${parsed.taskId}`;
+                return respondUserError(`${target} has no MCP tool named '${parsed.tool}'.${hint}`);
             }
             // `toolTelemetry` is this server's internal channel, so a remote result must not set it.
             const { toolTelemetry: _remoteTelemetry, ...result } = remoteResult;
