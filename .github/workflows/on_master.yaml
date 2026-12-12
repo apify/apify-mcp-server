@@ -28,8 +28,10 @@ jobs:
         needs: [ code_checks, integration_tests ]
         if: "success() && !startsWith(github.event.head_commit.message, 'ci') && !startsWith(github.event.head_commit.message, 'docs') && !startsWith(github.event.head_commit.message, 'test')"
         name: Update pre-release metadata
+        permissions:
+            contents: read
+            id-token: write
         uses: ./.github/workflows/_update_release_metadata.yaml
-        secrets: inherit
         with:
           release_type: prerelease
 
