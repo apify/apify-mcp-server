@@ -74,6 +74,11 @@ type ChildParams = { key: string | number; schema: unknown; schemaPath: string }
  * `getListLength`); walking the data takes a step per object key or per 100 characters of a string.
  */
 const MAX_STEPS = 200_000;
+/**
+ * Characters Ajv's URI resolver may read for one validator: it reads the whole base URI on each `$ref` and `$id`, so a
+ * long `$id` with many references is costly. Over the limit, building or calling the validator skips validation.
+ */
+const MAX_RESOLVED_URI_CHARACTERS = 2_000_000;
 /** Ajv's unassigned `valid` flag of `propertyNames` or a tuple `items` skips the rest of the keyword group. */
 const SKIP_GROUP = 'skip-group';
 /** A `$ref` target's function starts outside the caller's composite and `propertyNames` contexts. */
@@ -718,15 +723,21 @@ function memoize<Result>(
 }
 
 function createResolver(root: unknown): Resolver {
+    let resolvableCharacters = MAX_RESOLVED_URI_CHARACTERS;
+    const resolveWithinLimit = (baseUri: string, reference: string) => {
+        resolvableCharacters -= baseUri.length + reference.length;
+        if (resolvableCharacters < 0) throw new RangeError('URI resolution limit reached');
+        return resolveReference(baseUri, reference);
+    };
     // As Ajv's `resolveUrl`, which sets the base URI inside a schema with an `$id`.
-    const getBaseUri = memoize((baseUri, id) => resolveReference(baseUri, normalizeId(id))?.split('#')[0] ?? baseUri);
+    const getBaseUri = memoize((baseUri, id) => resolveWithinLimit(baseUri, normalizeId(id))?.split('#')[0] ?? baseUri);
     const rootUri = isObject(root) && typeof root.$id === 'string' ? normalizeId(root.$id) : '';
     const resources = new Map<string, RefTarget>([[rootUri, { schema: root, baseUri: rootUri }]]);
     // Where a chain of `$ref`-only targets ends, by the URI of each link, so that building follows every link once.
     let chainEnds: Map<string, RefTarget> | undefined;
     // As Ajv's `getSchemaRefs`, which resolves an `$id` only against a base URI that is not empty.
     const getSchemaId = (baseUri: string, id: string) => {
-        const resolved = baseUri ? resolveReference(baseUri, id) : id;
+        const resolved = baseUri ? resolveWithinLimit(baseUri, id) : id;
         return resolved === undefined ? undefined : normalizeId(resolved);
     };
     const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
@@ -748,7 +759,7 @@ function createResolver(root: unknown): Resolver {
     };
     collect(root, rootUri, true);
     const resolve = (baseUri: string, ref: string, followedUris = new Set<string>()): RefTarget | undefined => {
-        const uri = resolveReference(baseUri, normalizeId(ref));
+        const uri = resolveWithinLimit(baseUri, normalizeId(ref));
         if (uri === undefined) return undefined;
         if (resources.has(uri)) return resources.get(uri);
         const [resourceUri, fragment = ''] = uri.split(/#(.*)/s);

@@ -290,6 +290,18 @@ describe('validating input as Ajv does', () => {
         expect(validate.isSkipped).toBe(true);
     });
 
+    it('skips validation for a schema whose refs make URI resolution read too many characters', () => {
+        const names = Array.from({ length: 1000 }, (_, i) => `source${i}`);
+        const validate = createSchemaValidator({
+            $id: `https://apify.com/${'a'.repeat(120_000)}.json`,
+            anyOf: names.map((name) => ({ $ref: `#/definitions/${name}` })),
+            definitions: Object.fromEntries(names.map((name) => [name, { type: 'string' }])),
+        });
+        // Ajv fails `{}` against every string branch.
+        expect(validate({})).toBe(true);
+        expect(validate.isSkipped).toBe(true);
+    });
+
     it('validates a $ref with a malformed escape leniently, as an unresolvable reference', () => {
         const schema = {
             type: 'object',
