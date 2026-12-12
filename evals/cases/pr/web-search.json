@@ -1,0 +1,63 @@
+[
+  {
+    "id": "pr/web-search/climate-change-articles",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Fetch recent articles about climate change",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/news-cnn-bbc",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Fetch AI-related news from CNN and BBC",
+    "expectedTools": [
+      "apify--web-search",
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/official-website",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Search the web for the official Scrapy website and give me the link",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/company-contact",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Find the current CEO of Patagonia and a press contact email. Check a few independent sources.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/social-profile-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Find the official Instagram account of the Louvre museum",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/scraping-libraries",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Look up the best open-source web scraping libraries this year",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  }
+]

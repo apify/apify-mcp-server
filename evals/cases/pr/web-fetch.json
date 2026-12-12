@@ -1,13 +1,52 @@
 [
   {
-    "id": "pr/web-fetch/example-com",
+    "id": "pr/web-fetch/url-with-question",
     "category": "web-fetch",
     "kind": "tool-call",
-    "query": "Fetch https://example.com and tell me what it says.",
+    "query": "Which top-level domains does https://www.rfc-editor.org/rfc/rfc2606.html reserve?",
     "expectedTools": [
       "apify--web-fetch"
     ],
-    "mcpToolsOnly": true,
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/inspect-site-before-scraping",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "I want to scrape the book listings on https://books.toscrape.com. Look at the page first.",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/apify-page-outside-docs",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which plans does https://apify.com/pricing list?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/json-endpoint",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which fields does the JSON response from https://jsonplaceholder.typicode.com/posts/1 contain?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/compare-two-pages",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Compare the first book on https://books.toscrape.com/ with the first on https://books.toscrape.com/catalogue/page-2.html. Which costs less?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
     "gate": "blocking"
   }
 ]
