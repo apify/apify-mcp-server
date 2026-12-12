@@ -1,29 +1,19 @@
 [
   {
-    "id": "pr/search-apify-docs/actor-docs-overview",
+    "id": "pr/search-apify-docs/add-teammate",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "Show me Apify Actor documentation",
+    "query": "how do i add teammate to my apify account so we share actors, cant find it",
     "expectedTools": [
       "search-apify-docs"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/api-integration-guide",
+    "id": "pr/search-apify-docs/api-token-scoped",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "Search the Apify docs for the API integration guide",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-apify-docs/apify-proxy-usage",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "How to use Apify Proxy",
+    "query": "Where do I create an API token that can only run one Actor?",
     "expectedTools": [
       "search-apify-docs"
     ],
@@ -40,33 +30,26 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/build-actor-guide",
+    "id": "pr/search-apify-docs/compute-unit-usage",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "How to build an Apify Actor",
+    "query": "How is compute unit usage calculated for an Actor run?",
     "expectedTools": [
       "search-apify-docs"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/crawlee-web-scraping",
+    "id": "pr/search-apify-docs/crawlee-python-proxy-rotation",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "How to do web scraping with Crawlee in the Apify docs",
+    "query": "How do I rotate proxies in Crawlee for Python?",
     "expectedTools": [
       "search-apify-docs"
     ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-apify-docs/error-handling-actors",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "Error handling in Actors",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
+    "expectedArgs": {
+      "docSource": "crawlee-py"
+    },
     "gate": "blocking"
   },
   {
@@ -83,17 +66,27 @@
     "id": "pr/search-apify-docs/mcp-server-docs",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "Is there documentation for the Apify MCP server?",
+    "query": "How do I connect the Apify MCP server to Claude Code?",
     "expectedTools": [
       "search-apify-docs"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/playwright-with-apify",
+    "id": "pr/search-apify-docs/paid-actor-payouts",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "How to use Playwright library with Apify",
+    "query": "How do payouts work when I publish a paid Actor in Apify Store?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/webhook-on-run-finish",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do I get a webhook call when my Actor run finishes?",
     "expectedTools": [
       "search-apify-docs"
     ],
