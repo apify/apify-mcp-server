@@ -123,7 +123,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             validator = buildUntrustedSchemaValidator(inputSchema as ToolInputSchema);
         } catch (e) {
             // `logHttpError` logs `SchemaTooLargeError` as a soft fail.
-            logHttpError(e, 'Failed to compile schema', {
+            logHttpError(e, 'Failed to build input validator', {
                 actorName: definition.actorFullName,
                 mcpSessionId,
             });

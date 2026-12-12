@@ -274,6 +274,22 @@ describe('validating input as Ajv does', () => {
         expect(validate.isSkipped).toBe(true);
     });
 
+    it('counts the items a const comparison walks toward the step limit', () => {
+        const values = Array.from({ length: 50_000 }, () => 0);
+        const validate = createSchemaValidator({ anyOf: Array.from({ length: 10 }, () => ({ const: { values } })) });
+        // Each branch compares all 50,000 items before the last one differs.
+        expect(validate({ values: [...values.slice(1), 1] })).toBe(true);
+        expect(validate.isSkipped).toBe(true);
+    });
+
+    it('skips every call for a schema nested deeper than the stack allows', () => {
+        let schema: Record<string, unknown> = { type: 'string' };
+        for (let depth = 0; depth < 100_000; depth++) schema = { not: schema };
+        const validate = createSchemaValidator(schema);
+        expect(validate(5)).toBe(true);
+        expect(validate.isSkipped).toBe(true);
+    });
+
     it('validates a $ref with a malformed escape leniently, as an unresolvable reference', () => {
         const schema = {
             type: 'object',

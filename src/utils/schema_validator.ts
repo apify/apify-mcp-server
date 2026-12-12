@@ -16,8 +16,14 @@ import type AjvUri from 'ajv/dist/runtime/uri.js';
 
 import { getJsonTypeName } from './ajv.js';
 
-type ErrorLocation = { instancePath: string; schemaPath: string; keyword: string };
-type ValidationError = ErrorLocation & { params: Record<string, unknown>; message: string; propertyName?: string };
+type ValidationError = {
+    instancePath: string;
+    schemaPath: string;
+    keyword: string;
+    params: Record<string, unknown>;
+    message: string;
+    propertyName?: string;
+};
 /** `isSkipped`: the last call ran out of steps or stack; it reports valid and leaves the rest unchecked. */
 export type SchemaValidator = { (data: unknown): boolean; errors: ValidationError[] | null; isSkipped: boolean };
 
@@ -116,15 +122,24 @@ const TRAVERSE = {
     arrays: { items: true, allOf: true, anyOf: true, oneOf: true },
     maps: { $defs: true, definitions: true, properties: true, patternProperties: true, dependencies: true },
     skipped: {
-        ...BOUNDS,
         default: true,
         enum: true,
         const: true,
         required: true,
+        maximum: true,
+        minimum: true,
+        exclusiveMaximum: true,
+        exclusiveMinimum: true,
         multipleOf: true,
+        maxLength: true,
+        minLength: true,
         pattern: true,
         format: true,
+        maxItems: true,
+        minItems: true,
         uniqueItems: true,
+        maxProperties: true,
+        minProperties: true,
     },
 };
 const isObject = (value: unknown): value is JsonObject =>
@@ -152,8 +167,15 @@ const KEYWORD_VALUE_CHECKS = Object.fromEntries(
 );
 
 export function createSchemaValidator(schema: unknown): SchemaValidator {
-    const resolver = createResolver(schema);
-    addNullToNullableTypeLists(schema, resolver);
+    let resolver: Resolver;
+    try {
+        resolver = createResolver(schema);
+        addNullToNullableTypeLists(schema, resolver);
+    } catch (error) {
+        // A schema nested deeper than the stack allows, which Ajv does not compile either: every call skips.
+        if (!(error instanceof RangeError)) throw error;
+        return Object.assign(() => true, { errors: null, isSkipped: true });
+    }
     const validator = ((data: unknown): boolean => {
         const frame: Frame = { errors: [], isDone: false, validFlags: new Map() };
         const run = { steps: 0, resolver };
@@ -177,16 +199,16 @@ export function createSchemaValidator(schema: unknown): SchemaValidator {
     return Object.assign(validator, { errors: null, isSkipped: false });
 }
 
-const LIST_LENGTHS = new WeakMap<JsonObject, number>();
+const listLengths = new WeakMap<JsonObject, number>();
 /**
  * The length of the lists one visit of the schema walks, dependency lists included, or -1 when Ajv treats the schema
  * as always valid. Kept per visited schema, so a visit looks it up in constant time.
  */
 function getListLength(schema: JsonObject): number {
-    let length = LIST_LENGTHS.get(schema);
+    let length = listLengths.get(schema);
     if (length === undefined) {
         length = Object.keys(schema).some((keyword) => RULE_KEYWORDS.has(keyword)) ? countListItems(schema) : -1;
-        LIST_LENGTHS.set(schema, length);
+        listLengths.set(schema, length);
     }
     return length;
 }
@@ -208,10 +230,10 @@ function countListItems(schema: JsonObject): number {
 function isAlwaysValid(schema: unknown): boolean {
     if (typeof schema === 'boolean') return schema;
     if (!isObject(schema)) return true;
-    const knownLength = LIST_LENGTHS.get(schema);
+    const knownLength = listLengths.get(schema);
     if (knownLength !== undefined) return knownLength < 0;
     const keywords = Object.keys(schema);
-    // A schema with many keys is kept, so checking it again takes constant time.
+    // Up to 8 keys are scanned on every check; a schema with more is kept, so checking it again takes constant time.
     if (keywords.length > 8) return getListLength(schema) < 0;
     return !keywords.some((keyword) => RULE_KEYWORDS.has(keyword));
 }
@@ -311,15 +333,13 @@ const KEYWORDS: Record<string, Keyword> = {
         context.frame.errors.push(...frame.errors);
         return false;
     },
-    const({ context, value, data }: KeywordCall) {
-        takeSteps(context, getDataWalkSteps(data));
-        return deepEqual(data, value) || { params: { allowedValue: value }, message: 'must be equal to constant' };
-    },
+    const: ({ context, value, data }: KeywordCall) =>
+        deepEqual(context, data, value) || { params: { allowedValue: value }, message: 'must be equal to constant' },
     enum({ context, value: values, data }: KeywordCall<unknown[]>) {
         // Object data is compared with every value; other data is looked up in a set.
         const isComparedWithEach = typeof data === 'object' && data !== null;
-        takeSteps(context, isComparedWithEach ? values.length * (1 + getDataWalkSteps(data)) : getDataWalkSteps(data));
-        if (!values.length || isInEnum(values, data)) return true;
+        takeSteps(context, isComparedWithEach ? values.length : getDataWalkSteps(data));
+        if (!values.length || isInEnum(context, values, data)) return true;
         return { params: { allowedValues: values }, message: 'must be equal to one of the allowed values' };
     },
     not({ context, value, schemaPath, errorCount }: KeywordCall) {
@@ -449,8 +469,11 @@ const KEYWORDS: Record<string, Keyword> = {
         const schemaNames = names.filter(
             (name) => !Array.isArray(dependencies[name]) && !isAlwaysValid(dependencies[name]),
         );
-        const isValidDependency = (name: string) =>
-            validateSubschema(context, dependencies[name], { schemaPath: getPropertySchemaPath(schemaPath, name) });
+        const isValidDependency = (name: string) => {
+            takeSteps(context, getDataWalkSteps(name));
+            const dependencySchemaPath = getPropertySchemaPath(schemaPath, name);
+            return validateSubschema(context, dependencies[name], { schemaPath: dependencySchemaPath });
+        };
         return schemaNames.every((name) => data[name] === undefined || isValidDependency(name));
     },
     properties({ context, value: schemas, data, schemaPath }: KeywordCall<JsonObject, JsonObject>) {
@@ -605,28 +628,34 @@ function coerceData(types: string[], coerceTo: string[], cell: DataCell): unknow
     return undefined;
 }
 
-/** https://github.com/epoberezkin/fast-deep-equal/blob/master/src/index.jst on JSON values, as Ajv uses it. */
-function deepEqual(left: unknown, right: unknown): boolean {
+/**
+ * https://github.com/epoberezkin/fast-deep-equal/blob/master/src/index.jst on JSON values, as Ajv uses it, counting
+ * the keys, items and characters it compares toward the step limit.
+ */
+function deepEqual(context: ValidationContext, left: unknown, right: unknown): boolean {
     if (!left || !right || typeof left !== 'object' || typeof right !== 'object') {
+        takeSteps(context, getDataWalkSteps(typeof left === 'string' ? left : undefined));
         return left === right || (Number.isNaN(left) && Number.isNaN(right));
     }
     if (left.constructor !== right.constructor) return false;
     if (Array.isArray(left)) {
-        return (
-            Array.isArray(right) && left.length === right.length && left.every((item, i) => deepEqual(item, right[i]))
-        );
+        if (!Array.isArray(right) || left.length !== right.length) return false;
+        takeSteps(context, left.length);
+        return left.every((item, i) => deepEqual(context, item, right[i]));
     }
     const keys = Object.keys(left);
-    if (keys.length !== Object.keys(right).length) return false;
+    const rightKeyCount = Object.keys(right).length;
+    takeSteps(context, keys.length + rightKeyCount);
+    if (keys.length !== rightKeyCount) return false;
     return keys.every(
-        (key) => Object.hasOwn(right, key) && deepEqual((left as JsonObject)[key], (right as JsonObject)[key]),
+        (key) => Object.hasOwn(right, key) && deepEqual(context, (left as JsonObject)[key], (right as JsonObject)[key]),
     );
 }
 
 const enumValueSets = new WeakMap<unknown[], Set<unknown>>();
 /** Ajv compares `enum` values one by one; a set of the primitive values answers the same in constant time. */
-function isInEnum(values: unknown[], data: unknown): boolean {
-    if (typeof data === 'object' && data !== null) return values.some((value) => deepEqual(data, value));
+function isInEnum(context: ValidationContext, values: unknown[], data: unknown): boolean {
+    if (typeof data === 'object' && data !== null) return values.some((value) => deepEqual(context, data, value));
     let primitives = enumValueSets.get(values);
     if (!primitives) {
         primitives = new Set(values);

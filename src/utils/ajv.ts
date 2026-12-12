@@ -10,14 +10,11 @@ import { sanitizeMezmoMessage } from './logging.js';
 export function createAjv(options: Options = {}): Ajv {
     const instance = new Ajv({ coerceTypes: 'array', strict: false, removeAdditional: true, ...options });
 
-    // `pattern`/`patternProperties` compile a RegExp from untrusted Actor / proxied-MCP input schemas;
-    // a catastrophic-backtracking pattern freezes the single-threaded event loop (ReDoS). `format` is
-    // inert today (ajv-formats is not registered) but would arm the same vector if it ever were. This
-    // layer only sanitizes LLM args — the Actor re-validates its real input on the run — so dropping
-    // regex enforcement removes the DoS surface with no loss of protection. Consequence for `src/`
-    // schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches `tools/list` and still
-    // fires in a tool body's `parse()`, which the server reports as invalid arguments. `taskNameSchema`
-    // (`tools/tasks/task_helpers.ts`) carries one.
+    // `pattern`, `patternProperties` and `format` are not enforced, the same policy `createSchemaValidator` applies to
+    // Actor and proxied-MCP input: this layer only sanitizes LLM args, and the Actor re-validates its real input on the
+    // run. Consequence for `src/` schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches
+    // `tools/list` and still fires in a tool body's `parse()`, which the server reports as invalid arguments.
+    // `taskNameSchema` (`tools/tasks/task_helpers.ts`) carries one.
     instance.removeKeyword('pattern');
     instance.removeKeyword('patternProperties');
     instance.removeKeyword('format');

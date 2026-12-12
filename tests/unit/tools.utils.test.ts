@@ -33,7 +33,7 @@ import {
     getToolPublicFieldOnly,
 } from '../../src/utils/tools.js';
 
-describe('buildUntrustedSchemaValidator', () => {
+describe('building a validator for an untrusted input schema', () => {
     it('applies the server validation policy: strips unknown properties and ignores `pattern`', () => {
         const { validate } = buildUntrustedSchemaValidator({
             type: 'object',
@@ -45,7 +45,7 @@ describe('buildUntrustedSchemaValidator', () => {
         expect(input).toEqual({ url: 'https://example.com' });
     });
 
-    it('compiles a synchronous validator for a schema that sets `$async`', () => {
+    it('builds a synchronous validator for a schema that sets `$async`', () => {
         const { validate, schema } = buildUntrustedSchemaValidator({
             $async: true,
             type: 'object',
@@ -72,20 +72,23 @@ describe('buildUntrustedSchemaValidator', () => {
         expect(buildUntrustedSchemaValidator({ ...schema(), required: [] })).not.toBe(first);
     });
 
-    it.each(['definitions', '$defs'])('validates through a $ref to #/%s and does not inline it', (keyword) => {
-        const { validate } = buildUntrustedSchemaValidator({
-            type: 'object',
-            properties: { startUrls: { type: 'array', items: { $ref: `#/${keyword}/requestSource` } } },
-            [keyword]: {
-                requestSource: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
-            },
-        });
+    it.each(['definitions', '$defs'])(
+        'validates through a $ref to #/%s with schema paths from the target',
+        (keyword) => {
+            const { validate } = buildUntrustedSchemaValidator({
+                type: 'object',
+                properties: { startUrls: { type: 'array', items: { $ref: `#/${keyword}/requestSource` } } },
+                [keyword]: {
+                    requestSource: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+                },
+            });
 
-        expect(validate({ startUrls: [{ url: 'https://apify.com' }] })).toBe(true);
-        expect(validate({ startUrls: [{ method: 'GET' }] })).toBe(false);
-        // An inlined reference reports the path from the root: `#/properties/startUrls/items/$ref/required`.
-        expect(validate.errors?.[0].schemaPath).toBe('#/required');
-    });
+            expect(validate({ startUrls: [{ url: 'https://apify.com' }] })).toBe(true);
+            expect(validate({ startUrls: [{ method: 'GET' }] })).toBe(false);
+            // The target is validated on its own, so its errors report schema paths from the target.
+            expect(validate.errors?.[0].schemaPath).toBe('#/required');
+        },
+    );
 
     it('throws SchemaTooLargeError on an oversized schema', () => {
         const properties: Record<string, unknown> = {};
