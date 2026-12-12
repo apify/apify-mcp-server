@@ -356,12 +356,14 @@ async function main() {
         });
 
         let experimentUrl = result.datasetRunUrl;
+        let experimentPath: string | undefined;
         // The SDK computes the run-level scores, but stores them and returns a URL only for a dataset run.
         if (projectId) {
             for (const evaluation of result.runEvaluations) {
                 langfuse.score.create({ datasetRunId: result.experimentId, ...evaluation });
             }
-            experimentUrl = `${process.env.LANGFUSE_BASE_URL}/project/${projectId}/experiments/results?baseline=${result.experimentId}`;
+            experimentPath = `/project/${projectId}/experiments/results?baseline=${result.experimentId}`;
+            experimentUrl = `${process.env.LANGFUSE_BASE_URL}${experimentPath}`;
         }
 
         // Compact on purpose: Langfuse holds the full per-item view behind the run link.
@@ -388,7 +390,11 @@ async function main() {
             );
         }
         if (process.env.GITHUB_OUTPUT) {
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, `trial_result=${trialResult}.\n`);
+            // The path without the host: GitHub drops an output that contains the LANGFUSE_BASE_URL secret.
+            fs.appendFileSync(
+                process.env.GITHUB_OUTPUT,
+                `trial_result=${trialResult}.\nlangfuse_path=${experimentPath ?? ''}\n`,
+            );
         }
 
         exitCode = resolveExitCode(summary, argv.passThreshold);

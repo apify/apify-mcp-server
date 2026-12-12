@@ -11,6 +11,12 @@ on:
             trial_result:
                 description: 'Passed and requested trial counts for the PR tier'
                 value: ${{ jobs.evaluations.outputs.trial_result }}
+            langfuse_path:
+                description: 'Path of the Langfuse experiment, without the host'
+                value: ${{ jobs.evaluations.outputs.langfuse_path }}
+            job_id:
+                description: 'Id of the eval job, for a direct link to its log'
+                value: ${{ jobs.evaluations.outputs.job_id }}
         secrets:
             ANTHROPIC_API_KEY:
                 required: true
@@ -37,6 +43,8 @@ jobs:
             contents: read
         outputs:
             trial_result: ${{ steps.pr_eval.outputs.trial_result }}
+            langfuse_path: ${{ steps.pr_eval.outputs.langfuse_path }}
+            job_id: ${{ job.check_run_id }}
         # Secrets stay per-step, so the checkout, setup and install steps never see them.
         steps:
             -   name: Validate tier input

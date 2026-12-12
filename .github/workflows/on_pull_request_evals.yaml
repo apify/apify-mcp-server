@@ -51,11 +51,15 @@ jobs:
                     HEAD_SHA: ${{ github.event.pull_request.head.sha }}
                     EVAL_OUTCOME: ${{ needs.evaluations.result == 'success' && 'passed' || 'failed' }}
                     TRIAL_RESULT: ${{ needs.evaluations.outputs.trial_result || 'Trial counts unavailable.' }}
+                    JOB_ID: ${{ needs.evaluations.outputs.job_id }}
+                    LANGFUSE_PATH: ${{ needs.evaluations.outputs.langfuse_path || 'unavailable' }}
                 run: |
                     gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file - <<EOF
                     MCP eval $EVAL_OUTCOME for commit ${HEAD_SHA:0:7}. $TRIAL_RESULT
 
-                    MCP eval run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+                    MCP eval run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID${JOB_ID:+/job/$JOB_ID}
+
+                    Langfuse path (append to the Langfuse host): $LANGFUSE_PATH
 
                     To rerun, add the validated label. If it's already set, remove it and add it again.
                     EOF
