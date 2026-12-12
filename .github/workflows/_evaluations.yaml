@@ -7,6 +7,16 @@ on:
                 description: 'Which eval tier to run'
                 required: true
                 type: string # 'pr' | 'merge'
+        outputs:
+            trial_result:
+                description: 'Passed and requested trial counts for the PR tier'
+                value: ${{ jobs.evaluations.outputs.trial_result }}
+            langfuse_path:
+                description: 'Path of the Langfuse experiment, without the host'
+                value: ${{ jobs.evaluations.outputs.langfuse_path }}
+            job_id:
+                description: 'Id of the eval job, for a direct link to its log'
+                value: ${{ jobs.evaluations.outputs.job_id }}
         secrets:
             ANTHROPIC_API_KEY:
                 required: true
@@ -28,6 +38,13 @@ jobs:
         runs-on: ubuntu-latest
         # Provisional; tighten after the first CI runs.
         timeout-minutes: ${{ inputs.tier == 'pr' && 30 || 90 }}
+        # This job runs PR code with the eval secrets, so its token cannot write.
+        permissions:
+            contents: read
+        outputs:
+            trial_result: ${{ steps.pr_eval.outputs.trial_result }}
+            langfuse_path: ${{ steps.pr_eval.outputs.langfuse_path }}
+            job_id: ${{ job.check_run_id }}
         # Secrets stay per-step, so the checkout, setup and install steps never see them.
         steps:
             -   name: Validate tier input
@@ -59,6 +76,7 @@ jobs:
             # Floor of three local runs was 0.93; a hosted runner measured 0.97 (111/115).
             # `--claude-judge` avoids the OpenRouter requirement; tool-call items are not judged.
             -   name: Run pr-tier evals
+                id: pr_eval
                 if: inputs.tier == 'pr'
                 run: >
                     pnpm run evals:mcp-agent -- --cases evals/cases/pr
