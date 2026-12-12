@@ -120,10 +120,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
 
         let compiled;
         try {
-            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
-                actorName: definition.actorFullName,
-                mcpSessionId,
-            });
+            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema);
         } catch (e) {
             // `logHttpError` logs `SchemaTooLargeError` as a soft fail.
             logHttpError(e, 'Failed to compile schema', {

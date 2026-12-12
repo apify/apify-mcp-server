@@ -478,6 +478,9 @@ export async function resolveAndValidateActor(params: {
             mcpSessionId: toolArgs.mcpSessionId,
         });
     }
+    if ('isSkipped' in actor.ajvValidate && actor.ajvValidate.isSkipped) {
+        log.info('Input validation skipped at its step limit', { actorName, mcpSessionId: toolArgs.mcpSessionId });
+    }
 
     return { actor };
 }

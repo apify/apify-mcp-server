@@ -20,6 +20,7 @@ import type { CATEGORY_NAMES } from './tools/registry.js';
 import type { ToolResponse } from './utils/mcp.js';
 import type { PricingTier, StructuredPricingInfo } from './utils/pricing_info.js';
 import type { ProgressTracker } from './utils/progress.js';
+import type { SchemaValidator } from './utils/schema_validator.js';
 
 export type SchemaProperties = {
     type: string;
@@ -146,8 +147,8 @@ export const ALL_TOOLS_PRESENT: ToolDescriptionContext = { hasTool: () => true }
  * Adds ajvValidate for runtime validation.
  */
 export type ToolBase = z.infer<typeof ToolSchema> & {
-    /** AJV validation function for the input schema */
-    ajvValidate: ValidateFunction;
+    /** Validates the tool input: Ajv for the server's own tools, `createSchemaValidator` for Actor and proxied-MCP ones. */
+    ajvValidate: ValidateFunction | SchemaValidator;
     /**
      * Session-exact description builder for descriptions that reference sibling tools.
      * `description` must hold the {@link ALL_TOOLS_PRESENT} render for consumers without a

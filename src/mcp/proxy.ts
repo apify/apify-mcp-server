@@ -69,7 +69,7 @@ export async function getMCPServerTools(
     let slowestToolBuildMillis = 0;
     const toolEntries = tools.map((tool): ActorMcpTool => {
         const toolStartedAt = performance.now();
-        const compiled = compileUntrustedSchema(tool.inputSchema, { actorName: actorFullName, toolName: tool.name });
+        const compiled = compileUntrustedSchema(tool.inputSchema);
         const name = getProxyMCPServerToolName(actorFullName, tool.name, shouldCapUsername);
         const toolBuildMillis = performance.now() - toolStartedAt;
         if (slowestToolName === undefined || toolBuildMillis > slowestToolBuildMillis) {
