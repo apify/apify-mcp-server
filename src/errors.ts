@@ -22,9 +22,9 @@ export class InvalidRequestPathError extends UserInputError {
 export const INVALID_REQUEST_PATH_DETAIL = 'Invalid identifier, record key or request path';
 
 /**
- * Thrown by `compileUntrustedSchema` when an untrusted Actor / proxied-MCP input schema exceeds the byte
- * cap that bounds AJV's synchronous codegen. It's a property of the schema, not a server fault, so
- * `logHttpError` logs it as a soft fail and the caller drops just that one tool.
+ * Thrown by `compileUntrustedSchema` when an untrusted Actor / proxied-MCP input schema exceeds the byte cap.
+ * It's a property of the schema, not a server fault, so `logHttpError` logs it as a soft fail and the caller
+ * drops just that one tool.
  */
 export class SchemaTooLargeError extends Error {
     override readonly name = 'SchemaTooLargeError';
