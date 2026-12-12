@@ -199,7 +199,7 @@ describe('createSchemaValidator', () => {
                     continue; // Ajv throws on a `$ref` cycle and on data with its own `toString` key.
                 }
                 const isValid = validate(ourInput);
-                if (validate.budgetExceeded) continue;
+                if (validate.isSkipped) continue;
                 const isSame =
                     isValid === isAjvValid &&
                     JSON.stringify(ourInput) === JSON.stringify(ajvInput) &&
@@ -238,16 +238,16 @@ describe('createSchemaValidator', () => {
         expect(input).toEqual({ url: 'https://apify.com', 'x-proxy': 'auto', maxItems: 10 });
     });
 
-    it('skips validation of a call that takes more than maxSteps steps', () => {
-        const validate = createSchemaValidator(
-            { type: 'array', items: { anyOf: [{ const: 'apify' }, { const: 'crawlee' }] } },
-            { maxSteps: 50 },
-        );
-        // Only the last item fails, after the step limit.
-        expect(validate([...Array.from({ length: 49 }, () => 'crawlee'), 'puppeteer'])).toBe(true);
-        expect(validate.budgetExceeded).toBe(true);
+    it('skips validation of a call that takes more than 200,000 steps', () => {
+        const validate = createSchemaValidator({
+            type: 'array',
+            items: { anyOf: [{ const: 'apify' }, { const: 'crawlee' }] },
+        });
+        // Each item takes three steps; only the last item fails, after the step limit.
+        expect(validate([...Array.from({ length: 70_000 }, () => 'crawlee'), 'puppeteer'])).toBe(true);
+        expect(validate.isSkipped).toBe(true);
         expect(validate(['puppeteer'])).toBe(false);
-        expect(validate.budgetExceeded).toBe(false);
+        expect(validate.isSkipped).toBe(false);
     });
 
     it('skips validation of a $ref cycle that never reaches the data', () => {
@@ -256,6 +256,6 @@ describe('createSchemaValidator', () => {
             $ref: '#/definitions/source',
         });
         expect(validate({ url: 'https://apify.com' })).toBe(true);
-        expect(validate.budgetExceeded).toBe(true);
+        expect(validate.isSkipped).toBe(true);
     });
 });
