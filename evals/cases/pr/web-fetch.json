@@ -48,5 +48,15 @@
       "apify--web-fetch"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/hurried-page-links",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "info.cern.ch - what links r on that page??",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
   }
 ]

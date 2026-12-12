@@ -59,5 +59,15 @@
       "apify--web-search"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/hurried-price-check",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "how much is ps5 pro rn in germany, cheapest shop pls",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
   }
 ]
