@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - **evals:** Run eval cases from a directory ([#1964](https://github.com/apify/apify-mcp-server/pull/1964)) ([e98ea8a](https://github.com/apify/apify-mcp-server/commit/e98ea8aa1d61bdc1c8d7242b09fdf0dbd9f0859a)) by [@jirispilka](https://github.com/jirispilka), closes [#1492](https://github.com/apify/apify-mcp-server/issues/1492)
 - **evals:** Move eval cases into Git files ([#1972](https://github.com/apify/apify-mcp-server/pull/1972)) ([a58b52e](https://github.com/apify/apify-mcp-server/commit/a58b52e814abe320c538fc9579dba260ec6eec9b)) by [@jirispilka](https://github.com/jirispilka), closes [#1493](https://github.com/apify/apify-mcp-server/issues/1493)
 - **evals:** Report blocking and tracked pass rates ([#1974](https://github.com/apify/apify-mcp-server/pull/1974)) ([028259f](https://github.com/apify/apify-mcp-server/commit/028259f7bfc5856a20b07cd47ed48b44c41b4912)) by [@jirispilka](https://github.com/jirispilka), closes [#1971](https://github.com/apify/apify-mcp-server/issues/1971)
+- **evals:** Post the eval result as a PR comment ([#2032](https://github.com/apify/apify-mcp-server/pull/2032)) ([2b2f021](https://github.com/apify/apify-mcp-server/commit/2b2f021be42f776b3f58e9d167663928e4073198)) by [@jirispilka](https://github.com/jirispilka), closes [#2031](https://github.com/apify/apify-mcp-server/issues/2031)
 
 
 <!-- git-cliff-unreleased-end -->
