@@ -746,9 +746,9 @@ function createResolver(root: unknown): Resolver {
         return resolved === undefined ? undefined : normalizeId(resolved);
     };
     // The root's own `$id` is the base URI already; as in Ajv's `getSchemaRefs`, it is not resolved again.
-    const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
+    const collect = (schema: unknown, baseUri: string): void => {
         if (!isObject(schema)) return;
-        const id = !isRoot && typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
+        const id = schema !== root && typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
         if (id !== undefined && !resources.has(id)) resources.set(id, { schema, baseUri: id.split('#')[0] });
         const innerBaseUri = id?.split('#')[0] ?? baseUri;
         for (const [key, value] of Object.entries(schema)) {
@@ -763,17 +763,20 @@ function createResolver(root: unknown): Resolver {
             if (!(key in TRAVERSE.skipped)) collect(value, innerBaseUri);
         }
     };
-    collect(root, rootUri, true);
-    // Ajv's `resolveRef` reaches the root by its normalized URI without the fragment.
+    collect(root, rootUri);
+    // Ajv's `resolveSchema` reads a pointer into the root's normalized URI from the root, and its `$ref` keyword calls
+    // the root for `#`, even where a nested `$id` names the same URI; only a whole-URI `$ref` reaches that schema.
+    const rootTarget = { schema: root, baseUri: rootUri };
     const rootResourceUri = normalizeId(resolveWithinLimit(rootUri, '#') ?? rootUri);
-    if (!resources.has(rootResourceUri)) resources.set(rootResourceUri, { schema: root, baseUri: rootUri });
+    if (!resources.has(rootResourceUri)) resources.set(rootResourceUri, rootTarget);
     const resolve = (baseUri: string, ref: string, followedUris = new Set<string>()): RefTarget | undefined => {
+        if ((ref === '#' || ref === '#/') && baseUri === rootUri) return rootTarget;
         const uri = resolveWithinLimit(baseUri, normalizeId(ref));
         if (uri === undefined) return undefined;
         if (resources.has(uri)) return resources.get(uri);
         const [resourceUri, fragment = ''] = uri.split(/#(.*)/s);
-        const resource = fragment === '' || fragment[0] === '/' ? resources.get(resourceUri) : undefined;
-        let schema = resource?.schema;
+        const resource = resourceUri === rootResourceUri ? rootTarget : resources.get(resourceUri);
+        let schema = fragment === '' || fragment[0] === '/' ? resource?.schema : undefined;
         let targetUri = resource?.baseUri ?? '';
         for (const token of fragment.split('/').slice(1)) {
             const part = decodePointerToken(token);

@@ -38,11 +38,18 @@ const PROPERTY_NAMES = [
     '',
     'default',
 ];
-/** Nested `$id`s, and refs to them or to property names escaped in a JSON pointer. */
-const NESTED_IDS = ['item.json', 'https://apify.com/other.json', '#item'];
+/** Nested `$id`s (the last three equal a root `$id` once resolved), and refs to them or to escaped property names. */
+const NESTED_IDS = [
+    'item.json',
+    'https://apify.com/other.json',
+    '#item',
+    'https://apify.com/b',
+    'My%20Schema',
+    'https://apify.com/input.json',
+];
 const NESTED_REFS = [...NESTED_IDS, 'item.json#/properties/url', '#/properties/a~1b', '#/properties/a%7E0b'];
-/** About 90% of the 5,091 cases the seeded comparison compares today. */
-const COMPARED_FLOOR = 4500;
+/** About 90% of the 5,131 cases the seeded comparison compares today. */
+const COMPARED_FLOOR = 4600;
 const STRINGS = ['', 'abc', '42', '-3', '1.5', '0', '1e3', ' 7 ', 'true', 'false', 'null', '😀😀', 'https://apify.com'];
 const NUMBERS = [0, 1, -1, 2, 3.5, -0.5, 10, 1e21, 0.1, 42];
 const TYPES = ['string', 'number', 'integer', 'boolean', 'null', 'array', 'object'];
