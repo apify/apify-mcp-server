@@ -733,6 +733,11 @@ export type ActorsMcpServerOptions = {
      * @deprecated Use `serverMode` instead.
      */
     uiMode?: string;
+    /**
+     * Serve the server instructions to the client. Default: true.
+     * False leaves the tool descriptions as the only guidance; the evals use it to test them alone.
+     */
+    shouldServeInstructions?: boolean;
 };
 
 /** Compact schema returned by `GET /v2/store?includeInputSchema=true`; produced by apify-core `trimInputSchema`. */

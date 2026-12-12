@@ -140,7 +140,7 @@ class StatelessMcpServer {
                 resources: {},
                 prompts: {},
             },
-            instructions: this.host.getStatelessServerInstructions(requestUrl),
+            instructions: this.host.getStatelessServerInstructions(requestUrl) || undefined,
         });
         this.setupToolHandlers();
         this.setupResourceHandlers();
