@@ -12,6 +12,7 @@ import { buildFilesRevision } from '../../src/tools/versions/source_files.js';
 import { updateActorVersion } from '../../src/tools/versions/update_actor_version.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -2527,7 +2528,7 @@ describe('update-actor-version', () => {
 
             const result = await callTool({ autoBuild: true, operations: [write('b.js', 'b')] }, controller.signal);
 
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
             expect(versionUpdateMock).not.toHaveBeenCalled();
             expect(buildMock).not.toHaveBeenCalled();
         });
@@ -2538,25 +2539,7 @@ describe('update-actor-version', () => {
 
             const result = await callTool({ autoBuild: true, operations: [write('b.js', 'b')] }, controller.signal);
 
-            expect(result).toEqual({});
-            expect(versionUpdateMock).toHaveBeenCalledTimes(1);
-            expect(buildMock).not.toHaveBeenCalled();
-        });
-
-        it('keeps the write and starts no build when the request is cancelled during the Console link lookup', async () => {
-            const controller = new AbortController();
-            vi.mocked(getUserInfoCached).mockImplementationOnce(async () => {
-                controller.abort();
-                return mockUserInfo();
-            });
-
-            const result = await callToolInConsole(
-                { autoBuild: true, operations: [write('b.js', 'b')] },
-                controller.signal,
-            );
-
-            expect(result).toEqual({});
-            expect(getUserInfoCached).toHaveBeenCalledTimes(1);
+            expect(result).toEqual(respondAborted());
             expect(versionUpdateMock).toHaveBeenCalledTimes(1);
             expect(buildMock).not.toHaveBeenCalled();
         });

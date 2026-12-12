@@ -5,6 +5,7 @@ import { getActorBuild } from '../../src/tools/builds/get_actor_build.js';
 import { getActorBuildToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -212,7 +213,7 @@ describe('get-actor-build', () => {
             });
 
             // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
         });
     });
 

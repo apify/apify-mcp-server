@@ -113,7 +113,7 @@ declare const toolResponseBrand: unique symbol;
  * resource returns type-check.
  *
  * `content` and `isError` are optional because the escape hatches may omit them: `respondAborted()`
- * returns `{}` (both absent) and `respondRaw()` passes a `CallToolResult` through unchanged (which may
+ * omits both and `respondRaw()` passes a `CallToolResult` through unchanged (which may
  * omit `isError`). Consumers reading either field must guard (`?.`, an `in` check, or the `textOf` helper).
  */
 export type ToolResponse = {
@@ -243,10 +243,10 @@ export function respondRaw(result: CallToolResult): ToolResponse {
 
 /**
  * Empty response for MCP cancellation paths — per spec, receivers SHOULD NOT reply to a cancelled request.
- * Returns runtime `{}`, branded.
+ * Carries only `toolTelemetry`, so dispatch records ABORTED instead of SUCCEEDED, then strips it.
  */
 export function respondAborted(): ToolResponse {
-    return {} as unknown as ToolResponse;
+    return { toolTelemetry: { toolStatus: TOOL_STATUS.ABORTED } } as unknown as ToolResponse;
 }
 
 /**

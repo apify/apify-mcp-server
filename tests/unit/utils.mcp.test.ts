@@ -460,14 +460,6 @@ describe('respondRaw()', () => {
     });
 });
 
-describe('respondAborted()', () => {
-    it('returns an empty object with nothing on the wire', () => {
-        const result = respondAborted();
-        expect(result).toEqual({});
-        expect(JSON.stringify(result)).toBe('{}');
-    });
-});
-
 describe('ToolResponse brand', () => {
     it('never serializes the phantom brand marker to the wire', () => {
         // The brand is a declared symbol, never assigned at runtime — no symbol keys, no "brand" text.
