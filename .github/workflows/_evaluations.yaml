@@ -7,6 +7,10 @@ on:
                 description: 'Which eval tier to run'
                 required: true
                 type: string # 'pr' | 'merge'
+        outputs:
+            trial_result:
+                description: 'Passed and requested trial counts for the PR tier'
+                value: ${{ jobs.evaluations.outputs.trial_result }}
         secrets:
             ANTHROPIC_API_KEY:
                 required: true
@@ -28,9 +32,8 @@ jobs:
         runs-on: ubuntu-latest
         # Provisional; tighten after the first CI runs.
         timeout-minutes: ${{ inputs.tier == 'pr' && 30 || 90 }}
-        # This job runs PR code with the eval secrets, so its token cannot write. The `comment` job posts the result.
-        permissions:
-            contents: read
+        outputs:
+            trial_result: ${{ steps.pr_eval.outputs.trial_result }}
         # Secrets stay per-step, so the checkout, setup and install steps never see them.
         steps:
             -   name: Validate tier input
@@ -62,13 +65,13 @@ jobs:
             # Floor of three local runs was 0.93; a hosted runner measured 0.97 (111/115).
             # `--claude-judge` avoids the OpenRouter requirement; tool-call items are not judged.
             -   name: Run pr-tier evals
+                id: pr_eval
                 if: inputs.tier == 'pr'
                 run: >
                     pnpm run evals:mcp-agent -- --cases evals/cases/pr
                     --pass-threshold 0.9
                     --agent-model claude-haiku-4-5 --claude-judge
                 env:
-                    EVAL_SUMMARY_FILE: ${{ runner.temp }}/eval_summary.md
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
                     LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
                     LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
@@ -86,7 +89,6 @@ jobs:
                     --agent-model claude-haiku-4-5
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}
                 env:
-                    EVAL_SUMMARY_FILE: ${{ runner.temp }}/eval_summary.md
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
                     LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
                     LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
@@ -105,68 +107,3 @@ jobs:
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}
                 env:
                     APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-
-            # An artifact, not a job output: the summary holds the Langfuse URL, whose host is the
-            # LANGFUSE_BASE_URL secret, and GitHub drops job outputs that contain a secret.
-            # `always()` so a run below the threshold, which exits 1, still reaches the comment.
-            -   name: Upload eval summary
-                if: always() && github.event.pull_request.number
-                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-                with:
-                    name: eval-summary-${{ inputs.tier }}
-                    path: ${{ runner.temp }}/eval_summary.md
-                    if-no-files-found: ignore
-                    retention-days: 7
-
-    # One comment per tier, found by its marker and edited in place. No checkout and no secrets:
-    # this job holds a write token, so it runs no code from the PR.
-    comment:
-        name: Post eval result to the PR (${{ inputs.tier }})
-        needs: evaluations
-        # Not `always()`: a run cancelled by a newer one must not overwrite the comment with "no result".
-        if: ${{ !cancelled() && github.event.pull_request.number }}
-        runs-on: ubuntu-latest
-        permissions:
-            pull-requests: write
-        steps:
-            # Missing when the run failed before the runner wrote a summary.
-            -   name: Download eval summary
-                continue-on-error: true
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    name: eval-summary-${{ inputs.tier }}
-                    path: ${{ runner.temp }}/eval_summary
-
-            # `on_pull_request_label.yaml` (mark_evals_stale) reads the marker and the sha comment.
-            # On pull_request events the checkout is the merge commit, so the head sha comes from the event.
-            -   name: Create or update the PR comment
-                env:
-                    GH_TOKEN: ${{ github.token }}
-                    REPO: ${{ github.repository }}
-                    PR_NUMBER: ${{ github.event.pull_request.number }}
-                    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-                    TIER: ${{ inputs.tier }}
-                    RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-                    SUMMARY_FILE: ${{ runner.temp }}/eval_summary/eval_summary.md
-                run: |
-                    set -euo pipefail
-                    export MARKER="<!-- mcp-evals:${TIER} -->"
-                    body_file="$RUNNER_TEMP/comment_body.md"
-                    {
-                        echo "$MARKER"
-                        echo "Evaluated commit ${HEAD_SHA:0:7} <!-- sha:${HEAD_SHA} --> · [Actions run](${RUN_URL})"
-                        echo
-                        if [ -s "$SUMMARY_FILE" ]; then
-                            cat "$SUMMARY_FILE"
-                        else
-                            echo "The ${TIER} eval run produced no result. See the [Actions run](${RUN_URL})."
-                        fi
-                    } > "$body_file"
-                    comment_ids=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
-                        --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id')
-                    comment_id=${comment_ids%%$'\n'*}
-                    if [ -n "$comment_id" ]; then
-                        gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" -F "body=@${body_file}" > /dev/null
-                    else
-                        gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@${body_file}" > /dev/null
-                    fi

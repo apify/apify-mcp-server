@@ -8,11 +8,8 @@ import {
     expandIterations,
     formatGateBreakdown,
     formatRunSummary,
-    formatRunSummaryMarkdown,
     formatTeardownHint,
     isTransientAgentError,
-    MAX_SUMMARY_FAILED_IDS,
-    parsePullRequestNumber,
     resolveExitCode,
     resolveGitBranch,
     substituteUniqMarker,
@@ -707,77 +704,6 @@ describe('formatRunSummary()', () => {
         expect(texts).toContain('❌ a (iteration 2): missed X');
         expect(texts).toContain('📊 1/2 trials passed (pass_rate 0.50, threshold 0.80)');
         expect(texts).toContain('📈 pass@2 1/1 items · pass^2 0/1 items');
-    });
-});
-
-describe('markdown run summary', () => {
-    /** The case ids the markdown lists, one per `- \`id\`` line. */
-    function listedIds(markdown: string): string[] {
-        return [...markdown.matchAll(/^- `([^`]+)`$/gm)].map((match) => match[1]);
-    }
-
-    it('lists failed and dropped cases, not passing ones', () => {
-        const summary = buildRunSummary(
-            ['pr/search-actors/maps', 'pr/call-actor/iphone', 'pr/get-actor-run/status'],
-            [makeScoredToolCallItem('pr/search-actors/maps', 1), makeScoredToolCallItem('pr/call-actor/iphone', 0)],
-            1,
-        );
-
-        const markdown = formatRunSummaryMarkdown({
-            runName: 'pr-feat-x-abc1234',
-            summary,
-            passThreshold: 0.9,
-            gateBreakdown: '',
-        });
-
-        expect(listedIds(markdown)).toEqual(['pr/call-actor/iphone', 'pr/get-actor-run/status']);
-    });
-
-    it('caps the failed list and counts the rest on one line', () => {
-        const extra = 3;
-        const ids = Array.from({ length: MAX_SUMMARY_FAILED_IDS + extra }, (_, index) => `pr/call-actor/case-${index}`);
-        const summary = buildRunSummary(ids, [], 1);
-
-        const markdown = formatRunSummaryMarkdown({
-            runName: 'pr-feat-x-abc1234',
-            summary,
-            passThreshold: 0.9,
-            gateBreakdown: '',
-        });
-
-        expect(listedIds(markdown)).toEqual(ids.slice(0, MAX_SUMMARY_FAILED_IDS));
-        const overflowLines = markdown.split('\n').filter((line) => line.startsWith('- ') && !line.includes('`'));
-        expect(overflowLines).toHaveLength(1);
-        expect(overflowLines[0]).toContain(String(extra));
-    });
-
-    it('includes the experiment link when there is one', () => {
-        const summary = buildRunSummary(
-            ['pr/search-actors/maps'],
-            [makeScoredToolCallItem('pr/search-actors/maps', 1)],
-            1,
-        );
-        const experimentUrl = 'https://langfuse.example.com/project/p1/experiments/results?baseline=e1';
-
-        const markdown = formatRunSummaryMarkdown({
-            runName: 'pr-feat-x-abc1234',
-            summary,
-            passThreshold: 0.9,
-            gateBreakdown: '',
-            experimentUrl,
-        });
-
-        expect(markdown).toContain(experimentUrl);
-    });
-});
-
-describe('PR number from GITHUB_REF', () => {
-    it('reads the number from a pull_request merge ref', () => {
-        expect(parsePullRequestNumber('refs/pull/2031/merge')).toBe(2031);
-    });
-
-    it('returns undefined for a branch ref', () => {
-        expect(parsePullRequestNumber('refs/heads/master')).toBeUndefined();
     });
 });
 

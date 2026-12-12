@@ -492,7 +492,7 @@ CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cas
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 
-A run writes its result to the Actions step summary: tier, passed and requested trials, pass rate and threshold, the failed case ids (the first 20) and the Langfuse link. On a PR, the `comment` job of `_evaluations.yaml` also posts that result as one PR comment per tier, with the evaluated commit and a link to the Actions run. A later eval run edits the same comment. A push does not re-run the evals, so the `mark_evals_stale` job in `on_pull_request_label.yaml` adds a warning line to the comment when the PR head moves past the evaluated commit. Adding the `validated` label re-runs the evals and rewrites the comment without the warning. The eval job holds a read-only token; only the comment jobs can write, and they run no PR code and get no secrets.
+After each completed PR eval run, GitHub Actions posts the outcome, trial counts, and run link in a PR comment. The comment explains how to rerun using the `validated` label. The Actions summary links to Langfuse.
 
 Fork PRs cannot run evals because GitHub withholds repository secrets. Push the branch into this repository to evaluate fork changes.
 

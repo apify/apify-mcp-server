@@ -296,52 +296,6 @@ export function resolveGitBranch(
     return env.GITHUB_HEAD_REF || env.GITHUB_REF_NAME || 'unknown';
 }
 
-/**
- * PR number from `GITHUB_REF`, which a `pull_request` event sets to `refs/pull/<n>/merge`.
- * Undefined for any other ref (a push to `master`, a local run).
- */
-export function parsePullRequestNumber(githubRef: string | undefined): number | undefined {
-    const match = githubRef?.match(/^refs\/pull\/(\d+)\/merge$/);
-    return match ? Number(match[1]) : undefined;
-}
-
-/** Failed case ids listed in the markdown summary; a PR comment with every id of a broken run is unreadable. */
-export const MAX_SUMMARY_FAILED_IDS = 20;
-
-/**
- * Markdown result of a run, for the Actions step summary and the PR comment. A case is failed when
- * any of its trials did not pass, including a dropped trial.
- */
-export function formatRunSummaryMarkdown(options: {
-    runName: string;
-    summary: RunSummary;
-    passThreshold: number;
-    gateBreakdown: string;
-    experimentUrl?: string;
-}): string {
-    const { runName, summary, passThreshold, gateBreakdown, experimentUrl } = options;
-    const failedIds = summary.items.filter((item) => item.trials.some((trial) => !trial.passed)).map((item) => item.id);
-    const lines = [
-        `### ${resolveExitCode(summary, passThreshold) === 0 ? '✅' : '❌'} MCP agent evals: ${runName}`,
-        '',
-        `${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
-            `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${passThreshold.toFixed(2)})`,
-        '',
-        gateBreakdown,
-        '',
-    ];
-    if (failedIds.length > 0) {
-        lines.push(`Failed cases (${failedIds.length}):`, '');
-        for (const id of failedIds.slice(0, MAX_SUMMARY_FAILED_IDS)) lines.push(`- \`${id}\``);
-        if (failedIds.length > MAX_SUMMARY_FAILED_IDS) {
-            lines.push(`- and ${failedIds.length - MAX_SUMMARY_FAILED_IDS} more`);
-        }
-        lines.push('');
-    }
-    if (experimentUrl) lines.push(experimentUrl, '');
-    return lines.join('\n');
-}
-
 export type RunSummaryLine = { stream: 'log' | 'error'; text: string };
 
 /** Build console lines separately so the CLI does not need side effects in its tests. */

@@ -25,10 +25,8 @@ jobs:
         concurrency:
             group: eval-pr-${{ github.event.pull_request.number }}
             cancel-in-progress: true
-        # A called workflow gets at most these. `_evaluations.yaml` narrows each of its jobs.
         permissions:
             contents: read
-            pull-requests: write
         uses: ./.github/workflows/_evaluations.yaml
         with:
             tier: pr
@@ -38,3 +36,25 @@ jobs:
             LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
             LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
             APIFY_TOKEN: ${{ secrets.APIFY_TEST_USER_API_TOKEN }}
+
+    comment:
+        name: Post eval result
+        needs: evaluations
+        if: ${{ !cancelled() && (needs.evaluations.result == 'success' || needs.evaluations.result == 'failure') }}
+        runs-on: ubuntu-latest
+        permissions:
+            pull-requests: write
+        steps:
+            -   env:
+                    GH_TOKEN: ${{ github.token }}
+                    PR_NUMBER: ${{ github.event.pull_request.number }}
+                    EVAL_OUTCOME: ${{ needs.evaluations.result == 'success' && 'passed' || 'failed' }}
+                    TRIAL_RESULT: ${{ needs.evaluations.outputs.trial_result || 'Trial counts unavailable.' }}
+                run: |
+                    gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file - <<EOF
+                    MCP eval $EVAL_OUTCOME. $TRIAL_RESULT
+
+                    MCP eval run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+                    To rerun, add the validated label. If it's already set, remove it and add it again.
+                    EOF

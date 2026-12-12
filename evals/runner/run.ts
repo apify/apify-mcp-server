@@ -50,9 +50,7 @@ import {
     expandIterations,
     formatGateBreakdown,
     formatRunSummary,
-    formatRunSummaryMarkdown,
     formatTeardownHint,
-    parsePullRequestNumber,
     resolveExitCode,
     resolveGitBranch,
     validateConcurrency,
@@ -305,7 +303,6 @@ async function main() {
         const agentSdkVersion = resolveAgentSdkVersion();
         const branch = getGitBranch();
         const commit = getGitCommit();
-        const pullRequest = parsePullRequestNumber(process.env.GITHUB_REF);
         const runName = tier
             ? `${tier}-${branch}-${commit.slice(0, 7)}`
             : `${branch}-${argv.agentModel.split('/').pop()}-${Date.now()}`;
@@ -354,7 +351,7 @@ async function main() {
                 iterations,
                 passThreshold: argv.passThreshold,
                 runId,
-                ...(tier && { commit, branch, tier, ...(pullRequest !== undefined && { pullRequest }) }),
+                ...(tier && { commit, branch, tier }),
             },
         });
 
@@ -379,16 +376,20 @@ async function main() {
         );
         console.log(`🚦 ${gateBreakdown}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
-        const markdown = formatRunSummaryMarkdown({
-            runName,
-            summary,
-            passThreshold: argv.passThreshold,
-            gateBreakdown,
-            experimentUrl,
-        });
-        if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
-        // CI uploads this file as an artifact for the job that posts the PR comment.
-        if (process.env.EVAL_SUMMARY_FILE) fs.writeFileSync(process.env.EVAL_SUMMARY_FILE, markdown);
+        const trialResult = `${summary.passedTrials}/${summary.requestedTrials} trials passed`;
+        if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(
+                process.env.GITHUB_STEP_SUMMARY,
+                `### MCP agent evals: ${runName}\n\n` +
+                    `${trialResult} ` +
+                    `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
+                    `${gateBreakdown}\n\n` +
+                    `${experimentUrl ?? ''}\n`,
+            );
+        }
+        if (process.env.GITHUB_OUTPUT) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `trial_result=${trialResult}.\n`);
+        }
 
         exitCode = resolveExitCode(summary, argv.passThreshold);
     } catch (error) {
