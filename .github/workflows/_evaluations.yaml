@@ -32,6 +32,9 @@ jobs:
         runs-on: ubuntu-latest
         # Provisional; tighten after the first CI runs.
         timeout-minutes: ${{ inputs.tier == 'pr' && 30 || 90 }}
+        # This job runs PR code with the eval secrets, so its token cannot write.
+        permissions:
+            contents: read
         outputs:
             trial_result: ${{ steps.pr_eval.outputs.trial_result }}
         # Secrets stay per-step, so the checkout, setup and install steps never see them.
