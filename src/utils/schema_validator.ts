@@ -745,10 +745,10 @@ function createResolver(root: unknown): Resolver {
         const resolved = baseUri ? resolveWithinLimit(baseUri, id) : id;
         return resolved === undefined ? undefined : normalizeId(resolved);
     };
-    // Ajv's `getSchemaRefs` keys the root by its resolved `$id` as well, which is how a `$ref` reaches it.
-    const collect = (schema: unknown, baseUri: string): void => {
+    // The root's own `$id` is the base URI already; as in Ajv's `getSchemaRefs`, it is not resolved again.
+    const collect = (schema: unknown, baseUri: string, isRoot = false): void => {
         if (!isObject(schema)) return;
-        const id = typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
+        const id = !isRoot && typeof schema.$id === 'string' ? getSchemaId(baseUri, schema.$id) : undefined;
         if (id !== undefined && !resources.has(id)) resources.set(id, { schema, baseUri: id.split('#')[0] });
         const innerBaseUri = id?.split('#')[0] ?? baseUri;
         for (const [key, value] of Object.entries(schema)) {
@@ -763,7 +763,10 @@ function createResolver(root: unknown): Resolver {
             if (!(key in TRAVERSE.skipped)) collect(value, innerBaseUri);
         }
     };
-    collect(root, rootUri);
+    collect(root, rootUri, true);
+    // Ajv's `resolveRef` reaches the root by its normalized URI without the fragment.
+    const rootResourceUri = normalizeId(resolveWithinLimit(rootUri, '#') ?? rootUri);
+    if (!resources.has(rootResourceUri)) resources.set(rootResourceUri, { schema: root, baseUri: rootUri });
     const resolve = (baseUri: string, ref: string, followedUris = new Set<string>()): RefTarget | undefined => {
         const uri = resolveWithinLimit(baseUri, normalizeId(ref));
         if (uri === undefined) return undefined;

@@ -140,9 +140,16 @@ function createGenerator(seed: number) {
         const root = generateSchema(refs);
         const schema = typeof root === 'object' ? root : { allOf: [root] };
         if (names.length) schema[keyword] = Object.fromEntries(names.map((name) => [name, generateSchema(refs, 1)]));
-        // The last two are rewritten by Ajv's URI resolver.
-        if (chance(0.3))
-            schema.$id = pick(['https://apify.com/schemas/input.json', 'My Schema', 'HTTPS://Apify.com/a/../b']);
+        // All but the first are rewritten by Ajv's URI resolver or carry a fragment.
+        const rootIds = [
+            'https://apify.com/schemas/input.json',
+            'My Schema',
+            'HTTPS://Apify.com/a/../b',
+            'a/b/../c',
+            'schemas/My Schema',
+            'https://apify.com/input.json#main',
+        ];
+        if (chance(0.3)) schema.$id = pick(rootIds);
         return schema;
     };
 
