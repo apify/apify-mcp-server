@@ -225,10 +225,10 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
 
 export async function getMCPServersAsTools(
     actorsInfo: ActorInfo[],
-    apifyClient: Pick<ApifyClient, 'token' | 'requestOrigin'>,
+    apifyClient: Pick<ApifyClient, 'token' | 'requestOrigin' | 'platformUrls'>,
     mcpSessionId?: string,
 ): Promise<ToolEntry[]> {
-    const { token, requestOrigin } = apifyClient;
+    const { token, requestOrigin, platformUrls } = apifyClient;
     // Connecting to an Actor's Standby MCP server requires an Apify token.
     if (token === null || token === undefined) {
         return [];
@@ -248,7 +248,11 @@ export async function getMCPServersAsTools(
         let client: Client | null = null;
         try {
             // Resolve inside the try so an invalid MCP path cannot fail the whole batch.
-            const mcpServerUrl = await getActorMCPServerURL(actorInfo.actor, actorInfo.webServerMcpPath);
+            const mcpServerUrl = await getActorMCPServerURL(
+                actorInfo.actor,
+                actorInfo.webServerMcpPath,
+                platformUrls?.apiBaseUrl,
+            );
             log.debug('Retrieved MCP server URL for Actor', {
                 actorFullName: actorInfo.definition.actorFullName,
                 actorId,
