@@ -34,6 +34,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     );
 
     return `Search Apify and Crawlee documentation using full-text search.
+Use this when the user asks how something on Apify or in Crawlee works or how to do it: building, deploying and publishing Actors, input schema, SDKs, CLI, REST API, storages, webhooks, schedules, integrations, account, billing and limits. The documentation is updated often, so search it before answering: an answer from recalled knowledge, with an offer to check the documentation afterwards, is often out of date.
 Do not also search the Apify Store unless the user asks to find Actors.
 
 You must explicitly select which documentation source to search using the docSource parameter:

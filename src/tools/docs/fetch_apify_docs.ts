@@ -111,6 +111,7 @@ function buildFetchErrorMessage(url: string, detail: string): string {
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return `Fetch the full content of an Apify or Crawlee documentation page by its URL.
+Use this when the user gives a docs.apify.com or crawlee.dev URL: it returns the page's Markdown source.
 ${hasTool(HELPER_TOOLS.DOCS_SEARCH) ? `Use this after finding a relevant page with the ${HELPER_TOOLS.DOCS_SEARCH} tool.\n` : ''}
 USAGE:
 - Use when you need the complete content of a specific docs page for detailed answers.
