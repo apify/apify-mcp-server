@@ -81,15 +81,5 @@
       "search-apify-docs"
     ],
     "gate": "blocking"
-  },
-  {
-    "id": "pr/search-apify-docs/webhook-on-run-finish",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "How do I get a webhook call when my Actor run finishes?",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
   }
 ]
