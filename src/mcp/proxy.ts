@@ -5,16 +5,11 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import log from '@apify/log';
 
 import { compileUntrustedSchema } from '../tools/actor_input_schema.js';
-import { parseActorFullName } from '../tools/actor_tool_naming.js';
+import { buildCappedName, parseActorFullName } from '../tools/actor_tool_naming.js';
 import type { ActorMcpTool, ToolEntry } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
 import { sanitizeMezmoMessage } from '../utils/logging.js';
-import {
-    MAX_TOOL_NAME_LENGTH,
-    MAX_TOOL_NAME_USERNAME_LENGTH,
-    SERVER_ID_LENGTH,
-    TOOL_NAME_HASH_LENGTH,
-} from './const.js';
+import { MAX_TOOL_NAME_LENGTH, MAX_TOOL_NAME_USERNAME_LENGTH, SERVER_ID_LENGTH } from './const.js';
 
 /**
  * Generates a unique server ID by hashing the URL.
@@ -45,9 +40,7 @@ export function getProxyMCPServerToolName(actorFullName: string, toolName: strin
 
     // Both truncations are lossy, so every capped name carries the hash of the uncapped one —
     // otherwise two usernames sharing the first MAX_TOOL_NAME_USERNAME_LENGTH characters collide.
-    const hash = createHash('sha256').update(fullName).digest('hex').slice(0, TOOL_NAME_HASH_LENGTH);
-
-    return `${cappedName.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
+    return buildCappedName(cappedName, fullName);
 }
 
 export async function getMCPServerTools(

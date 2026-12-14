@@ -1229,6 +1229,10 @@ describe('inferArrayItemType', () => {
 
         expect(inferArrayItemType(property)).toBe('string');
     });
+
+    it.each(['requestListSources', 'globs'])('infers object items for the %s editor', (editor) => {
+        expect(inferArrayItemType({ title: 'T', type: 'array', description: 'D', editor })).toBe('object');
+    });
 });
 
 describe('inferArrayItemsTypeIfMissing', () => {
