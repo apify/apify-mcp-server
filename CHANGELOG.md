@@ -2,8 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.24.1 - **not yet released**
+## [0.25.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.0) (2026-12-14)
 
 ### 🚀 Features
 
@@ -20,7 +19,6 @@ All notable changes to this project will be documented in this file.
 - Mask access tokens in error responses and Sentry events ([#2045](https://github.com/apify/apify-mcp-server/pull/2045)) ([9ea247f](https://github.com/apify/apify-mcp-server/commit/9ea247f37b2e8faa8050a15660346cc8b9f4ff2f)) by [@MQ37](https://github.com/MQ37)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)
 
 ### 🚀 Features
