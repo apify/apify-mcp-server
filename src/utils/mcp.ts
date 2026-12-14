@@ -313,7 +313,12 @@ export function getHttpErrorHint(status: number | undefined): string | undefined
     return undefined;
 }
 
-/** User-facing error text for tool execution failures with HTTP-aware hints. */
+/**
+ * User-facing error text for tool execution failures with HTTP-aware hints.
+ *
+ * Not passed through `maskAccessKeyTokens`: the text goes back only to the caller that made the request, so a token
+ * in it is one the caller already holds. Logs and telemetry are masked because other people read them.
+ */
 export function getToolCallErrorUserText(toolName: string, error: unknown): string {
     let msg = error instanceof Error ? error.message : String(error);
     // The model only sees the message, so name the API's error type (e.g.
