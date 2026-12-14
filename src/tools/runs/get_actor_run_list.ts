@@ -1,5 +1,7 @@
+import type { RunCollectionListOptions } from 'apify-client';
 import { z } from 'zod';
 
+import type { ApifyClient } from '../../apify_client.js';
 import { HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
@@ -16,6 +18,13 @@ const getUserRunsListArgs = z.object({
         .optional()
         .describe(
             'Only list runs of this Actor: its ID, its name (resolved against your own Actors), or its full name as username/name or username~name.',
+        ),
+    taskId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+            'Only list runs started from this saved Actor task: its ID, its name (resolved against your own tasks), or "username/task-name". Give either actorId or taskId, not both.',
         ),
     offset: z
         .number()
@@ -44,8 +53,34 @@ const getUserRunsListArgs = z.object({
 const { inputSchema, ajvValidate } = buildZodToolInput(getUserRunsListArgs);
 
 /**
+ * Lists the runs of the task or the Actor given by ID or name, or else all runs of the user; undefined when
+ * no task or Actor matches. The run list endpoints take a task or an Actor as `~name` too, so a name is
+ * resolved without a separate read.
+ */
+async function fetchRunList(
+    client: ApifyClient,
+    { actorId, taskId }: { actorId?: string; taskId?: string },
+    listOptions: RunCollectionListOptions,
+) {
+    if (taskId) {
+        return getResourceByIdOrName(
+            taskId,
+            async (safeId) => (await catchNotFound(client.task(safeId).runs().list(listOptions))) ?? undefined,
+        );
+    }
+    if (actorId) {
+        return getResourceByIdOrName(
+            actorId,
+            async (safeId) => (await catchNotFound(client.actor(safeId).runs().list(listOptions))) ?? undefined,
+        );
+    }
+    return client.runs().list(listOptions);
+}
+
+/**
  * https://docs.apify.com/api/v2/actor-runs-get (all runs of the user)
  * https://docs.apify.com/api/v2/act-runs-get (runs of one Actor, when `actorId` is given)
+ * https://docs.apify.com/api/v2/actor-task-runs-get (runs of one task, when `taskId` is given)
  */
 export const getActorRunList: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -54,6 +89,7 @@ export const getActorRunList: ToolEntry = Object.freeze({
     description: `List Actor runs for the authenticated user with optional filtering and sorting.
 The results will include run details (including defaultDatasetId and defaultKeyValueStoreId) and can be filtered by Actor and by status.
 Pass actorId to list only the runs of one Actor, for example to find its latest run.
+Pass taskId instead to list only the runs started from one saved Actor task.
 Valid statuses: READY (not allocated), RUNNING (executing), SUCCEEDED (finished), FAILED (failed), TIMING-OUT, TIMED-OUT, ABORTING, ABORTED.
 
 USAGE:
@@ -62,7 +98,8 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: List my last 10 runs (newest first)
 - user_input: Show only SUCCEEDED runs
-- user_input: Show the latest run of apify/web-scraper`,
+- user_input: Show the latest run of apify/web-scraper
+- user_input: Did my task my-example-task succeed last time?`,
     inputSchema,
     ajvValidate,
     outputSchema: actorRunListOutputSchema,
@@ -76,20 +113,20 @@ USAGE EXAMPLES:
     call: async (toolArgs: InternalToolArgs) => {
         const { args, apifyClient } = toolArgs;
         const parsed = getUserRunsListArgs.parse(args);
-        const listOptions = {
+        if (parsed.actorId && parsed.taskId) {
+            return respondUserError('Give either actorId or taskId, not both.');
+        }
+        const runs = await fetchRunList(apifyClient, parsed, {
             limit: parsed.limit,
             offset: parsed.offset,
             desc: parsed.desc,
             status: parsed.status,
-        };
-        // The list endpoint takes the Actor as `~name` too, so a name is resolved without a separate Actor read.
-        const runs = parsed.actorId
-            ? await getResourceByIdOrName(
-                  parsed.actorId,
-                  async (safeId) =>
-                      (await catchNotFound(apifyClient.actor(safeId).runs().list(listOptions))) ?? undefined,
-              )
-            : await apifyClient.runs().list(listOptions);
+        });
+        if (!runs && parsed.taskId) {
+            return respondUserError(
+                `Task '${parsed.taskId}' not found. The taskId argument takes an ID, a name (resolved against your own tasks), or a full name as username/name.`,
+            );
+        }
         if (!runs) {
             return respondUserError(
                 `Actor '${parsed.actorId}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,

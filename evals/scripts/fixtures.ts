@@ -4,9 +4,10 @@
  * Fixtures for the `merge/tasks/*`, `merge/schedules/*` and `merge/storage/*` agent evals.
  *
  * Deletes the schedules and tasks a run left behind (delete rule in `sweep.ts`), then resets the
- * two permanent read-only task and schedule fixtures, creating them if missing. Schedules go before
- * tasks and the task fixture before the schedule fixture, because the fixture schedule runs the
- * fixture task. Last, seeds the named dataset and key-value store fixtures if their content is missing.
+ * two permanent read-only task and schedule fixtures, creating them if missing, and runs the task
+ * fixture once if it has no runs. Schedules go before tasks and the task fixture before the schedule
+ * fixture, because the fixture schedule runs the fixture task. Last, seeds the named dataset and
+ * key-value store fixtures if their content is missing.
  *
  * Usage: pnpm run evals:mcp-agent:fixtures [--run-id <id>] [--dry-run]
  */
@@ -118,6 +119,12 @@ async function main() {
             });
         }
         console.log(`🌱 ${DRY}Created fixture task "${FIXTURE_TASK_NAME}"${task ? ` (${task.id})` : ''}`);
+    }
+
+    // `merge/tasks/last-run-1` asks how the fixture task's last run went, so the task needs a run.
+    if (task && (await client.task(task.id).runs().list({ limit: 1 })).total === 0) {
+        if (!IS_DRY_RUN) await client.task(task.id).call();
+        console.log(`🌱 ${DRY}Ran fixture task "${FIXTURE_TASK_NAME}" once`);
     }
 
     // Annotated, not inferred: an array literal widens `type` to the whole enum, which the

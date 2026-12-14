@@ -87,6 +87,18 @@
     ]
   },
   {
+    "id": "merge/tasks/last-run-1",
+    "category": "get-actor-run-list",
+    "kind": "agent",
+    "query": "Did my task eval-sum-nightly succeed last time, and what did it return?",
+    "reference": "PASS only if get-actor-run-list was called with taskId eval-sum-nightly (or the task's ID), and the final answer says whether the task's latest run succeeded and what that run returned, read from the run's results (for example get-dataset-items on the run's dataset, or get-actor-run). If the latest run is still running, saying so, optionally with the result of the previous finished run, is fine. FAIL if the agent lists the runs of the Actor apify/normal-mode-test-actor or all of the user's runs instead of the task's runs, or reports a result without having read any run's results.",
+    "maxTurns": 10,
+    "tools": [
+      "tasks",
+      "runs"
+    ]
+  },
+  {
     "id": "merge/tasks/publish-discovery",
     "category": "publish",
     "kind": "agent",
