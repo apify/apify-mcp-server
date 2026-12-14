@@ -117,9 +117,11 @@ describe('respondErrorNoTelemetry()', () => {
 });
 
 describe('error responses', () => {
-    it('mask a token echoed in the error text', () => {
-        const result = respondUserError(`Run not found for token apify_api_${'a1B2'.repeat(9)}`);
+    it('mask a token echoed in the error text and its structured copy', () => {
+        const text = `Run not found for token apify_api_${'a1B2'.repeat(9)}`;
+        const result = respondUserError(text, { structuredContent: { error: text } });
         expect(result.content).toEqual([{ type: 'text', text: 'Run not found for token apify_api_***' }]);
+        expect(result.structuredContent).toEqual({ error: 'Run not found for token apify_api_***' });
     });
 });
 
