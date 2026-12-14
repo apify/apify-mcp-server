@@ -37,6 +37,17 @@ describe('access tokens are masked in text', () => {
         const cutOffToken = `apify_api_${'x'.repeat(15)}`;
         expect(maskAccessKeyTokens(`${cutOffToken}apify_api_${TOKEN_SECRET}`)).toBe(`${cutOffToken}apify_api_***`);
     });
+
+    // The API also takes the token as `?token=`, and a token without a prefix cannot be told by its format.
+    it('masks the value of a token URL parameter, whatever its format', () => {
+        expect(maskAccessKeyTokens('GET /v2/acts?token=abcdefghijklmnopqrstuvwxy&limit=1')).toBe(
+            'GET /v2/acts?token=[REDACTED]&limit=1',
+        );
+        expect(maskAccessKeyTokens('https://example.com/cb#access_token=secret')).toBe(
+            'https://example.com/cb#access_token=[REDACTED]',
+        );
+        expect(maskAccessKeyTokens('/v2/datasets?pageToken=abc')).toBe('/v2/datasets?pageToken=abc');
+    });
 });
 
 describe('access tokens are masked in log lines', () => {

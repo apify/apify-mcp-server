@@ -10,6 +10,7 @@ import type {
     ToolInputSchema,
     ToolTelemetryContext,
 } from '../types.js';
+import { maskAccessKeyTokens } from './access_key_token_mask.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -92,7 +93,9 @@ function buildMCPResponse(options: {
     const { texts, isError = false, telemetry, structuredContent, _meta } = options;
 
     return {
-        content: texts.map((text) => ({ type: 'text' as const, text })),
+        // Error text can echo a token from the API or from the caller's arguments. Masked so it does not land in the
+        // model's context or the conversation transcript.
+        content: texts.map((text) => ({ type: 'text' as const, text: isError ? maskAccessKeyTokens(text) : text })),
         isError,
         ...(telemetry && { toolTelemetry: telemetry }),
         ...(structuredContent !== undefined && { structuredContent }),
@@ -228,7 +231,7 @@ export function respondServerError(
  * a `respond*` error so telemetry is attached and then stripped by `extractToolTelemetry`.
  */
 export function respondErrorNoTelemetry(texts: string | string[]): ToolResponse {
-    return { ...respondOk(texts), isError: true };
+    return buildMCPResponse({ texts: toTexts(texts), isError: true });
 }
 
 /**
@@ -313,12 +316,7 @@ export function getHttpErrorHint(status: number | undefined): string | undefined
     return undefined;
 }
 
-/**
- * User-facing error text for tool execution failures with HTTP-aware hints.
- *
- * Not passed through `maskAccessKeyTokens`: the text goes back only to the caller that made the request, so a token
- * in it is one the caller already holds. Logs and telemetry are masked because other people read them.
- */
+/** User-facing error text for tool execution failures with HTTP-aware hints. */
 export function getToolCallErrorUserText(toolName: string, error: unknown): string {
     let msg = error instanceof Error ? error.message : String(error);
     // The model only sees the message, so name the API's error type (e.g.

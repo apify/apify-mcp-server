@@ -18,9 +18,18 @@ const ACCESS_KEY_TOKEN_REGEX = new RegExp(
     'g',
 );
 
-/** Masks the secret of every prefixed access token in `text`. Tokens without a prefix cannot be recognised. */
+// A query or fragment parameter named `token` or `<something>_token`, such as `?token=` or `&access_token=`. Its
+// value is masked whatever its format, so a token without a prefix is caught too.
+const TOKEN_PARAMETER_REGEX = /([?&#](?:[\w.-]*_)?token=)[^&#\s"'<>]+/gi;
+
+// The placeholder the tools already put in URLs they redact themselves, so masking such a URL again changes nothing.
+const TOKEN_PARAMETER_MASK = '[REDACTED]';
+
+/** Masks the secret of every prefixed access token in `text`, and the value of every `token` URL parameter. */
 export function maskAccessKeyTokens(text: string): string {
-    return text.replace(ACCESS_KEY_TOKEN_REGEX, `$1${ACCESS_KEY_TOKEN_MASK}`);
+    return text
+        .replace(ACCESS_KEY_TOKEN_REGEX, `$1${ACCESS_KEY_TOKEN_MASK}`)
+        .replace(TOKEN_PARAMETER_REGEX, `$1${TOKEN_PARAMETER_MASK}`);
 }
 
 /** Masks access tokens in every log line written from now on. Call once, from the process entry point. */

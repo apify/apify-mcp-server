@@ -116,6 +116,13 @@ describe('respondErrorNoTelemetry()', () => {
     });
 });
 
+describe('error responses', () => {
+    it('mask a token echoed in the error text', () => {
+        const result = respondUserError(`Run not found for token apify_api_${'a1B2'.repeat(9)}`);
+        expect(result.content).toEqual([{ type: 'text', text: 'Run not found for token apify_api_***' }]);
+    });
+});
+
 describe('respondUserError()', () => {
     it('defaults to SOFT_FAIL + INVALID_INPUT with only those telemetry fields', () => {
         const result = respondUserError('bad input');
