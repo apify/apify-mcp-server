@@ -1,0 +1,48 @@
+[
+  {
+    "id": "pr/get-dataset-schema/basic-schema",
+    "category": "get-dataset-schema",
+    "kind": "tool-call",
+    "query": "What is the schema of dataset abc123?",
+    "expectedTools": [
+      "get-dataset-schema"
+    ],
+    "expectedArgs": {
+      "datasetId": "abc123"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-schema/generate-from-10-items",
+    "category": "get-dataset-schema",
+    "kind": "tool-call",
+    "query": "Generate a JSON schema for dataset des32s using 10 items",
+    "expectedTools": [
+      "get-dataset-schema"
+    ],
+    "expectedArgs": {
+      "limit": 10,
+      "datasetId": "des32s"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-schema/infer-structure",
+    "category": "get-dataset-schema",
+    "kind": "tool-call",
+    "query": "Infer the structure of the items in dataset UvsU",
+    "expectedTools": [
+      "get-dataset-schema"
+    ],
+    "expectedArgs": {
+      "datasetId": "UvsU"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]

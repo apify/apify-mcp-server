@@ -15,6 +15,7 @@ import {
     FAILURE_CATEGORY,
     HELPER_TOOLS,
     RAG_WEB_BROWSER,
+    RENAMED_TOOL_NAMES,
     TOOL_STATUS,
     WEB_FETCH,
     WEB_SEARCH,
@@ -28,7 +29,7 @@ import {
     getDirectActorPolicy,
 } from '../tools/actors/actor_tool_contract.js';
 import { buildLegacyMcpSyntaxRejection } from '../tools/actors/call_actor.js';
-import { withReportProblemNudge } from '../tools/dev/report_problem.js';
+import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
 import type {
     ActorStore,
     CallDiagnostics,
@@ -130,9 +131,17 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
     return `\nTool "${name}" was replaced: ${replacements.map(([toolName, use]) => `${toolName} ${use}`).join(' and ')}.`;
 }
 
-/** A pre-dispatch failure that the shell converts to v1's protocol-error sequence. */
+/**
+ * A pre-dispatch failure. With `isToolExecutionError` the shell answers `message` as an `isError` tool result (in a
+ * failed task for a task call); otherwise as a MethodNotFound (`isTaskUnsupported`) or InvalidParams protocol error.
+ */
 export type InvalidToolCall = {
     message: string;
+    /**
+     * Both served MCP revisions classify input-validation errors as tool execution errors (SEP-1303).
+     */
+    isToolExecutionError?: boolean;
+    isTaskUnsupported?: boolean;
     toolStatus: ToolStatus;
     callDiagnostics: CallDiagnostics;
     logFields?: Record<string, unknown>;
@@ -201,7 +210,7 @@ export function buildPreflightFailureOutcome(
  * `outputSchema`) must resolve it the same way, or the two can disagree about which tool was called.
  */
 export function resolveToolEntry(name: string, tools: Map<string, ToolEntry>): ToolEntry | undefined {
-    const newName = legacyToolNameToNew(name) ?? name;
+    const newName = RENAMED_TOOL_NAMES.get(name) ?? legacyToolNameToNew(name) ?? name;
     return Array.from(tools.values()).find((tool) => tool.name === newName || getToolFullName(tool) === newName);
 }
 
@@ -221,7 +230,7 @@ export async function prepareToolCall(params: {
     signal?: AbortSignal;
 }): Promise<PreparedCall | InvalidToolCall | PreparedCallError> {
     const { apifyToken, name, meta, isTaskRequest, telemetryData, clientContext, tools, allowUnauthMode } = params;
-    let { args } = params;
+    const args = params.args ?? {};
     const requestOrigin = getRequestOriginForClient(clientContext);
     const storeSearchTracking = telemetryData
         ? resolveStoreSearchTracking(requestOrigin, meta, params.mcpSessionId)
@@ -262,7 +271,7 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName: name, decodedArgs: (args ?? {}) as Record<string, unknown> };
+        return { ...outcome, resolvedToolName: name, decodedArgs: args };
     }
 
     if (!toolEntry) {
@@ -283,11 +292,11 @@ export async function prepareToolCall(params: {
     const resolvedToolName = getToolFullName(tool);
     if (telemetryData) {
         telemetryData.tool_name = resolvedToolName;
-        const actorInterface = extractActorInterface(tool, args as Record<string, unknown> | undefined);
+        const actorInterface = extractActorInterface(tool, args);
         if (actorInterface) telemetryData.actor_interface = actorInterface;
     }
 
-    const actorName = extractActorName(tool, args as Record<string, unknown>);
+    const actorName = extractActorName(tool, args);
     const actorId = extractActorId(tool);
     // Actor details describe the original schema; restricted direct tools publish their own in tools/list.
     const schemaHint =
@@ -297,29 +306,32 @@ export async function prepareToolCall(params: {
             ? `using ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool`
             : 'in tools/list';
 
-    if (!args) {
-        return {
-            message: dedent`
-                Missing arguments for tool "${name}".
-                Please provide the required arguments for this tool. Check the tool's input schema ${schemaHint} to see what parameters are required.
-            `,
-            toolStatus: TOOL_STATUS.SOFT_FAIL,
-            callDiagnostics: {
-                failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-                ...buildActorFields(actorName, actorId),
-            },
-            resolvedToolName,
-        };
-    }
-
     // Preserve the raw value if decoding throws before reassignment.
-    let decodedArgs = args as Record<string, unknown>;
+    let decodedArgs = args;
 
     // v1 captured actor context before these operations; retain it when classifying their failures.
     try {
         // Validation expects decoded property names.
-        args = decodeDotPropertyNames(args as Record<string, unknown>) as Record<string, unknown>;
-        decodedArgs = args as Record<string, unknown>;
+        decodedArgs = decodeDotPropertyNames(args) as Record<string, unknown>;
+
+        // Unsupported tools cannot create a task to store a validation failure.
+        const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
+        if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
+            return {
+                message: dedent`
+                    Tool "${tool.name}" does not support long running task calls.
+                    Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
+                `,
+                isTaskUnsupported: true,
+                toolStatus: TOOL_STATUS.SOFT_FAIL,
+                callDiagnostics: {
+                    failure_category: FAILURE_CATEGORY.INVALID_INPUT,
+                    ...buildActorFields(actorName, actorId),
+                },
+                resolvedToolName,
+                decodedArgs,
+            };
+        }
 
         let {
             toolArgs,
@@ -327,7 +339,7 @@ export async function prepareToolCall(params: {
             apifyClient,
         } = prepareToolCallContext({
             tool,
-            args: args as Record<string, unknown>,
+            args: decodedArgs,
             apifyToken,
             requestOrigin,
         });
@@ -345,6 +357,7 @@ export async function prepareToolCall(params: {
         if (tool.type === TOOL_TYPE.ACTOR && deniedInputs.length) {
             return {
                 message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.actorFullName, deniedInputs)}`,
+                isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {
                     failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -388,6 +401,7 @@ export async function prepareToolCall(params: {
                     ...(replacedToolText ? [replacedToolText.trim()] : []),
                     ...(runInputRewrite ? [runInputRewrite.note] : exampleCall ? [`Example call: ${exampleCall}`] : []),
                 ].join('\n'),
+                isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {
                     failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -407,23 +421,6 @@ export async function prepareToolCall(params: {
                 coercedFields,
                 mcpSessionId: params.mcpSessionId,
             });
-        }
-
-        const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
-        if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
-            return {
-                message: dedent`
-                    Tool "${tool.name}" does not support long running task calls.
-                    Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
-                `,
-                toolStatus: TOOL_STATUS.SOFT_FAIL,
-                callDiagnostics: {
-                    failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-                    ...buildActorFields(actorName, actorId),
-                },
-                resolvedToolName,
-                decodedArgs,
-            };
         }
 
         const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
@@ -487,7 +484,7 @@ export async function executeSyncToolCall(
     const resolvedToolName = getToolFullName(tool);
 
     const nudge = (result: unknown, callDiagnostics: CallDiagnostics): Record<string, unknown> =>
-        withReportProblemNudge({
+        withSendFeedbackNudge({
             result,
             tools,
             failingToolName: resolvedToolName,
@@ -556,7 +553,7 @@ export async function executeSyncToolCall(
     }
 }
 
-/** Maps non-protocol errors to v1 tool results, including diagnostics and report-problem nudges. */
+/** Maps non-protocol errors to v1 tool results, including diagnostics and send-feedback nudges. */
 export function classifyToolCallError(
     error: unknown,
     params: {
@@ -572,7 +569,7 @@ export function classifyToolCallError(
     const { tools, toolName, failingToolName, actorName, actorId, isAborted, mcpSessionId } = params;
 
     const nudge = (result: unknown, callDiagnostics: CallDiagnostics): Record<string, unknown> =>
-        withReportProblemNudge({
+        withSendFeedbackNudge({
             result,
             tools,
             failingToolName,

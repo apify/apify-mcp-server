@@ -1,0 +1,54 @@
+[
+  {
+    "id": "pr/update-actor-task/insta-daily-beta-build",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "Change my task insta-daily to use the beta build",
+    "expectedTools": [
+      "update-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/update-actor-task/insta-daily-change-input",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "I already have a task called insta-daily, change its input to search for cats instead",
+    "expectedTools": [
+      "update-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/update-actor-task/insta-daily-landing-title",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "Set the landing page title of my task insta-daily to 'Daily Instagram scraper'",
+    "expectedTools": [
+      "update-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/update-actor-task/publish-view-setup",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "Set up my task insta-daily for publishing, using the overview dataset view",
+    "expectedTools": [
+      "update-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  }
+]

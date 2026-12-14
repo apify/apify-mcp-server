@@ -16,12 +16,11 @@ import type {
     InternalToolArgs,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ACTOR_TENANCY, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
@@ -258,6 +257,8 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
     });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorMcpToolArgs);
+
 /** Calls one tool on an MCP server Actor and passes its `CallToolResult` through. */
 export const callActorMcpTool: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -265,8 +266,8 @@ export const callActorMcpTool: ToolEntry = Object.freeze({
     title: 'Call Actor MCP tool',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(callActorMcpToolArgs) as ToolInputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(callActorMcpToolArgs)),
+    inputSchema,
+    ajvValidate,
     actorInterface: 'mcp',
     // The remote tool's arguments can hold credentials, so only their key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

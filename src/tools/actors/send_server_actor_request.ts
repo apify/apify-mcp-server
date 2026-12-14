@@ -1,4 +1,3 @@
-import Ajv from 'ajv';
 import type { AxiosResponse } from 'axios';
 import dedent from 'dedent';
 import { z } from 'zod';
@@ -32,10 +31,9 @@ import type {
     ServerActorToolInfo,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
@@ -105,13 +103,8 @@ export function buildServerActorToolSchemas({
         query: sendServerActorRequestArgs.shape.query,
         ...(hasRequestBody && { body: sendServerActorRequestArgs.shape.body }),
     });
-    return {
-        inputSchema: z.toJSONSchema(args) as ToolInputSchema,
-        // `useDefaults` fills a defaulted method before the request is built from the arguments.
-        ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true, useDefaults: true }).compile(
-            fixZodSchemaRequired(z.toJSONSchema(args)),
-        ),
-    };
+    // `useDefaults` fills a defaulted method before the request is built from the arguments.
+    return buildZodToolInput(args, { coerceTypes: false, useDefaults: true });
 }
 
 /** The Actor and the request as sent: the fields every response about a sent request starts with. */
@@ -664,6 +657,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
+const { inputSchema, ajvValidate } = buildZodToolInput(sendServerActorRequestArgs, { coerceTypes: false });
+
 /** Sends one HTTP request to a Server Actor's API, the server interface its `webServerSchema` documents. */
 export const sendServerActorRequest: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -671,12 +667,9 @@ export const sendServerActorRequest: ToolEntry = Object.freeze({
     title: 'Send Server Actor request',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(sendServerActorRequestArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: serverActorRequestOutputSchema,
-    // The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
-    ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
-        fixZodSchemaRequired(z.toJSONSchema(sendServerActorRequestArgs)),
-    ),
     actorInterface: 'server',
     annotations: {
         title: 'Send Server Actor request',

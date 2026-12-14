@@ -1,0 +1,52 @@
+[
+  {
+    "id": "pr/create-schedule/actor-weekly-monday",
+    "category": "create-schedule",
+    "kind": "tool-call",
+    "query": "Schedule apify/hello-world to run every Monday at 8:00 UTC with the input {\"message\": \"weekly ping\"}. Name the schedule eval-sched-weekly.",
+    "expectedTools": [
+      "create-schedule"
+    ],
+    "expectedArgs": {
+      "name": "eval-sched-weekly"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/create-schedule/paused",
+    "category": "create-schedule",
+    "kind": "tool-call",
+    "query": "Create a schedule eval-sched-paused that runs my task eval-sum-nightly every hour, but keep it switched off for now.",
+    "expectedTools": [
+      "create-schedule"
+    ],
+    "expectedArgs": {
+      "name": "eval-sched-paused",
+      "isEnabled": false
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/create-schedule/task-daily-prague",
+    "category": "create-schedule",
+    "kind": "tool-call",
+    "query": "I already have a task called eval-sum-nightly. Schedule it to run every day at 9:00 Prague time.",
+    "expectedTools": [
+      "create-schedule"
+    ],
+    "expectedArgs": {
+      "timezone": "Europe/Prague",
+      "cronExpression": "0 9 * * *"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  }
+]

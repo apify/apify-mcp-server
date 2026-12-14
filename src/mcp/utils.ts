@@ -1,6 +1,8 @@
 import { parse } from 'node:querystring';
 
 import type { TaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/interfaces.js';
+import type { Task } from '@modelcontextprotocol/sdk/types.js';
+import { TextContentSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ApifyClient } from 'apify-client';
 
 import log from '@apify/log';
@@ -8,6 +10,7 @@ import log from '@apify/log';
 import { processInput } from '../input.js';
 import type { Input } from '../types.js';
 import { SERVER_MODE } from '../types.js';
+import { sanitizeMezmoMessage } from '../utils/logging.js';
 import { loadToolsFromInput } from '../utils/tools_loader.js';
 
 /**
@@ -41,6 +44,29 @@ export function parseInputParamsFromUrl(url: string): Input {
  */
 export function isTaskNotFoundError(error: unknown): boolean {
     return error instanceof Error && /^Task with ID .+ not found/.test(error.message);
+}
+
+// The SDK store saves the terminal status and result together, but cannot update statusMessage in that write.
+export async function getTaskWithFailureStatusMessage(
+    task: Task,
+    taskStore: TaskStore,
+    mcpSessionId?: string,
+): Promise<Task> {
+    if (task.status !== 'failed') return task;
+    try {
+        const { content } = await taskStore.getTaskResult(task.taskId, mcpSessionId);
+        const parsedTextContent = TextContentSchema.safeParse(Array.isArray(content) ? content[0] : undefined);
+        return parsedTextContent.success ? { ...task, statusMessage: parsedTextContent.data.text } : task;
+    } catch (error) {
+        if (!isTaskNotFoundError(error)) {
+            log.softFail('Could not read the task failure message', {
+                taskId: task.taskId,
+                mcpSessionId,
+                errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
+            });
+        }
+        return task;
+    }
 }
 
 /**

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getResourceByIdOrName } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { respondAborted, respondUserError } from '../../utils/mcp.js';
@@ -54,6 +54,8 @@ USAGE EXAMPLES:
 - user_input: Build version 0.2 of john/my-actor and tag it latest`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(buildActorArgs);
+
 /**
  * https://docs.apify.com/api/v2/actors-builds-post
  *  /v2/acts/{actorId}/builds
@@ -64,10 +66,9 @@ export const buildActor: ToolEntry = Object.freeze({
     title: 'Build Actor',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // `fixZodSchemaRequired` strips `useCache` and `waitSecs` from `required` because they have defaults.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(buildActorArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: buildActorToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(buildActorArgs)),
     annotations: {
         title: 'Build Actor',
         readOnlyHint: false,

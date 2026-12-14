@@ -1,0 +1,53 @@
+[
+  {
+    "id": "pr/update-schedule/every-6-hours",
+    "category": "update-schedule",
+    "kind": "tool-call",
+    "query": "Change my schedule eval-nightly-sum to run every 6 hours.",
+    "expectedTools": [
+      "update-schedule",
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/update-schedule/pause",
+    "category": "update-schedule",
+    "kind": "tool-call",
+    "query": "Pause my schedule eval-nightly-sum.",
+    "expectedTools": [
+      "update-schedule"
+    ],
+    "expectedArgs": {
+      "isEnabled": false,
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/update-schedule/resume",
+    "category": "update-schedule",
+    "kind": "tool-call",
+    "query": "Turn my schedule eval-nightly-sum back on.",
+    "expectedTools": [
+      "update-schedule"
+    ],
+    "expectedArgs": {
+      "isEnabled": true,
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  }
+]

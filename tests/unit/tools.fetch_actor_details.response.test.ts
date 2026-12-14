@@ -1,3 +1,5 @@
+import { ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
@@ -8,12 +10,22 @@ import {
     buildActorNotRunnableGuidance,
     buildFetchActorDetailsResult,
 } from '../../src/tools/actors/fetch_actor_details.js';
+import { actorDetailsOutputSchema } from '../../src/tools/structured_output_schemas.js';
+import { formatActorToStructuredCard } from '../../src/utils/actor_card.js';
+import type * as ActorDetailsModule from '../../src/utils/actor_details.js';
 import type { ActorDetailsResult } from '../../src/utils/actor_details.js';
 import { fetchActorDetails } from '../../src/utils/actor_details.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { FREE_ACTOR_TEXT } from '../../src/utils/pricing_info.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
-import { mockApifyClient, mockUserInfo, stubToolCallContext, textOf } from './helpers/tool_context.js';
+import { mockActor } from './helpers/actor_build_client.js';
+import {
+    expectSchemaConformingStructuredContent,
+    mockApifyClient,
+    mockUserInfo,
+    stubToolCallContext,
+    textOf,
+} from './helpers/tool_context.js';
 
 vi.mock('../../src/utils/actor_details.js', async () => {
     const actual = await vi.importActual<Record<string, unknown>>('../../src/utils/actor_details.js');
@@ -168,6 +180,97 @@ describe('buildFetchActorDetailsResult()', () => {
 
         expect(getUserInfoCached).toHaveBeenCalledOnce();
         expect(vi.mocked(fetchActorDetails).mock.calls[0][2]?.cardOptions?.linkContext).toBeDefined();
+    });
+
+    const paidActor = mockActor({
+        name: 'example-mcp-server',
+        username: 'apify',
+        description: 'An example MCP server Actor.',
+        categories: ['AI'],
+        pricingInfos: [
+            {
+                pricingModel: 'PAY_PER_EVENT',
+                pricingPerEvent: {
+                    actorChargeEvents: {
+                        'apify-actor-start': { eventTitle: 'Actor Start', eventPriceUsd: 0.25 },
+                    },
+                },
+                startedAt: new Date(0),
+                createdAt: new Date(0),
+                apifyMarginPercentage: 0.2,
+            },
+        ],
+    });
+    const selectableSections = [
+        'pricing',
+        'defaultMemoryMbytes',
+        'actorStartCostAtDefaultMemoryUsd',
+        'developer',
+        'categories',
+        'modifiedAt',
+        'isDeprecated',
+        'description',
+    ];
+
+    const callWithOutput = async (output: Record<string, boolean>) => {
+        vi.mocked(fetchActorDetails).mockImplementation(async (_client, _actorName, options) => ({
+            ...MOCK_DETAILS,
+            actorCardStructured: formatActorToStructuredCard(paidActor, options?.cardOptions, 4096),
+        }));
+        const result = await buildFetchActorDetailsResult(
+            stubToolCallContext({ actor: 'apify/example-mcp-server', output }, mockApifyClient()),
+        );
+        expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
+        return (result as { structuredContent: { actorInfo: Record<string, unknown> } }).structuredContent.actorInfo;
+    };
+
+    it('returns only the requested sections in structuredContent.actorInfo', async () => {
+        const actorInfo = await callWithOutput({ stats: true });
+
+        expect(actorInfo.stats).toBeDefined();
+        for (const section of selectableSections) {
+            expect(actorInfo).not.toHaveProperty(section);
+        }
+    });
+
+    it('uses the default output when output is an empty object', async () => {
+        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+
+        const actorInfo = await callWithOutput({});
+
+        expect(actorInfo.pricing).toMatchObject({ model: 'PAY_PER_EVENT', events: [{ priceUsd: 0.25 }] });
+    });
+
+    it.each([
+        { status: 404, type: 'record-not-found' },
+        { status: 403, type: 'unknown-build-tag' },
+    ])('returns stats without build schemas when defaultBuild reports $type', async ({ status, type }) => {
+        const actual = await vi.importActual<typeof ActorDetailsModule>('../../src/utils/actor_details.js');
+        vi.mocked(fetchActorDetails).mockImplementationOnce(actual.fetchActorDetails);
+        const actor = mockActor({ username: 'apify', name: 'example-mcp-server' });
+        const result = await buildFetchActorDetailsResult({
+            ...stubToolCallContext(
+                { actor: 'apify/example-mcp-server', output: { stats: true, inputSchema: true, outputSchema: true } },
+                mockApifyClient({
+                    actor: () => ({
+                        get: async () => actor,
+                        defaultBuild: async () => {
+                            throw new ApifyApiError({ data: { error: { type } }, status } as AxiosResponse, 1);
+                        },
+                    }),
+                }),
+            ),
+            actorStore: { getProxiedPictureUrl: (url) => url },
+        });
+
+        expect(result).not.toHaveProperty('isError', true);
+        expectSchemaConformingStructuredContent(result, actorDetailsOutputSchema);
+        expect(result.structuredContent).toMatchObject({
+            actorInfo: { id: actor.id, stats: { totalUsers: 0, monthlyUsers: 0 } },
+        });
+        const wireContent = JSON.parse(textOf(result.content![0]));
+        expect(wireContent).not.toHaveProperty('inputSchema');
+        expect(wireContent).not.toHaveProperty('outputSchema');
     });
 
     // The direct buildActorNotFoundResponse() tests below cannot see whether this function

@@ -25,6 +25,7 @@ import { CATEGORY_NAMES, getCategoryTools } from '../../src/tools/index.js';
 import { ALL_WIDGET_TOOLS, UNCATEGORIZED_TOOLS, WIDGET_BY_BASE_TOOL } from '../../src/tools/registry.js';
 import type { ActorInfo, Input, ToolBase, ToolEntry } from '../../src/types.js';
 import { SERVER_MODES, SERVER_MODE } from '../../src/types.js';
+import { fixZodSchemaRequired } from '../../src/utils/ajv.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
 import { getToolsForServerMode } from '../../src/utils/tools_loader.js';
 
@@ -174,7 +175,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
         });
 
         it('has correct tools in dev category (both modes)', () => {
-            const expected = [HELPER_TOOLS.PROBLEM_REPORT];
+            const expected = [HELPER_TOOLS.FEEDBACK_SEND];
             expect(toolNames(defaultCategories.dev)).toEqual(expected);
             expect(toolNames(appsCategories.dev)).toEqual(expected);
         });
@@ -248,7 +249,9 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             const widgetTool = WIDGET_BY_BASE_TOOL.get(HELPER_TOOLS.STORE_SEARCH);
             expect(widgetTool).toBeDefined();
             expect(widgetTool!.name).toBe(HELPER_TOOLS.STORE_SEARCH_WIDGET);
-            expect(widgetTool!.inputSchema).toEqual(z.toJSONSchema(searchActorsBaseArgsSchema.strict()));
+            expect(widgetTool!.inputSchema).toEqual(
+                fixZodSchemaRequired(z.toJSONSchema(searchActorsBaseArgsSchema.strict())),
+            );
         });
     });
 

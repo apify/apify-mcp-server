@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ApifyClient } from '../../src/apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../../src/const.js';
 import type { ActorStore } from '../../src/types.js';
-import { fetchActorDetails, getDefaultRunMemoryMbytes, resolveReadmeContent } from '../../src/utils/actor_details.js';
+import { fetchActorDetails, getDefaultRunMemoryMbytes, resolveActorReadme } from '../../src/utils/actor_details.js';
 import type * as ActorSearchModule from '../../src/utils/actor_search.js';
 import { searchActorsByKeywords } from '../../src/utils/actor_search.js';
 import {
@@ -42,9 +42,9 @@ const OTHER_ACTOR = { username: 'someone', name: 'some-other-actor' };
 const [CODE_RUNTIME_USERNAME, CODE_RUNTIME_NAME] = CODE_RUNTIME_ACTOR_NAME.split('/');
 const CODE_RUNTIME_ACTOR = { username: CODE_RUNTIME_USERNAME, name: CODE_RUNTIME_NAME };
 
-describe('resolveReadmeContent()', () => {
+describe('resolveActorReadme()', () => {
     it('prefers the summary when present for a regular Actor', () => {
-        const result = resolveReadmeContent({
+        const result = resolveActorReadme({
             actorInfo: OTHER_ACTOR,
             readme: '# Full',
             readmeSummary: 'Short summary.',
@@ -53,12 +53,12 @@ describe('resolveReadmeContent()', () => {
     });
 
     it('falls back to the full readme when there is no summary', () => {
-        const result = resolveReadmeContent({ actorInfo: OTHER_ACTOR, readme: '# Full' });
+        const result = resolveActorReadme({ actorInfo: OTHER_ACTOR, readme: '# Full' });
         expect(result).toBe('# Full');
     });
 
     it('always returns the full readme for apify/code-runtime, even with a summary present', () => {
-        const result = resolveReadmeContent({
+        const result = resolveActorReadme({
             actorInfo: CODE_RUNTIME_ACTOR,
             readme: '# Full',
             readmeSummary: 'Short summary.',
@@ -67,7 +67,7 @@ describe('resolveReadmeContent()', () => {
     });
 
     it('ignores a blank summary', () => {
-        expect(resolveReadmeContent({ actorInfo: OTHER_ACTOR, readme: '# Full', readmeSummary: '   ' })).toBe('# Full');
+        expect(resolveActorReadme({ actorInfo: OTHER_ACTOR, readme: '# Full', readmeSummary: '   ' })).toBe('# Full');
     });
 });
 
@@ -132,6 +132,19 @@ describe('fetchActorDetails()', () => {
         const result = await fetchActorDetails(client, 'apify/no-such-actor');
 
         expect(result).toBeNull();
+    });
+
+    it('propagates a permission denial from the default build read', async () => {
+        const client = mockApifyClient({
+            actor: () => ({
+                get: async () => mockActor(),
+                defaultBuild: async () => {
+                    throw apifyApiError(403, 'insufficient-permissions');
+                },
+            }),
+        });
+
+        await expect(fetchActorDetails(client, 'acme/mcp-server')).rejects.toMatchObject({ statusCode: 403 });
     });
 
     it('propagates a 401 (invalid/expired token) instead of reporting not-found', async () => {
