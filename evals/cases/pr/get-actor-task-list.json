@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/get-actor-task-list/list-mine",
+    "category": "get-actor-task-list",
+    "kind": "tool-call",
+    "query": "Which tasks do I have?",
+    "expectedTools": [
+      "get-actor-task-list"
+    ],
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  }
+]
