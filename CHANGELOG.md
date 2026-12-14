@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.25.1 - **not yet released**
+
+### 🐛 Bug Fixes
+
+- Fix get-actor-version hints for large files ([#2051](https://github.com/apify/apify-mcp-server/pull/2051)) ([b933b31](https://github.com/apify/apify-mcp-server/commit/b933b31bd7b9775f449ec5151fc131454e1daee0)) by [@ligockym](https://github.com/ligockym), closes [#1470](https://github.com/apify/apify-mcp-server/issues/1470)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.25.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.0) (2026-12-14)
 
 ### 🚀 Features
