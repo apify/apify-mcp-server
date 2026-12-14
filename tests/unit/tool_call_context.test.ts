@@ -97,3 +97,41 @@ describe('requestOrigin forwarding', () => {
         expect(capturedClientOptions.at(-1)).toMatchObject({ requestOrigin: 'APIFY_AI' });
     });
 });
+
+describe('snake_case parameter aliases on INTERNAL tools', () => {
+    it('maps snake_case keys to matching camelCase schema properties when absent', () => {
+        const tool: HelperTool = {
+            ...makeTool(),
+            name: 'get-actor-run',
+            inputSchema: {
+                type: 'object',
+                properties: { runId: { type: 'string' }, waitSecs: { type: 'number' } },
+            },
+        };
+        const result = prepareToolCallContext({
+            tool,
+            args: { run_id: 'run123', wait_secs: 10 },
+            apifyToken: MOCK_APIFY_TOKEN,
+        });
+
+        expect(result.toolArgs).toEqual({ runId: 'run123', waitSecs: 10 });
+    });
+
+    it('preserves explicit camelCase keys over snake_case aliases', () => {
+        const tool: HelperTool = {
+            ...makeTool(),
+            name: 'get-actor-run',
+            inputSchema: {
+                type: 'object',
+                properties: { runId: { type: 'string' } },
+            },
+        };
+        const result = prepareToolCallContext({
+            tool,
+            args: { runId: 'primary', run_id: 'alias' },
+            apifyToken: MOCK_APIFY_TOKEN,
+        });
+
+        expect(result.toolArgs).toEqual({ runId: 'primary', run_id: 'alias' });
+    });
+});

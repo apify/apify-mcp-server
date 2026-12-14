@@ -455,7 +455,7 @@ describe('buildDescription()', () => {
 
     it('keeps the static description unchanged where the run limitation would go', () => {
         expect(searchActors.description).toContain(
-            'so you can construct an Actor call directly without another tool call.\nFor complete Actor details',
+            'so you can preview what input an Actor needs before checking full details with fetch-actor-details.\nFor complete Actor details',
         );
         expect(searchActors.description).not.toContain(getActorCallabilityCaveat());
     });

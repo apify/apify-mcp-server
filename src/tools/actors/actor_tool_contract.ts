@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import { RAG_WEB_BROWSER, WEB_FETCH, WEB_SEARCH } from '../../const.js';
 import type { ActorInputSchema, ToolDescriptionContext } from '../../types.js';
 import { actorNameToToolName } from '../actor_tool_naming.js';
@@ -31,7 +33,7 @@ const buildWebFetchDescription = ({ hasTool }: ToolDescriptionContext): string =
     const webSearchTool = actorNameToToolName(WEB_SEARCH);
     return `Fetches one URL and returns its content as a JSON object with a field per requested format, plus metadata such as the final URL, HTTP status, content type and page title.
 formats selects markdown, html, text, links (a deduplicated list) or raw (the original bytes); when omitted, an HTML or PDF page comes back as markdown, other text as text and binary content as raw.
-The page is fetched without running JavaScript unless wait is set, which renders it in a real browser and waits the given milliseconds for late-loaded content; a rendered request is slower. The Actor handles common bot protection and rate limits, so it also retrieves pages where a plain HTTP fetch is blocked.
+The page is fetched without running JavaScript unless wait is set, which renders it in a real browser and waits the given milliseconds for late-loaded content; a rendered request is slower.
 Use it when the user gives a URL and wants its content, data or links, or an answer that requires reading that page.
 It does not search the web; it needs a URL.${hasTool(webSearchTool) ? ` To find pages by query, use ${webSearchTool}.` : ''}
 Example: ${WEB_FETCH_EXAMPLE_CALL}`;
@@ -71,6 +73,27 @@ const WEB_SEARCH_INPUT_DESCRIPTIONS = {
         'and dateTo (YYYY-MM-DD), allowedDomains and blockedDomains (arrays of up to 10 hostnames).',
 };
 
+const WEB_FETCH_QUERY_SCHEMA = z.object({
+    url: z.string().min(1).describe('The http(s) URL to fetch.'),
+    formats: z.array(z.enum(['markdown', 'html', 'text', 'links', 'raw'])).optional().describe('Output formats.'),
+    unwrap: z.boolean().optional().describe('Return the first producible format as the response body.'),
+    headers: z.string().optional().describe('Extra request headers as a JSON string.'),
+    wait: z.number().int().min(1).max(60000).optional().describe('Milliseconds to wait for late-loaded content.'),
+});
+
+const WEB_SEARCH_QUERY_SCHEMA = z.object({
+    query: z.string().min(1).describe('The search query string.'),
+    provider: z.enum(['google', 'duckduckgo']).optional().describe('Search engine provider.'),
+    maxResults: z.number().int().min(1).optional().describe('Maximum number of organic results.'),
+    languageCode: z.string().optional().describe('ISO 639-1 language code.'),
+    countryCode: z.string().optional().describe('ISO 3166-1 alpha-2 country code.'),
+    location: z.string().optional().describe('Place name for localized results (google only).'),
+    dateFrom: z.string().optional().describe('Earliest publication date (YYYY-MM-DD).'),
+    dateTo: z.string().optional().describe('Latest publication date (YYYY-MM-DD).'),
+    allowedDomains: z.array(z.string()).max(10).optional().describe('Include only results from these hostnames.'),
+    blockedDomains: z.array(z.string()).max(10).optional().describe('Exclude results from these hostnames.'),
+});
+
 type DirectActorPolicyConfig = {
     /** Sent with the run input when the caller omits the field; the served schema shows it as the default. */
     defaults?: Readonly<Record<string, unknown>>;
@@ -84,6 +107,8 @@ type ServerActorToolPolicyConfig = {
     buildDescription?: (context: ToolDescriptionContext) => string;
     /** Replaces the description of the named inputs of the tool (`path`, `query`, `body`). */
     inputDescriptions?: Readonly<Record<string, string>>;
+    /** Explicit Zod schema for `query` when the Server Actor requires typed query parameters. */
+    querySchema?: z.ZodTypeAny;
     /** A valid call, also in the validation error: a client with an old tool list may not have the description. */
     exampleCall?: string;
 };
@@ -115,6 +140,7 @@ const ACTOR_TOOL_POLICIES: Readonly<Record<string, ActorToolPolicyConfig>> = {
         serverTool: {
             buildDescription: buildWebFetchDescription,
             inputDescriptions: WEB_FETCH_INPUT_DESCRIPTIONS,
+            querySchema: WEB_FETCH_QUERY_SCHEMA,
             exampleCall: WEB_FETCH_EXAMPLE_CALL,
         },
     },
@@ -122,6 +148,7 @@ const ACTOR_TOOL_POLICIES: Readonly<Record<string, ActorToolPolicyConfig>> = {
         serverTool: {
             buildDescription: buildWebSearchDescription,
             inputDescriptions: WEB_SEARCH_INPUT_DESCRIPTIONS,
+            querySchema: WEB_SEARCH_QUERY_SCHEMA,
             exampleCall: WEB_SEARCH_EXAMPLE_CALL,
         },
     },
