@@ -74,6 +74,35 @@ export const actorTasksCases: Case[] = [
         }),
     },
     {
+        name: 'delete-actor-task deletes a task, and get-actor-task then reports it missing',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['tasks'] }, async (client, ctx) => {
+            const name = uniqueTaskName('delete');
+            let taskId: string | undefined;
+            try {
+                taskId = await createTask(client, name);
+
+                // By name, the way a user asks for it; the result names the task by its ID.
+                const deleted = await client.callTool({ name: 'delete-actor-task', arguments: { taskId: name } });
+                validateStructuredOutputForTool(deleted, 'delete-actor-task', 'default');
+                expect((deleted as { structuredContent?: unknown }).structuredContent).toEqual({
+                    taskId,
+                    name,
+                    deleted: true,
+                });
+
+                const lookup = (await client.callTool({ name: 'get-actor-task', arguments: { taskId } })) as {
+                    isError?: boolean;
+                    content: { text: string }[];
+                };
+                expect(lookup.isError).toBe(true);
+                expect(lookup.content[0].text).toBe(`Task ${taskId} was not found.`);
+            } finally {
+                await deleteTask(ctx, taskId);
+            }
+        }),
+    },
+    {
         name: 'call-actor-task overrides only the input fields given',
         isDeploymentTest: false,
         run: withClient({ tools: ['tasks'] }, async (client, ctx) => {

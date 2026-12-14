@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/delete-actor-task/explicit",
+    "category": "delete-actor-task",
+    "kind": "tool-call",
+    "query": "Delete my task eval-old-task",
+    "expectedTools": [
+      "delete-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "eval-old-task"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]

@@ -126,6 +126,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
                 HELPER_TOOLS.ACTOR_TASK_CALL,
                 HELPER_TOOLS.ACTOR_TASK_PUBLISH,
                 HELPER_TOOLS.ACTOR_TASK_UNPUBLISH,
+                HELPER_TOOLS.ACTOR_TASK_DELETE,
             ];
             expect(toolNames(defaultCategories.tasks)).toEqual(expected);
             expect(toolNames(appsCategories.tasks)).toEqual(expected);
