@@ -53,13 +53,15 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
 }
 
 // Real getNormalActorsAsTools output, not a hand-written stand-in — exercises the gated description.
-const [actorToolStub] = await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')]);
+const [actorToolStub] = (await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')])).tools;
 // Real dedicated Actor tools that other descriptions refer to.
-const [ragToolStub, webFetchToolStub, webSearchToolStub] = await getNormalActorsAsTools([
-    buildFixtureActorInfo(RAG_WEB_BROWSER),
-    buildFixtureActorInfo(WEB_FETCH),
-    buildFixtureActorInfo(WEB_SEARCH),
-]);
+const [ragToolStub, webFetchToolStub, webSearchToolStub] = (
+    await getNormalActorsAsTools([
+        buildFixtureActorInfo(RAG_WEB_BROWSER),
+        buildFixtureActorInfo(WEB_FETCH),
+        buildFixtureActorInfo(WEB_SEARCH),
+    ])
+).tools;
 
 /** Helper to extract tool names from a category. */
 function toolNames(tools: ToolEntry[]): string[] {
@@ -546,7 +548,7 @@ describe('tool descriptions never name a tool absent from the session', () => {
 
     it('snapshots Actor fields used by the description builder', async () => {
         const actorInfo = buildFixtureActorInfo('apify/test-actor');
-        const [actorTool] = await getNormalActorsAsTools([actorInfo]);
+        const [actorTool] = (await getNormalActorsAsTools([actorInfo])).tools;
         actorInfo.definition.actorFullName = 'apify/changed-actor';
         actorInfo.definition.description = 'Changed description.';
 
