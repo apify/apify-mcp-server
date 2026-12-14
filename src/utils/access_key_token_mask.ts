@@ -18,18 +18,19 @@ const ACCESS_KEY_TOKEN_REGEX = new RegExp(
     'g',
 );
 
-// A query or fragment parameter named `token` or `<something>_token`, such as `?token=` or `&access_token=`. Its
-// value is masked whatever its format, so a token without a prefix is caught too.
-const TOKEN_PARAMETER_REGEX = /([?&#](?:[\w.-]*_)?token=)[^&#\s"'<>]+/gi;
+/** Replaces a secret the code removes on purpose, such as a `token` URL parameter or a logged Actor input value. */
+export const REDACTION_PLACEHOLDER = '[REDACTED]';
 
-// The placeholder the tools already put in URLs they redact themselves, so masking such a URL again changes nothing.
-const TOKEN_PARAMETER_MASK = '[REDACTED]';
+// A query or fragment parameter named `token` or `<something>_token`, such as `?token=` or `&access_token=`. Its
+// value is masked whatever its format, so a token without a prefix is caught too. The value stops at a backslash,
+// so masking JSON text keeps escapes such as `\"` intact.
+const TOKEN_PARAMETER_REGEX = /([?&#](?:[\w.-]*_)?token=)[^&#\s"'<>\\]+/gi;
 
 /** Masks the secret of every prefixed access token in `text`, and the value of every `token` URL parameter. */
 export function maskAccessKeyTokens(text: string): string {
     return text
         .replace(ACCESS_KEY_TOKEN_REGEX, `$1${ACCESS_KEY_TOKEN_MASK}`)
-        .replace(TOKEN_PARAMETER_REGEX, `$1${TOKEN_PARAMETER_MASK}`);
+        .replace(TOKEN_PARAMETER_REGEX, `$1${REDACTION_PLACEHOLDER}`);
 }
 
 /** `value` with every access token masked at any depth. `value` must survive a JSON round trip. */

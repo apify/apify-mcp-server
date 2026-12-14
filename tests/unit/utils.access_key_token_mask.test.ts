@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { maskAccessKeyTokens, maskAccessKeyTokensInLogs } from '../../src/utils/access_key_token_mask.js';
+import {
+    maskAccessKeyTokens,
+    maskAccessKeyTokensDeep,
+    maskAccessKeyTokensInLogs,
+} from '../../src/utils/access_key_token_mask.js';
 
 const TOKEN_SECRET = 'a1B2'.repeat(9);
 
@@ -47,6 +51,15 @@ describe('access tokens are masked in text', () => {
             'https://example.com/cb#access_token=[REDACTED]',
         );
         expect(maskAccessKeyTokens('/v2/datasets?pageToken=abc')).toBe('/v2/datasets?pageToken=abc');
+    });
+
+    // Telemetry, Sentry and error responses mask the JSON text of a value, where a quote inside a string is `\"`.
+    it('keeps JSON escapes after a masked token URL parameter', () => {
+        const value = { body: '<a href="/x?token=abc">', log: 'GET /v2/acts?token=abc\nRun ID' };
+        expect(maskAccessKeyTokensDeep(value)).toEqual({
+            body: '<a href="/x?token=[REDACTED]">',
+            log: 'GET /v2/acts?token=[REDACTED]\nRun ID',
+        });
     });
 });
 

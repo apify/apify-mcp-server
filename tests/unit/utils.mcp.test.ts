@@ -114,6 +114,11 @@ describe('respondErrorNoTelemetry()', () => {
         expect(result).toEqual({ content: [{ type: 'text', text: 'failed' }], isError: true });
         expect('toolTelemetry' in result).toBe(false);
     });
+
+    it('masks a token in remote error text', () => {
+        const result = respondErrorNoTelemetry(`failed for apify_api_${'a1B2'.repeat(9)}`);
+        expect(result.content).toEqual([{ type: 'text', text: 'failed for apify_api_***' }]);
+    });
 });
 
 describe('error responses', () => {

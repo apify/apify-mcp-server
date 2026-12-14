@@ -28,8 +28,7 @@ Sentry.init({
         if (breadcrumb.data) delete breadcrumb.data['http.query'];
         return breadcrumb;
     },
-    // An error message or a breadcrumb can carry a token, and events leave the user's machine. The event is already
-    // normalized to plain JSON here, breadcrumbs included.
+    // An error message or a breadcrumb can carry a token, and events leave the user's machine.
     beforeSend: (event) => maskAccessKeyTokensDeep(event),
 });
 
