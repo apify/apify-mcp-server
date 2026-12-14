@@ -16,12 +16,7 @@ import {
 } from '../../const.js';
 import { getActorMCPServerPath, resolveOnStandbyOrigin } from '../../mcp/actors.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
-import {
-    isTextualMimeType,
-    maskSessionToken,
-    parseCharset,
-    REDACTION_PLACEHOLDER,
-} from '../../resources/api_resources.js';
+import { isTextualMimeType, maskSessionToken, parseCharset } from '../../resources/api_resources.js';
 import type {
     Actor,
     ActorDefinitionPruned,
@@ -33,6 +28,7 @@ import type {
     ToolEntry,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { toPlainError } from '../../utils/logging.js';

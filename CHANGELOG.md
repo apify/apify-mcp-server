@@ -13,6 +13,11 @@ All notable changes to this project will be documented in this file.
 - **evals:** Report blocking and tracked pass rates ([#1974](https://github.com/apify/apify-mcp-server/pull/1974)) ([028259f](https://github.com/apify/apify-mcp-server/commit/028259f7bfc5856a20b07cd47ed48b44c41b4912)) by [@jirispilka](https://github.com/jirispilka), closes [#1971](https://github.com/apify/apify-mcp-server/issues/1971)
 - **evals:** Post the eval result as a PR comment ([#2032](https://github.com/apify/apify-mcp-server/pull/2032)) ([2b2f021](https://github.com/apify/apify-mcp-server/commit/2b2f021be42f776b3f58e9d167663928e4073198)) by [@jirispilka](https://github.com/jirispilka), closes [#2031](https://github.com/apify/apify-mcp-server/issues/2031)
 
+### 🐛 Bug Fixes
+
+- Keep Actor input-schema constraints for agents ([#2008](https://github.com/apify/apify-mcp-server/pull/2008)) ([2bf29a9](https://github.com/apify/apify-mcp-server/commit/2bf29a9267aac13aaf105136919febcb9fb48ffc)) by [@MQ37](https://github.com/MQ37), closes [#1266](https://github.com/apify/apify-mcp-server/issues/1266)
+- Serve Actor input field names like tool names ([#2009](https://github.com/apify/apify-mcp-server/pull/2009)) ([61e8aee](https://github.com/apify/apify-mcp-server/commit/61e8aeeb556bd2e33359ae7cdfd687ed5951fcb5)) by [@MQ37](https://github.com/MQ37)
+
 
 <!-- git-cliff-unreleased-end -->
 ## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)

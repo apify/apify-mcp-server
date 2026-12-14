@@ -11,8 +11,8 @@ import { SchemaTooLargeError } from '../../src/errors.js';
 import {
     buildActorInputSchema,
     buildApifySpecificProperties,
-    decodeDotPropertyNames,
-    encodeDotPropertyNames,
+    decodePropertyNames,
+    encodeSchemaPropertyNames,
     compileUntrustedSchema,
     inferArrayItemsTypeIfMissing,
     inferArrayItemType,
@@ -21,6 +21,7 @@ import {
     MAX_VALIDATED_SCHEMA_DEPTH,
     MAX_VALIDATED_SCHEMA_OBJECTS,
     markInputPropertiesAsRequired,
+    omitHiddenProperties,
     shortenProperties,
     transformActorInputSchemaProperties,
 } from '../../src/tools/actor_input_schema.js';
@@ -677,36 +678,78 @@ describe('shortenProperties', () => {
         expect(result.prop1.description).toBe(description);
     });
 
-    it('keeps the enum in full, with no note, when every value fits under the cap', () => {
+    it('keeps the enum in full, blanks included, with no note, when every value fits under the cap', () => {
         const properties: Record<string, SchemaProperties> = {
             prop1: {
                 type: 'string',
                 title: 'Property 1',
                 description: 'Property with enum',
                 enum: ['a', '', 'b', 'c'],
+                enumTitles: ['A', 'None', 'B', 'C'],
             },
         };
 
         const result = shortenProperties(properties);
 
-        expect(result.prop1.enum).toEqual(['a', 'b', 'c']);
+        expect(result.prop1.enum).toEqual(['a', '', 'b', 'c']);
+        expect(result.prop1.enumTitles).toEqual(['A', 'None', 'B', 'C']);
         expect(result.prop1.description).toBe('Property with enum');
     });
 
-    it('deletes an all-blank enum without adding a dropped-enum note', () => {
+    it('drops enumTitles together with an enum that does not fit, including on items', () => {
+        const values = Array.from({ length: 300 }, (_, i) => `value-${i}`);
+        const titles = values.map((value) => `Title of ${value}`);
+        const properties: Record<string, SchemaProperties> = {
+            single: { type: 'string', title: 'Single', description: 'Single', enum: values, enumTitles: titles },
+            multi: {
+                type: 'array',
+                title: 'Multi',
+                description: 'Multi',
+                items: { type: 'string', title: 'Item', description: 'Item', enum: values, enumTitles: titles },
+            },
+        };
+
+        const result = shortenProperties(properties);
+
+        expect(result.single).not.toHaveProperty('enum');
+        expect(result.single).not.toHaveProperty('enumTitles');
+        expect(result.multi.items).not.toHaveProperty('enum');
+        expect(result.multi.items).not.toHaveProperty('enumTitles');
+    });
+
+    it('drops only the enumTitles when the enum fits but its titles do not', () => {
         const properties: Record<string, SchemaProperties> = {
             prop1: {
                 type: 'string',
                 title: 'Property 1',
-                description: 'Property with blank enum',
-                enum: ['', ''],
+                description: 'Property 1',
+                enum: ['us', 'de'],
+                enumTitles: ['a'.repeat(ACTOR_ENUM_MAX_LENGTH), 'Germany'],
             },
         };
 
         const result = shortenProperties(properties);
 
-        expect(result.prop1).not.toHaveProperty('enum');
-        expect(result.prop1.description).toBe('Property with blank enum');
+        expect(result.prop1.enum).toEqual(['us', 'de']);
+        expect(result.prop1).not.toHaveProperty('enumTitles');
+    });
+
+    it('drops enumSuggestedValues over the cap without a note', () => {
+        const properties: Record<string, SchemaProperties> = {
+            prop1: {
+                type: 'string',
+                title: 'Property 1',
+                description: 'Property 1',
+                enumSuggestedValues: Array.from({ length: 300 }, (_, i) => `suggestion-${i}`),
+                enumTitles: Array.from({ length: 300 }, (_, i) => `S${i}`),
+            },
+        };
+
+        const result = shortenProperties(properties);
+
+        expect(result.prop1).not.toHaveProperty('enumSuggestedValues');
+        expect(result.prop1).not.toHaveProperty('enumTitles');
+        expect(result.prop1.description).toBe('Property 1');
     });
 
     it('drops the enum entirely (not partially) when the values don\u2019t fit the cap as a whole, noting a few examples', () => {
@@ -863,53 +906,62 @@ describe('shortenProperties', () => {
     });
 });
 
-describe('encodeDotPropertyNames', () => {
-    it('replaces dots in property names with -dot-', () => {
-        const input = {
+describe('encodeSchemaPropertyNames', () => {
+    const longName = 'information-communication-technology-product-management-development';
+    const schema = {
+        type: 'object',
+        required: ['foo.bar', 'baz', longName],
+        properties: {
             'foo.bar': { type: 'string', title: 'Foo Bar', description: 'desc' },
             baz: { type: 'number', title: 'Baz', description: 'desc2' },
-            'a.b.c': { type: 'boolean', title: 'A B C', description: 'desc3' },
-        };
-        const result = encodeDotPropertyNames(input);
-        expect(result['foo-dot-bar']).toBeDefined();
-        expect(result['a-dot-b-dot-c']).toBeDefined();
-        expect(result.baz).toBeDefined();
-        expect(result['foo.bar']).toBeUndefined();
-        expect(result['a.b.c']).toBeUndefined();
+            'Proxy config': { type: 'object', title: 'Proxy', description: 'desc3' },
+            'filter:twimg': { type: 'boolean', title: 'Filter', description: 'desc4' },
+            [longName]: { type: 'boolean', title: 'Long', description: 'desc5' },
+        },
+    };
+
+    it('serves every field name as [a-zA-Z0-9_-]{1,64}, renaming required alike', () => {
+        const { schema: served } = encodeSchemaPropertyNames(schema);
+        const names = Object.keys(served.properties);
+        expect(names[0]).toBe('foo-dot-bar');
+        expect(names[1]).toBe('baz');
+        for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+        expect(names).toHaveLength(5);
+        expect(served.required).toEqual(['foo-dot-bar', 'baz', names[4]]);
+        expect(schema.properties).toHaveProperty('foo.bar');
     });
 
-    it('does not modify property names without dots', () => {
-        const input = {
-            foo: { type: 'string', title: 'Foo', description: 'desc' },
-            bar: { type: 'number', title: 'Bar', description: 'desc2' },
-        };
-        const result = encodeDotPropertyNames(input);
-        expect(result).toEqual(input);
-    });
-});
-
-describe('decodeDotPropertyNames', () => {
-    it('replaces -dot- in property names with dots', () => {
-        const input = {
-            'foo-dot-bar': { type: 'string', title: 'Foo Bar', description: 'desc' },
-            baz: { type: 'number', title: 'Baz', description: 'desc2' },
-            'a-dot-b-dot-c': { type: 'boolean', title: 'A B C', description: 'desc3' },
-        };
-        const result = decodeDotPropertyNames(input);
-        expect(result['foo.bar']).toBeDefined();
-        expect(result['a.b.c']).toBeDefined();
-        expect(result.baz).toBeDefined();
-        expect(result['foo-dot-bar']).toBeUndefined();
-        expect(result['a-dot-b-dot-c']).toBeUndefined();
+    it('maps each served name back to the Actor field name', () => {
+        const { schema: served, actorPropertyNameByServedName } = encodeSchemaPropertyNames(schema);
+        const args = Object.fromEntries(Object.keys(served.properties).map((name, index) => [name, index]));
+        expect(decodePropertyNames(args, actorPropertyNameByServedName ?? new Map())).toEqual({
+            'foo.bar': 0,
+            baz: 1,
+            'Proxy config': 2,
+            'filter:twimg': 3,
+            [longName]: 4,
+        });
     });
 
-    it('does not modify property names without -dot-', () => {
-        const input = {
-            foo: { type: 'string', title: 'Foo', description: 'desc' },
-            bar: { type: 'number', title: 'Bar', description: 'desc2' },
-        };
-        const result = decodeDotPropertyNames(input);
-        expect(result).toEqual(input);
+    it('keeps names apart that would be served alike, including a renamed name another field already has', () => {
+        const actorNames = ['a b', 'a:b', 'a-dot-b', 'a.b'];
+        const { schema: served, actorPropertyNameByServedName } = encodeSchemaPropertyNames({
+            type: 'object',
+            properties: Object.fromEntries(actorNames.map((name) => [name, { type: 'string' }])),
+        });
+        const servedNames = Object.keys(served.properties);
+
+        expect(servedNames).toHaveLength(4);
+        expect(servedNames).toContain('a-dot-b');
+        const args = Object.fromEntries(servedNames.map((name) => [name, true]));
+        expect(Object.keys(decodePropertyNames(args, actorPropertyNameByServedName ?? new Map()))).toEqual(
+            expect.arrayContaining(actorNames),
+        );
+    });
+
+    it('returns no map when every name is already accepted', () => {
+        const plain = { type: 'object', properties: { foo: { type: 'string', title: 'Foo', description: 'desc' } } };
+        expect(encodeSchemaPropertyNames(plain).actorPropertyNameByServedName).toBeUndefined();
     });
 });
 
@@ -1058,13 +1110,6 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.arrayOfStrings.items).toBeDefined();
         expect(result.arrayOfStrings.items?.type).toBe('string');
         expect(result.arrayOfStrings.description).toContain('**REQUIRED**');
-
-        // Dotted property name
-        expect(result['dotted-dot-name']).toBeDefined();
-        expect(result['dotted-dot-name'].type).toBe('number');
-        expect(result['dotted-dot-name'].description).toContain('**REQUIRED**');
-        // Should not have the original dotted name
-        expect(result['dotted.name']).toBeUndefined();
     });
     it('applies all transformations in the correct order', () => {
         const input = {
@@ -1105,24 +1150,20 @@ describe('transformActorInputSchemaProperties', () => {
         };
         const result = transformActorInputSchemaProperties(input);
         // 1. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
-        expect(result['foo-dot-bar'].description).toContain('**REQUIRED**');
+        expect(result['foo.bar'].description).toContain('**REQUIRED**');
         expect(result.enumProp.description).toContain('**REQUIRED**');
         // 2. buildNestedProperties: proxy gets useApifyProxy, sources gets url
         expect(result.proxy.properties).toBeDefined();
         expect(result.proxy.properties?.useApifyProxy).toBeDefined();
         expect(result.sources.items).toBeDefined();
         expect(result.sources.items?.properties?.url).toBeDefined();
-        // 3. filterSchemaProperties: only allowed fields present
-        // 'foo.bar' upstream only declares title/description/type — no default, prefill, enum, etc.
-        expect(Object.keys(result['foo-dot-bar']).sort()).toEqual(['description', 'title', 'type']);
+        // 3. Upstream keys pass through, except the Console-only ones: 'foo.bar' only declares title/description/type.
+        expect(Object.keys(result['foo.bar']).sort()).toEqual(['description', 'title', 'type']);
         // 4. shortenProperties: longDesc is truncated and the fitting enum stays whole.
         expect(result.longDesc.description.endsWith('…\n\n[Description truncated]')).toBe(true);
         expect(result.enumProp.enum).toEqual(input.properties.enumProp.enum);
         // 5. Enum fits the cap (30 short values) — kept in full, no "Possible values" duplication.
         expect(result.enumProp.description).not.toMatch(/Possible values:/);
-        // 6. encodeDotPropertyNames: foo.bar becomes foo-dot-bar
-        expect(result['foo-dot-bar']).toBeDefined();
-        expect(result['foo.bar']).toBeUndefined();
     });
 
     it('handles input with no required, no enums, no dots', () => {
@@ -1141,22 +1182,6 @@ describe('transformActorInputSchemaProperties', () => {
         expect(result.simple.description).toBe('desc');
         expect(result.simple.enum).toBeUndefined();
         expect(result.simple).toBeDefined();
-    });
-
-    it('encodes all dotted property names', () => {
-        const input = {
-            title: 'Dots',
-            type: 'object',
-            properties: {
-                'a.b': { type: 'string', title: 'A B', description: 'desc' },
-                'c.d.e': { type: 'number', title: 'CDE', description: 'desc2' },
-            },
-        };
-        const result = transformActorInputSchemaProperties(input);
-        expect(result['a-dot-b']).toBeDefined();
-        expect(result['c-dot-d-dot-e']).toBeDefined();
-        expect(result['a.b']).toBeUndefined();
-        expect(result['c.d.e']).toBeUndefined();
     });
 
     it('does not mutate the input object', () => {
@@ -1388,7 +1413,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: ['query'],
         };
 
-        const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
 
         const tool = {
             name: 'apify--rag-web-browser',
@@ -1405,7 +1430,200 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(schema.required).toEqual(['query']);
         expect(schema.properties?.query?.description).toMatch(/^\*\*REQUIRED\*\*/);
         expect(schema.properties?.maxResults?.description).not.toMatch(/^\*\*REQUIRED\*\*/);
-        expect(schema.properties?.query?.prefill).toBe('web browser for RAG pipelines');
+        expect(schema.properties?.query).not.toHaveProperty('prefill');
+        expect(schema.properties?.query).toMatchObject({ examples: ['web browser for RAG pipelines'] });
+    });
+
+    // Regression: top-level constraints were stripped, so the agent never saw them and AJV never enforced them.
+    it("keeps the Actor's input constraints in the tool schema and enforces them", () => {
+        // `SchemaProperties` does not list the constraint keywords; the transform passes them through as-is.
+        const upstream = {
+            type: 'object',
+            properties: {
+                firstNumber: {
+                    type: 'integer',
+                    title: 'First number',
+                    description: 'Bounded number.',
+                    minimum: 0,
+                    maximum: 10,
+                },
+                maxItems: {
+                    type: 'integer',
+                    title: 'Max items',
+                    description: 'At least 150.',
+                    minimum: 150,
+                },
+                tags: {
+                    type: 'array',
+                    title: 'Tags',
+                    description: 'Up to two tags.',
+                    editor: 'stringList',
+                    maxItems: 2,
+                },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.firstNumber).toMatchObject({ minimum: 0, maximum: 10 });
+        expect(inputSchema.properties.maxItems).toMatchObject({ minimum: 150 });
+        expect(inputSchema.properties.tags).toMatchObject({ maxItems: 2 });
+        const { validate } = compileUntrustedSchema(inputSchema);
+        expect(validate({ firstNumber: 100 })).toBe(false);
+        expect(validate({ maxItems: 1 })).toBe(false);
+        expect(validate({ tags: ['a', 'b', 'c'] })).toBe(false);
+        expect(validate({ firstNumber: 5, maxItems: 150, tags: ['a'] })).toBe(true);
+    });
+
+    it('requires an item in a required array without a default, as the platform does', () => {
+        const upstream = {
+            type: 'object',
+            required: ['urls', 'tags', 'ids'],
+            properties: {
+                urls: { type: 'array', title: 'URLs', description: 'URLs', editor: 'stringList' },
+                tags: { type: 'array', title: 'Tags', description: 'Tags', editor: 'stringList', default: [] },
+                ids: { type: 'array', title: 'IDs', description: 'IDs', editor: 'stringList', minItems: 3 },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.urls.minItems).toBe(1);
+        expect(inputSchema.properties.tags).not.toHaveProperty('minItems');
+        expect(inputSchema.properties.ids.minItems).toBe(3);
+        expect(upstream.properties.urls).not.toHaveProperty('minItems');
+        expect(compileUntrustedSchema(inputSchema).validate({ urls: [], ids: ['a', 'b', 'c'] })).toBe(false);
+    });
+
+    it('drops `$ref` and `$id` from fields so the rest of the input is still validated', () => {
+        const upstream = {
+            type: 'object',
+            properties: {
+                query: { type: 'string', title: 'Query', description: 'Query', $ref: 'https://example.com/s.json' },
+                tags: {
+                    type: 'array',
+                    title: 'Tags',
+                    description: 'Tags',
+                    items: { type: 'string', title: 'Tag', description: 'Tag', $id: 'https://example.com/tag.json' },
+                },
+                limit: { type: 'integer', title: 'Limit', description: 'Limit' },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.query).not.toHaveProperty('$ref');
+        expect(inputSchema.properties.tags.items).not.toHaveProperty('$id');
+        expect(compileUntrustedSchema(inputSchema).validate({ limit: 'many' })).toBe(false);
+    });
+
+    it('serves a required hidden field and a nested hidden field without the hidden marker', () => {
+        const upstream = {
+            type: 'object',
+            required: ['token'],
+            properties: {
+                token: { type: 'string', title: 'Token', description: 'Token', editor: 'hidden' },
+                options: {
+                    type: 'object',
+                    title: 'Options',
+                    description: 'Options',
+                    properties: { debug: { type: 'boolean', title: 'Debug', description: 'Debug', editor: 'hidden' } },
+                },
+            },
+        } as ActorInputSchema;
+
+        const schema = omitHiddenProperties(buildActorInputSchema(upstream));
+
+        expect(JSON.stringify(schema)).not.toContain('"editor"');
+        expect(Object.keys(schema.properties)).toEqual(['token', 'options']);
+    });
+
+    it('serves no `__proto__` field', () => {
+        const upstream = JSON.parse(
+            '{"type":"object","required":["__proto__","q"],"properties":{"__proto__":{"type":"string","title":"P","description":"P"},"q":{"type":"string","title":"Q","description":"Q"}}}',
+        ) as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(Object.keys(inputSchema.properties)).toEqual(['q']);
+        expect(inputSchema.required).toEqual(['q']);
+    });
+
+    it('drops `enumTitles` and `enumSuggestedValues` that are not lists, and keeps a number enum', () => {
+        const upstream = {
+            type: 'object',
+            properties: {
+                choice: { type: 'string', title: 'C', description: 'C', enum: ['a'], enumTitles: { a: 'A' } },
+                hint: { type: 'string', title: 'H', description: 'H', enumSuggestedValues: 'a' },
+                level: { type: 'integer', title: 'L', description: 'L', enum: [1, 2] },
+            },
+        } as unknown as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.choice).not.toHaveProperty('enumTitles');
+        expect(inputSchema.properties.choice.enum).toEqual(['a']);
+        expect(inputSchema.properties.hint).not.toHaveProperty('enumSuggestedValues');
+        expect(inputSchema.properties.level.enum).toEqual([1, 2]);
+        expect(inputSchema.properties.level.description).toBe('L');
+    });
+
+    it('drops Console-only keywords after the editor-based structure is built', () => {
+        const upstream = {
+            type: 'object',
+            properties: {
+                proxy: {
+                    type: 'object',
+                    editor: 'proxy',
+                    title: 'Proxy',
+                    description: 'Proxy',
+                    sectionCaption: 'Network',
+                    sectionDescription: 'Network settings',
+                },
+                headers: {
+                    type: 'array',
+                    editor: 'keyValue',
+                    title: 'Headers',
+                    description: 'Headers',
+                    placeholderKey: 'Header',
+                    placeholderValue: 'Value',
+                },
+                delay: { type: 'integer', title: 'Delay', description: 'Delay', unit: 'seconds', minimum: 0 },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.proxy.properties?.useApifyProxy).toBeDefined();
+        expect(inputSchema.properties.headers.items?.properties).toBeDefined();
+        for (const property of Object.values(inputSchema.properties)) {
+            for (const keyword of [
+                'editor',
+                'sectionCaption',
+                'sectionDescription',
+                'placeholderKey',
+                'placeholderValue',
+            ])
+                expect(property).not.toHaveProperty(keyword);
+        }
+        expect(inputSchema.properties.delay).toMatchObject({ unit: 'seconds', minimum: 0 });
+    });
+
+    it("keeps the Actor's own `examples`, and drops Apify's `example` only when it repeats the copied value", () => {
+        const upstream = {
+            type: 'object',
+            properties: {
+                same: { type: 'string', title: 'Same', description: 'Same', prefill: 'Paris', example: 'Paris' },
+                other: { type: 'string', title: 'Other', description: 'Other', prefill: 'Paris', example: 'Rome' },
+                own: { type: 'string', title: 'Own', description: 'Own', prefill: 'Paris', examples: ['Rome'] },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.same).not.toHaveProperty('example');
+        expect(inputSchema.properties.other).toMatchObject({ example: 'Rome', examples: ['Paris'] });
+        expect(inputSchema.properties.own.examples).toEqual(['Rome']);
     });
 
     // Regression: #1513 — a required property with a default was still required by the Actor tool's validator.
@@ -1447,7 +1665,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         const genuinelyRequired = ['url', 'prefillOnly', 'undefinedDefault'];
 
         it('keeps only properties without a defined default in required and REQUIRED marking', () => {
-            const { inputSchema } = buildActorInputSchema('someone/some-actor', upstream);
+            const inputSchema = buildActorInputSchema(upstream);
             const properties = inputSchema.properties as Record<string, SchemaProperties>;
 
             expect(inputSchema.required).toEqual(genuinelyRequired);
@@ -1471,7 +1689,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
                 },
                 required: ['query', 'maxResults', 'outputFormats'],
             };
-            const { inputSchema } = buildActorInputSchema('apify/rag-web-browser', ragUpstream);
+            const inputSchema = buildActorInputSchema(ragUpstream);
             const pub = getToolPublicFieldOnly({
                 name: 'apify--rag-web-browser',
                 description: '',
@@ -1512,7 +1730,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             required: [],
         };
 
-        const { inputSchema } = buildActorInputSchema('compass/crawler-google-places', upstream);
+        const inputSchema = buildActorInputSchema(upstream);
         const displayProperties = inputSchema.properties as Record<string, SchemaProperties>;
 
         // No partial/incomplete list shown as if exhaustive.

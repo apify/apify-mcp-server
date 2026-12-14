@@ -28,11 +28,14 @@ export type SchemaProperties = {
     description: string;
 
     enum?: string[]; // Array of string options for the enum
-    enumTitles?: string[]; // Array of string titles for the enum
+    enumTitles?: string[]; // Titles for the `enum` (or `enumSuggestedValues`) values, by position
+    enumSuggestedValues?: string[];
     default?: unknown;
     prefill?: unknown;
+    example?: unknown;
 
     items?: SchemaProperties;
+    minItems?: number;
     editor?: string;
     examples?: unknown[];
     isSecret?: boolean;
@@ -223,6 +226,7 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
+    actorPropertyNameByServedName?: Map<string, string>;
 };
 
 /**
