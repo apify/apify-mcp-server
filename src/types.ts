@@ -226,6 +226,7 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
+    actorPropertyNameByServedName?: Map<string, string>;
 };
 
 /**
