@@ -178,6 +178,30 @@ describe('getNormalActorsAsTools()', () => {
             expect(tool.ajvValidate({ internal: {} })).toBe(false);
         });
 
+        // Regression: Ajv's `removeAdditional` dropped an unknown key inside a field without an error.
+        it('keeps an unknown key inside a field for the platform to reject, instead of dropping it', async () => {
+            const depth = { type: 'integer', title: 'Depth', description: 'Depth' };
+            const options = { type: 'object', properties: { depth }, additionalProperties: false };
+            const page = {
+                type: 'object',
+                title: 'Page',
+                description: 'Page',
+                properties: { depth },
+                additionalProperties: false,
+            };
+            const [tool] = (
+                await getNormalActorsAsTools([
+                    createMockActorInfo('someone/closed-fields', {
+                        inputProperties: { options, pages: { type: 'array', items: page } },
+                    }),
+                ])
+            ).tools;
+
+            const args = { options: { depth: 1, maxDepht: 3 }, pages: [{ depth: 1, maxDepht: 3 }] };
+            expect(tool.ajvValidate(args)).toBe(true);
+            expect(args).toEqual({ options: { depth: 1, maxDepht: 3 }, pages: [{ depth: 1, maxDepht: 3 }] });
+        });
+
         it('loads the other Actors when one input schema cannot be transformed', async () => {
             const { tools, errors } = await getNormalActorsAsTools([
                 createMockActorInfo('someone/good'),

@@ -35,6 +35,7 @@ export type SchemaProperties = {
     example?: unknown;
 
     items?: SchemaProperties;
+    minItems?: number;
     editor?: string;
     examples?: unknown[];
     isSecret?: boolean;

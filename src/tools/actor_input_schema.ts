@@ -229,7 +229,15 @@ export function buildActorInputSchema(input: ActorInputSchema | undefined): Acto
             Object.entries(transformActorInputSchemaProperties(schema)).filter(([name]) => name !== '__proto__'),
         );
     }
-    if (Array.isArray(schema.required)) schema.required = schema.required.filter((name) => name !== '__proto__');
+    if (Array.isArray(schema.required)) {
+        schema.required = schema.required.filter((name) => name !== '__proto__');
+        // Like the platform (`prepareInputSchemaForAjv` in apify-core), a required array without a default needs an
+        // item; `required` no longer lists fields with a default.
+        for (const name of schema.required) {
+            const property = schema.properties?.[name];
+            if (property?.type === 'array') property.minItems = Math.max(1, property.minItems ?? 0);
+        }
+    }
     return schema;
 }
 
@@ -415,6 +423,10 @@ function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false)
     const keptField = isHiddenMarkerKept && isHiddenField(property) ? 'editor' : undefined;
     for (const field of AGENT_OMITTED_FIELDS) {
         if (field !== keptField) Reflect.deleteProperty(property, field);
+    }
+    // Ajv's `removeAdditional` would drop an unknown key here without an error; the platform rejects it instead.
+    if ('additionalProperties' in property && property.additionalProperties === false) {
+        Reflect.deleteProperty(property, 'additionalProperties');
     }
     if ('items' in property) removeAgentOmittedFields(property.items);
     if ('properties' in property && typeof property.properties === 'object' && property.properties !== null) {

@@ -1492,6 +1492,26 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(validate({ firstNumber: 5, maxItems: 150, tags: ['a'] })).toBe(true);
     });
 
+    it('requires an item in a required array without a default, as the platform does', () => {
+        const upstream = {
+            type: 'object',
+            required: ['urls', 'tags', 'ids'],
+            properties: {
+                urls: { type: 'array', title: 'URLs', description: 'URLs', editor: 'stringList' },
+                tags: { type: 'array', title: 'Tags', description: 'Tags', editor: 'stringList', default: [] },
+                ids: { type: 'array', title: 'IDs', description: 'IDs', editor: 'stringList', minItems: 3 },
+            },
+        } as ActorInputSchema;
+
+        const inputSchema = buildActorInputSchema(upstream);
+
+        expect(inputSchema.properties.urls.minItems).toBe(1);
+        expect(inputSchema.properties.tags).not.toHaveProperty('minItems');
+        expect(inputSchema.properties.ids.minItems).toBe(3);
+        expect(upstream.properties.urls).not.toHaveProperty('minItems');
+        expect(compileUntrustedSchema(inputSchema).validate({ urls: [], ids: ['a', 'b', 'c'] })).toBe(false);
+    });
+
     it('drops `$ref` and `$id` from fields so the rest of the input is still validated', () => {
         const upstream = {
             type: 'object',
