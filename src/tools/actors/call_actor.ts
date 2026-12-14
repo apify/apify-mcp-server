@@ -13,9 +13,10 @@ import {
     RESOURCE_ID_OR_NAME_MAX_LENGTH,
 } from '../../const.js';
 import { ACTOR_LOAD_ERROR_KIND, ActorLoadError } from '../../errors.js';
-import { maskLoggedInputs, pickLoggedValues, REDACTION_PLACEHOLDER } from '../../resources/api_resources.js';
+import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ACTOR_TOOL_MODE, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { getActorToolResolutionCached } from '../../utils/actor.js';
 import {
     fixActorNameInput,

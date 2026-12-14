@@ -12,8 +12,9 @@ import {
     HELPER_TOOLS,
 } from '../../const.js';
 import { UserInputError } from '../../errors.js';
-import { maskLoggedValues, pickLoggedValues, REDACTION_PLACEHOLDER } from '../../resources/api_resources.js';
+import { maskLoggedValues, pickLoggedValues } from '../../resources/api_resources.js';
 import type { ConsoleLinkContext, InternalToolArgs } from '../../types.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { getResourceByIdOrName } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { stripTrailingChars } from '../../utils/generic.js';
