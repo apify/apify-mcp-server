@@ -1,0 +1,48 @@
+[
+  {
+    "id": "pr/create-actor-task/google-search-pizza",
+    "category": "create-actor-task",
+    "kind": "tool-call",
+    "query": "Create a task for apify/google-search-scraper that searches for pizza — just create it directly.",
+    "expectedTools": [
+      "create-actor-task"
+    ],
+    "expectedArgs": {
+      "actorId": "apify/google-search-scraper"
+    },
+    "tools": [
+      "tasks"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/create-actor-task/instagram-insta-daily",
+    "category": "create-actor-task",
+    "kind": "tool-call",
+    "query": "Create a task called insta-daily that runs apify/instagram-scraper — just create it directly.",
+    "expectedTools": [
+      "create-actor-task"
+    ],
+    "expectedArgs": {
+      "name": "insta-daily",
+      "actorId": "apify/instagram-scraper"
+    },
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/create-actor-task/not-a-schedule",
+    "category": "create-actor-task",
+    "kind": "tool-call",
+    "query": "Save apify/hello-world with the input message 'hi there' as a reusable task named eval-hello-config.",
+    "expectedTools": [
+      "create-actor-task"
+    ],
+    "tools": [
+      "schedules",
+      "tasks"
+    ],
+    "mcpToolsOnly": true
+  }
+]

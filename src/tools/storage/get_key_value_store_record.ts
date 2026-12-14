@@ -11,9 +11,9 @@ import {
     RESOURCE_ID_OR_NAME_MAX_LENGTH,
 } from '../../const.js';
 import { buildUrlOnOrigin } from '../../resources/api_resources.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { computeValueBytes } from '../../utils/generic.js';
 import { respondRaw, respondUserError } from '../../utils/mcp.js';
@@ -49,6 +49,8 @@ const getKeyValueStoreRecordArgs = z.object({
     recordKey: z.string().min(1).max(KEY_VALUE_STORE_KEY_MAX_LENGTH).describe('Key of the record to retrieve.'),
 });
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreRecordArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-record-get
  */
@@ -69,9 +71,9 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Get record INPUT from store abc123
         - user_input: Get record data.json from store username~my-store`,
-    inputSchema: z.toJSONSchema(getKeyValueStoreRecordArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreRecordOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreRecordArgs)),
     annotations: {
         title: 'Get key-value store record',
         readOnlyHint: true,

@@ -18,12 +18,11 @@ import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
 import type { PlatformUrls } from '../types.js';
+import { REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { getHttpStatusCode, logHttpError } from '../utils/logging.js';
 import { getHttpErrorHint } from '../utils/mcp.js';
 
 const TEXT_MIME_TYPE = 'text/plain';
-
-export const REDACTION_PLACEHOLDER = '[REDACTED]';
 
 /** `value` with its query string and fragment cut to `?[REDACTED]`, for logging. */
 export function redactQueryString(value: string): string {

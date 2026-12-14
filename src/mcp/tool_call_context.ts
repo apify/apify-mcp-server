@@ -1,8 +1,9 @@
 import type { REQUEST_ORIGIN } from '../apify_client.js';
 import { ApifyClient } from '../apify_client.js';
-import { maskLoggedValues, REDACTION_PLACEHOLDER } from '../resources/api_resources.js';
+import { maskLoggedValues } from '../resources/api_resources.js';
 import type { ApifyToken, PlatformUrls, ToolEntry } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
+import { REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { isValidResourceId } from '../utils/apify_resource_id.js';
 
 export type PrepareToolCallContextResult = {

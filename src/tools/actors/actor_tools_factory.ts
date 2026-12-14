@@ -26,11 +26,17 @@ import {
 import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
-import { logHttpError } from '../../utils/logging.js';
-import { buildActorInputSchema, compileUntrustedSchema } from '../actor_input_schema.js';
+import { logHttpError, sanitizeMezmoMessage } from '../../utils/logging.js';
+import {
+    buildActorInputSchema,
+    compileUntrustedSchema,
+    encodeSchemaPropertyNames,
+    omitHiddenProperties,
+} from '../actor_input_schema.js';
 import {
     actorNameToToolName,
     getActorToolModeFromInterfaces,
+    getToolSchemaID,
     resolveActorInterfaces,
     resolveActorTenancy,
     resolveActorToolMode,
@@ -87,9 +93,10 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
     options?: { mcpSessionId?: string; isDirectTool?: boolean },
-): Promise<ToolEntry[]> {
+): Promise<{ tools: ToolEntry[]; errors: ActorLoadError[] }> {
     const { mcpSessionId, isDirectTool = true } = options ?? {};
     const tools: ToolEntry[] = [];
+    const errors: ActorLoadError[] = [];
 
     for (const actorInfo of actorsInfo) {
         const { definition } = actorInfo;
@@ -101,14 +108,6 @@ export async function getNormalActorsAsTools(
             ? buildDirectActorContract(actorFullName, definition.input)
             : { input: definition.input, description: '' };
         const isReadOnly = isReadOnlyActor({ ...actorInfo, definition: { ...definition, input: contract.input } });
-        const { inputSchema } = buildActorInputSchema(definition.actorFullName, contract.input);
-
-        const inputSchemaWithWaitSecs = inputSchema as { properties?: Record<string, unknown> };
-        inputSchemaWithWaitSecs.properties = {
-            ...(inputSchemaWithWaitSecs.properties ?? {}),
-            waitSecs: WAIT_SECS_INPUT_PROPERTY,
-        };
-
         // Capturing `contract` would retain a per-call input schema for the life of the session.
         const contractDescription = contract.description;
         const buildDescription = ({ hasTool }: ToolDescriptionContext): string => {
@@ -119,17 +118,34 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
         };
 
         let compiled;
+        let actorPropertyNameByServedName: Map<string, string> | undefined;
         try {
-            compiled = compileUntrustedSchema(inputSchema as ToolInputSchema, {
+            let inputSchema = buildActorInputSchema(contract.input);
+            // `call-actor` takes the Actor's own field names.
+            if (isDirectTool) {
+                const encoded = encodeSchemaPropertyNames(inputSchema);
+                inputSchema = encoded.schema;
+                actorPropertyNameByServedName = encoded.actorPropertyNameByServedName;
+            }
+            compiled = compileUntrustedSchema(
+                {
+                    ...inputSchema,
+                    $id: getToolSchemaID(actorFullName),
+                    properties: { ...inputSchema.properties, waitSecs: WAIT_SECS_INPUT_PROPERTY },
+                } as ToolInputSchema,
+                { actorName: actorFullName, mcpSessionId },
+            );
+        } catch (error) {
+            // The fault is the Actor's: skip only this Actor, with a soft fail.
+            const loadError = ActorLoadError.invalidInputSchema(definition.actorFullName);
+            log.softFail('Skipped an Actor whose input schema cannot be loaded', {
                 actorName: definition.actorFullName,
                 mcpSessionId,
+                actorLoadErrorKind: loadError.kind,
+                errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
+                failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
             });
-        } catch (e) {
-            // `logHttpError` logs `SchemaTooLargeError` as a soft fail.
-            logHttpError(e, 'Failed to compile schema', {
-                actorName: definition.actorFullName,
-                mcpSessionId,
-            });
+            errors.push(loadError);
             continue;
         }
 
@@ -141,8 +157,9 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             actorFullName: definition.actorFullName,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
-            // Sessions share the cached schema object.
-            inputSchema: compiled.schema,
+            // Validation uses the full schema, hidden fields included.
+            inputSchema: omitHiddenProperties(compiled.schema),
+            actorPropertyNameByServedName,
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
@@ -161,7 +178,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
         });
     }
 
-    return tools;
+    return { tools, errors };
 }
 
 /** Builds a `send-server-actor-request` tool bound to each Actor. */
@@ -390,10 +407,13 @@ export async function getActorsAsTools(
         else normalActorsInfo.push(actorInfo);
     }
 
-    const [normalTools, mcpServerTools] = await Promise.all([
+    const [normal, mcpServerTools] = await Promise.all([
         getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool }),
         getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 
-    return { tools: [...normalTools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools], errors };
+    return {
+        tools: [...normal.tools, ...getServerActorsAsTools(serverActorsInfo), ...mcpServerTools],
+        errors: [...errors, ...normal.errors],
+    };
 }

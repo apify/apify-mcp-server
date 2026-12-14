@@ -3,9 +3,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { deleteActorToolOutputSchema } from '../structured_output_schemas.js';
@@ -27,6 +27,8 @@ const deleteActorArgs = z.object({
 /** Statuses of runs that have not finished: the ones the platform aborts when it deletes the Actor. */
 const UNFINISHED_RUN_STATUSES = ['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'] as const;
 const LISTED_RUN_IDS_MAX = 5;
+
+const { inputSchema, ajvValidate } = buildZodToolInput(deleteActorArgs);
 
 /**
  * https://docs.apify.com/api/v2/actor-delete
@@ -52,10 +54,9 @@ export const deleteActor: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Delete my Actor john/my-test-scraper
         - user_input: Remove Actor E2jjCZBezvAZnX8Rb`,
-    // `fixZodSchemaRequired` strips `abortRunningRuns` from `required` because it has a default.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: deleteActorToolOutputSchema,
-    ajvValidate: compileSchema(fixZodSchemaRequired(z.toJSONSchema(deleteActorArgs))),
     annotations: {
         title: 'Delete Actor',
         readOnlyHint: false,

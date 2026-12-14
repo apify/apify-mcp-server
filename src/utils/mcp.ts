@@ -10,6 +10,7 @@ import type {
     ToolInputSchema,
     ToolTelemetryContext,
 } from '../types.js';
+import { maskAccessKeyTokens, maskAccessKeyTokensDeep } from './access_key_token_mask.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
@@ -92,10 +93,14 @@ function buildMCPResponse(options: {
     const { texts, isError = false, telemetry, structuredContent, _meta } = options;
 
     return {
-        content: texts.map((text) => ({ type: 'text' as const, text })),
+        // Error text can echo a token from the API or from the caller's arguments. Masked so it does not land in the
+        // model's context or the conversation transcript; the structured copy too, so the two stay the same.
+        content: texts.map((text) => ({ type: 'text' as const, text: isError ? maskAccessKeyTokens(text) : text })),
         isError,
         ...(telemetry && { toolTelemetry: telemetry }),
-        ...(structuredContent !== undefined && { structuredContent }),
+        ...(structuredContent !== undefined && {
+            structuredContent: isError ? maskAccessKeyTokensDeep(structuredContent) : structuredContent,
+        }),
         ...(_meta !== undefined && { _meta }),
     } as unknown as ToolResponse;
 }
@@ -228,7 +233,7 @@ export function respondServerError(
  * a `respond*` error so telemetry is attached and then stripped by `extractToolTelemetry`.
  */
 export function respondErrorNoTelemetry(texts: string | string[]): ToolResponse {
-    return { ...respondOk(texts), isError: true };
+    return buildMCPResponse({ texts: toTexts(texts), isError: true });
 }
 
 /**
