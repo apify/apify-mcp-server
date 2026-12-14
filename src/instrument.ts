@@ -9,6 +9,7 @@
  */
 import * as Sentry from '@sentry/node';
 
+import { maskAccessKeyTokensDeep } from './utils/access_key_token_mask.js';
 import { getPackageVersion } from './utils/version.js';
 
 // Check if telemetry is disabled via CLI arg or env var before yargs parses them.
@@ -27,6 +28,9 @@ Sentry.init({
         if (breadcrumb.data) delete breadcrumb.data['http.query'];
         return breadcrumb;
     },
+    // An error message or a breadcrumb can carry a token, and events leave the user's machine. The event is already
+    // normalized to plain JSON here, breadcrumbs included.
+    beforeSend: (event) => maskAccessKeyTokensDeep(event),
 });
 
 // Start a Sentry session for this CLI invocation so crash-free rate metrics work.

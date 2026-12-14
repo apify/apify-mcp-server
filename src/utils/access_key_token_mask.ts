@@ -32,6 +32,11 @@ export function maskAccessKeyTokens(text: string): string {
         .replace(TOKEN_PARAMETER_REGEX, `$1${TOKEN_PARAMETER_MASK}`);
 }
 
+/** `value` with every access token masked at any depth. `value` must survive a JSON round trip. */
+export function maskAccessKeyTokensDeep<T>(value: T): T {
+    return JSON.parse(maskAccessKeyTokens(JSON.stringify(value)));
+}
+
 /** Masks access tokens in every log line written from now on. Call once, from the process entry point. */
 export function maskAccessKeyTokensInLogs(): void {
     const { logger } = log.getOptions();
