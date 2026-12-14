@@ -1,0 +1,39 @@
+[
+  {
+    "id": "pr/get-dataset-list/account-datasets",
+    "category": "get-dataset-list",
+    "kind": "tool-call",
+    "query": "What datasets do I have in my account?",
+    "expectedTools": [
+      "get-dataset-list"
+    ],
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-list/last-10-newest-first",
+    "category": "get-dataset-list",
+    "kind": "tool-call",
+    "query": "Show me my last 10 datasets, newest first",
+    "expectedTools": [
+      "get-dataset-list"
+    ],
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-list/list-all",
+    "category": "get-dataset-list",
+    "kind": "tool-call",
+    "query": "List all my datasets",
+    "expectedTools": [
+      "get-dataset-list"
+    ],
+    "tools": [
+      "storage"
+    ],
+    "mcpToolsOnly": true
+  }
+]

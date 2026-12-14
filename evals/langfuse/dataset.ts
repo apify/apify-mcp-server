@@ -1,9 +1,8 @@
 /**
- * Langfuse dataset mapping for MCP agent evaluations.
+ * Case schema and Langfuse dataset mapping for MCP agent evaluations.
  *
- * The dataset is the source of truth and nothing here writes to it. An item's
- * `input.query` is the agent prompt, `expectedOutput` is what the judge scores against,
- * and `metadata` carries the harness knobs.
+ * An item's `input.query` is the agent prompt, `expectedOutput` is what the judge scores
+ * against, and `metadata` carries the harness knobs.
  */
 
 import type { LangfuseClient } from '@langfuse/client';
@@ -11,10 +10,7 @@ import { z } from 'zod';
 
 import { ApiFaultValidator } from '../agent/api_faults.js';
 
-/**
- * The tool-call items that gate PRs, and the CLI's default. The judged agent items live in
- * `mcp-server-evals-merge`, selected with `--dataset`.
- */
+/** The default dataset of `evals:mcp-agent:export-dataset`. */
 export const MCP_AGENT_PR_DATASET_NAME = 'mcp-server-evals-pr';
 
 /** Item shape returned by the client, derived so we don't depend on @langfuse/core. */
@@ -23,8 +19,8 @@ export type DatasetItem = Awaited<ReturnType<LangfuseClient['dataset']['get']>>[
 /**
  * The harness knobs, which live in item metadata.
  *
- * Strict: items are edited in the Langfuse UI, and a silently stripped typo (e.g.
- * `failTool`) turns off the behavior a case tests while the case still passes.
+ * Strict: cases are hand-edited JSON, and a silently stripped typo (e.g. `failTool`) turns
+ * off the behavior a case tests while the case still passes.
  */
 const McpAgentMetadataValidator = z.strictObject({
     /** Grouping key, e.g. "search-actors". What `--category` matches on. */
@@ -57,6 +53,12 @@ const McpAgentMetadataValidator = z.strictObject({
     apiFaults: z.array(ApiFaultValidator).optional(),
     /** Force MCP-tools-only for this item, OR-ed with the run-wide `--mcp-tools-only` flag. */
     mcpToolsOnly: z.boolean().optional(),
+    /**
+     * `blocking`: a case that must pass, chosen today as the cases on the default tools.
+     * Without the field a case is tracked: reported, but a failure is tolerated.
+     * Report only for now: the exit code does not read it.
+     */
+    gate: z.literal('blocking').optional(),
     /** Runner-injected `--iterations` trial index (1-based). Never hand-authored, never exported. */
     iteration: z.number().int().positive().optional(),
 });
@@ -161,8 +163,8 @@ export type McpAgentTestCase = z.infer<typeof McpAgentMetadataValidator> & {
 export type McpAgentCase = McpAgentTestCase & { item: DatasetItem };
 
 /**
- * Validate a dataset item before anything depends on its shape. It is UI-editable JSON,
- * so an unchecked cast would surface as a TypeError mid-run, after LLM spend.
+ * Validate an item before anything depends on its shape. It is hand-edited JSON, so an
+ * unchecked cast would surface as a TypeError mid-run, after LLM spend.
  */
 export function parseMcpAgentItem(item: unknown): McpAgentItem {
     const parsed = McpAgentItemValidator.safeParse(item);
@@ -193,8 +195,9 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
         ...(metadata.apiFaults !== undefined && { apiFaults: metadata.apiFaults }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),
-        // metadata.iteration is runner-injected, never hand-authored in the dataset: left out
-        // here so the committed snapshot (built from toMcpAgentTestCase) stays byte-stable.
+        ...(metadata.gate !== undefined && { gate: metadata.gate }),
+        // metadata.iteration is runner-injected, never hand-authored: left out here so the
+        // exported snapshot stays byte-stable.
     };
 }
 

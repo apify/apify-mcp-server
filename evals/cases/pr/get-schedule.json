@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pr/get-schedule/add-action-reads-first",
+    "category": "get-schedule",
+    "kind": "tool-call",
+    "query": "Add my task eval-sum-nightly to the schedule eval-nightly-sum.",
+    "expectedTools": [
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  },
+  {
+    "id": "pr/get-schedule/next-run",
+    "category": "get-schedule",
+    "kind": "tool-call",
+    "query": "When will my schedule eval-nightly-sum run next?",
+    "expectedTools": [
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "eval-nightly-sum"
+    },
+    "tools": [
+      "schedules"
+    ],
+    "mcpToolsOnly": true
+  }
+]
