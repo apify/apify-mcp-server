@@ -217,7 +217,7 @@ function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
     const declaredBytes = Buffer.byteLength(JSON.stringify(declared));
     if (declaredBytes <= MAX_DATASET_ITEMS_SCHEMA_BYTES) return { schema: declared };
     const tooLarge = `The JSON Schema the Actor declares for items of its default dataset has ${declaredBytes} bytes, over the ${MAX_DATASET_ITEMS_SCHEMA_BYTES}-byte limit.`;
-    const properties = reduceToFieldNamesAndTypes(declared.properties);
+    const properties = reduceToFieldNamesAndTypes(declared);
     if (!properties) return { note: `${tooLarge} It was not returned.` };
     return {
         schema: { type: 'object', properties },
