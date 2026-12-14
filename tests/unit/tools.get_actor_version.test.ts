@@ -768,10 +768,16 @@ describe('get-actor-version', () => {
 
     describe('summary', () => {
         const BIG_LINES_SOURCE = { name: 'big.js', format: 'TEXT', content: `${'x'.repeat(1023)}\n`.repeat(300) };
+        const WIDE_LINE_SOURCE = { name: 'wide.js', format: 'TEXT', content: `${'x'.repeat(MAX_INLINE_BYTES + 1)}\n` };
 
         beforeEach(() => {
             mockVersionRead({
-                sourceFiles: [...buildTextSources(4, 100 * 1024), BIG_LINES_SOURCE, { name: 'src', folder: true }],
+                sourceFiles: [
+                    ...buildTextSources(4, 100 * 1024),
+                    BIG_LINES_SOURCE,
+                    WIDE_LINE_SOURCE,
+                    { name: 'src', folder: true },
+                ],
             });
         });
 
@@ -804,6 +810,12 @@ describe('get-actor-version', () => {
                 args: { paths: ['big.js'], lineCount: 257 },
                 summary:
                     'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: big.js; ask for fewer lines with lineCount.',
+            },
+            {
+                outcome: 'a single line over the limit, saying this tool cannot return it',
+                args: { paths: ['wide.js'], lineCount: 1 },
+                summary:
+                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: wide.js; line 1 is over the 256 KiB limit and this tool cannot return it.',
             },
             {
                 outcome: 'a line range of a path with no file',
