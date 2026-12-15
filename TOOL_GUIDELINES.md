@@ -22,6 +22,9 @@ sentence can block a listing. Every configuration of this server must pass them.
   as long as they do not trigger a call.
 - No marketing claims or comparisons, and nothing asking the model to disregard legality, ethics,
   permissions or robots.txt. Use neutral registry wording.
+- No anti-bot, proxy, residential, fingerprint, stealth, CAPTCHA, WAF, Cloudflare, or site-defence
+  bypass wording in server instructions, tool descriptions, parameter text, or result text
+  (including `nextStep`). Backing off and retrying after a rate limit is allowed.
 - Description, parameter text and response text agree with each other and with actual behavior.
   A description never promises something the session cannot do.
 
