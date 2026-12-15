@@ -69,18 +69,41 @@ const PROGRESS_TRACKER_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_BUILD,
 ]);
 
-/** The value or subschema at JSON pointer `path`: `undefined` when it does not exist. */
-function resolveJsonPointer(root: unknown, path: string, isSchema: boolean): unknown {
-    const segments = path
-        .split('/')
-        .slice(1)
-        .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'));
+/** How many errors a validation failure text lists. A union can fail with an error per branch; the first few are enough to fix the call. */
+const MAX_LISTED_ERRORS = 20;
+/** The longest validation failure text, which is also logged. Each listed error can repeat a long allowed-values list or name from the schema. */
+const MAX_FAILURE_TEXT_LENGTH = 10_000;
+
+/** A JSON pointer segment with its `~1` and `~0` escapes decoded, in that order. */
+function decodeJsonPointerSegment(segment: string): string {
+    return segment.replaceAll('~1', '/').replaceAll('~0', '~');
+}
+
+/** The value at JSON pointer `path`: `undefined` when it does not exist. */
+function resolveJsonPointer(root: unknown, path: string): unknown {
+    const segments = path.split('/').slice(1).map(decodeJsonPointerSegment);
     return segments.reduce<unknown>((node, segment) => {
         if (typeof node !== 'object' || node === null) return undefined;
-        if (!isSchema) return (node as Record<string, unknown>)[segment];
-        const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
-        return properties?.[segment] ?? items;
+        return (node as Record<string, unknown>)[segment];
     }, root);
+}
+
+/**
+ * `Parameter <prefix>: <description>` for the longest prefix of the JSON pointer `path` whose subschema has a
+ * description, found in one walk down the path. Dictionary values may have no description; their parent explains
+ * the accepted shape.
+ */
+function describeParameter(inputSchema: unknown, path: string): string | undefined {
+    const segments = path.split('/');
+    let node = inputSchema;
+    let described: { depth: number; description: string } | undefined;
+    for (let depth = 1; depth < segments.length && typeof node === 'object' && node !== null; depth++) {
+        const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
+        node = properties?.[decodeJsonPointerSegment(segments[depth])] ?? items;
+        const { description } = (node ?? {}) as { description?: unknown };
+        if (typeof description === 'string') described = { depth, description };
+    }
+    return described && `Parameter ${segments.slice(0, described.depth + 1).join('/')}: ${described.description}`;
 }
 
 /**
@@ -89,29 +112,22 @@ function resolveJsonPointer(root: unknown, path: string, isSchema: boolean): unk
  */
 function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: unknown): string {
     const parameterPaths = new Set<string>();
-    const failures = errors.map((error) => {
+    const failures = errors.slice(0, MAX_LISTED_ERRORS).map((error) => {
         const { missingProperty } = error.params as { missingProperty?: string };
         parameterPaths.add(missingProperty ? `${error.instancePath}/${missingProperty}` : error.instancePath);
         const received =
-            error.keyword === 'type'
-                ? `, got ${getJsonTypeName(resolveJsonPointer(args, error.instancePath, false))}`
-                : '';
+            error.keyword === 'type' ? `, got ${getJsonTypeName(resolveJsonPointer(args, error.instancePath))}` : '';
         const allowedValues = error.keyword === 'enum' ? `: ${JSON.stringify(error.params.allowedValues)}` : '';
         return `${error.instancePath || 'root'}: ${error.message || 'validation error'}${received}${allowedValues}`;
     });
+    if (errors.length > MAX_LISTED_ERRORS) failures.push(`and ${errors.length - MAX_LISTED_ERRORS} more`);
     const descriptions = new Set<string>();
-    for (let path of parameterPaths) {
-        // Dictionary values may have no description; their parent explains the accepted shape.
-        while (path) {
-            const { description } = (resolveJsonPointer(inputSchema, path, true) ?? {}) as { description?: unknown };
-            if (typeof description === 'string') {
-                descriptions.add(`Parameter ${path}: ${description}`);
-                break;
-            }
-            path = path.slice(0, path.lastIndexOf('/'));
-        }
+    for (const path of parameterPaths) {
+        const description = describeParameter(inputSchema, path);
+        if (description) descriptions.add(description);
     }
-    return [`Validation errors: ${failures.join('; ')}.`, ...descriptions].join('\n');
+    const text = [`Validation errors: ${failures.join('; ')}.`, ...descriptions].join('\n');
+    return text.length > MAX_FAILURE_TEXT_LENGTH ? `${text.slice(0, MAX_FAILURE_TEXT_LENGTH)}…` : text;
 }
 
 /** The default tools that replaced the default `apify--rag-web-browser` in 0.21.0, with what each does. */

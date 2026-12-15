@@ -389,6 +389,67 @@ describe('prepareToolCall()', () => {
             expect(message).toContain('/tags/0: must be string, got object');
             expect(message).toContain('Parameter /tags/0: One tag');
         });
+
+        it('lists the first 20 errors and counts the rest', async () => {
+            // A value that fails every `anyOf` branch gets an error per branch, plus one for the `anyOf`.
+            const schema = {
+                type: 'object',
+                properties: { color: { anyOf: Array.from({ length: 30 }, (_, i) => ({ const: `color-${i}` })) } },
+            };
+            const message = await failureMessage(
+                { color: 'blue' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
+            );
+
+            expect(message.match(/must be equal to constant/g)).toHaveLength(20);
+            expect(message).toContain('/color: must be equal to constant; and 11 more.');
+        });
+
+        it('cuts the failure text at 10,000 characters', async () => {
+            const schema = {
+                type: 'object',
+                properties: { city: { enum: Array.from({ length: 3000 }, (_, i) => `city-${i}`) } },
+            };
+            const message = await failureMessage(
+                { city: 'Prague' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
+            );
+
+            const failureText = message.split('\n')[1];
+            expect(failureText).toHaveLength(10_001);
+            expect(failureText).toMatch(
+                /^Validation errors: \/city: must be equal to one of the allowed values: \["city-0",.*…$/,
+            );
+        });
+
+        it("looks up a nested parameter's description in one pass", async () => {
+            const depth = 50;
+            const schema = {
+                type: 'object',
+                properties: { a: { $ref: '#/definitions/level' } },
+                definitions: { level: { type: 'object', properties: { a: { $ref: '#/definitions/level' } } } },
+            };
+            // Count reads rather than rely on timing: a lookup per path prefix reads 1 + 2 + … + 50 levels.
+            let propertyReads = 0;
+            const level: Record<string, unknown> = {
+                type: 'object',
+                get properties() {
+                    propertyReads += 1;
+                    return { a: level };
+                },
+            };
+            let args: Record<string, unknown> = { a: 1 };
+            for (let i = 1; i < depth; i++) args = { a: args };
+
+            const message = await failureMessage(args, {
+                ...tool,
+                inputSchema: level as ToolInputSchema,
+                ajvValidate: compileSchema(schema),
+            });
+
+            expect(message).toContain(`${'/a'.repeat(depth)}: must be object, got number`);
+            expect(propertyReads).toBe(depth);
+        });
     });
 });
 
