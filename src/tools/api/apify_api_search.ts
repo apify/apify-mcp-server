@@ -9,10 +9,14 @@ import { respondOk } from '../../utils/mcp.js';
 import { apifyApiSearchOutputSchema } from '../structured_output_schemas.js';
 import { fetchApiOperationIndex, searchApiOperations } from './apify_api_spec.js';
 
+/** Keyword queries are a few words. The search scans every operation for each word, so this bounds one call's time. */
+const QUERY_MAX_LENGTH = 250;
+
 const apifyApiSearchArgs = z.object({
     query: z
         .string()
         .min(1)
+        .max(QUERY_MAX_LENGTH)
         .describe('Keywords for what the operation does, for example "list webhooks" or "update dataset".'),
     limit: z
         .number()

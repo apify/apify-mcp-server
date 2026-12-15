@@ -205,6 +205,14 @@ describe('apify-api-search', () => {
         expect(result.structuredContent).toEqual({ operations: [] });
         expect(result.content[1].text).toBe('No API operation matches "zebra". Try other keywords.');
     });
+
+    it('accepts a query of 250 characters', () => {
+        expect(apifyApiSearch.ajvValidate({ query: 'a'.repeat(250) })).toBe(true);
+    });
+
+    it('rejects a query of 251 characters', () => {
+        expect(apifyApiSearch.ajvValidate({ query: 'a'.repeat(251) })).toBe(false);
+    });
 });
 
 describe('apify-api-details', () => {
