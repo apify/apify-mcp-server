@@ -441,12 +441,29 @@ describe('buildApifySpecificProperties', () => {
         // Check that proxy object has apifyProxyGroups property
         expect(result.proxy.properties?.apifyProxyGroups).toBeDefined();
         expect(result.proxy.properties?.apifyProxyGroups.type).toBe('array');
+        expect(result.proxy.properties?.apifyProxyGroups.items).toBeDefined();
 
         // Check that proxy object has proxyUrls property
         expect(result.proxy.properties?.proxyUrls).toBeDefined();
         expect(result.proxy.properties?.proxyUrls.type).toBe('array');
         expect(result.proxy.properties?.proxyUrls.items).toBeDefined();
         expect(result.proxy.properties?.proxyUrls.items?.type).toBe('string');
+
+        expect(result.otherProp).toEqual(properties.otherProp);
+    });
+
+    it('replaces the proxy field description and adds no nested text', () => {
+        const properties: Record<string, SchemaProperties> = {
+            proxy: {
+                type: 'object',
+                editor: 'proxy',
+                title: 'Proxy configuration',
+                description: 'Proxy settings',
+                properties: {},
+            },
+        };
+
+        const result = buildApifySpecificProperties(properties);
 
         // The served text must not explain proxy use: only the field itself carries a description.
         expect(result.proxy.description).toBe("Keep the Actor's default unless the user gives values.");
@@ -455,8 +472,6 @@ describe('buildApifySpecificProperties', () => {
             expect(nested).not.toHaveProperty('description');
         }
         expect(result.proxy.properties?.apifyProxyGroups.items).toEqual({ type: 'string' });
-
-        expect(result.otherProp).toEqual(properties.otherProp);
     });
 
     it('adds URL structure to requestListSources array items', () => {
