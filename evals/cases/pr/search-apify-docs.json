@@ -30,10 +30,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/compute-unit-usage",
+    "id": "pr/search-apify-docs/cancel-subscription",
     "category": "search-apify-docs",
     "kind": "tool-call",
-    "query": "How is compute unit usage calculated for an Actor run?",
+    "query": "How do I cancel my Apify subscription, and what happens to my unused credits?",
     "expectedTools": [
       "search-apify-docs"
     ],
@@ -77,6 +77,16 @@
     "category": "search-apify-docs",
     "kind": "tool-call",
     "query": "How do payouts work when I publish a paid Actor in Apify Store?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/pay-per-event-platform-costs",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "I publish a pay-per-event Actor. Who pays for the platform usage of each run, me or the user?",
     "expectedTools": [
       "search-apify-docs"
     ],
