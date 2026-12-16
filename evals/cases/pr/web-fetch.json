@@ -58,5 +58,25 @@
       "apify--web-fetch"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/job-posting-url",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which skills does this job ask for? https://www.python.org/jobs/7741/",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/news-article-url",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Give me the three main points of https://www.bbc.com/news/articles/c4g9kwzl2r8o",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
   }
 ]

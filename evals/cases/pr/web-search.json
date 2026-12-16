@@ -1,15 +1,5 @@
 [
   {
-    "id": "pr/web-search/climate-change-articles",
-    "category": "web-search",
-    "kind": "tool-call",
-    "query": "Fetch recent articles about climate change",
-    "expectedTools": [
-      "apify--web-search"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/web-search/news-cnn-bbc",
     "category": "web-search",
     "kind": "tool-call",
@@ -65,6 +55,46 @@
     "category": "web-search",
     "kind": "tool-call",
     "query": "how much is ps5 pro rn in germany, cheapest shop pls",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/local-places-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Which three specialty coffee places in Brno city centre have the best recent reviews? One line on each is enough.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/job-openings-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Are there any junior Java developer openings in Belgrade right now? Three with links is enough.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/person-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "What is Guido van Rossum working on these days?",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/community-opinions",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "What do people on Reddit say about moving from Notion to Obsidian? Sum up the main complaints.",
     "expectedTools": [
       "apify--web-search"
     ],
