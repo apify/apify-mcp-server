@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondServerError, respondUserError } from '../../utils/mcp.js';
 import { generateSchemaFromItems } from '../../utils/schema_generation.js';
@@ -49,6 +49,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Show schema of username~my-dataset (clean items only)`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getDatasetSchemaArgs);
+
 /**
  * Generates a JSON schema from dataset items
  */
@@ -58,9 +60,9 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
     title: 'Get dataset schema',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getDatasetSchemaArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: datasetSchemaOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getDatasetSchemaArgs)),
     annotations: {
         title: 'Get dataset schema',
         readOnlyHint: true,
