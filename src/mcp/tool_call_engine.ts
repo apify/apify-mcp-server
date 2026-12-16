@@ -114,8 +114,8 @@ function buildParameterDescription(inputSchema: unknown, path: string): string |
 
 /**
  * The validation failure text: up to `MAX_LISTED_ERRORS` errors, each with the type received for a type error, then
- * the description of each failing parameter, so the caller learns what the parameter takes without another lookup.
- * Cut at `MAX_FAILURE_TEXT_LENGTH`.
+ * the description of each listed error's parameter, so the caller learns what the parameter takes without another
+ * lookup. Cut at `MAX_FAILURE_TEXT_LENGTH`.
  */
 function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: unknown): string {
     const parameterPaths = new Set<string>();
