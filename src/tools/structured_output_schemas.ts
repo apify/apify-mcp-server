@@ -824,7 +824,7 @@ const buildKeyValueStoreEntrySchema = () => ({
 const usageNoticeProperty = {
     type: 'string' as const,
     description:
-        'Present when the account is close to its monthly usage limit: what the user can do before runs get blocked. Pass it on to the user.',
+        'Present when the account is close to its monthly usage limit: what the user can do before new runs fail. Pass it on to the user.',
 };
 
 /** Schema for get-actor-run tool output. */
