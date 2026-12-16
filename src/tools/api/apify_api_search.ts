@@ -10,8 +10,8 @@ import { apifyApiSearchOutputSchema } from '../structured_output_schemas.js';
 import { fetchApiOperationIndex, searchApiOperations } from './apify_api_spec.js';
 
 /**
- * Keyword queries are a few words, and 250 characters still fits a long phrase. The search scans every operation for
- * each word, so this bounds one call's time.
+ * Keyword queries are a few words, and this still fits a long phrase. The search scans every operation for each word,
+ * so this bounds one call's time.
  */
 const QUERY_MAX_LENGTH = 250;
 
