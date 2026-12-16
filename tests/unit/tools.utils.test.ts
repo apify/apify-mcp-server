@@ -441,14 +441,20 @@ describe('buildApifySpecificProperties', () => {
         // Check that proxy object has apifyProxyGroups property
         expect(result.proxy.properties?.apifyProxyGroups).toBeDefined();
         expect(result.proxy.properties?.apifyProxyGroups.type).toBe('array');
-        expect(result.proxy.properties?.apifyProxyGroups.items).toBeDefined();
-        expect(result.proxy.properties?.apifyProxyGroups.items?.enum).toEqual(['RESIDENTIAL', 'DATACENTER']);
 
         // Check that proxy object has proxyUrls property
         expect(result.proxy.properties?.proxyUrls).toBeDefined();
         expect(result.proxy.properties?.proxyUrls.type).toBe('array');
         expect(result.proxy.properties?.proxyUrls.items).toBeDefined();
         expect(result.proxy.properties?.proxyUrls.items?.type).toBe('string');
+
+        // The served text must not explain proxy use: only the field itself carries a description.
+        expect(result.proxy.description).toBe("Keep the Actor's default unless the user gives values.");
+        for (const nested of Object.values(result.proxy.properties ?? {})) {
+            expect(nested).not.toHaveProperty('title');
+            expect(nested).not.toHaveProperty('description');
+        }
+        expect(result.proxy.properties?.apifyProxyGroups.items).toEqual({ type: 'string' });
 
         expect(result.otherProp).toEqual(properties.otherProp);
     });

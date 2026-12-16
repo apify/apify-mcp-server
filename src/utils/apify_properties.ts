@@ -2,6 +2,8 @@ import type { SchemaProperties } from '../types.js';
 
 const USER_DATA_DESCRIPTION = `User data object. A JSON object with custom user data that will be passed in the userData property of the Request object for each URL`;
 const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that will sent with the request.`;
+// Wording that explains proxy groups reads as advice on getting past site defences, so the model gets none.
+const PROXY_FIELD_DESCRIPTION = "Keep the Actor's default unless the user gives values.";
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE'];
 
 /** `subject` names the item in the method and payload descriptions. */
@@ -127,6 +129,7 @@ export function addPseudoUrlsProperties(property: SchemaProperties): SchemaPrope
 export function addProxyProperties(property: SchemaProperties): SchemaProperties {
     return {
         ...property,
+        description: PROXY_FIELD_DESCRIPTION,
         properties: {
             ...property.properties,
             /**
@@ -134,38 +137,12 @@ export function addProxyProperties(property: SchemaProperties): SchemaProperties
              * which is not possible for the local stdio server, and an API endpoint for that is not available.
              * So currently, there is no way for the user to select countries for the Apify proxy.
              */
-            useApifyProxy: {
-                title: 'Use Apify Proxy',
-                type: 'boolean',
-                description: 'Whether to use Apify Proxy. Set this to false when you want to use custom proxy URLs.',
-                default: true,
-            },
-            apifyProxyGroups: {
-                title: 'Apify Proxy Groups',
-                type: 'array',
-                description: `Select specific Apify Proxy groups to use (e.g., RESIDENTIAL, DATACENTER).
-**DATACENTER:**
-The fastest and cheapest option. It uses datacenters to change your IP address. Note that there is a chance of being blocked because of the activity of other users.
-
-**RESIDENTIAL:**
-IP addresses located in homes and offices around the world. These IPs are the least likely to be blocked.`,
-                items: {
-                    type: 'string',
-                    title: 'Proxy group name',
-                    description: 'Proxy group name',
-                    enum: ['RESIDENTIAL', 'DATACENTER'],
-                },
-            },
-            proxyUrls: {
-                title: 'Proxy URLs',
-                type: 'array',
-                description: 'List of custom proxy URLs to be used instead of the Apify Proxy.',
-                items: {
-                    type: 'string',
-                    title: 'Custom proxy URL',
-                    description: 'Custom proxy URL',
-                },
-            },
+            // No title or description: any text here would explain proxy use. The cast drops the type's required text fields.
+            ...({
+                useApifyProxy: { type: 'boolean', default: true },
+                apifyProxyGroups: { type: 'array', items: { type: 'string' } },
+                proxyUrls: { type: 'array', items: { type: 'string' } },
+            } as unknown as Record<string, SchemaProperties>),
         },
         required: ['useApifyProxy'],
     };
