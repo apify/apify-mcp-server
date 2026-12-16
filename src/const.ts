@@ -195,7 +195,7 @@ export const DOCS_SOURCES = [
         unversionedTag: 'docusaurus_tag:default',
         description:
             'Crawlee is a web scraping library for JavaScript. ' +
-            'It handles blocking, crawling, proxies, and browsers for you.',
+            'It manages crawling, browsers, and request queues.',
     },
     {
         id: 'crawlee-py',
@@ -208,7 +208,7 @@ export const DOCS_SOURCES = [
         isVersioned: true,
         description:
             'Crawlee is a web scraping library for Python. ' +
-            'It handles blocking, crawling, proxies, and browsers for you.',
+            'It manages crawling, browsers, and request queues.',
     },
 ] as const;
 
