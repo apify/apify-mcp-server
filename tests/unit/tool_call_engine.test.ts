@@ -454,6 +454,7 @@ describe('prepareToolCall()', () => {
             const failureText = await cityFailureText(`${padding}${'😀'.repeat(5_000)}`);
 
             expect(failureText).toMatch(/…$/);
+            expect(failureText).toHaveLength(10_000);
             expect(failureText.slice(0, -1)).not.toMatch(/[\uD800-\uDBFF]$/);
         });
 
