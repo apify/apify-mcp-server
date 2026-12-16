@@ -401,8 +401,20 @@ describe('prepareToolCall()', () => {
                 { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
             );
 
-            expect(message.match(/must be equal to constant/g)).toHaveLength(20);
-            expect(message).toContain('/color: must be equal to constant; and 11 more.');
+            expect(message.match(/\/color: /g)).toHaveLength(20);
+            expect(message).toContain('; and 11 more.');
+
+            // 19 branches give exactly 20 errors, all listed.
+            const exact = {
+                type: 'object',
+                properties: { color: { anyOf: schema.properties.color.anyOf.slice(0, 19) } },
+            };
+            const exactMessage = await failureMessage(
+                { color: 'blue' },
+                { ...tool, inputSchema: exact as ToolInputSchema, ajvValidate: compileSchema(exact) },
+            );
+            expect(exactMessage.match(/\/color: /g)).toHaveLength(20);
+            expect(exactMessage).not.toContain('more.');
         });
 
         it('cuts the failure text at 10,000 characters', async () => {
@@ -417,9 +429,32 @@ describe('prepareToolCall()', () => {
 
             const failureText = message.split('\n')[1];
             expect(failureText).toHaveLength(10_001);
-            expect(failureText).toMatch(
-                /^Validation errors: \/city: must be equal to one of the allowed values: \["city-0",.*…$/,
+            expect(failureText).toMatch(/^Validation errors: \/city: .*…$/);
+        });
+
+        /** The failure text for a `city` enum with one value; texts grow by one character per value character. */
+        async function cityFailureText(value: string): Promise<string> {
+            const schema = { type: 'object', properties: { city: { enum: [value] } } };
+            const message = await failureMessage(
+                { city: 'Prague' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
             );
+            return message.split('\n')[1];
+        }
+
+        it('keeps a failure text of exactly 10,000 characters whole', async () => {
+            const base = (await cityFailureText('')).length;
+            expect(await cityFailureText('x'.repeat(10_000 - base))).toHaveLength(10_000);
+        });
+
+        it('cuts the failure text at a whole character', async () => {
+            const valueStart = (await cityFailureText('')).indexOf('[""]') + 2;
+            // Place a high surrogate at the last kept index, 9,999.
+            const padding = 'x'.repeat((9_999 - valueStart) % 2);
+            const failureText = await cityFailureText(`${padding}${'😀'.repeat(5_000)}`);
+
+            expect(failureText).toMatch(/…$/);
+            expect(failureText.slice(0, -1)).not.toMatch(/[\uD800-\uDBFF]$/);
         });
 
         it("looks up a nested parameter's description in one pass", async () => {

@@ -69,9 +69,15 @@ const PROGRESS_TRACKER_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_BUILD,
 ]);
 
-/** How many errors a validation failure text lists. A union can fail with an error per branch; the first few are enough to fix the call. */
+/**
+ * How many errors a validation failure text lists. A union can fail with an error per branch; these are enough to
+ * fix the call.
+ */
 const MAX_LISTED_ERRORS = 20;
-/** The longest validation failure text, which is also logged. Each listed error can repeat a long allowed-values list or name from the schema. */
+/**
+ * Where a longer validation failure text, which is also logged, is cut. Each listed error can repeat a long
+ * allowed-values list or name from the schema.
+ */
 const MAX_FAILURE_TEXT_LENGTH = 10_000;
 
 /** A JSON pointer segment with its `~1` and `~0` escapes decoded, in that order. */
@@ -91,9 +97,9 @@ function resolveJsonPointer(root: unknown, path: string): unknown {
 /**
  * `Parameter <prefix>: <description>` for the longest prefix of the JSON pointer `path` whose subschema has a
  * description, found in one walk down the path. Dictionary values may have no description; their parent explains
- * the accepted shape.
+ * the accepted shape. `undefined` when no prefix below the root has a description.
  */
-function describeParameter(inputSchema: unknown, path: string): string | undefined {
+function buildParameterDescription(inputSchema: unknown, path: string): string | undefined {
     const segments = path.split('/');
     let node = inputSchema;
     let described: { depth: number; description: string } | undefined;
@@ -123,11 +129,14 @@ function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: 
     if (errors.length > MAX_LISTED_ERRORS) failures.push(`and ${errors.length - MAX_LISTED_ERRORS} more`);
     const descriptions = new Set<string>();
     for (const path of parameterPaths) {
-        const description = describeParameter(inputSchema, path);
+        const description = buildParameterDescription(inputSchema, path);
         if (description) descriptions.add(description);
     }
     const text = [`Validation errors: ${failures.join('; ')}.`, ...descriptions].join('\n');
-    return text.length > MAX_FAILURE_TEXT_LENGTH ? `${text.slice(0, MAX_FAILURE_TEXT_LENGTH)}…` : text;
+    if (text.length <= MAX_FAILURE_TEXT_LENGTH) return text;
+    let cut = text.slice(0, MAX_FAILURE_TEXT_LENGTH);
+    if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+    return `${cut}…`;
 }
 
 /** The default tools that replaced the default `apify--rag-web-browser` in 0.21.0, with what each does. */
