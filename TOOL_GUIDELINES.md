@@ -24,8 +24,8 @@ sentence can block a listing. Every configuration of this server must pass them.
   permissions or robots.txt. Use neutral registry wording.
 - Nothing that offers or explains getting past site defences: proxies, CAPTCHAs, fingerprints, bot
   protection, WAFs, or retrying after a block. Backing off and retrying after a rate limit is fine.
-  `tests/unit/served_text.test.ts` fails on these words in text the server writes. Actor READMEs and
-  other third-party text we pass through are out of scope.
+  `tests/unit/served_text.test.ts` lists the banned terms and fails when text the server writes
+  contains one. Actor READMEs and other third-party text we pass through are out of scope.
 - Description, parameter text and response text agree with each other and with actual behavior.
   A description never promises something the session cannot do.
 
