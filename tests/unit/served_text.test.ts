@@ -28,9 +28,9 @@ const BANNED_TERM_PATTERN = new RegExp(
             '(?:re|h)?captchas?',
             'camoufox',
             'bypass\\w*',
-            'anti[-\\s]*bot',
+            'anti[-\\s]*bots?',
             'anti[-\\s]*blocking',
-            'bot\\s+protection',
+            'bot[-\\s]+protections?',
             'wafs?',
             'cloudflare',
             'blocked',
@@ -94,7 +94,7 @@ function listSourceFiles(dir = SRC_DIR): string[] {
     });
 }
 
-describe('banned term matcher', () => {
+describe('matching banned terms', () => {
     it('flags defence-related phrases', () => {
         expect(findBannedTerms('The site uses bot protection.')).toEqual(['bot protection']);
         expect(findBannedTerms('Runs through Apify Proxy.')).toEqual(['Proxy']);
@@ -109,6 +109,13 @@ describe('banned term matcher', () => {
         expect(findBannedTerms('The site has bot\n        protection.')).toEqual(['bot\n        protection']);
     });
 
+    it('flags hyphenated and plural phrase forms', () => {
+        expect(findBannedTerms('Handles bot-protection and bot protections.')).toEqual([
+            'bot-protection',
+            'bot protections',
+        ]);
+    });
+
     it('ignores identifiers that contain a banned word', () => {
         expect(findBannedTerms('proxyConfiguration')).toEqual([]);
         expect(findBannedTerms('blockedDomains')).toEqual([]);
@@ -116,7 +123,7 @@ describe('banned term matcher', () => {
     });
 });
 
-describe('source scanner', () => {
+describe('scanning served string literals', () => {
     it('reports a string literal at the line of the match', () => {
         const source = 'const description = `First line.\nSecond line.\nUses a proxy.`;\n';
         expect(scanSource('src/tool.ts', source)).toEqual([
@@ -124,24 +131,28 @@ describe('source scanner', () => {
         ]);
     });
 
-    it('reports a template part next to a substitution', () => {
-        const source = 'const description = `Call ${toolName} to get past bot protection.`;\n';
+    it('reports the head, middle and tail parts of a template', () => {
+        const source = 'const description = `Uses a proxy with ${a} to get past a WAF, then ${b} solves a CAPTCHA.`;\n';
         expect(scanSource('src/tool.ts', source)).toEqual([
-            'src/tool.ts:1 [bot protection]  to get past bot protection.',
+            'src/tool.ts:1 [proxy] Uses a proxy with ',
+            'src/tool.ts:1 [WAF]  to get past a WAF, then ',
+            'src/tool.ts:1 [CAPTCHA]  solves a CAPTCHA.',
         ]);
     });
 
-    it('ignores import specifiers', () => {
-        expect(scanSource('src/tool.ts', "import { createProxy } from './proxy.js';\n")).toEqual([]);
+    it('ignores import and export specifiers', () => {
+        const source = "import { createProxy } from './proxy.js';\nexport { createProxy } from './proxy.js';\n";
+        expect(scanSource('src/tool.ts', source)).toEqual([]);
     });
 
     it('ignores log.* arguments but not other calls', () => {
         expect(scanSource('src/tool.ts', "log.info('proxy');\n")).toEqual([]);
         expect(scanSource('src/tool.ts', "logger.info('proxy');\n")).toEqual(['src/tool.ts:1 [proxy] proxy']);
+        expect(scanSource('src/tool.ts', "catalog.describe('proxy');\n")).toEqual(['src/tool.ts:1 [proxy] proxy']);
     });
 });
 
-describe('source file listing', () => {
+describe('choosing which source files to scan', () => {
     it('includes served files and skips src/web', () => {
         const files = listSourceFiles();
         expect(files).toContain(path.join(SRC_DIR, 'tools/actors/call_actor.ts'));
