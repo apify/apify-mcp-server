@@ -1155,14 +1155,14 @@ describe('transformActorInputSchemaProperties', () => {
             },
         };
         const result = transformActorInputSchemaProperties(input);
-        // 1. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
-        expect(result['foo.bar'].description).toContain('**REQUIRED**');
-        expect(result.enumProp.description).toContain('**REQUIRED**');
-        // 2. buildNestedProperties: proxy gets useApifyProxy, sources gets url
+        // 1. buildApifySpecificProperties: proxy gets useApifyProxy, sources gets url
         expect(result.proxy.properties).toBeDefined();
         expect(result.proxy.properties?.useApifyProxy).toBeDefined();
         expect(result.sources.items).toBeDefined();
         expect(result.sources.items?.properties?.url).toBeDefined();
+        // 2. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
+        expect(result['foo.bar'].description).toContain('**REQUIRED**');
+        expect(result.enumProp.description).toContain('**REQUIRED**');
         // 3. Upstream keys pass through, except the Console-only ones: 'foo.bar' only declares title/description/type.
         expect(Object.keys(result['foo.bar']).sort()).toEqual(['description', 'title', 'type']);
         // 4. shortenProperties: longDesc is truncated and the fitting enum stays whole.
