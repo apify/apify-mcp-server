@@ -22,6 +22,9 @@ sentence can block a listing. Every configuration of this server must pass them.
   as long as they do not trigger a call.
 - No marketing claims or comparisons, and nothing asking the model to disregard legality, ethics,
   permissions or robots.txt. Use neutral registry wording.
+- Nothing that offers or explains getting past site defences: proxies, CAPTCHAs, fingerprints, bot
+  protection, WAFs, or retrying after a block. Backing off and retrying after a rate limit is fine.
+  `tests/unit/served_text.test.ts` checks the word list.
 - Description, parameter text and response text agree with each other and with actual behavior.
   A description never promises something the session cannot do.
 
