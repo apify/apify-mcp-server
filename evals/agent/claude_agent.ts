@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
-import type { HookCallbackMatcher, HookInput, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { EffortLevel, HookCallbackMatcher, HookInput, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
 import { getApifyAPIBaseUrl } from '../../src/apify_client.js';
@@ -35,9 +35,13 @@ export const MAX_CONVERSATION_TURNS = 10;
 export type AgentRunOptions = {
     prompt: string;
     model: string;
+    /** Reasoning effort. The SDK's default when omitted; ignored by a model without effort levels. */
+    effort?: EffortLevel;
     apifyToken: string;
     /** Tools to enable on the MCP server, e.g. ["actors", "docs"]. Server default when omitted. */
     tools?: string[];
+    /** False starts the MCP server with `--instructions=false`, so only the tool descriptions guide the agent. */
+    hasServerInstructions?: boolean;
     /** Tools the harness refuses via a PreToolUse deny with a failure message. See denyToolsHook(). */
     failTools?: string[];
     /** API calls a local proxy answers itself instead of the real API. See api_faults.ts. */
@@ -133,12 +137,26 @@ function toolCallDenyAllHook(attemptedCalls: AttemptedToolCall[]): HookCallbackM
 
 /** Run one test case to completion and fold the whole SDK stream into the judge's shape. */
 export async function runAgentConversation(options: AgentRunOptions): Promise<AgentRunResult> {
-    const { prompt, model, apifyToken, tools, failTools, apiFaults, maxTurns, toolTimeoutSeconds, isToolCallMode } =
-        options;
+    const {
+        prompt,
+        model,
+        effort,
+        apifyToken,
+        tools,
+        hasServerInstructions,
+        failTools,
+        apiFaults,
+        maxTurns,
+        toolTimeoutSeconds,
+        isToolCallMode,
+    } = options;
 
     const serverArgs = [STDIO_BIN_PATH];
     if (tools && tools.length > 0) {
         serverArgs.push(`--tools=${tools.join(',')}`);
+    }
+    if (hasServerInstructions === false) {
+        serverArgs.push('--instructions=false');
     }
 
     // Tears down the Claude Code + MCP-server subprocesses.
@@ -154,6 +172,7 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
 
     const sdkOptions: Options = {
         model,
+        effort,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         tools: [],
         env: envWithout([...RUNNER_CREDENTIAL_ENV_KEYS, 'APIFY_TOKEN']),

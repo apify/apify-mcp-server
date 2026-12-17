@@ -179,7 +179,7 @@ export class LegacyMcpServer {
             // Tools are final here (applyInitialize flushed pending tools, applying the per-client
             // blocklist), so tool presence is the ground truth for whether to advertise
             // send-feedback in the instructions.
-            result.instructions = this.host.getServerInstructions();
+            result.instructions = this.host.getServerInstructions() || undefined;
             return result;
         });
     }

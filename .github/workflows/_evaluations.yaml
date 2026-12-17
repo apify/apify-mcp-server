@@ -73,7 +73,8 @@ jobs:
                 env:
                     APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
-            # Floor of three local runs was 0.93; a hosted runner measured 0.97 (111/115).
+            # Without the server instructions, so the tool descriptions alone must carry the first call.
+            # One local run of three iterations on Haiku 5.5 at low effort measured 0.98 (372/381).
             # `--claude-judge` avoids the OpenRouter requirement; tool-call items are not judged.
             -   name: Run pr-tier evals
                 id: pr_eval
@@ -81,7 +82,8 @@ jobs:
                 run: >
                     pnpm run evals:mcp-agent -- --cases evals/cases/pr
                     --pass-threshold 0.9
-                    --agent-model claude-haiku-4-5 --claude-judge
+                    --agent-model claude-haiku-5-5 --agent-effort low
+                    --server-instructions=false --claude-judge
                 env:
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
                     LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
@@ -97,7 +99,7 @@ jobs:
                 run: >
                     pnpm run evals:mcp-agent -- --cases evals/cases/merge
                     --pass-threshold 0.6
-                    --agent-model claude-haiku-4-5
+                    --agent-model claude-haiku-5-5 --agent-effort low
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}
                 env:
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

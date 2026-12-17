@@ -9,7 +9,7 @@ Repo: `apify-mcp-server`. Harness docs: `evals/README.md` (read it first; it doc
 # >= DEFAULT_PASS_THRESHOLD (0.9, rationale in evals/runner/run.ts).
 # --pass-threshold 1.0 restores the strict all-pass gate.
 # A bare run is the fast PR-gating set: the kind: "tool-call" cases.
-pnpm run evals:mcp-agent --agent-model claude-haiku-4-5 --subscription
+pnpm run evals:mcp-agent --agent-model claude-haiku-5-5 --subscription
 
 # The merge set: the kind: "agent" cases, run on push to master
 pnpm run evals:mcp-agent --cases evals/cases/merge --agent-model <m> --subscription
@@ -22,7 +22,7 @@ pnpm run evals:mcp-agent --cases evals/cases/merge --id '^merge/<family>/' --age
 
 - `--subscription` deletes `ANTHROPIC_API_KEY` from the process env so the Agent SDK's Claude Code subprocess uses the local login. Without it the run bills the API key.
 - `--claude-judge` runs the judge on the Agent SDK too (`--judge-model` then takes an Anthropic ID, default `claude-sonnet-5`); with `--subscription --claude-judge` a run needs only `APIFY_TOKEN` + Langfuse keys. Caveat: a Claude judge scoring a Claude agent can be self-lenient — prefer the OpenRouter judge for comparable numbers.
-- `<m>` above is any agent model; pick it off this ladder rather than a default in the examples: `claude-opus-5` (calibration) → `claude-sonnet-5` → `claude-haiku-4-5` (the CLI default, and the sensitive probe). A chained shell command's exit code is the LAST run's — read each log's `📊` line, not the chain status.
+- `<m>` above is any agent model; pick it off this ladder rather than a default in the examples: `claude-opus-5` (calibration) → `claude-sonnet-5` → `claude-haiku-5-5` (the CLI default at `--agent-effort low`, and the sensitive probe). CI runs the pr tier with `--server-instructions=false`; pass it locally to compare with CI. A chained shell command's exit code is the LAST run's — read each log's `📊` line, not the chain status.
 - Known flakes, retry the single item once before diagnosing: `🔥 Never completed (task threw)` (harness/SDK spawn); in remote/sandboxed environments, the agent reading "MCP servers still connecting" and falling back to built-ins (doesn't reproduce locally).
 - Between runs of suites that create named resources: `pnpm run evals:mcp-agent:fixtures` deletes `eval-*` leftovers older than 6 h (with `--run-id`, only that run's) and reseeds the permanent fixtures. Web-target families that create no named state need no fixtures — say so in the README instead.
 - After a run of the schedules or tasks family, delete what it created: `pnpm run evals:mcp-agent:fixtures -- --run-id <id>`, with the id the run's summary printed. CI passes `<github.run_id>-<github.run_attempt>` to the run and to its teardown step.

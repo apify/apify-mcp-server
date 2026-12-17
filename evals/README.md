@@ -41,7 +41,7 @@ pnpm run build
 pnpm run evals:mcp-agent
 ```
 
-Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory (default `evals/cases/pr`), `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
+Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the case directory (default `evals/cases/pr`), `--id` and `--category` filter it, `--concurrency` controls parallel agents, and `--iterations` repeats cases. `--agent-model` and `--agent-effort` pick the agent model and its reasoning effort (default `claude-haiku-5-5` at `low`); `--server-instructions=false` starts the MCP server with its hidden `--instructions=false` option, so only the tool descriptions guide the agent; `--pass-threshold` gates the aggregate pass rate (default `0.9`); `--tool-timeout` caps each MCP tool call (default 60 s); `--mcp-tools-only` has no effect, because the agent never gets Claude Code built-ins; `--run-id` names the resources this run creates (below). Use `--subscription` for local Claude Code credentials and `--claude-judge` to avoid an OpenRouter key.
 
 `--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`.
 
@@ -305,7 +305,7 @@ AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 
 ### 7. Agent vs judge models
 
-**Agent:** `claude-haiku-4-5` on the Anthropic API (fast; a weaker model is a more sensitive probe of tool descriptions)<br>
+**Agent:** `claude-haiku-5-5` at `low` reasoning effort on the Anthropic API (fast; the weakest setting is the most sensitive probe of tool descriptions)<br>
 **Judge:** `deepseek/deepseek-v4-flash` on OpenRouter (strong reasoning)
 
 Separation allows independent optimization for speed vs evaluation quality.
@@ -387,7 +387,7 @@ Both entry points fail fast (before any test runs) listing every missing variabl
 Results are recorded in Langfuse, not to a local file. Each run:
 
 - **Reads the cases** of `evals/cases/pr` (`--cases evals/cases/merge` for the merge set, or `--dataset <name>` for a hosted dataset) and matches them against `--id`/`--category`.
-- **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, judgeModel, judgeProvider, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, runId }`, plus `commit`, `branch` and `tier` for a run from files. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
+- **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, agentEffort, serverInstructions, judgeModel, judgeProvider, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, runId }`, plus `commit`, `branch` and `tier` for a run from files. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
 - **Traces** every item as one trace. Its root output is the judge verdict (agent items) or the first-attempted-call comment (tool-call items) plus the agent's narration, thinking, and tool names; nested under it are an `agent` span (prompt in, final answer out), a generation carrying the run's tokens and cost, one span per tool call (arguments in, result out, `ERROR` when the call failed or was denied), and - agent items only - a generation for the judge call. See design decision 9.
 - **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` alone (`1`/`0`, comment names the captured call and the verdict).
 - **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped.
@@ -491,8 +491,8 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 
 CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
-- `pr`: the tool-call cases in `evals/cases/pr`. It fails below 0.9, based on a 0.93 local floor.
-- `merge`: the agent cases in `evals/cases/merge`. It fails below 0.6, based on a 0.73 local floor. In the ten master runs from 2026-12-01 to 2026-12-04, 62 to 65 of the 77 cases passed and five failed every time ([latest run](https://github.com/apify/apify-mcp-server/actions/runs/47425676940)). Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
+- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.6, based on a 0.73 local floor. Both merge figures here were measured on `claude-haiku-4-5`, before CI moved to `claude-haiku-5-5` at `low` effort. In the ten master runs from 2026-12-01 to 2026-12-04, 62 to 65 of the 77 cases passed and five failed every time ([latest run](https://github.com/apify/apify-mcp-server/actions/runs/47425676940)). Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 

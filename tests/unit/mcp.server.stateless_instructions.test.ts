@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH } from '../../src/const.js';
 import { ActorsMcpServer } from '../../src/mcp/server.js';
 import { SERVER_MODE } from '../../src/types.js';
+import { getRequestHandler, withServer, withStatelessServer } from './helpers/mcp_server.js';
 
 function makeServer(serverMode: SERVER_MODE = SERVER_MODE.DEFAULT): ActorsMcpServer {
     return new ActorsMcpServer({
@@ -48,5 +49,38 @@ describe('ActorsMcpServer.getStatelessServerInstructions()', () => {
     it('never mentions send-feedback via a requestUrl, even when explicitly selected', () => {
         const instructions = makeServer().getStatelessServerInstructions('http://localhost/?tools=dev');
         expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
+    });
+});
+
+describe('instructions switched off', () => {
+    it('leaves instructions out of the initialize result', async () => {
+        await withServer(
+            async (server) => {
+                const result = await getRequestHandler(server, 'initialize')(
+                    {
+                        method: 'initialize',
+                        params: {
+                            protocolVersion: '2025-06-18',
+                            clientInfo: { name: 'test-client', version: '1.0.0' },
+                            capabilities: {},
+                        },
+                    },
+                    {},
+                );
+                expect(result.instructions).toBeUndefined();
+            },
+            { shouldServeInstructions: false },
+        );
+    });
+
+    it('leaves instructions out of the server/discover result', async () => {
+        await withStatelessServer(
+            async ({ call }) => {
+                const discovered = await call('server/discover', {}, { client: { name: 'test-client' } });
+                expect(discovered.result).toBeDefined();
+                expect(discovered.result?.instructions).toBeUndefined();
+            },
+            { shouldServeInstructions: false },
+        );
     });
 });
