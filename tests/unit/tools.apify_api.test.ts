@@ -206,12 +206,26 @@ describe('apify-api-search', () => {
         expect(result.content[1].text).toBe('No API operation matches "zebra". Try other keywords.');
     });
 
-    it('accepts a query of 250 characters', () => {
-        expect(apifyApiSearch.ajvValidate({ query: 'a'.repeat(250) })).toBe(true);
+    it('searches only the first 300 characters of a longer query', async () => {
+        // `datasets` starts at character 302, and one-letter words are not searched.
+        const result = await callTool(apifyApiSearch, { query: `webhooks ${'a '.repeat(146)}datasets` });
+
+        const webhooks = await callTool(apifyApiSearch, { query: 'webhooks' });
+        expect(result.structuredContent).toEqual(webhooks.structuredContent);
+        expect(result.content[1].text).toContain(`for "webhooks ${'a '.repeat(145)}a". Searched only`);
     });
 
-    it('rejects a query of 251 characters', () => {
-        expect(apifyApiSearch.ajvValidate({ query: 'a'.repeat(251) })).toBe(false);
+    it('cuts a longer query at a whole character', async () => {
+        // The emoji takes characters 300 and 301.
+        const result = await callTool(apifyApiSearch, { query: `${'a'.repeat(299)}😀b` });
+
+        expect(result.content[1].text).toContain(`No API operation matches "${'a'.repeat(299)}". Searched only`);
+    });
+
+    it('searches a query of 300 characters whole', async () => {
+        const result = await callTool(apifyApiSearch, { query: `${'a '.repeat(146)}webhooks` });
+
+        expect(result.content[1].text).not.toContain('Searched only');
     });
 });
 

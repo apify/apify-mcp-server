@@ -11,15 +11,14 @@ import { fetchApiOperationIndex, searchApiOperations } from './apify_api_spec.js
 
 /**
  * Keyword queries are a few words, and this still fits a long phrase. The search scans every operation for each word,
- * so this bounds one call's time.
+ * so searching only this much of a longer query bounds one call's time.
  */
-const QUERY_MAX_LENGTH = 250;
+const QUERY_MAX_LENGTH = 300;
 
 const apifyApiSearchArgs = z.object({
     query: z
         .string()
         .min(1)
-        .max(QUERY_MAX_LENGTH)
         .describe('Keywords for what the operation does, for example "list webhooks" or "update dataset".'),
     limit: z
         .number()
@@ -81,8 +80,12 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
     },
     call: async (toolArgs: InternalToolArgs) => {
         const parsed = apifyApiSearchArgs.parse(toolArgs.args);
+        const isCut = parsed.query.length > QUERY_MAX_LENGTH;
+        // Cut at a whole character: the query is repeated in the summary.
+        const query = isCut ? parsed.query.slice(0, QUERY_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '') : parsed.query;
+        const cutNote = isCut ? ` Searched only the first ${QUERY_MAX_LENGTH} characters of the query.` : '';
         const index = await fetchApiOperationIndex();
-        const operations = searchApiOperations(index, parsed.query, parsed.limit).map((operation) => ({
+        const operations = searchApiOperations(index, query, parsed.limit).map((operation) => ({
             method: operation.method,
             path: operation.path,
             summary: operation.summary,
@@ -91,8 +94,8 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
         const result = { operations };
         const summary =
             operations.length > 0
-                ? `Found ${operations.length} API operations for "${parsed.query}".`
-                : `No API operation matches "${parsed.query}". Try other keywords.`;
+                ? `Found ${operations.length} API operations for "${query}".${cutNote}`
+                : `No API operation matches "${query}".${cutNote} Try other keywords.`;
         return respondOk([JSON.stringify(result), summary], { structuredContent: result });
     },
 } as const);
