@@ -1,8 +1,8 @@
 import type { SchemaProperties } from '../types.js';
 
 const USER_DATA_DESCRIPTION = `User data object. A JSON object with custom user data that will be passed in the userData property of the Request object for each URL`;
-const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that will sent with the request.`;
-// Wording that explains proxy groups reads as advice on getting past site defences, so the model gets none.
+const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that are sent with the request.`;
+// Wording that explains proxy groups reads as advice on getting past site defenses, so the model gets none.
 const PROXY_FIELD_DESCRIPTION = "Keep the Actor's default unless the user gives values.";
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE'];
 
