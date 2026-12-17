@@ -70,6 +70,26 @@
     "gate": "blocking"
   },
   {
+    "id": "pr/search-actors/google-maps-dentists",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find me the names, ratings and review counts of 200 dentists on Google Maps in Berlin",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/google-search-actor",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor that searches Google and returns the result pages",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
     "id": "pr/search-actors/instagram-ai-posts",
     "category": "search-actors",
     "kind": "tool-call",
@@ -126,6 +146,17 @@
     "query": "I need to find Actor for instagram profile scraping",
     "expectedTools": [
       "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/instagram-profile-url",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Get the 100 latest posts from https://www.instagram.com/nasa/ with like and comment counts",
+    "expectedTools": [
+      "search-actors",
+      "fetch-actor-details"
     ],
     "gate": "blocking"
   },

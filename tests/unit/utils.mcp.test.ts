@@ -114,6 +114,20 @@ describe('respondErrorNoTelemetry()', () => {
         expect(result).toEqual({ content: [{ type: 'text', text: 'failed' }], isError: true });
         expect('toolTelemetry' in result).toBe(false);
     });
+
+    it('masks a token in remote error text', () => {
+        const result = respondErrorNoTelemetry(`failed for apify_api_${'a1B2'.repeat(9)}`);
+        expect(result.content).toEqual([{ type: 'text', text: 'failed for apify_api_***' }]);
+    });
+});
+
+describe('error responses', () => {
+    it('mask a token echoed in the error text and its structured copy', () => {
+        const text = `Run not found for token apify_api_${'a1B2'.repeat(9)}`;
+        const result = respondUserError(text, { structuredContent: { error: text } });
+        expect(result.content).toEqual([{ type: 'text', text: 'Run not found for token apify_api_***' }]);
+        expect(result.structuredContent).toEqual({ error: 'Run not found for token apify_api_***' });
+    });
 });
 
 describe('respondUserError()', () => {

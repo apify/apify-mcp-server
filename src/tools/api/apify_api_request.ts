@@ -12,10 +12,10 @@ import { InvalidRequestPathError } from '../../errors.js';
 import {
     isApifyApiUri,
     maskSessionToken,
-    REDACTION_PLACEHOLDER,
     redactJsonSecrets,
     redactQueryString,
 } from '../../resources/api_resources.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { getHttpErrorHint, respondAborted, respondOk, respondUserError } from '../../utils/mcp.js';
