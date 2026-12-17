@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { readCaseFiles } from '../../evals/runner/case_files.js';
-import { defaults, HELPER_TOOLS, RAG_WEB_BROWSER } from '../../src/const.js';
+import { defaults, HELPER_TOOLS } from '../../src/const.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import { CATEGORY_NAME_SET } from '../../src/tools/index.js';
 
@@ -62,8 +62,7 @@ describe('the eval case files', () => {
         const actorSelectors = selectors.filter((name) => name.includes('/'));
         const toolNames = new Set<string>([
             ...Object.values(HELPER_TOOLS),
-            // RAG_WEB_BROWSER is not a default tool any more, but cases still accept it next to the default web tools.
-            ...[RAG_WEB_BROWSER, ...defaults.actors, ...actorSelectors].map(actorNameToToolName),
+            ...[...defaults.actors, ...actorSelectors].map(actorNameToToolName),
         ]);
         const toolReferences = cases.flatMap((testCase) => [
             ...(testCase.expectedTools ?? []),

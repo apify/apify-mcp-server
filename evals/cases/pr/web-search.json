@@ -1,0 +1,103 @@
+[
+  {
+    "id": "pr/web-search/news-cnn-bbc",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Fetch AI-related news from CNN and BBC",
+    "expectedTools": [
+      "apify--web-search",
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/official-website",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Search the web for the official Scrapy website and give me the link",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/company-contact",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Find the current CEO of Patagonia and a press contact email. Check a few independent sources.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/social-profile-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Find the official Instagram account of the Louvre museum",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/scraping-libraries",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Look up the best open-source web scraping libraries this year",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/hurried-price-check",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "how much is ps5 pro rn in germany, cheapest shop pls",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/local-places-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Which three specialty coffee places in Brno city centre have the best recent reviews? One line on each is enough.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/job-openings-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "Are there any junior Java developer openings in Belgrade right now? Three with links is enough.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/person-lookup",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "What is Guido van Rossum working on these days?",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-search/community-opinions",
+    "category": "web-search",
+    "kind": "tool-call",
+    "query": "What do people on Reddit say about moving from Notion to Obsidian? Sum up the main complaints.",
+    "expectedTools": [
+      "apify--web-search"
+    ],
+    "gate": "blocking"
+  }
+]

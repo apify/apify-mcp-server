@@ -140,6 +140,16 @@
     "gate": "blocking"
   },
   {
+    "id": "pr/fetch-actor-details/store-url-input-schema",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Give me the full input schema, with defaults, for https://apify.com/compass/crawler-google-places",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
     "id": "pr/fetch-actor-details/typo-actor-name",
     "category": "fetch-actor-details",
     "kind": "tool-call",
