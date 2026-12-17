@@ -1,35 +1,5 @@
 [
   {
-    "id": "pr/search-actors/amazon-product-details",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "I need to find solution to scrape details of Amazon products",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/amazon-product-scrapers",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Show me Amazon product scrapers",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/data-extraction-tasks",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find actors for data extraction tasks",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/search-actors/ecommerce-data-extraction",
     "category": "search-actors",
     "kind": "tool-call",
@@ -40,30 +10,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/facebook-data",
+    "id": "pr/search-actors/facebook-ad-library",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find an Actor to get Facebook data",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/flight-data-booking-sites",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find an Actor that scrapes flight data from booking sites",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/flight-data-extraction",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find actors for flight data extraction",
+    "query": "Pull all ads Nike is running right now from the Facebook Ad Library",
     "expectedTools": [
       "search-actors"
     ],
@@ -90,60 +40,40 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/instagram-ai-posts",
+    "id": "pr/search-actors/hurried-tiktok-posts",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find posts about AI on Instagram",
+    "query": "get last 20 tiktoks from @duolingo w likes n comments",
     "expectedTools": [
       "search-actors"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/instagram-posts",
+    "id": "pr/search-actors/hurried-tripadvisor-reviews",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "What Actors can scrape Instagram posts?",
+    "query": "any scraper for tripadvisor revews? need hotel ones",
     "expectedTools": [
       "search-actors"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/instagram-posts-ai",
+    "id": "pr/search-actors/indeed-jobs",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Scrape Instagram posts about AI",
+    "query": "Export all data engineer job postings on Indeed in Germany from the last 7 days, with salary",
     "expectedTools": [
       "search-actors"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/instagram-posts-generic",
+    "id": "pr/search-actors/instagram-hashtag-posts",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find an Actor to get instagram posts",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/instagram-posts-the-rock",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find posts about the Rock on Instagram",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/instagram-profile-scraping",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "I need to find Actor for instagram profile scraping",
+    "query": "Collect 500 recent Instagram posts tagged #vanlife, with captions and like counts",
     "expectedTools": [
       "search-actors"
     ],
@@ -161,20 +91,20 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/instagram-scrapers-best",
+    "id": "pr/search-actors/is-there-an-actor",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "What are the best Instagram scrapers?",
+    "query": "Is there an Actor that lists every open position from a company's careers page?",
     "expectedTools": [
       "search-actors"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/news-articles",
+    "id": "pr/search-actors/multi-step-brief",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find actors that can scrape news articles",
+    "query": "Step 1: find a pay-per-result Actor for Google Trends. Step 2: run it for Germany over the last 12 months for 'heat pump' and 'solar panel'. Step 3: give me a table.",
     "expectedTools": [
       "search-actors"
     ],
@@ -184,37 +114,17 @@
     "id": "pr/search-actors/playwright-mcp-server",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find an Actor that can automate a headless browser using Playwright.",
+    "query": "Which MCP servers in Apify Store can I connect to for browser automation?",
     "expectedTools": [
       "search-actors"
     ],
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/skyscanner-flights",
+    "id": "pr/search-actors/popular-actors",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find an Actor to get flight information from Skyscanner",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/social-media-scraping",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find actors for scraping social media",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/stackoverflow-quicksort",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Use Apify to scrape StackOverflow for the top 10 most upvoted quicksort implementations in Python",
+    "query": "Which Actors in Apify Store have the most users?",
     "expectedTools": [
       "search-actors"
     ],
@@ -231,46 +141,6 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/tiktok-content",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "What actors can scrape TikTok content?",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/tiktok-scraper",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "What is the best TikTok scraper on Apify?",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/twitter-ai-posts",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Find an Actor to fetch posts from Twitter about AI",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/twitter-scraping-tools",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Show me Twitter scraping tools",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/search-actors/vague-scraping-need",
     "category": "search-actors",
     "kind": "tool-call",
@@ -281,20 +151,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-actors/weather-data-scraping",
+    "id": "pr/search-actors/youtube-channel-transcripts",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Can you find actors to scrape weather data?",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/weather-scraping-tools",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Search for weather data scraping tools",
+    "query": "I need the transcripts of every video on the TED-Ed YouTube channel, around 300 videos",
     "expectedTools": [
       "search-actors"
     ],
