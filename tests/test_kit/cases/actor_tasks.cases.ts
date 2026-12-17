@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { ACTOR_NORMAL_MODE, validateStructuredOutputForTool, withClient } from '../helpers.js';
 import type { Case, CaseCtx, SuiteClient } from '../types.js';
@@ -68,6 +68,38 @@ export const actorTasksCases: Case[] = [
                 const items = await runTaskAndReadItems(client, ctx, { taskId });
 
                 expect(items[0]).toMatchObject({ firstNumber: 1, secondNumber: 2, sum: 3 });
+            } finally {
+                await deleteTask(ctx, taskId);
+            }
+        }),
+    },
+    {
+        name: 'get-actor-run-list lists the runs of a task by its name',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['tasks', 'runs'] }, async (client, ctx) => {
+            const name = uniqueTaskName('runs');
+            let taskId: string | undefined;
+            try {
+                taskId = await createTask(client, name);
+                const started = await client.callTool({ name: 'call-actor-task', arguments: { taskId, waitSecs: 0 } });
+                const runId = (started as { structuredContent?: { runId?: string } }).structuredContent?.runId;
+                expect(runId).toBeDefined();
+
+                // The run list can lag a moment behind a run that was just started.
+                await vi.waitFor(
+                    async () => {
+                        const result = await client.callTool({
+                            name: 'get-actor-run-list',
+                            arguments: { taskId: name, desc: true },
+                        });
+                        validateStructuredOutputForTool(result, 'get-actor-run-list', 'default');
+                        const items =
+                            (result as { structuredContent?: { items?: { id: string; actorTaskId?: string }[] } })
+                                .structuredContent?.items ?? [];
+                        expect(items).toEqual([expect.objectContaining({ id: runId, actorTaskId: taskId })]);
+                    },
+                    { timeout: 15_000, interval: 1_000 },
+                );
             } finally {
                 await deleteTask(ctx, taskId);
             }

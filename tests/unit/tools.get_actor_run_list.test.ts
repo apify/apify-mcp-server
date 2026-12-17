@@ -15,10 +15,13 @@ import {
 const listMock = vi.fn();
 const actorListMock = vi.fn();
 const actorMock = vi.fn(() => ({ runs: () => ({ list: actorListMock }) }));
+const taskListMock = vi.fn();
+const taskMock = vi.fn(() => ({ runs: () => ({ list: taskListMock }) }));
 
 const stubClient = mockApifyClient({
     runs: () => ({ list: listMock }),
     actor: actorMock,
+    task: taskMock,
 });
 
 const MOCK_RUNS = {
@@ -156,6 +159,45 @@ describe('get-actor-run-list', () => {
             expect(structuredContent).toBeUndefined();
             expect(content[0].text).toBe(
                 `Actor '${actorId}' not found. The actorId argument takes an ID, a name (resolved against your own Actors), or a full name as username/name.`,
+            );
+        });
+    });
+
+    describe('taskId filter', () => {
+        const callTool = async (args: Record<string, unknown>) =>
+            await (getActorRunList as HelperTool).call(stubToolCallContext(args, stubClient));
+
+        it("lists the runs of a task by name through the task's run list, with the same options", async () => {
+            taskListMock.mockResolvedValue(MOCK_RUNS);
+
+            const result = await callTool({ taskId: 'eval-sum-nightly', limit: 1, desc: true, status: 'SUCCEEDED' });
+
+            expect(taskMock.mock.calls).toEqual([['~eval-sum-nightly']]);
+            expect(taskListMock).toHaveBeenCalledWith({ limit: 1, offset: 0, desc: true, status: 'SUCCEEDED' });
+            expect(listMock).not.toHaveBeenCalled();
+            expect(actorMock).not.toHaveBeenCalled();
+            expect((result as TextToolResult).structuredContent).toEqual(MOCK_RUNS);
+            expectSchemaConformingStructuredContent(result, actorRunListOutputSchema);
+        });
+
+        it('rejects taskId together with actorId without calling the API', async () => {
+            const result = await callTool({ taskId: 'eval-sum-nightly', actorId: 'apify/normal-mode-test-actor' });
+
+            expectSoftFailInvalidInput(result);
+            expect((result as TextToolResult).content[0].text).toBe('Give either actorId or taskId, not both.');
+            expect(taskMock).not.toHaveBeenCalled();
+            expect(actorMock).not.toHaveBeenCalled();
+            expect(listMock).not.toHaveBeenCalled();
+        });
+
+        it('returns isError with a not-found message for a task that does not exist', async () => {
+            taskListMock.mockRejectedValue(buildNotFoundError());
+
+            const result = await callTool({ taskId: 'missing-task' });
+
+            expectSoftFailInvalidInput(result);
+            expect((result as TextToolResult).content[0].text).toBe(
+                "Task 'missing-task' not found. The taskId argument takes an ID, a name (resolved against your own tasks), or a full name as username/name.",
             );
         });
     });

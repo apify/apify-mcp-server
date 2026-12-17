@@ -264,7 +264,7 @@ Legend for the **Enabled by default** column:
 | [`apify--rag-web-browser`](https://apify.com/apify/rag-web-browser) | Actor (see [Choose which tools load](#choose-which-tools-load)) | Search the web and return the content of the top results. | |
 | `get-actor-list` | none (select by name: `tools=get-actor-list`) | List the Actors you own and those shared with you, including private ones. | |
 | `delete-actor` | none (select by name: `tools=delete-actor`) | Delete an Actor from your account permanently. Public Actors must be unpublished first. | |
-| `get-actor-run-list` | runs | List Actor runs, filtered by Actor and status. | |
+| `get-actor-run-list` | runs | List Actor runs, filtered by Actor, task and status. | |
 | `get-actor-run-log` | runs | Read the log of an Actor run. | |
 | `get-dataset` | storage | Get metadata about a dataset. | |
 | `get-dataset-schema` | storage | Generate a JSON schema from dataset items. | |

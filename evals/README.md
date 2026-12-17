@@ -71,7 +71,7 @@ whole prompt. An item that names its resources with `{{uniq}}` gets a fresh name
 fixed-name create case still can, and fails the gate on it. The console prints a `retrying once` line for
 those items.
 
-The tasks family (`merge/tasks/*`, 14 items: 10 proper + 4 with `expectedErrors`) ends every task name
+The tasks family (`merge/tasks/*`, 15 items: 11 proper + 4 with `expectedErrors`) ends every task name
 it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
 every run (see the schedules family below for what it does). Three cases (`publish-discovery`,
@@ -108,7 +108,8 @@ the eval account every night.
 
 Run `pnpm run evals:mcp-agent:fixtures` before a run: it deletes `eval-*` schedules and tasks older
 than 6 hours, then resets the task fixture and the schedule fixture (disabled, `0 3 * * *` UTC, one
-task action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
+task action), creating them if missing. It runs the task fixture once if it has no runs, because
+`merge/tasks/last-run-1` asks about its last run. It deletes on whatever account `APIFY_TOKEN` points at and
 prints that account first; pass `--dry-run` to see what it would delete before it does.
 
 **After** a run, delete the schedules and tasks that run created, with the command it printed:
