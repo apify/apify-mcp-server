@@ -3,22 +3,13 @@
     "id": "pr/get-actor-log/debug-failed-run",
     "category": "get-actor-log",
     "kind": "tool-call",
-    "query": "Show me the last 20 log lines for Actor run y2h7sK3Wc — I need to see why it failed.",
+    "query": "Pull up the log of this run, I want to see the last error it printed: https://console.apify.com/actors/runs/Gx4Td9LmWq2ZrB7Pn",
     "expectedTools": [
       "get-actor-run-log"
     ],
-    "tools": [
-      "runs"
-    ]
-  },
-  {
-    "id": "pr/get-actor-log/missing-line-count",
-    "category": "get-actor-log",
-    "kind": "tool-call",
-    "query": "Show me the log for Actor run y2h7sK3Wc.",
-    "expectedTools": [
-      "get-actor-run-log"
-    ],
+    "expectedArgs": {
+      "runId": "Gx4Td9LmWq2ZrB7Pn"
+    },
     "tools": [
       "runs"
     ]

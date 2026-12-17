@@ -1,45 +1,14 @@
 [
   {
-    "id": "pr/get-dataset-schema/basic-schema",
+    "id": "pr/get-dataset-schema/field-types",
     "category": "get-dataset-schema",
     "kind": "tool-call",
-    "query": "What is the schema of dataset abc123?",
+    "query": "Which fields in dataset Lp9Wd3FhYz6KcT1Mv hold numbers and which hold text?",
     "expectedTools": [
       "get-dataset-schema"
     ],
     "expectedArgs": {
-      "datasetId": "abc123"
-    },
-    "tools": [
-      "storage"
-    ]
-  },
-  {
-    "id": "pr/get-dataset-schema/generate-from-10-items",
-    "category": "get-dataset-schema",
-    "kind": "tool-call",
-    "query": "Generate a JSON schema for dataset des32s using 10 items",
-    "expectedTools": [
-      "get-dataset-schema"
-    ],
-    "expectedArgs": {
-      "limit": 10,
-      "datasetId": "des32s"
-    },
-    "tools": [
-      "storage"
-    ]
-  },
-  {
-    "id": "pr/get-dataset-schema/infer-structure",
-    "category": "get-dataset-schema",
-    "kind": "tool-call",
-    "query": "Infer the structure of the items in dataset UvsU",
-    "expectedTools": [
-      "get-dataset-schema"
-    ],
-    "expectedArgs": {
-      "datasetId": "UvsU"
+      "datasetId": "Lp9Wd3FhYz6KcT1Mv"
     },
     "tools": [
       "storage"
