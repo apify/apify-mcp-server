@@ -79,6 +79,11 @@ const MAX_LISTED_ERRORS = 20;
  * allowed-values list or name from the schema.
  */
 const MAX_FAILURE_TEXT_LENGTH = 10_000;
+/**
+ * How long an enum error's list of allowed values may be. A longer list shows its first values and how many more, so
+ * the parameter description after it still fits in the failure text.
+ */
+const MAX_ALLOWED_VALUES_LENGTH = 5_000;
 
 /** A JSON pointer segment with its `~1` and `~0` escapes decoded, in that order. */
 function decodeJsonPointerSegment(segment: string): string {
@@ -113,9 +118,27 @@ function buildParameterDescription(inputSchema: unknown, path: string): string |
 }
 
 /**
- * The validation failure text: up to `MAX_LISTED_ERRORS` errors, each with the type received for a type error, then
- * the description of each listed error's parameter, so the caller learns what the parameter takes without another
- * lookup. Cut at `MAX_FAILURE_TEXT_LENGTH`.
+ * The allowed values as a JSON list of at most `MAX_ALLOWED_VALUES_LENGTH` characters, then how many more. The first
+ * value is always listed, even when it alone is longer: `[] and 1 more` would say nothing.
+ */
+function formatAllowedValues(values: unknown[]): string {
+    const listed: string[] = [];
+    // The opening `[`; each value adds itself and the `,` or `]` after it.
+    let length = 1;
+    for (const value of values) {
+        const json = JSON.stringify(value);
+        length += json.length + 1;
+        if (listed.length > 0 && length > MAX_ALLOWED_VALUES_LENGTH) break;
+        listed.push(json);
+    }
+    const rest = values.length - listed.length;
+    return `[${listed.join(',')}]${rest > 0 ? ` and ${rest} more` : ''}`;
+}
+
+/**
+ * The validation failure text: up to `MAX_LISTED_ERRORS` errors, each with the type received for a type error or the
+ * allowed values for an enum error, then the description of each listed error's parameter, so the caller learns what
+ * the parameter takes without another lookup. Cut at `MAX_FAILURE_TEXT_LENGTH`.
  */
 function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: unknown): string {
     const parameterPaths = new Set<string>();
@@ -124,7 +147,7 @@ function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: 
         parameterPaths.add(missingProperty ? `${error.instancePath}/${missingProperty}` : error.instancePath);
         const received =
             error.keyword === 'type' ? `, got ${getJsonTypeName(resolveJsonPointer(args, error.instancePath))}` : '';
-        const allowedValues = error.keyword === 'enum' ? `: ${JSON.stringify(error.params.allowedValues)}` : '';
+        const allowedValues = error.keyword === 'enum' ? `: ${formatAllowedValues(error.params.allowedValues)}` : '';
         return `${error.instancePath || 'root'}: ${error.message || 'validation error'}${received}${allowedValues}`;
     });
     if (errors.length > MAX_LISTED_ERRORS) failures.push(`and ${errors.length - MAX_LISTED_ERRORS} more`);

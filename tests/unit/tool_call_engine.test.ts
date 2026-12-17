@@ -417,24 +417,41 @@ describe('prepareToolCall()', () => {
             expect(exactMessage).not.toContain('more.');
         });
 
-        it('cuts the failure text at 10,000 characters', async () => {
+        it('lists up to 5,000 characters of allowed values and counts the rest', async () => {
             const schema = {
                 type: 'object',
-                properties: { city: { enum: Array.from({ length: 3000 }, (_, i) => `city-${i}`) } },
+                properties: {
+                    city: {
+                        description: 'City code, such as city-0.',
+                        enum: Array.from({ length: 3000 }, (_, i) => `city-${i}`),
+                    },
+                },
             };
             const message = await failureMessage(
                 { city: 'Prague' },
                 { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
             );
 
-            const failureText = message.split('\n')[1];
+            expect(message).toMatch(/,"city-\d+"\] and \d+ more\.\nParameter \/city: City code, such as city-0\.$/);
+
+            // A list of exactly 5,000 characters is listed whole; one more character shortens it.
+            const values = (listLength: number) => ['a', 'x'.repeat(listLength - '["a",""]'.length)];
+            expect(await cityFailureText(...values(5_000))).toMatch(/,"x+"\]\.$/);
+            expect(await cityFailureText(...values(5_001))).toMatch(/: \["a"\] and 1 more\.$/);
+            // A first value longer than the limit is still listed.
+            expect(await cityFailureText('x'.repeat(6_000), 'b')).toMatch(/: \["x{6000}"\] and 1 more\.$/);
+        });
+
+        it('cuts the failure text at 10,000 characters', async () => {
+            const failureText = await cityFailureText('x'.repeat(20_000));
+
             expect(failureText).toHaveLength(10_001);
             expect(failureText).toMatch(/^Validation errors: \/city: .*…$/);
         });
 
-        /** The failure text for a `city` enum with one value; texts grow by one character per value character. */
-        async function cityFailureText(value: string): Promise<string> {
-            const schema = { type: 'object', properties: { city: { enum: [value] } } };
+        /** The failure text for a `city` enum with these values; texts grow by one character per value character. */
+        async function cityFailureText(...values: string[]): Promise<string> {
+            const schema = { type: 'object', properties: { city: { enum: values } } };
             const message = await failureMessage(
                 { city: 'Prague' },
                 { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
