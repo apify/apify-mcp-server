@@ -1,5 +1,17 @@
 [
   {
+    "id": "pr/get-actor-run-list/latest-run-no-id",
+    "category": "get-actor-run-list",
+    "kind": "tool-call",
+    "query": "Did my latest Google Maps Scraper run finish?",
+    "expectedTools": [
+      "get-actor-run-list"
+    ],
+    "tools": [
+      "runs"
+    ]
+  },
+  {
     "id": "pr/get-actor-run-list/recent-runs",
     "category": "get-actor-run-list",
     "kind": "tool-call",
