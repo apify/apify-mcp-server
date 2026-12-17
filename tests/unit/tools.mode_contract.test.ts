@@ -25,6 +25,7 @@ import { CATEGORY_NAMES, getCategoryTools } from '../../src/tools/index.js';
 import { ALL_WIDGET_TOOLS, UNCATEGORIZED_TOOLS, WIDGET_BY_BASE_TOOL } from '../../src/tools/registry.js';
 import type { ActorInfo, Input, ToolBase, ToolEntry } from '../../src/types.js';
 import { SERVER_MODES, SERVER_MODE } from '../../src/types.js';
+import { fixZodSchemaRequired } from '../../src/utils/ajv.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
 import { getToolsForServerMode } from '../../src/utils/tools_loader.js';
 
@@ -52,13 +53,15 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
 }
 
 // Real getNormalActorsAsTools output, not a hand-written stand-in — exercises the gated description.
-const [actorToolStub] = await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')]);
+const [actorToolStub] = (await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')])).tools;
 // Real dedicated Actor tools that other descriptions refer to.
-const [ragToolStub, webFetchToolStub, webSearchToolStub] = await getNormalActorsAsTools([
-    buildFixtureActorInfo(RAG_WEB_BROWSER),
-    buildFixtureActorInfo(WEB_FETCH),
-    buildFixtureActorInfo(WEB_SEARCH),
-]);
+const [ragToolStub, webFetchToolStub, webSearchToolStub] = (
+    await getNormalActorsAsTools([
+        buildFixtureActorInfo(RAG_WEB_BROWSER),
+        buildFixtureActorInfo(WEB_FETCH),
+        buildFixtureActorInfo(WEB_SEARCH),
+    ])
+).tools;
 
 /** Helper to extract tool names from a category. */
 function toolNames(tools: ToolEntry[]): string[] {
@@ -248,7 +251,9 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             const widgetTool = WIDGET_BY_BASE_TOOL.get(HELPER_TOOLS.STORE_SEARCH);
             expect(widgetTool).toBeDefined();
             expect(widgetTool!.name).toBe(HELPER_TOOLS.STORE_SEARCH_WIDGET);
-            expect(widgetTool!.inputSchema).toEqual(z.toJSONSchema(searchActorsBaseArgsSchema.strict()));
+            expect(widgetTool!.inputSchema).toEqual(
+                fixZodSchemaRequired(z.toJSONSchema(searchActorsBaseArgsSchema.strict())),
+            );
         });
     });
 
@@ -543,7 +548,7 @@ describe('tool descriptions never name a tool absent from the session', () => {
 
     it('snapshots Actor fields used by the description builder', async () => {
         const actorInfo = buildFixtureActorInfo('apify/test-actor');
-        const [actorTool] = await getNormalActorsAsTools([actorInfo]);
+        const [actorTool] = (await getNormalActorsAsTools([actorInfo])).tools;
         actorInfo.definition.actorFullName = 'apify/changed-actor';
         actorInfo.definition.description = 'Changed description.';
 

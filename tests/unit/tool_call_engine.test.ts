@@ -389,6 +389,120 @@ describe('prepareToolCall()', () => {
             expect(message).toContain('/tags/0: must be string, got object');
             expect(message).toContain('Parameter /tags/0: One tag');
         });
+
+        it('lists the first 20 errors and counts the rest', async () => {
+            // A value that fails every `anyOf` branch gets an error per branch, plus one for the `anyOf`.
+            const schema = {
+                type: 'object',
+                properties: { color: { anyOf: Array.from({ length: 30 }, (_, i) => ({ const: `color-${i}` })) } },
+            };
+            const message = await failureMessage(
+                { color: 'blue' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
+            );
+
+            expect(message.match(/\/color: /g)).toHaveLength(20);
+            expect(message).toContain('; and 11 more.');
+
+            // 19 branches give exactly 20 errors, all listed.
+            const exact = {
+                type: 'object',
+                properties: { color: { anyOf: schema.properties.color.anyOf.slice(0, 19) } },
+            };
+            const exactMessage = await failureMessage(
+                { color: 'blue' },
+                { ...tool, inputSchema: exact as ToolInputSchema, ajvValidate: compileSchema(exact) },
+            );
+            expect(exactMessage.match(/\/color: /g)).toHaveLength(20);
+            expect(exactMessage).not.toContain('more.');
+        });
+
+        it('lists up to 5,000 characters of allowed values and counts the rest', async () => {
+            const schema = {
+                type: 'object',
+                properties: {
+                    city: {
+                        description: 'City code, such as city-0.',
+                        enum: Array.from({ length: 3000 }, (_, i) => `city-${i}`),
+                    },
+                },
+            };
+            const message = await failureMessage(
+                { city: 'Prague' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
+            );
+
+            expect(message).toMatch(/,"city-\d+"\] and \d+ more\.\nParameter \/city: City code, such as city-0\.$/);
+
+            // A list of exactly 5,000 characters is listed whole; one more character shortens it.
+            const values = (listLength: number) => ['a', 'x'.repeat(listLength - '["a",""]'.length)];
+            expect(await cityFailureText(...values(5_000))).toMatch(/,"x+"\]\.$/);
+            expect(await cityFailureText(...values(5_001))).toMatch(/: \["a"\] and 1 more\.$/);
+            // A first value longer than the limit is still listed.
+            expect(await cityFailureText('x'.repeat(6_000), 'b')).toMatch(/: \["x{6000}"\] and 1 more\.$/);
+        });
+
+        it('cuts the failure text at 10,000 characters', async () => {
+            const failureText = await cityFailureText('x'.repeat(20_000));
+
+            expect(failureText).toHaveLength(10_001);
+            expect(failureText).toMatch(/^Validation errors: \/city: .*…$/);
+        });
+
+        /** The failure text for a `city` enum with these values; texts grow by one character per value character. */
+        async function cityFailureText(...values: string[]): Promise<string> {
+            const schema = { type: 'object', properties: { city: { enum: values } } };
+            const message = await failureMessage(
+                { city: 'Prague' },
+                { ...tool, inputSchema: schema as ToolInputSchema, ajvValidate: compileSchema(schema) },
+            );
+            return message.split('\n')[1];
+        }
+
+        it('keeps a failure text of exactly 10,000 characters whole', async () => {
+            const base = (await cityFailureText('')).length;
+            expect(await cityFailureText('x'.repeat(10_000 - base))).toHaveLength(10_000);
+        });
+
+        it('cuts the failure text at a whole character', async () => {
+            const valueStart = (await cityFailureText('')).indexOf('[""]') + 2;
+            // Place a high surrogate at the last kept index, 9,999.
+            const padding = 'x'.repeat((9_999 - valueStart) % 2);
+            const failureText = await cityFailureText(`${padding}${'😀'.repeat(5_000)}`);
+
+            expect(failureText).toMatch(/…$/);
+            expect(failureText).toHaveLength(10_000);
+            expect(failureText.slice(0, -1)).not.toMatch(/[\uD800-\uDBFF]$/);
+        });
+
+        it("looks up a nested parameter's description in one pass", async () => {
+            const depth = 50;
+            const schema = {
+                type: 'object',
+                properties: { a: { $ref: '#/definitions/level' } },
+                definitions: { level: { type: 'object', properties: { a: { $ref: '#/definitions/level' } } } },
+            };
+            // Count reads rather than rely on timing: a lookup per path prefix reads 1 + 2 + … + 50 levels.
+            let propertyReads = 0;
+            const level: Record<string, unknown> = {
+                type: 'object',
+                get properties() {
+                    propertyReads += 1;
+                    return { a: level };
+                },
+            };
+            let args: Record<string, unknown> = { a: 1 };
+            for (let i = 1; i < depth; i++) args = { a: args };
+
+            const message = await failureMessage(args, {
+                ...tool,
+                inputSchema: level as ToolInputSchema,
+                ajvValidate: compileSchema(schema),
+            });
+
+            expect(message).toContain(`${'/a'.repeat(depth)}: must be object, got number`);
+            expect(propertyReads).toBe(depth);
+        });
     });
 });
 

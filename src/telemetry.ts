@@ -12,7 +12,7 @@ import type {
     ToolCallTelemetryProperties,
     UsageLimitHitTelemetryProperties,
 } from './types.js';
-import { maskAccessKeyTokens } from './utils/access_key_token_mask.js';
+import { maskAccessKeyTokensDeep } from './utils/access_key_token_mask.js';
 
 const DEV_WRITE_KEY = '9rPHlMtxX8FJhilGEwkfUoZ0uzWxnzcT';
 const PROD_WRITE_KEY = 'cOkp5EIJaN69gYaN8bcp7KtaD0fGABwJ';
@@ -71,11 +71,6 @@ export function getOrInitAnalyticsClient(telemetryEnv: TelemetryEnv): Analytics 
     return analyticsClient;
 }
 
-/** `properties` with every access token masked, at any depth: a caller can paste a token into any text they send. */
-function maskEventProperties<T extends object>(properties: T): T {
-    return JSON.parse(maskAccessKeyTokens(JSON.stringify(properties)));
-}
-
 /**
  * Tracks a tool call event to Segment.
  * Segment requires either userId OR anonymousId, but not both. When the Apify user is known, use
@@ -98,7 +93,8 @@ export function trackToolCall(
         client?.track({
             ...(userId ? { userId } : { anonymousId: properties.mcp_session_id || crypto.randomUUID() }),
             event: SEGMENT_EVENTS.TOOL_CALL,
-            properties: maskEventProperties(properties),
+            // A caller can paste a token into any text they send.
+            properties: maskAccessKeyTokensDeep(properties),
         });
     } catch (error) {
         log.error('Failed to track tool call event', { error, userId, toolName: properties.tool_name });
@@ -153,7 +149,7 @@ export function trackReportedProblem(
         client?.track({
             ...(userId ? { userId } : { anonymousId: properties.mcp_session_id || crypto.randomUUID() }),
             event: SEGMENT_EVENTS.REPORTED_PROBLEM,
-            properties: maskEventProperties(properties),
+            properties: maskAccessKeyTokensDeep(properties),
         });
     } catch (error) {
         log.error('Failed to track reported problem event', { error, userId });
@@ -187,7 +183,7 @@ export function trackUsageLimitHit(
         client?.track({
             ...(userId ? { userId } : { anonymousId: properties.mcp_session_id || crypto.randomUUID() }),
             event: SEGMENT_EVENTS.USAGE_LIMIT_HIT,
-            properties: maskEventProperties(properties),
+            properties: maskAccessKeyTokensDeep(properties),
         });
     } catch (error) {
         log.error('Failed to track usage limit hit event', { error, userId });

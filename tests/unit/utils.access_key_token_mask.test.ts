@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { maskAccessKeyTokens, maskAccessKeyTokensInLogs } from '../../src/utils/access_key_token_mask.js';
+import {
+    maskAccessKeyTokens,
+    maskAccessKeyTokensDeep,
+    maskAccessKeyTokensInLogs,
+} from '../../src/utils/access_key_token_mask.js';
 
 const TOKEN_SECRET = 'a1B2'.repeat(9);
 
@@ -36,6 +40,26 @@ describe('access tokens are masked in text', () => {
     it('masks a token that directly follows a cut-off token', () => {
         const cutOffToken = `apify_api_${'x'.repeat(15)}`;
         expect(maskAccessKeyTokens(`${cutOffToken}apify_api_${TOKEN_SECRET}`)).toBe(`${cutOffToken}apify_api_***`);
+    });
+
+    // The API also takes the token as `?token=`, and a token without a prefix cannot be told by its format.
+    it('masks the value of a token URL parameter, whatever its format', () => {
+        expect(maskAccessKeyTokens('GET /v2/acts?token=abcdefghijklmnopqrstuvwxy&limit=1')).toBe(
+            'GET /v2/acts?token=[REDACTED]&limit=1',
+        );
+        expect(maskAccessKeyTokens('https://example.com/cb#access_token=secret')).toBe(
+            'https://example.com/cb#access_token=[REDACTED]',
+        );
+        expect(maskAccessKeyTokens('/v2/datasets?pageToken=abc')).toBe('/v2/datasets?pageToken=abc');
+    });
+
+    // Telemetry, Sentry and error responses mask the JSON text of a value, where a quote inside a string is `\"`.
+    it('keeps JSON escapes after a masked token URL parameter', () => {
+        const value = { body: '<a href="/x?token=abc">', log: 'GET /v2/acts?token=abc\nRun ID' };
+        expect(maskAccessKeyTokensDeep(value)).toEqual({
+            body: '<a href="/x?token=[REDACTED]">',
+            log: 'GET /v2/acts?token=[REDACTED]\nRun ID',
+        });
     });
 });
 
