@@ -31,7 +31,7 @@ const buildWebFetchDescription = ({ hasTool }: ToolDescriptionContext): string =
     const webSearchTool = actorNameToToolName(WEB_SEARCH);
     return `Fetches one URL and returns its content as a JSON object with a field per requested format, plus metadata such as the final URL, HTTP status, content type and page title.
 formats selects markdown, html, text, links (a deduplicated list) or raw (the original bytes); when omitted, an HTML or PDF page comes back as markdown, other text as text and binary content as raw.
-The page is fetched without running JavaScript unless wait is set, which renders it in a real browser and waits the given milliseconds for late-loaded content; a rendered request is slower.
+By default, the page is fetched without running JavaScript. Setting wait renders the page in a real browser and waits the given milliseconds for late-loaded content. Rendering is slower and costs more.
 Use it when the user gives a URL and wants its content, data or links, or an answer that requires reading that page.
 It does not search the web; it needs a URL.${hasTool(webSearchTool) ? ` To find pages by query, use ${webSearchTool}.` : ''}
 Example: ${WEB_FETCH_EXAMPLE_CALL}`;
