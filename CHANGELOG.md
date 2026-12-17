@@ -2,8 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.25.1 - **not yet released**
+## [0.25.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.1) (2026-12-17)
 
 ### 🐛 Bug Fixes
 
@@ -12,7 +11,6 @@ All notable changes to this project will be documented in this file.
 - Cut a long apify-api-search query to 300 characters ([#2060](https://github.com/apify/apify-mcp-server/pull/2060)) ([9cc7288](https://github.com/apify/apify-mcp-server/commit/9cc72885e9356a24d40959c5774d2f1f68374ab7)) by [@MQ37](https://github.com/MQ37)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.25.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.0) (2026-12-14)
 
 ### 🚀 Features
