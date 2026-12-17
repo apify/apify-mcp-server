@@ -141,6 +141,17 @@
     "gate": "blocking"
   },
   {
+    "id": "pr/search-actors/title-only-actor",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What does the Website Content Crawler cost?",
+    "expectedTools": [
+      "search-actors",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
     "id": "pr/search-actors/vague-scraping-need",
     "category": "search-actors",
     "kind": "tool-call",

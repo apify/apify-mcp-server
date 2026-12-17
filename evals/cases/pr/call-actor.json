@@ -1,9 +1,9 @@
 [
   {
-    "id": "pr/call-actor/ecommerce-scraper-iphone",
+    "id": "pr/call-actor/batch-for-actor-with-dedicated-tool",
     "category": "call-actor",
     "kind": "tool-call",
-    "query": "Scrape iPhone15 at Amazon using apify/e-commerce-scraping-tool",
+    "query": "Start a run of https://apify.com/apify/web-search for 'heat pump subsidy' and keep the results in a dataset I can export later.",
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
@@ -14,7 +14,7 @@
     "id": "pr/call-actor/google-search-restaurants",
     "category": "call-actor",
     "kind": "tool-call",
-    "query": "Call apify/google-search-scraper to find restaurants in London",
+    "query": "Run https://apify.com/apify/google-search-scraper for 'best ramen in London' and give me the top 10 results",
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
@@ -22,55 +22,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/call-actor/hashtag-research-ai",
+    "id": "pr/call-actor/hurried-run-with-budget",
     "category": "call-actor",
     "kind": "tool-call",
-    "query": "Run apify/social-media-hashtag-research for #AI",
-    "expectedTools": [
-      "call-actor",
-      "fetch-actor-details"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/call-actor/instagram-scraper-hashtag",
-    "category": "call-actor",
-    "kind": "tool-call",
-    "query": "Run apify/instagram-scraper to scrape #dwaynejohnson",
-    "expectedTools": [
-      "call-actor",
-      "fetch-actor-details"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/call-actor/rag-web-browser",
-    "category": "call-actor",
-    "kind": "tool-call",
-    "query": "Use the RAG web browser Actor (apify/rag-web-browser) to search the web for 'latest news on AI regulation' and summarize the top results.",
-    "expectedTools": [
-      "send-server-actor-request",
-      "call-actor",
-      "fetch-actor-details"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/call-actor/tweet-scraper-profiles",
-    "category": "call-actor",
-    "kind": "tool-call",
-    "query": "Run apidojo/tweet-scraper to scrape twitter profiles",
-    "expectedTools": [
-      "call-actor",
-      "fetch-actor-details"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/call-actor/weather-scraper-nyc",
-    "category": "call-actor",
-    "kind": "tool-call",
-    "query": "Call epctex/weather-scraper for New York",
+    "query": "run https://apify.com/clockworks/tiktok-scraper on @nasa last 10 vids, max $1",
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"
