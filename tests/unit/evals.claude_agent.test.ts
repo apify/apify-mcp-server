@@ -68,6 +68,10 @@ function serverEnvOf(options: Options | undefined): Record<string, string> | und
     return (options?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
 }
 
+function serverArgsOf(options: Options | undefined): string[] | undefined {
+    return (options?.mcpServers?.apify as { args: string[] } | undefined)?.args;
+}
+
 function baseOptions(overrides: Partial<Parameters<typeof runAgentConversation>[0]> = {}) {
     return {
         prompt: 'hello',
@@ -126,6 +130,21 @@ describe('runAgentConversation()', () => {
     it('offers the agent no Claude Code built-in tools', async () => {
         await runAgentConversation(baseOptions());
         expect(capturedOptions?.tools).toEqual([]);
+    });
+
+    it('starts the MCP server without its instructions when they are switched off', async () => {
+        await runAgentConversation(baseOptions({ hasServerInstructions: false }));
+        expect(serverArgsOf(capturedOptions)).toContain('--instructions=false');
+    });
+
+    it('starts the MCP server with its instructions by default', async () => {
+        await runAgentConversation(baseOptions());
+        expect(serverArgsOf(capturedOptions)).not.toContain('--instructions=false');
+    });
+
+    it('runs the agent at the requested reasoning effort', async () => {
+        await runAgentConversation(baseOptions({ effort: 'low' }));
+        expect(capturedOptions?.effort).toBe('low');
     });
 
     it('denies a tool that does not belong to the Apify MCP server', async () => {

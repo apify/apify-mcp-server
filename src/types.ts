@@ -738,6 +738,11 @@ export type ActorsMcpServerOptions = {
      */
     uiMode?: string;
     /**
+     * Serve the server instructions to the client. Default: true.
+     * False leaves the tool descriptions as the only guidance; the evals use it to test them alone.
+     */
+    shouldServeInstructions?: boolean;
+    /**
      * Apify API origin requests are sent to. Defaults to `APIFY_API_BASE_URL`, then production. Each of these three
      * options must be an http(s) origin with no path or trailing slash, such as `https://api.apify.com`; the constructor
      * throws otherwise.
