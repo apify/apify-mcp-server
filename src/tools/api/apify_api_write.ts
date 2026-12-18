@@ -1,11 +1,10 @@
-import Ajv from 'ajv';
 import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { fixZodSchemaRequired } from '../../utils/ajv.js';
+import { compileSchema } from '../../utils/ajv.js';
 import { respondUserError } from '../../utils/mcp.js';
 import { anyJsonBodySchema, apifyApiCallOutputSchema } from '../structured_output_schemas.js';
 import { isEndpointBlocked } from './apify_api_blocklist.js';
@@ -115,9 +114,7 @@ export const apifyApiWrite: ToolEntry = Object.freeze({
     ) as ToolInputSchema,
     outputSchema: apifyApiCallOutputSchema,
     // The shared validator coerces a null query value to "", which is sent as ?name=.
-    ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
-        fixZodSchemaRequired(z.toJSONSchema(apifyApiWriteArgs)),
-    ),
+    ajvValidate: compileSchema(z.toJSONSchema(apifyApiWriteArgs), { coerceTypes: false }),
     annotations: {
         title: 'Write Apify API',
         readOnlyHint: false,

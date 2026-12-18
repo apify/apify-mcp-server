@@ -196,7 +196,7 @@ describe('Structured Output Schemas', () => {
 
     describe('getNormalActorsAsTools output schema', () => {
         it('uses the canonical RunResponse schema for an Actor that declares no dataset fields', async () => {
-            const tools = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
+            const { tools } = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
 
             expect(tools).toHaveLength(1);
             const tool = tools[0] as ActorTool;
@@ -204,7 +204,7 @@ describe('Structured Output Schemas', () => {
         });
 
         it('injects waitSecs as an optional integer (0–45) into the input schema', async () => {
-            const tools = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
+            const { tools } = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
 
             const tool = tools[0] as ActorTool;
             const inputProps = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
@@ -222,13 +222,13 @@ describe('Structured Output Schemas', () => {
         it('advertises the dataset fields the Actor declares as itemsSchema', async () => {
             const itemProperties = { url: { type: 'string' }, title: { type: 'string' } };
 
-            const tools = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor', itemProperties)]);
+            const { tools } = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor', itemProperties)]);
 
             expect(pickItemsSchema((tools[0] as ActorTool).outputSchema)?.properties).toEqual(itemProperties);
         });
 
         it('emits no widget meta on actor tools', async () => {
-            const tools = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
+            const { tools } = await getNormalActorsAsTools([createMockActorInfo('apify/test-actor')]);
 
             expect(tools).toHaveLength(1);
             const meta = tools[0]._meta ?? {};

@@ -3,9 +3,9 @@ import { z } from 'zod';
 import log from '@apify/log';
 
 import { ALLOWED_DOC_DOMAINS, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondServerError, respondUserError } from '../../utils/mcp.js';
@@ -19,8 +19,6 @@ const fetchApifyDocsToolArgsSchema = z.object({
             `URL of the Apify documentation page to fetch. This should be the full URL, including the protocol (e.g., https://docs.apify.com/).`,
         ),
 });
-
-const fetchApifyDocsToolInputSchema = z.toJSONSchema(fetchApifyDocsToolArgsSchema) as ToolInputSchema;
 
 /**
  * Apify/Crawlee docs serve Markdown at `{path}.md`. We append `.md` to the pathname,
@@ -121,15 +119,17 @@ USAGE EXAMPLES:
 - user_input: Fetch https://crawlee.dev/docs/guides/basic-concepts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchApifyDocsToolArgsSchema);
+
 export const fetchApifyDocs: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.DOCS_FETCH,
     title: 'Fetch Apify docs',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: fetchApifyDocsToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: fetchApifyDocsToolOutputSchema,
-    ajvValidate: compileSchema(fetchApifyDocsToolInputSchema),
     annotations: {
         title: 'Fetch Apify docs',
         readOnlyHint: true,

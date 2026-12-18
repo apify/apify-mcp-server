@@ -3,16 +3,16 @@
     "id": "pr/delete-schedule/remove",
     "category": "delete-schedule",
     "kind": "tool-call",
-    "query": "Delete my schedule eval-nightly-sum, I don't need it anymore.",
+    "query": "I don't need this schedule any more, get rid of it for good: https://console.apify.com/schedules/Wd9HcT4yPs7GkJ2Mx",
     "expectedTools": [
-      "delete-schedule"
+      "delete-schedule",
+      "get-schedule"
     ],
     "expectedArgs": {
-      "scheduleId": "eval-nightly-sum"
+      "scheduleId": "Wd9HcT4yPs7GkJ2Mx"
     },
     "tools": [
       "schedules"
-    ],
-    "mcpToolsOnly": true
+    ]
   }
 ]

@@ -12,28 +12,15 @@
     ]
   },
   {
-    "id": "pr/get-dataset-list/last-10-newest-first",
+    "id": "pr/get-dataset-list/find-dataset-no-id",
     "category": "get-dataset-list",
     "kind": "tool-call",
-    "query": "Show me my last 10 datasets, newest first",
+    "query": "I saved a dataset last week with 'leads' somewhere in its name, but I can't remember the exact name. Can you find it?",
     "expectedTools": [
       "get-dataset-list"
     ],
     "tools": [
       "storage"
     ]
-  },
-  {
-    "id": "pr/get-dataset-list/list-all",
-    "category": "get-dataset-list",
-    "kind": "tool-call",
-    "query": "List all my datasets",
-    "expectedTools": [
-      "get-dataset-list"
-    ],
-    "tools": [
-      "storage"
-    ],
-    "mcpToolsOnly": true
   }
 ]

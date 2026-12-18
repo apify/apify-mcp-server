@@ -1,12 +1,59 @@
 [
   {
-    "id": "pr/get-actor-run/status",
+    "id": "pr/get-actor-run/finished-with-siblings",
     "category": "get-actor-run",
     "kind": "tool-call",
-    "query": "What is the status of my Actor run with ID abc123XYZ456?",
+    "query": "Is run Yd4Kq8TzNw2LpH6Rs still going or is it done? I started it about an hour ago.",
     "expectedTools": [
       "get-actor-run"
     ],
+    "expectedArgs": {
+      "runId": "Yd4Kq8TzNw2LpH6Rs"
+    },
+    "tools": [
+      "runs"
+    ]
+  },
+  {
+    "id": "pr/get-actor-run/run-cost",
+    "category": "get-actor-run",
+    "kind": "tool-call",
+    "query": "How much has run p3ZcVt8YwJ6nQe1Us cost me so far?",
+    "expectedTools": [
+      "get-actor-run"
+    ],
+    "expectedArgs": {
+      "runId": "p3ZcVt8YwJ6nQe1Us"
+    },
     "gate": "blocking"
+  },
+  {
+    "id": "pr/get-actor-run/status",
+    "category": "get-actor-run",
+    "kind": "tool-call",
+    "query": "Did this run finish, and how many results did it get? https://console.apify.com/actors/runs/Hq7Lm2XvTn4RbK9Wd",
+    "expectedTools": [
+      "get-actor-run"
+    ],
+    "expectedArgs": {
+      "runId": "Hq7Lm2XvTn4RbK9Wd"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/get-actor-run/why-failed",
+    "category": "get-actor-run",
+    "kind": "tool-call",
+    "query": "Run Bt5Wn9JxEa3MfU7Go failed overnight. What went wrong?",
+    "expectedTools": [
+      "get-actor-run",
+      "get-actor-run-log"
+    ],
+    "expectedArgs": {
+      "runId": "Bt5Wn9JxEa3MfU7Go"
+    },
+    "tools": [
+      "runs"
+    ]
   }
 ]

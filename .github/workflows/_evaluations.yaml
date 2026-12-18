@@ -65,7 +65,7 @@ jobs:
                     node-version-file: '.nvmrc'
 
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
 
             -   name: Seed fixtures (merge tier only)
                 if: inputs.tier == 'merge'
