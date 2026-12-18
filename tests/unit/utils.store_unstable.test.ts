@@ -1,14 +1,17 @@
 import type { InternalAxiosRequestConfig } from 'axios';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
 import { MAX_EXTRA_FIELD_VALUE_LENGTH } from '../../src/const.js';
+import { searchActors } from '../../src/tools/actors/search_actors.js';
+import { searchActorsWidget } from '../../src/tools/widgets/search_actors_widget.js';
 import type { ActorStoreList, HelperTool } from '../../src/types.js';
 import {
     DEFAULT_CARD_OPTIONS,
     formatActorToActorCard,
     formatActorToStructuredCard,
 } from '../../src/utils/actor_card.js';
+import { searchAgentSafeActors } from '../../src/utils/actor_search.js';
 import {
     mapUnstableStoreItem,
     searchActorsViaUnstableEndpoint,
@@ -328,51 +331,56 @@ describe('reading the /unstable/store response', () => {
     });
 });
 
-describe('searchAgentSafeActors data source', () => {
-    afterEach(() => {
-        vi.unstubAllEnvs();
-        vi.resetModules();
-    });
+describe('search-actors Store search', () => {
+    const EMPTY_PAGE = { status: 200, data: { data: { items: [] } } };
 
-    it('uses /unstable/store when APIFY_STORE_UNSTABLE_ENDPOINT is on, ignoring the limit and offset', async () => {
-        vi.stubEnv('APIFY_STORE_UNSTABLE_ENDPOINT', 'true');
-        vi.resetModules();
-        // The flag is read once, when the module loads.
-        const { searchAgentSafeActors: searchWithFlag } = await import('../../src/utils/actor_search.js');
+    it('reads /unstable/store, not /v2/store', async () => {
         const { requestedUrl, apifyClient } = mockUnstableStoreClient({
             status: 200,
-            data: { data: { items: [UNSTABLE_STORE_ITEM], count: 1, limit: 5, recommId: 'recomm-1' } },
+            data: { data: { items: [UNSTABLE_STORE_ITEM], count: 1, limit: 10, recommId: 'recomm-1' } },
         });
         const store = vi.spyOn(apifyClient, 'store');
 
-        const actors = await searchWithFlag({
-            keywords: 'instagram',
-            apifyClient,
-            limit: 5,
-            offset: 20,
-            useCase: 'compare prices',
-        });
+        const actors = await searchAgentSafeActors({ keywords: 'instagram', apifyClient });
 
         expect(store).not.toHaveBeenCalled();
-        expect(requestedUrl().searchParams.has('limit')).toBe(false);
-        expect(requestedUrl().searchParams.has('offset')).toBe(false);
-        expect(requestedUrl().searchParams.get('_useCase')).toBe('compare prices');
-        expect(actors).toHaveLength(1);
+        expect(requestedUrl().pathname).toBe('/unstable/store');
+        expect(actors).toEqual([mapUnstableStoreItem(UNSTABLE_STORE_ITEM)]);
+    });
+
+    it('sends keywords without letters or digits as empty keywords', async () => {
+        const { sent, apifyClient } = mockUnstableStoreClient(EMPTY_PAGE);
+
+        await searchAgentSafeActors({ keywords: ' ... ', apifyClient });
+
+        expect(sent[0].params).not.toHaveProperty('search');
+    });
+
+    it('forwards the trace id of the client and the use case of the call, sanitized', async () => {
+        const { sent, apifyClient } = mockUnstableStoreClient(EMPTY_PAGE);
+        apifyClient.storeSearchTracking = { traceId: 'thread-1' };
+
+        await searchAgentSafeActors({
+            keywords: 'instagram',
+            apifyClient,
+            useCase: ` compare prices for apify_api_${'x'.repeat(36)} `,
+        });
+
+        expect(sent[0].params).toMatchObject({ _traceId: 'thread-1', _useCase: 'compare prices for apify_api_***' });
+    });
+
+    it('sends no use case when the call has none', async () => {
+        const { sent, apifyClient } = mockUnstableStoreClient(EMPTY_PAGE);
+
+        await searchAgentSafeActors({ keywords: 'instagram', apifyClient });
+
+        expect(sent[0].params).not.toHaveProperty('_useCase');
     });
 });
 
-describe('search-actors served from /unstable/store', () => {
-    afterEach(() => {
-        vi.unstubAllEnvs();
-        vi.resetModules();
-    });
-
-    it('takes no limit or offset in either tool', async () => {
-        vi.stubEnv('APIFY_STORE_UNSTABLE_ENDPOINT', '1');
-        vi.resetModules();
-        // The flag is read once, when the tool modules load.
-        const { searchActors } = await import('../../src/tools/actors/search_actors.js');
-        const { searchActorsWidget } = await import('../../src/tools/widgets/search_actors_widget.js');
+describe('search-actors input', () => {
+    // `/unstable/store` decides how many Actors it returns and MCP does not page it.
+    it('takes no limit or offset in either tool', () => {
         // A client that still sends them must not fail the strict widget schema.
         const widgetInput: Record<string, unknown> = { keywords: 'instagram', limit: 5, offset: 20 };
 

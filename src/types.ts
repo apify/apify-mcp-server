@@ -385,7 +385,7 @@ export type ActorStoreList = Omit<ActorStoreListOutdated, 'stats'> & {
     currentPricingInfo: ActorRunPricingInfo;
     notice?: string | null;
     userFullName?: string;
-    /** Populated when the search call is made with `includeInputSchema=true`. */
+    /** Sent by `/unstable/store` for the MCP request origin. */
     inputSchema?: ActorStoreInputSchema;
     /** `/unstable/store` fields the card has no renderer for, shown as they come. */
     extraFields?: Record<string, unknown>;
@@ -747,7 +747,7 @@ export type ActorsMcpServerOptions = {
     shouldServeInstructions?: boolean;
 };
 
-/** Compact schema returned by `GET /v2/store?includeInputSchema=true`; produced by apify-core `trimInputSchema`. */
+/** Compact schema returned by `GET /unstable/store`; produced by apify-core `trimInputSchema`. */
 export type ActorStoreInputSchema = {
     type: 'object';
     properties: Record<string, { type: string | string[] }>;

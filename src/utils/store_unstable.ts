@@ -3,13 +3,9 @@ import type { ActorRunPricingInfo } from 'apify-client';
 import { z } from 'zod';
 
 import log from '@apify/log';
-import { parseBooleanOrNull } from '@apify/utilities';
 
 import type { ApifyClient } from '../apify_client.js';
 import type { ActorStoreList } from '../types.js';
-
-// Read once at import, so the tool schema and the routing always agree.
-export const IS_UNSTABLE_STORE_SEARCH_ENABLED = parseBooleanOrNull(process.env.APIFY_STORE_UNSTABLE_ENDPOINT) ?? false;
 
 /**
  * The base fields every item has. The rest is apify-core's to change: a field the card knows is

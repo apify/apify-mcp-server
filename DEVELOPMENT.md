@@ -131,7 +131,7 @@ The MCP server listens on port `3001`. The HTTP server implementation is in `src
 
 ### Store search through `/unstable/store`
 
-`APIFY_STORE_UNSTABLE_ENDPOINT=true` (or `1`) routes `search-actors` and `search-actors-widget` through apify-core's `GET /unstable/store` instead of `GET /v2/store`. The endpoint ranks with Recombee. With the flag on, the tools take no `limit` or `offset` and return the one page the endpoint sizes; they do not page. The flag is read once per process; with it off, the tools are unchanged. The mapping to the Actor card lives in `src/utils/store_unstable.ts`.
+`search-actors` and `search-actors-widget` search through apify-core's `GET /unstable/store`, which ranks with Recombee. The tools take no `limit` or `offset`: they return the one page the endpoint sizes and do not page. The mapping to the Actor card lives in `src/utils/store_unstable.ts`. The Actor details picture lookup (`src/utils/actor_details.ts`) still reads `GET /v2/store`.
 
 ### Configuring APIFY_TOKEN for Claude Code
 
@@ -246,7 +246,7 @@ Arguments use `key:=value` syntax (auto-parses as JSON):
 
 ```bash
 mcpc @stdio tools-list
-mcpc @stdio tools-call search-actors keywords:="web scraper" limit:=5
+mcpc @stdio tools-call search-actors keywords:="web scraper"
 mcpc --json @stdio tools-call search-actors keywords:="scraper" | jq ‘.content[0].text’
 ```
 

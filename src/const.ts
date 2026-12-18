@@ -141,8 +141,6 @@ export const defaults = {
     actors: [WEB_SEARCH, WEB_FETCH],
 };
 
-/** API rejects `includeInputSchema=true` above this; mirrors apify-core `MAX_LIMIT_WITH_INPUT_SCHEMA`. */
-export const MAX_LIMIT_WITH_INPUT_SCHEMA = 10;
 /** Max `_useCase` length (UTF-16 code units) the API accepts. */
 export const STORE_USE_CASE_MAX_LENGTH = 1024;
 /** Max `_traceId` length (UTF-16 code units) the API accepts. */

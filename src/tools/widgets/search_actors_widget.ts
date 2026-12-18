@@ -8,7 +8,6 @@ import { formatActorForWidget } from '../../utils/actor_card.js';
 import { searchAgentSafeActors } from '../../utils/actor_search.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
-import { IS_UNSTABLE_STORE_SEARCH_ENABLED } from '../../utils/store_unstable.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import {
@@ -16,12 +15,11 @@ import {
     buildNoActorsFoundInstructions,
     buildSearchActorsResult,
     searchActorsBaseArgsSchema,
-    searchActorsPublishedArgsSchema,
 } from '../actors/search_actors.js';
 import { actorSearchWidgetOutputSchema } from '../structured_output_schemas.js';
 
 /**
- * Widget-only input: mirrors the base tool's keywords/limit/offset. `.strict()`
+ * Widget-only input: mirrors the base tool's arguments. `.strict()`
  * marks additional properties as disallowed; in practice the server's AJV layer
  * strips unknown keys before this schema runs, so stray keys are removed silently
  * rather than causing a hard rejection.
@@ -42,12 +40,12 @@ function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): str
         (e.g., "find me scrapers for Instagram", "show me Amazon Actors", "what tools exist for Twitter").
         The response renders as an interactive widget the user can view directly.
         ${hasTool(HELPER_TOOLS.STORE_SEARCH) ? `\n${silentSearchHint}\n` : ''}
-        Input: keywords${IS_UNSTABLE_STORE_SEARCH_ENABLED ? '' : ' (plus optional limit/offset)'}. Output fields are fixed by the widget contract.
+        Input: keywords. Output fields are fixed by the widget contract.
     ` + runLimitation
     );
 }
 
-const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsPublishedArgsSchema.strict());
+const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsWidgetArgsSchema);
 
 export const searchActorsWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -77,8 +75,6 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
             searchAgentSafeActors({
                 keywords: parsed.keywords,
                 apifyClient,
-                limit: parsed.limit,
-                offset: parsed.offset,
                 useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
@@ -87,7 +83,7 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         if (actors.length === 0) {
             // Honor the widget tool's declared outputSchema: widgetActors is required, so
             // emit an empty array rather than dropping the field.
-            const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
+            const instructions = buildNoActorsFoundInstructions(parsed.keywords);
             return respondOk(instructions, {
                 structuredContent: {
                     actors: [],
