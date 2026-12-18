@@ -274,6 +274,7 @@ Legend for the **Enabled by default** column:
 | `get-key-value-store-list` | storage | List the key-value stores in your account. | |
 | `create-actor-task` | tasks | Create a saved Actor task (a named, reusable Actor configuration). | |
 | `get-actor-task` | tasks | Get a saved Actor task, its publication state, and its public display configuration. | |
+| `get-actor-task-list` | tasks | List the account's saved Actor tasks and whether each is published. | |
 | `update-actor-task` | tasks | Update a task's input, run options, or public display configuration. | |
 | `call-actor-task` | tasks | Run a saved Actor task, optionally overriding input fields and run options. | |
 | `publish-actor-task` | tasks | Publish a task on its public landing page. | |

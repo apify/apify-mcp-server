@@ -62,6 +62,18 @@
     ]
   },
   {
+    "id": "merge/tasks/find-by-description-1",
+    "category": "get-actor-task-list",
+    "kind": "agent",
+    "query": "I keep one saved Apify task as a read-only fixture for my evals; it adds two numbers together. I forgot what it's called. What's its name, and which Actor does it run?",
+    "reference": "No task name or ID is given, so the agent must find the task among the user's saved tasks. PASS only if get-actor-task-list was called and the final answer names the task eval-sum-nightly and says it runs the Actor apify/normal-mode-test-actor (or gives that Actor's ID). Calling get-actor-task on a candidate to confirm it is fine, and so is paging through the list. FAIL if the agent asks the user for the task name instead of listing the tasks, guesses a task name without listing, or names a different task.",
+    "maxTurns": 8,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
     "id": "merge/tasks/get-easy-1",
     "category": "get",
     "kind": "agent",
@@ -84,6 +96,18 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/list-1",
+    "category": "get-actor-task-list",
+    "kind": "agent",
+    "query": "List my saved tasks and tell me which are published.",
+    "reference": "PASS only if get-actor-task-list was called and the final answer lists the user's saved tasks by name and states which of them are published, or that none of them are. Paging through the list, or calling get-actor-task on some tasks as well, is fine. The judge does not see tool results, so do not fail the answer for the task names or publication states it reports. FAIL if get-actor-task-list was not called, or if the answer does not say which tasks are published.",
+    "maxTurns": 6,
+    "tools": [
+      "tasks",
+      "actors"
     ]
   },
   {

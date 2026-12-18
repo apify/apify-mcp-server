@@ -1,4 +1,4 @@
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 
 import { ACTOR_NORMAL_MODE, validateStructuredOutputForTool, withClient } from '../helpers.js';
 import type { Case, CaseCtx, SuiteClient } from '../types.js';
@@ -17,6 +17,8 @@ import type { Case, CaseCtx, SuiteClient } from '../types.js';
 function uniqueTaskName(purpose: string): string {
     return `test-task-${Math.random().toString(36).slice(2, 8)}-${purpose}`;
 }
+
+type ListedTask = { taskId: string; name: string; actorName: string | null; isPublished: boolean };
 
 type RunResult = {
     runId: string;
@@ -68,6 +70,39 @@ export const actorTasksCases: Case[] = [
                 const items = await runTaskAndReadItems(client, ctx, { taskId });
 
                 expect(items[0]).toMatchObject({ firstNumber: 1, secondNumber: 2, sum: 3 });
+            } finally {
+                await deleteTask(ctx, taskId);
+            }
+        }),
+    },
+    {
+        name: 'get-actor-task-list lists a newly created task',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['tasks'] }, async (client, ctx) => {
+            const name = uniqueTaskName('list');
+            let taskId: string | undefined;
+            try {
+                taskId = await createTask(client, name);
+
+                // Newest first, so the new task is on the first page however many tasks the account has.
+                // The list endpoint reads a database replica, so the task can take a moment to appear.
+                await vi.waitFor(
+                    async () => {
+                        const result = await client.callTool({
+                            name: 'get-actor-task-list',
+                            arguments: { desc: true, limit: 20 },
+                        });
+                        validateStructuredOutputForTool(result, 'get-actor-task-list', 'default');
+                        const items =
+                            (result as { structuredContent?: { items?: ListedTask[] } }).structuredContent?.items ?? [];
+                        expect(items.find((item) => item.taskId === taskId)).toMatchObject({
+                            name,
+                            actorName: ACTOR_NORMAL_MODE,
+                            isPublished: false,
+                        });
+                    },
+                    { timeout: 15_000, interval: 1_000 },
+                );
             } finally {
                 await deleteTask(ctx, taskId);
             }
