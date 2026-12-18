@@ -24,8 +24,9 @@ const BUILD_NUMBER_PATTERN = /^\d+\.\d+\.\d+$/;
 const JSON_SCHEMA_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
 export const MAX_DATASET_FIELD_DEPTH = 8;
 /**
- * Caps both full and reduced dataset schemas. The largest measured Store schema was 38 KB
- * before reduction and 4 KB after (`compass/crawler-google-places`).
+ * Caps both full and reduced dataset schemas. Over the 975 Actors with a readable schema in the top 2000 Store
+ * Actors (2026-12), the largest is 70,629 B before reduction (`nice_dev/indeed-jobs-scraper`) and 25,234 B after
+ * (`memo23/apify-glassdoor-reviews-scraper`).
  */
 export const MAX_DATASET_ITEMS_SCHEMA_BYTES = 65_536;
 
@@ -39,24 +40,84 @@ export function getDeclaredDatasetItemsSchema(actorDefinition: { storages?: unkn
     const datasets = isRecord(storages.datasets) ? storages.datasets : { default: storages.dataset };
     const dataset = 'default' in datasets ? datasets.default : Object.values(datasets)[0];
     const fields = isRecord(dataset) ? dataset.fields : undefined;
-    if (!isRecord(fields) || !isRecord(fields.properties) || Object.keys(fields.properties).length === 0) {
-        return undefined;
+    if (!isRecord(fields) || !listDeclaredRowShapes(fields)) return undefined;
+    return fields;
+}
+
+/**
+ * The `properties` of each row shape: top-level `properties` (wins when both are present), or every branch of a
+ * top-level `anyOf`/`oneOf`, following a branch's local `$ref` one step. Undefined unless every shape has fields.
+ */
+function listDeclaredRowShapes(fields: Record<string, unknown>): Record<string, unknown>[] | undefined {
+    if (isRecord(fields.properties) && Object.keys(fields.properties).length > 0) return [fields.properties];
+    const branches = Array.isArray(fields.anyOf) ? fields.anyOf : fields.oneOf;
+    if (!Array.isArray(branches) || branches.length === 0) return undefined;
+    const definitions = {
+        ...(isRecord(fields.definitions) ? fields.definitions : {}),
+        ...(isRecord(fields.$defs) ? fields.$defs : {}),
+    };
+    const shapes: Record<string, unknown>[] = [];
+    for (const branch of branches) {
+        const ref =
+            isRecord(branch) && typeof branch.$ref === 'string'
+                ? /^#\/(?:definitions|\$defs)\/(.+)$/.exec(branch.$ref)
+                : null;
+        const resolved = ref ? definitions[ref[1]] : branch;
+        if (!isRecord(resolved) || !isRecord(resolved.properties) || Object.keys(resolved.properties).length === 0) {
+            return undefined;
+        }
+        shapes.push(resolved.properties);
     }
-    return fields as DatasetItemsSchema;
+    return shapes;
 }
 
 /**
  * Keeps `tools/list` small and prevents strict client validators from rejecting publisher-defined
- * keywords or types. Fields typed only through `$ref`, `anyOf`, or `oneOf` keep their names.
+ * keywords or types. Fields typed only through `$ref`, `anyOf`, or `oneOf` keep their names. Several row shapes
+ * are merged into one record of the fields of all shapes.
  */
 export function reduceToFieldNamesAndTypes(
-    properties: Record<string, unknown> | undefined,
+    schema: DatasetItemsSchema | undefined,
 ): Record<string, unknown> | undefined {
-    if (!properties) return undefined;
-    const reduced = reduceProperties(properties, 1);
+    const shapes = schema && listDeclaredRowShapes(schema);
+    if (!shapes) return undefined;
+    const reduced = shapes
+        .map((properties) => reduceProperties(properties, 1))
+        .reduce((merged, next) => mergeProperties(merged, next));
     // Measured as the schema both callers serve, so a direct Actor tool and `fetch-actor-details` cut off at the same size.
     const schemaBytes = Buffer.byteLength(JSON.stringify({ type: 'object', properties: reduced }));
     return schemaBytes > MAX_DATASET_ITEMS_SCHEMA_BYTES ? undefined : reduced;
+}
+
+function mergeProperties(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+    const merged = { ...a };
+    for (const [name, schema] of Object.entries(b)) {
+        merged[name] =
+            name in a
+                ? mergeFieldSchemas(a[name] as Record<string, unknown>, schema as Record<string, unknown>)
+                : schema;
+    }
+    return merged;
+}
+
+/** Union of types (a shape with no type drops it); children merge the same way. */
+function mergeFieldSchemas(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+    const merged: Record<string, unknown> = {};
+    if (a.type !== undefined && b.type !== undefined) {
+        const types = [...new Set([a.type, b.type].flat())];
+        merged.type = types.length > 1 || Array.isArray(a.type) || Array.isArray(b.type) ? types : types[0];
+    }
+    if (isRecord(a.properties) || isRecord(b.properties)) {
+        merged.properties =
+            isRecord(a.properties) && isRecord(b.properties)
+                ? mergeProperties(a.properties, b.properties)
+                : (a.properties ?? b.properties);
+    }
+    if (isRecord(a.items) || isRecord(b.items)) {
+        merged.items =
+            isRecord(a.items) && isRecord(b.items) ? mergeFieldSchemas(a.items, b.items) : (a.items ?? b.items);
+    }
+    return merged;
 }
 
 function reduceProperties(properties: Record<string, unknown>, depth: number): Record<string, unknown> {
@@ -199,7 +260,7 @@ function pruneActorDefinition(
     serverDefinition: ActorDefinitionWithServerInterface | undefined,
 ): ActorDefinitionPruned {
     const commaJoinedQueryParameters = listCommaJoinedQueryParameters(serverDefinition?.webServerSchema);
-    const datasetItemProperties = reduceToFieldNamesAndTypes(getDeclaredDatasetItemsSchema(response)?.properties);
+    const datasetItemProperties = reduceToFieldNamesAndTypes(getDeclaredDatasetItemsSchema(response));
     return {
         id: response.id,
         actorFullName: response.actorFullName || '',

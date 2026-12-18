@@ -217,6 +217,8 @@ The server tells the agent what an Actor returns before the Actor runs. The outp
 - An Actor tool that starts a run, such as `apify--instagram-scraper`, lists the declared field names and types in its `outputSchema`, under `storages.datasets.default.itemsSchema`. Descriptions and examples are left out to keep `tools/list` small.
 - The result of an Actor tool call does not repeat the schema. It returns the dataset ID and, when the platform reports them, `fields`, the list of fields the run produced, for use with `get-dataset-items`.
 
+`fields` can describe one row shape, or several as branches of a top-level `anyOf` or `oneOf`, for an Actor whose rows come in kinds such as results and errors. `fetch-actor-details` returns either form as declared. The Actor tool lists the fields of all shapes merged into one list, so a row has only some of them.
+
 `fetch-actor-details` returns a declared schema of up to 64 KB in full. For a larger one it returns the field names and types only, and says so. If those are over 64 KB as well, it returns no schema, and the Actor tool lists none in its `outputSchema`.
 
 For an Actor with [multiple datasets](https://docs.apify.com/platform/storage/dataset-schema/multiple-datasets), the output schema describes the default dataset only.
