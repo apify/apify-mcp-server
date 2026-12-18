@@ -27,6 +27,7 @@ import { getKeyValueStoreRecord } from '../tools/storage/get_key_value_store_rec
 import type { Input, ToolCategory, ToolEntry } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
 import { compileSchema } from './ajv.js';
+import { extractActorId } from './tools.js';
 
 /**
  * The order follows the run workflow. These tools can reach a session without their categories,
@@ -137,7 +138,31 @@ export async function getActors(input: Input, apifyClient: ApifyClient): Promise
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
     const { tools } = await getActorsAsTools(actorNames, apifyClient);
-    return tools;
+    const toolsByName = new Map<string, ToolEntry>();
+    for (const tool of tools) {
+        // An Actor listed twice (by name and by ID) keeps its first copy, as the cache can hold two versions.
+        const existing = toolsByName.get(tool.name);
+        if (existing && extractActorId(existing) === extractActorId(tool)) continue;
+        storeTool(toolsByName, tool);
+    }
+    return [...toolsByName.values()];
+}
+
+/**
+ * Stores `tool` under its name unless another Actor's tool holds that name. Two Actors can map to one tool name
+ * (`my.org/my-actor` and `my-dot-org/my-actor` both give `my-dot-org--my-actor`), and the first one keeps it.
+ */
+export function storeTool(tools: Map<string, ToolEntry>, tool: ToolEntry): void {
+    const existing = tools.get(tool.name);
+    if (existing && 'actorId' in existing && 'actorId' in tool && existing.actorId !== tool.actorId) {
+        log.warning('Tool name is taken by another Actor, skipping the tool', {
+            toolName: tool.name,
+            actorFullName: tool.actorFullName,
+            loadedActorFullName: existing.actorFullName,
+        });
+        return;
+    }
+    tools.set(tool.name, tool);
 }
 
 /** Build a restore {@link Input} from concrete tool names: internal names → `tools`, actor names → `actors`. */

@@ -3,10 +3,12 @@ import { ApifyClient } from 'apify-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ActorsMcpServer } from '../../src/mcp/server.js';
+import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import type { Input } from '../../src/types.js';
 import { SERVER_MODE } from '../../src/types.js';
 import type * as ToolsLoaderModule from '../../src/utils/tools_loader.js';
 import { getActors } from '../../src/utils/tools_loader.js';
+import { makeActorTool } from './helpers/mcp_server.js';
 
 // Stub getActors so a load runs without a network fetch to the Apify platform.
 vi.mock('../../src/utils/tools_loader.js', async (importOriginal) => {
@@ -92,6 +94,37 @@ describe('registerFetchedActorTools()', () => {
         await load(server, { actors: ['apify/rag-web-browser'] });
 
         expect(pendingToolKeys(server)).toHaveLength(1);
+    });
+});
+
+describe('two Actors that map to one tool name', () => {
+    // A dot in a username becomes `-dot-`, so both of these Actors get the tool name `my-dot-org--my-actor`.
+    const first = { actorFullName: 'my.org/my-actor', actorId: 'first-actor-id' };
+    const second = { actorFullName: 'my-dot-org/my-actor', actorId: 'second-actor-id' };
+    const name = actorNameToToolName(first.actorFullName);
+    const loadBoth = async (server: ActorsMcpServer) => {
+        vi.mocked(getActors)
+            .mockResolvedValueOnce([makeActorTool({ name, ...first })])
+            .mockResolvedValueOnce([makeActorTool({ name: actorNameToToolName(second.actorFullName), ...second })]);
+        await load(server, { actors: [first.actorFullName] });
+        await load(server, { actors: [second.actorFullName] });
+    };
+
+    it('keeps the tool of the Actor loaded first', async () => {
+        const server = makeServer();
+
+        await loadBoth(server);
+
+        expect(server.tools.get(name)).toMatchObject(first);
+    });
+
+    it('keeps the tool of the Actor loaded first in a stateless request snapshot', async () => {
+        const server = makeServer();
+
+        await loadBoth(server);
+
+        const snapshot = await server.createRequestSnapshot(undefined);
+        expect(snapshot.tools.get(name)).toMatchObject(first);
     });
 });
 
