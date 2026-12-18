@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ApifyClient } from '../../src/apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../../src/const.js';
-import type { ActorStore } from '../../src/types.js';
+import type { ActorInputSchema, ActorStore } from '../../src/types.js';
 import { fetchActorDetails, getDefaultRunMemoryMbytes, resolveActorReadme } from '../../src/utils/actor_details.js';
 import type * as ActorSearchModule from '../../src/utils/actor_search.js';
 import { searchActorsByKeywords } from '../../src/utils/actor_search.js';
@@ -124,6 +124,37 @@ describe('fetchActorDetails()', () => {
         const result = await fetchActorDetails(client, 'apify/web-scraper');
 
         expect(result?.actorCardStructured.defaultMemoryMbytes).toBe(4096);
+    });
+
+    // Regression: fetch-actor-details applied only the description and enum caps, so it showed another schema.
+    it('returns the input schema call-actor validates, with the Actor property names', async () => {
+        const input = {
+            type: 'object',
+            required: ['search.query'],
+            properties: {
+                'search.query': {
+                    type: 'string',
+                    title: 'Query',
+                    description: 'Search query',
+                    prefill: 'coffee',
+                    sectionCaption: 'Search',
+                },
+                internal: { type: 'string', title: 'Internal', description: 'Internal', editor: 'hidden' },
+            },
+        };
+        const client = stubApifyClient(
+            async () => mockActor(),
+            async () => ({ actorDefinition: { input } }),
+        );
+
+        const result = await fetchActorDetails(client, 'someone/search');
+
+        const inputSchema = result?.inputSchema as ActorInputSchema;
+        expect(Object.keys(inputSchema.properties)).toEqual(['search.query']);
+        expect(inputSchema.required).toEqual(['search.query']);
+        expect(inputSchema).not.toHaveProperty('$id');
+        expect(inputSchema.properties['search.query']).not.toHaveProperty('sectionCaption');
+        expect(inputSchema.properties['search.query']).not.toHaveProperty('prefill');
     });
 
     it('returns null on a genuine 404 (Actor does not exist)', async () => {

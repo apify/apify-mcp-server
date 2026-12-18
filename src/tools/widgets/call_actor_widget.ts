@@ -7,7 +7,7 @@ import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { extractActorId } from '../../utils/tools.js';
 import { buildStartRunWidgetResponse } from '../actors/actor_run_response.js';
 import {
@@ -72,16 +72,18 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorWidgetArgsSchema);
+
 export const callActorWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_CALL_WIDGET,
     title: 'Call Actor (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(callActorWidgetArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorCallOutputSchema,
-    // Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
-    ajvValidate: compileSchema(z.toJSONSchema(callActorWidgetArgsSchema)),
     actorInterface: 'input',
     redactArgs: (args: Record<string, unknown>) =>
         redactCallActorArgs(args, Object.keys(callActorWidgetArgsSchema.shape)),
