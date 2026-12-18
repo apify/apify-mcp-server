@@ -3,32 +3,30 @@
     "id": "pr/get-schedule/add-action-reads-first",
     "category": "get-schedule",
     "kind": "tool-call",
-    "query": "Add my task eval-sum-nightly to the schedule eval-nightly-sum.",
+    "query": "Make my schedule nightly-price-check also run my task competitor-prices, on top of what it already runs.",
     "expectedTools": [
       "get-schedule"
     ],
     "expectedArgs": {
-      "scheduleId": "eval-nightly-sum"
+      "scheduleId": "nightly-price-check"
     },
     "tools": [
       "schedules"
-    ],
-    "mcpToolsOnly": true
+    ]
   },
   {
-    "id": "pr/get-schedule/next-run",
+    "id": "pr/get-schedule/still-active",
     "category": "get-schedule",
     "kind": "tool-call",
-    "query": "When will my schedule eval-nightly-sum run next?",
+    "query": "is my schedule nightly-price-check still on? nothing ran last night",
     "expectedTools": [
       "get-schedule"
     ],
     "expectedArgs": {
-      "scheduleId": "eval-nightly-sum"
+      "scheduleId": "nightly-price-check"
     },
     "tools": [
       "schedules"
-    ],
-    "mcpToolsOnly": true
+    ]
   }
 ]
