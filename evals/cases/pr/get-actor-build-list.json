@@ -1,0 +1,27 @@
+[
+  {
+    "id": "pr/get-actor-build-list/latest-by-actor",
+    "category": "get-actor-build-list",
+    "kind": "tool-call",
+    "query": "Did the last build of my Actor price-watcher go through?",
+    "expectedTools": [
+      "get-actor-build-list"
+    ],
+    "tools": [
+      "builds"
+    ]
+  },
+  {
+    "id": "pr/get-actor-build-list/not-runs",
+    "category": "get-actor-build-list",
+    "kind": "tool-call",
+    "query": "https://console.apify.com/actors/Kq7vTn2RmXw9aLp4Z the build I started a minute ago ended in an error, can you find it?",
+    "expectedTools": [
+      "get-actor-build-list"
+    ],
+    "tools": [
+      "builds",
+      "runs"
+    ]
+  }
+]
