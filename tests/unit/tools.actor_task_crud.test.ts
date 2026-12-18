@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
 import { getCategoryTools } from '../../src/tools/index.js';
-import { actorTaskOutputSchema } from '../../src/tools/structured_output_schemas.js';
+import { actorTaskDeleteOutputSchema, actorTaskOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import { createActorTask } from '../../src/tools/tasks/create_actor_task.js';
+import { deleteActorTask } from '../../src/tools/tasks/delete_actor_task.js';
 import { getActorTask } from '../../src/tools/tasks/get_actor_task.js';
 import { updateActorTask } from '../../src/tools/tasks/update_actor_task.js';
 import type { HelperTool } from '../../src/types.js';
@@ -11,6 +12,7 @@ import { AUTO_INJECTED_TOOLS } from '../../src/utils/tools_loader.js';
 import { mockTask, mockTaskApiClient, mockTaskRun } from './helpers/task_client.js';
 import {
     expectSchemaConformingStructuredContent,
+    expectSoftFailInvalidInput,
     stubToolCallContext,
     type TextToolResult,
 } from './helpers/tool_context.js';
@@ -298,6 +300,34 @@ describe('update-actor-task', () => {
     });
 });
 
+describe('delete-actor-task', () => {
+    it('deletes the task under the ID its name resolves to and names it in the result', async () => {
+        const { apifyClient, calls } = mockTaskApiClient(mockTask());
+        const result = (await (deleteActorTask as HelperTool).call(
+            stubToolCallContext({ taskId: 'my-task' }, apifyClient),
+        )) as StructuredResult;
+
+        expect(calls).toEqual([
+            { fn: 'get', taskId: '~my-task' },
+            { fn: 'delete', taskId: 'task-1' },
+        ]);
+        expect(result.structuredContent).toEqual({ taskId: 'task-1', name: 'my-task', deleted: true });
+        expectSchemaConformingStructuredContent(result, actorTaskDeleteOutputSchema);
+    });
+
+    // The client swallows a 404 on delete, so only the pre-read can tell the user the task is missing.
+    it('reports a missing task as a user error and deletes nothing', async () => {
+        const { apifyClient, calls } = mockTaskApiClient(undefined);
+        const result = await (deleteActorTask as HelperTool).call(
+            stubToolCallContext({ taskId: 'eval-old-task' }, apifyClient),
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect((result as TextToolResult).content[0].text).toBe('Task eval-old-task was not found.');
+        expect(calls).toEqual([{ fn: 'get', taskId: '~eval-old-task' }]);
+    });
+});
+
 // Cross-tool guidance belongs in buildDescription, where hasTool omits tools this session was not
 // served. A summary can only gate on `loadedToolNames`, so the task tools name no tool at all.
 // Exception: call-actor-task returns the shared run response, which names the run tools that are
@@ -310,6 +340,7 @@ describe('task tool summaries', () => {
         [HELPER_TOOLS.ACTOR_TASK_UPDATE]: { taskId: 'task-1', title: 'Renamed' },
         [HELPER_TOOLS.ACTOR_TASK_PUBLISH]: { taskId: 'task-1' },
         [HELPER_TOOLS.ACTOR_TASK_UNPUBLISH]: { taskId: 'task-1' },
+        [HELPER_TOOLS.ACTOR_TASK_DELETE]: { taskId: 'task-1' },
     };
     // Driven off the registry so a task tool added later is covered; it needs an `argsByTool` entry.
     const taskTools = getCategoryTools('default').tasks.map((tool) => [tool.name, tool as HelperTool] as const);

@@ -459,6 +459,17 @@ export const actorTaskOutputSchema = {
     required: ['taskId', 'actorId', 'name', 'title', 'description', 'publishedAt', 'publicConfig', 'input'],
 };
 
+/** Schema for delete-actor-task. */
+export const actorTaskDeleteOutputSchema = {
+    type: 'object' as const,
+    properties: {
+        taskId: { type: 'string', description: 'ID of the deleted task' },
+        name: { type: 'string', description: 'Name of the deleted task' },
+        deleted: { type: 'boolean', description: 'Always true; the task no longer exists' },
+    },
+    required: ['taskId', 'name', 'deleted'],
+};
+
 /** One schedule action, in the same flat shape the schedule tools accept as input. */
 const scheduleActionOutputSchema = {
     type: 'object' as const,
