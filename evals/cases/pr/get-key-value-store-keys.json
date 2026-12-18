@@ -15,7 +15,7 @@
     ]
   },
   {
-    "id": "pr/get-key-value-store-keys/which-keys-stored",
+    "id": "pr/get-key-value-store-keys/find-record-forgot-key",
     "category": "get-key-value-store-keys",
     "kind": "tool-call",
     "query": "I need the screenshot from my key-value store page-captures but I don't remember what it's named.",
