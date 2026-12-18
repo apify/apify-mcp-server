@@ -1,0 +1,28 @@
+[
+  {
+    "id": "pr/update-actor-version/add-file",
+    "category": "update-actor-version",
+    "kind": "tool-call",
+    "query": "My Actor invoice-parser has no changelog yet. Add a new file CHANGELOG.md to version 2.0 with this text:\n\n# Changelog\n\n## 2.0\n- Parse multi-page invoices\n- Drop the legacy CSV output",
+    "expectedTools": [
+      "update-actor-version",
+      "get-actor-version"
+    ],
+    "tools": [
+      "versions"
+    ]
+  },
+  {
+    "id": "pr/update-actor-version/edit-line",
+    "category": "update-actor-version",
+    "kind": "tool-call",
+    "query": "In version 2.0 of my Actor invoice-parser, main.js has the line `const retries = 3;`. Change it to `const retries = 5;`.",
+    "expectedTools": [
+      "update-actor-version",
+      "get-actor-version"
+    ],
+    "tools": [
+      "versions"
+    ]
+  }
+]

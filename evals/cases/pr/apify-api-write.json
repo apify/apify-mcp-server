@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/apify-api-write/create-dataset",
+    "category": "apify-api-write",
+    "kind": "tool-call",
+    "query": "Create a new empty dataset named leads-december in my account.",
+    "expectedTools": [
+      "apify-api-write"
+    ],
+    "tools": [
+      "apify-api-read",
+      "apify-api-write"
+    ]
+  }
+]

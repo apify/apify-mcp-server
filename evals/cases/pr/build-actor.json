@@ -1,0 +1,20 @@
+[
+  {
+    "id": "pr/build-actor/version-and-tag",
+    "category": "build-actor",
+    "kind": "tool-call",
+    "query": "I pushed changes to my Actor price-watcher. Can you make a beta build from version 1.3?",
+    "expectedTools": [
+      "build-actor"
+    ],
+    "expectedArgs": {
+      "versionNumber": "1.3",
+      "tag": "beta"
+    },
+    "tools": [
+      "builds",
+      "actors",
+      "runs"
+    ]
+  }
+]
