@@ -54,7 +54,7 @@ jobs:
                 with:
                     node-version-file: '.nvmrc'
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Build module
                 run: pnpm run build
             -   name: Prepare MCPB package
