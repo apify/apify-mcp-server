@@ -112,7 +112,7 @@ export async function runOnActorMcpServer(
     }
     let serverUrl: string;
     try {
-        serverUrl = await getActorMCPServerURL(info, webServerMcpPath);
+        serverUrl = await getActorMCPServerURL(info, webServerMcpPath, apifyClient.platformUrls?.apiBaseUrl);
     } catch (error) {
         return withActorId(respondServerError((error as Error).message));
     }

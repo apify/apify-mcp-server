@@ -33,6 +33,7 @@ import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
 import type {
     ActorStore,
     CallDiagnostics,
+    PlatformUrls,
     ToolCallTelemetryProperties,
     ToolEntry,
     ToolStatus,
@@ -275,10 +276,22 @@ export async function prepareToolCall(params: {
     clientContext: McpClientContext | undefined;
     tools: Map<string, ToolEntry>;
     allowUnauthMode?: boolean;
+    /** The server's resolved origins, for every Apify client the call builds. */
+    platformUrls?: PlatformUrls;
     // Used to preserve abort status for a post-resolution classified failure.
     signal?: AbortSignal;
 }): Promise<PreparedCall | InvalidToolCall | PreparedCallError> {
-    const { apifyToken, name, meta, isTaskRequest, telemetryData, clientContext, tools, allowUnauthMode } = params;
+    const {
+        platformUrls,
+        apifyToken,
+        name,
+        meta,
+        isTaskRequest,
+        telemetryData,
+        clientContext,
+        tools,
+        allowUnauthMode,
+    } = params;
     const args = params.args ?? {};
     const requestOrigin = getRequestOriginForClient(clientContext);
     const storeSearchTracking = telemetryData
@@ -308,6 +321,7 @@ export async function prepareToolCall(params: {
             tools,
             apifyToken,
             requestOrigin,
+            platformUrls,
             mcpSessionId: params.mcpSessionId,
         });
     } catch (error) {
@@ -391,6 +405,7 @@ export async function prepareToolCall(params: {
             args,
             apifyToken,
             requestOrigin,
+            platformUrls,
         });
         apifyClient.storeSearchTracking = storeSearchTracking;
         // Only ever logged, and a tool input can hold any text.
