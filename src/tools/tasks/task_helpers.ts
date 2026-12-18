@@ -13,6 +13,15 @@ const PUBLIC_CONFIG_FIELDS = [
     'datasetView',
 ] as const satisfies (keyof Omit<TaskPublicConfig, 'publishedAt'>)[];
 
+/**
+ * The `taskId` argument of the Server Actor tools. Kept here, not in `call_actor_mcp_tool.ts`: the tool modules import
+ * each other in a cycle, and a constant read at module load must come from outside it.
+ */
+export const TASK_ID_DESCRIPTION =
+    'A task of the Actor: its ID, its name (resolved against your own tasks), or "username/task-name". ' +
+    "The Actor is reached through the task, so a run started this way uses the task's saved input. " +
+    'Provide exactly one of taskId or actor.';
+
 /** Fetches a task by ID, name, or `username/name`. */
 export async function getTaskByIdOrName(client: ApifyClient, idOrName: string): Promise<Task | undefined> {
     return getResourceByIdOrName(idOrName, async (safeId) => client.task(safeId).get());
