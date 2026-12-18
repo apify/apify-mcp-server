@@ -129,7 +129,7 @@ Present the issue content to the user and wait for approval before `gh issue cre
 | Resource               | Path / URL                                                          | Use for                                                     |
 |------------------------|---------------------------------------------------------------------|-------------------------------------------------------------|
 | **Public repo**        | `.` (this repo root)                                                | Main codebase — tools, widgets, tests                       |
-| **Internal repo**      | `apify/apify-mcp-server-internal` on GitHub (private; read with `gh`) | Hosted server — assess impact of changes                    |
+| **Internal repo**      | `apify-mcp-server-internal` (private; may not be available)          | Hosted server — assess impact of changes                    |
 | **MCP SDK (types)**    | `node_modules/@modelcontextprotocol/sdk`                            | Protocol types, server/client APIs (compiled only)          |
 | **MCP SDK v2 (types)** | `node_modules/@modelcontextprotocol/server`                         | 2026-07-28 stateless adapter (compiled only)                |
 | **MCP SDK (source)**   | `https://github.com/modelcontextprotocol/typescript-sdk`            | Examples, tests, full source                                |
