@@ -442,7 +442,6 @@ describe('buildApifySpecificProperties', () => {
         expect(result.proxy.properties?.apifyProxyGroups).toBeDefined();
         expect(result.proxy.properties?.apifyProxyGroups.type).toBe('array');
         expect(result.proxy.properties?.apifyProxyGroups.items).toBeDefined();
-        expect(result.proxy.properties?.apifyProxyGroups.items?.enum).toEqual(['RESIDENTIAL', 'DATACENTER']);
 
         // Check that proxy object has proxyUrls property
         expect(result.proxy.properties?.proxyUrls).toBeDefined();
@@ -451,6 +450,28 @@ describe('buildApifySpecificProperties', () => {
         expect(result.proxy.properties?.proxyUrls.items?.type).toBe('string');
 
         expect(result.otherProp).toEqual(properties.otherProp);
+    });
+
+    it('replaces the proxy field description and adds no nested text', () => {
+        const properties: Record<string, SchemaProperties> = {
+            proxy: {
+                type: 'object',
+                editor: 'proxy',
+                title: 'Proxy configuration',
+                description: 'Proxy settings',
+                properties: {},
+            },
+        };
+
+        const result = buildApifySpecificProperties(properties);
+
+        // The served text must not explain proxy use: only the field itself carries a description.
+        expect(result.proxy.description).toBe("Keep the Actor's default unless the user gives values.");
+        for (const nested of Object.values(result.proxy.properties ?? {})) {
+            expect(nested).not.toHaveProperty('title');
+            expect(nested).not.toHaveProperty('description');
+        }
+        expect(result.proxy.properties?.apifyProxyGroups.items).toEqual({ type: 'string' });
     });
 
     it('adds URL structure to requestListSources array items', () => {
@@ -1149,14 +1170,14 @@ describe('transformActorInputSchemaProperties', () => {
             },
         };
         const result = transformActorInputSchemaProperties(input);
-        // 1. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
-        expect(result['foo.bar'].description).toContain('**REQUIRED**');
-        expect(result.enumProp.description).toContain('**REQUIRED**');
-        // 2. buildNestedProperties: proxy gets useApifyProxy, sources gets url
+        // 1. buildApifySpecificProperties: proxy gets useApifyProxy, sources gets url
         expect(result.proxy.properties).toBeDefined();
         expect(result.proxy.properties?.useApifyProxy).toBeDefined();
         expect(result.sources.items).toBeDefined();
         expect(result.sources.items?.properties?.url).toBeDefined();
+        // 2. markInputPropertiesAsRequired: required fields get **REQUIRED** in description
+        expect(result['foo.bar'].description).toContain('**REQUIRED**');
+        expect(result.enumProp.description).toContain('**REQUIRED**');
         // 3. Upstream keys pass through, except the Console-only ones: 'foo.bar' only declares title/description/type.
         expect(Object.keys(result['foo.bar']).sort()).toEqual(['description', 'title', 'type']);
         // 4. shortenProperties: longDesc is truncated and the fitting enum stays whole.
