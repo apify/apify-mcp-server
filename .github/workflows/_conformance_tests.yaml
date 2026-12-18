@@ -18,7 +18,7 @@ jobs:
                 with:
                     node-version-file: '.nvmrc'
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             # The conformance runner receives the token in its URL and may print either spelling.
             -   name: Mask token URL
                 env:
