@@ -285,10 +285,17 @@ describe('searchApiOperations()', () => {
         ]);
     });
 
+    it('matches a description word by its plural or singular', () => {
+        // The description has client and headers.
+        expect(searchIds('clients header')).toEqual(['tools_browser_info_get']);
+    });
+
     it('needs two description keywords, each a whole word', () => {
         expect(searchIds('client')).toEqual([]);
         // The description has endpoint, which starts with end.
         expect(searchIds('ip end')).toEqual([]);
+        // The description has ip, which is not the singular of ipv.
+        expect(searchIds('client ipv')).toEqual([]);
     });
 
     it('ignores question words, which no name has but most descriptions do', () => {

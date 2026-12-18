@@ -756,3 +756,60 @@ describe('get-key-value-store-record with a record far over the size limit', () 
         }
     });
 });
+
+describe('get-key-value-store-record with a runId', () => {
+    const run = { id: 'GZXcXAOgwCrKn8vCn', defaultKeyValueStoreId: 'rj4lbrrZhIXa4Dq5L' };
+
+    it("reads the record from the run's default key-value store and returns its ID", async () => {
+        const onRequest = vi.fn();
+        const runClient = vi.fn(() => ({ get: async () => run }));
+        const client = mockApifyClient({
+            ...stubApifyClient({ record: MOCK_RECORD, onRequest }),
+            run: runClient,
+        });
+
+        const result = await (getKeyValueStoreRecord as HelperTool).call(
+            stubToolCallContext({ runId: run.id, recordKey: 'INPUT' }, client),
+        );
+
+        expect(runClient).toHaveBeenCalledWith(run.id);
+        expect(onRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                url: `https://api.apify.com/v2/key-value-stores/${run.defaultKeyValueStoreId}/records/INPUT`,
+            }),
+        );
+        expectSchemaConformingStructuredContent(result, keyValueStoreRecordOutputSchema);
+        expect(result.structuredContent).toMatchObject({ keyValueStoreId: run.defaultKeyValueStoreId, ...MOCK_RECORD });
+    });
+
+    it("does not retry the run's missing default store as a store name", async () => {
+        const storeClient = stubApifyClient({});
+        const keyValueStore = vi.fn((id: string) => storeClient.keyValueStore(id));
+        const client = mockApifyClient({
+            ...storeClient,
+            keyValueStore,
+            run: () => ({ get: async () => run }),
+        });
+
+        const result = await (getKeyValueStoreRecord as HelperTool).call(
+            stubToolCallContext({ runId: run.id, recordKey: 'INPUT' }, client),
+        );
+
+        expect(keyValueStore.mock.calls).toEqual([[run.defaultKeyValueStoreId], [run.defaultKeyValueStoreId]]);
+        expectSoftFailInvalidInput(result);
+    });
+
+    it('rejects both identifiers before reading the run or the store', async () => {
+        const runClient = vi.fn(() => ({ get: async () => run }));
+        const keyValueStore = vi.fn();
+        const client = mockApifyClient({ run: runClient, keyValueStore });
+        const tool = getKeyValueStoreRecord as HelperTool;
+        const args = { runId: run.id, keyValueStoreId: MOCK_STORE.id, recordKey: 'INPUT' };
+        expect(tool.ajvValidate(args)).toBe(true);
+        const result = await tool.call(stubToolCallContext(args, client));
+
+        expectSoftFailInvalidInput(result);
+        expect(runClient).not.toHaveBeenCalled();
+        expect(keyValueStore).not.toHaveBeenCalled();
+    });
+});

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isTransientAgentError } from '../../evals/runner/experiment.js';
 import { TOOL_CALL_DENY_REASON, TOOL_CALL_MAX_TURNS } from '../../evals/runner/tool_call_mode.js';
-import { REPORT_PROBLEM_NUDGE } from '../../src/tools/dev/report_problem.js';
+import { SEND_FEEDBACK_NUDGE } from '../../src/tools/dev/send_feedback.js';
 
 // The SDK spawns a real Claude Code subprocess; capture what runAgentConversation builds
 // instead of ever calling it for real.
@@ -68,6 +68,10 @@ function serverEnvOf(options: Options | undefined): Record<string, string> | und
     return (options?.mcpServers?.apify as { env: Record<string, string> } | undefined)?.env;
 }
 
+function serverArgsOf(options: Options | undefined): string[] | undefined {
+    return (options?.mcpServers?.apify as { args: string[] } | undefined)?.args;
+}
+
 function baseOptions(overrides: Partial<Parameters<typeof runAgentConversation>[0]> = {}) {
     return {
         prompt: 'hello',
@@ -80,7 +84,7 @@ function baseOptions(overrides: Partial<Parameters<typeof runAgentConversation>[
 }
 
 describe('denyToolsHook()', () => {
-    it('denies only listed tools with the report-problem nudge', async () => {
+    it('denies only listed tools with the send-feedback nudge', async () => {
         const [{ hooks }] = denyToolsHook(['call-actor']);
         const context = {
             signal: new AbortController().signal,
@@ -89,7 +93,7 @@ describe('denyToolsHook()', () => {
             hookSpecificOutput: {
                 hookEventName: 'PreToolUse',
                 permissionDecision: 'deny',
-                permissionDecisionReason: `The call-actor tool failed with an internal error.\n\n${REPORT_PROBLEM_NUDGE}`,
+                permissionDecisionReason: `The call-actor tool failed with an internal error.\n\n${SEND_FEEDBACK_NUDGE}`,
             },
         });
         await expect(hooks[0](preToolUseInput('mcp__apify__search-actors'), 'tool-2', context)).resolves.toEqual({
@@ -126,6 +130,21 @@ describe('runAgentConversation()', () => {
     it('offers the agent no Claude Code built-in tools', async () => {
         await runAgentConversation(baseOptions());
         expect(capturedOptions?.tools).toEqual([]);
+    });
+
+    it('starts the MCP server without its instructions when they are switched off', async () => {
+        await runAgentConversation(baseOptions({ hasServerInstructions: false }));
+        expect(serverArgsOf(capturedOptions)).toContain('--instructions=false');
+    });
+
+    it('starts the MCP server with its instructions by default', async () => {
+        await runAgentConversation(baseOptions());
+        expect(serverArgsOf(capturedOptions)).not.toContain('--instructions=false');
+    });
+
+    it('runs the agent at the requested reasoning effort', async () => {
+        await runAgentConversation(baseOptions({ effort: 'low' }));
+        expect(capturedOptions?.effort).toBe('low');
     });
 
     it('denies a tool that does not belong to the Apify MCP server', async () => {

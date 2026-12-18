@@ -29,8 +29,9 @@ on:
                 value: ${{ jobs.update_changelog.outputs.changelog_commitish }}
 
 permissions:
+    # For the Open Source Release Bot tokens. The callers have to grant it too.
     id-token: write
-    contents: write
+    contents: read
 
 jobs:
     release_metadata:
@@ -43,6 +44,17 @@ jobs:
             changelog: ${{ steps.release_metadata.outputs.changelog }}
             release_notes: ${{ steps.release_metadata.outputs.release_notes }}
         steps:
+            # git-cliff reads the pull requests and the issues they close.
+            -   name: Get Open Source Release Bot token
+                id: app-token
+                uses: apify/actions/get-github-app-token@fdcde7e606040a4668377b94402d43f37acd5b19 # v1.15.0
+                with:
+                    app: apify-open-source-release-bot
+                    permissions: |
+                        contents: read
+                        pull_requests: read
+                        issues: read
+
             -   uses: apify/actions/git-cliff-release@v1.1.2
                 name: Prepare release metadata
                 id: release_metadata
@@ -50,7 +62,7 @@ jobs:
                     release_type: ${{ inputs.release_type }}
                     custom_version: ${{ inputs.custom_version }}
                     existing_changelog_path: CHANGELOG.md
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
 
     update_changelog:
         needs: [ release_metadata ]
@@ -61,15 +73,15 @@ jobs:
             changelog_commitish: ${{ steps.commit.outputs.commit_long_sha }}
 
         steps:
-            # The release GitHub App may bypass the org rule that requires pull requests on master,
-            # so the release commit is made with its token instead of the service account's.
-            -   name: Create release GitHub App token
+            # The Open Source Release Bot may bypass the org rule that requires pull requests on master,
+            # so the release commit is made with its token.
+            -   name: Get Open Source Release Bot token
                 id: app-token
-                uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+                uses: apify/actions/get-github-app-token@fdcde7e606040a4668377b94402d43f37acd5b19 # v1.15.0
                 with:
-                    app-id: '3056922' # The release GitHub App, as in apify-proxy
-                    private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-                    permission-contents: write
+                    app: apify-open-source-release-bot
+                    permissions: |
+                        contents: write
 
             -   name: Checkout repository
                 uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

@@ -10,7 +10,7 @@ import log from '@apify/log';
 
 import type { ApifyClient } from '../apify_client.js';
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../const.js';
-import { withReportProblemNudge } from '../tools/dev/report_problem.js';
+import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
 import type {
     ActorStore,
     CallDiagnostics,
@@ -23,12 +23,14 @@ import { TOOL_TYPE } from '../types.js';
 import { logHttpError, sanitizeMezmoMessage, toPlainError } from '../utils/logging.js';
 import { createProgressTracker } from '../utils/progress.js';
 import { buildActorFields } from '../utils/tools.js';
+import { appendUsageNotice, prepareUsageCheck, type UsageNoticeOptions } from '../utils/usage_notice.js';
 import { buildToolCallErrorResult, TOOL_CALL_ERROR_KIND } from './tool_call_error_mapper.js';
 import type { ToolCallErrorResult } from './tool_call_error_mapper.js';
 import { logToolCallAndTelemetry } from './tool_call_telemetry.js';
 import { dispatchToolCall } from './tool_dispatch.js';
 import {
     createTaskCancellationWatcher,
+    getTaskWithFailureStatusMessage,
     isTaskCancelled,
     isTaskNotFoundError,
     storeTaskResultOrSkipIfExpired,
@@ -49,8 +51,9 @@ export async function emitTaskStatusNotification(
     server: Server,
 ): Promise<void> {
     try {
-        const task = await taskStore.getTask(taskId, mcpSessionId);
-        if (!task) return;
+        const storedTask = await taskStore.getTask(taskId, mcpSessionId);
+        if (!storedTask) return;
+        const task = await getTaskWithFailureStatusMessage(storedTask, taskStore, mcpSessionId);
         // Per spec: notifications/tasks/status MUST NOT carry _meta.related-task (task ID is in params).
         // Called without options so the notification routes through the session transport,
         // not the request-scoped stream (which closes once the initial { task } response is flushed).
@@ -114,6 +117,7 @@ export async function executeToolAndUpdateTask(params: {
     userId: string | null;
     telemetryEnv: TelemetryEnv;
     sendNotification: (notification: ServerNotification) => Promise<void>;
+    usageNotice?: UsageNoticeOptions;
 }): Promise<void> {
     const {
         taskId,
@@ -134,6 +138,7 @@ export async function executeToolAndUpdateTask(params: {
         userId,
         telemetryEnv,
         sendNotification,
+        usageNotice,
     } = params;
     const emitLog = async (msg: { level: string; data?: unknown }) =>
         server.sendLoggingMessage(msg as Parameters<typeof server.sendLoggingMessage>[0]);
@@ -167,12 +172,12 @@ export async function executeToolAndUpdateTask(params: {
     // Terminal step shared by every task outcome: store the result (expiry-tolerant),
     // emit the status notification, record telemetry.
     const completeTask = async (
-        storeStatus: 'completed' | 'failed',
         taskResult: Record<string, unknown>,
         status: ToolStatus,
         diagnostics: CallDiagnostics | undefined,
     ): Promise<void> => {
-        await storeTaskResultOrSkipIfExpired(taskStore, tool.name, taskId, storeStatus, taskResult, mcpSessionId);
+        const taskStatus = taskResult.isError === true ? 'failed' : 'completed';
+        await storeTaskResultOrSkipIfExpired(taskStore, tool.name, taskId, taskStatus, taskResult, mcpSessionId);
         await emitTaskStatusNotification(taskId, mcpSessionId, taskStore, server);
         finishTaskTracking(status, diagnostics, taskResult);
     };
@@ -260,6 +265,13 @@ export async function executeToolAndUpdateTask(params: {
             tool.type === TOOL_TYPE.ACTOR_MCP
                 ? null
                 : createProgressTracker(progressToken, sendTaskProgressNotification(server), taskId, onStatusMessage);
+        const usageCheck = prepareUsageCheck({
+            options: usageNotice,
+            tool,
+            apifyToken,
+            apifyClient,
+            signal: cancelWatcher.signal,
+        });
         const dispatchResult = await dispatchToolCall({
             tool,
             toolArgs,
@@ -287,23 +299,25 @@ export async function executeToolAndUpdateTask(params: {
         // Check if task was cancelled before storing result
         if (await skipIfTaskCancelled(', skipping result storage', toolStatus)) return;
 
-        // On a failed result, nudge the agent to report the blocker via report-problem (mirrors the
+        // On a failed result, nudge the agent to report the blocker via send-feedback (mirrors the
         // synchronous CallTool path, which task-mode calls like call-actor bypass).
-        result = withReportProblemNudge({
+        result = withSendFeedbackNudge({
             result,
             tools,
             failingToolName: tool.name,
             failureCategory: callDiagnostics.failure_category,
             failureHttpStatus: callDiagnostics.failure_http_status,
         });
+        result = await appendUsageNotice(result, usageCheck);
+        // The notice waits on an API call; if the task was cancelled meanwhile, it must not store a result.
+        if (usageCheck && (await skipIfTaskCancelled(', skipping result storage', toolStatus))) return;
 
         // Store the result in the task store
-        log.debug('[executeToolAndUpdateTask] Storing completed result', {
+        log.debug('[executeToolAndUpdateTask] Storing task result', {
             taskId,
             mcpSessionId,
         });
-        await completeTask('completed', result, toolStatus, callDiagnostics);
-        log.debug('Task completed successfully', { taskId, toolName: tool.name, mcpSessionId });
+        await completeTask(result, toolStatus, callDiagnostics);
     } catch (error) {
         // Reached only when the task expired before the `working` transition (updateTaskStatus
         // above rethrows the store's unknown-taskId error). The tool never ran and the task is
@@ -340,12 +354,7 @@ export async function executeToolAndUpdateTask(params: {
                     })
                 )
                     return;
-                await completeTask(
-                    'completed',
-                    errorResult.response,
-                    errorResult.toolStatus,
-                    errorResult.callDiagnostics,
-                );
+                await completeTask(errorResult.response, errorResult.toolStatus, errorResult.callDiagnostics);
                 return;
             }
             case TOOL_CALL_ERROR_KIND.APPROVAL: {
@@ -360,12 +369,7 @@ export async function executeToolAndUpdateTask(params: {
                     })
                 )
                     return;
-                await completeTask(
-                    'completed',
-                    errorResult.response,
-                    errorResult.toolStatus,
-                    errorResult.callDiagnostics,
-                );
+                await completeTask(errorResult.response, errorResult.toolStatus, errorResult.callDiagnostics);
                 return;
             }
             case TOOL_CALL_ERROR_KIND.EXECUTION: {
@@ -413,7 +417,7 @@ export async function executeToolAndUpdateTask(params: {
                 // INVALID_INPUT gets the softer nudge; payment (402) is suppressed via the HTTP status and
                 // AUTH / PERMISSION_APPROVAL_REQUIRED / USAGE_LIMIT via NON_NUDGE_FAILURE_CATEGORIES. The 402
                 // branch above returns before reaching here, so this only sees non-payment failures.
-                const failedResult = withReportProblemNudge({
+                const failedResult = withSendFeedbackNudge({
                     result: {
                         content: [
                             {
@@ -429,7 +433,7 @@ export async function executeToolAndUpdateTask(params: {
                     failureCategory: callDiagnostics.failure_category,
                     failureHttpStatus: callDiagnostics.failure_http_status,
                 });
-                await completeTask('failed', failedResult, toolStatus, callDiagnostics);
+                await completeTask(failedResult, toolStatus, callDiagnostics);
                 break;
             }
             default:

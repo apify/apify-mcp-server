@@ -2,6 +2,58 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.25.2 - **not yet released**
+
+### 🚀 Features
+
+- **evals:** Run on Haiku 5.5 at low effort, pr tier without instructions ([#2036](https://github.com/apify/apify-mcp-server/pull/2036)) ([424df4c](https://github.com/apify/apify-mcp-server/commit/424df4ce703b6adcc8398c6af3e3eb69dee02a14)) by [@jirispilka](https://github.com/jirispilka)
+
+
+<!-- git-cliff-unreleased-end -->
+## [0.25.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.1) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+- Fix get-actor-version hints for large files ([#2051](https://github.com/apify/apify-mcp-server/pull/2051)) ([b933b31](https://github.com/apify/apify-mcp-server/commit/b933b31bd7b9775f449ec5151fc131454e1daee0)) by [@ligockym](https://github.com/ligockym), closes [#1470](https://github.com/apify/apify-mcp-server/issues/1470)
+- Keep the validation error text short ([#2061](https://github.com/apify/apify-mcp-server/pull/2061)) ([9aef690](https://github.com/apify/apify-mcp-server/commit/9aef690a60b555bcf679e4a4a20d15b68726f223)) by [@MQ37](https://github.com/MQ37)
+- Cut a long apify-api-search query to 300 characters ([#2060](https://github.com/apify/apify-mcp-server/pull/2060)) ([9cc7288](https://github.com/apify/apify-mcp-server/commit/9cc72885e9356a24d40959c5774d2f1f68374ab7)) by [@MQ37](https://github.com/MQ37)
+
+
+## [0.25.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.0) (2026-12-14)
+
+### 🚀 Features
+
+- [**breaking**] Rename report-problem to send-feedback ([#1963](https://github.com/apify/apify-mcp-server/pull/1963)) ([62ac234](https://github.com/apify/apify-mcp-server/commit/62ac2348ee33b05cc82aa7900011667bb83d0b34)) by [@patrikbraborec](https://github.com/patrikbraborec)
+- **evals:** Run eval cases from a directory ([#1964](https://github.com/apify/apify-mcp-server/pull/1964)) ([e98ea8a](https://github.com/apify/apify-mcp-server/commit/e98ea8aa1d61bdc1c8d7242b09fdf0dbd9f0859a)) by [@jirispilka](https://github.com/jirispilka), closes [#1492](https://github.com/apify/apify-mcp-server/issues/1492)
+- **evals:** Move eval cases into Git files ([#1972](https://github.com/apify/apify-mcp-server/pull/1972)) ([a58b52e](https://github.com/apify/apify-mcp-server/commit/a58b52e814abe320c538fc9579dba260ec6eec9b)) by [@jirispilka](https://github.com/jirispilka), closes [#1493](https://github.com/apify/apify-mcp-server/issues/1493)
+- **evals:** Report blocking and tracked pass rates ([#1974](https://github.com/apify/apify-mcp-server/pull/1974)) ([028259f](https://github.com/apify/apify-mcp-server/commit/028259f7bfc5856a20b07cd47ed48b44c41b4912)) by [@jirispilka](https://github.com/jirispilka), closes [#1971](https://github.com/apify/apify-mcp-server/issues/1971)
+- **evals:** Post the eval result as a PR comment ([#2032](https://github.com/apify/apify-mcp-server/pull/2032)) ([2b2f021](https://github.com/apify/apify-mcp-server/commit/2b2f021be42f776b3f58e9d167663928e4073198)) by [@jirispilka](https://github.com/jirispilka), closes [#2031](https://github.com/apify/apify-mcp-server/issues/2031)
+
+### 🐛 Bug Fixes
+
+- Keep Actor input-schema constraints for agents ([#2008](https://github.com/apify/apify-mcp-server/pull/2008)) ([2bf29a9](https://github.com/apify/apify-mcp-server/commit/2bf29a9267aac13aaf105136919febcb9fb48ffc)) by [@MQ37](https://github.com/MQ37), closes [#1266](https://github.com/apify/apify-mcp-server/issues/1266)
+- Serve Actor input field names like tool names ([#2009](https://github.com/apify/apify-mcp-server/pull/2009)) ([61e8aee](https://github.com/apify/apify-mcp-server/commit/61e8aeeb556bd2e33359ae7cdfd687ed5951fcb5)) by [@MQ37](https://github.com/MQ37)
+- Mask access tokens in error responses and Sentry events ([#2045](https://github.com/apify/apify-mcp-server/pull/2045)) ([9ea247f](https://github.com/apify/apify-mcp-server/commit/9ea247f37b2e8faa8050a15660346cc8b9f4ff2f)) by [@MQ37](https://github.com/MQ37)
+
+
+## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)
+
+### 🚀 Features
+
+- Accept runId in storage retrieval tools ([#1782](https://github.com/apify/apify-mcp-server/pull/1782)) ([e5d7c74](https://github.com/apify/apify-mcp-server/commit/e5d7c74f7d961be97d8a6ae0f58d3c79e41b4480)) by [@jirispilka](https://github.com/jirispilka), closes [#1250](https://github.com/apify/apify-mcp-server/issues/1250)
+- Warn agents when the account nears its monthly usage limit ([#1958](https://github.com/apify/apify-mcp-server/pull/1958)) ([f7d0818](https://github.com/apify/apify-mcp-server/commit/f7d081887b51e882e5f6fcd190270fc9604eca93)) by [@Janjiran](https://github.com/Janjiran)
+
+### 🐛 Bug Fixes
+
+- Search the latest released Crawlee docs ([#1781](https://github.com/apify/apify-mcp-server/pull/1781)) ([ca7fe3a](https://github.com/apify/apify-mcp-server/commit/ca7fe3a3ff8b501108c93c6dcf08f80b9fa30266)) by [@jirispilka](https://github.com/jirispilka), closes [#786](https://github.com/apify/apify-mcp-server/issues/786)
+- Stop caching private Actor definitions ([#2013](https://github.com/apify/apify-mcp-server/pull/2013)) ([d6b2de9](https://github.com/apify/apify-mcp-server/commit/d6b2de95be72a43ec25fe39e544ba2a358bd0357)) by [@jirispilka](https://github.com/jirispilka)
+- Omit unrequested fields from structured Actor details ([#1779](https://github.com/apify/apify-mcp-server/pull/1779)) ([9d71a35](https://github.com/apify/apify-mcp-server/commit/9d71a359672b04b26940b882e2523dea93b20a70)) by [@jirispilka](https://github.com/jirispilka), closes [#1726](https://github.com/apify/apify-mcp-server/issues/1726)
+- Return validation errors for plain tool calls ([#1927](https://github.com/apify/apify-mcp-server/pull/1927)) ([7df7b21](https://github.com/apify/apify-mcp-server/commit/7df7b21e5c320632ca3d358530c22eeb254f9df9)) by [@jirispilka](https://github.com/jirispilka), closes [#1829](https://github.com/apify/apify-mcp-server/issues/1829)
+- Accept omitted tool arguments ([#2010](https://github.com/apify/apify-mcp-server/pull/2010)) ([06a5c74](https://github.com/apify/apify-mcp-server/commit/06a5c74bb77cf0581d27443e5785e86c19d8578e)) by [@jirispilka](https://github.com/jirispilka), closes [#1360](https://github.com/apify/apify-mcp-server/issues/1360)
+- [**breaking**] Follow MCP task failure semantics ([#2011](https://github.com/apify/apify-mcp-server/pull/2011)) ([513d558](https://github.com/apify/apify-mcp-server/commit/513d558fbe044e02bc860803361a8ea9be2b54c8)) by [@jirispilka](https://github.com/jirispilka)
+
+
 ## [0.23.5](https://github.com/apify/apify-mcp-server/releases/tag/v0.23.5) (2026-12-07)
 
 ### 🚀 Features

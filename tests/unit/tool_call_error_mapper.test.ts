@@ -235,4 +235,17 @@ describe('buildToolCallErrorResult()', () => {
         expect(result.callDiagnostics.failure_http_status).toBe(500);
         expect(result.callDiagnostics.failure_detail).toBe('server exploded');
     });
+
+    it('masks a token echoed in the error text', () => {
+        const secret = 'a1B2'.repeat(9);
+        const result = buildToolCallErrorResult(new Error(`Invalid request for token apify_api_${secret}`), {
+            toolName: TOOL_NAME,
+            actorName: ACTOR_NAME,
+            actorId: ACTOR_ID,
+            isAborted: false,
+        });
+
+        expect('userText' in result && result.userText).toContain('for token apify_api_***');
+        expect('userText' in result && result.userText).not.toContain(secret);
+    });
 });

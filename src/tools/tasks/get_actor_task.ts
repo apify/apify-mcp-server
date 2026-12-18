@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { actorTaskOutputSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName, taskResult } from './task_helpers.js';
@@ -32,6 +32,8 @@ USAGE EXAMPLES:
 - user_input: Is task E2jjCZBezvAZnX8Rb published?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-get
  */
@@ -41,9 +43,9 @@ export const getActorTask: ToolEntry = Object.freeze({
     title: 'Get Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorTaskArgs)),
     annotations: {
         title: 'Get Actor task',
         readOnlyHint: true,
