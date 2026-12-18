@@ -757,17 +757,23 @@ describe('the default apify/web-fetch tool', () => {
     const loadWebFetchTool = () => loadServerTool(WEB_FETCH_LIVE_SCHEMA, webFetchActor);
 
     // No web-fetch exception: the tool is what any Server Actor with this schema gets.
-    it('is served as a Server Actor tool: GET or POST, a required path, a body, and an untyped query', async () => {
+    it('is served as a Server Actor tool: GET or POST, a required path, a body, and an explicit query schema requiring url', async () => {
         const tool = await loadWebFetchTool();
 
         expect(tool.type).toBe(TOOL_TYPE.ACTOR_SERVER);
         expect(tool.inputSchema.properties).toMatchObject({
             method: { enum: ['GET', 'POST'] },
             path: { type: 'string' },
+            query: {
+                type: 'object',
+                required: ['url'],
+                properties: {
+                    url: { type: 'string' },
+                },
+            },
         });
         expect(tool.inputSchema.properties).toHaveProperty('body');
-        expect(tool.inputSchema.properties?.query).not.toHaveProperty('properties');
-        expect(tool.inputSchema.required).toEqual(['method', 'path']);
+        expect(tool.inputSchema.required).toEqual(['method', 'path', 'query']);
         expect(
             tool.ajvValidate({
                 method: 'GET',
@@ -775,6 +781,7 @@ describe('the default apify/web-fetch tool', () => {
                 query: { url: 'https://example.com', formats: ['markdown'] },
             }),
         ).toBe(true);
+        expect(tool.ajvValidate({ method: 'GET', path: '/', query: {} })).toBe(false);
         expect(tool.ajvValidate({ query: { url: 'https://example.com' } })).toBe(false);
     });
 
@@ -825,17 +832,23 @@ describe('the default apify/web-search tool', () => {
         return tools[0];
     };
 
-    it('is served as a Server Actor tool: GET or POST, a required path, a body, and an untyped query', async () => {
+    it('is served as a Server Actor tool: GET or POST, a required path, a body, and an explicit query schema requiring query', async () => {
         const tool = await loadWebSearchTool();
 
         expect(tool.type).toBe(TOOL_TYPE.ACTOR_SERVER);
         expect(tool.inputSchema.properties).toMatchObject({
             method: { enum: ['GET', 'POST'] },
             path: { type: 'string' },
+            query: {
+                type: 'object',
+                required: ['query'],
+                properties: {
+                    query: { type: 'string' },
+                },
+            },
         });
         expect(tool.inputSchema.properties).toHaveProperty('body');
-        expect(tool.inputSchema.properties?.query).not.toHaveProperty('properties');
-        expect(tool.inputSchema.required).toEqual(['method', 'path']);
+        expect(tool.inputSchema.required).toEqual(['method', 'path', 'query']);
         expect(
             tool.ajvValidate({
                 method: 'GET',
@@ -843,6 +856,7 @@ describe('the default apify/web-search tool', () => {
                 query: { query: 'apify', maxResults: 2, allowedDomains: ['apify.com', 'docs.apify.com'] },
             }),
         ).toBe(true);
+        expect(tool.ajvValidate({ method: 'GET', path: '/', query: {} })).toBe(false);
     });
 
     // The session may not serve the other web Actor tools, and a description names no absent tool.

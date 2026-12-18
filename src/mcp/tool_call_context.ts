@@ -21,6 +21,27 @@ function redactLoggedActorName(loggedArgs: Record<string, unknown>): Record<stri
     return { ...loggedArgs, actor: REDACTION_PLACEHOLDER };
 }
 
+function snakeToCamel(key: string): string {
+    return key.replace(/_([a-z])/g, (_, char: string) => char.toUpperCase());
+}
+
+function normalizeInternalToolArgs(tool: ToolEntry, args: Record<string, unknown>): Record<string, unknown> {
+    if (tool.type !== TOOL_TYPE.INTERNAL || !tool.inputSchema?.properties) {
+        return { ...args };
+    }
+    const schemaProps = tool.inputSchema.properties;
+    const normalized: Record<string, unknown> = { ...args };
+    for (const [key, value] of Object.entries(args)) {
+        if (!key.includes('_') || key in schemaProps) continue;
+        const camelKey = snakeToCamel(key);
+        if (camelKey in schemaProps && !(camelKey in normalized)) {
+            normalized[camelKey] = value;
+            delete normalized[key];
+        }
+    }
+    return normalized;
+}
+
 /** Runs before validation: AJV's in-place `removeAdditional` must not change the copy that is logged. */
 export function prepareToolCallContext(input: {
     tool: ToolEntry;
@@ -38,7 +59,7 @@ export function prepareToolCallContext(input: {
             : redactLoggedActorName(tool.redactArgs?.(args) ?? args);
 
     return {
-        toolArgs: { ...args },
+        toolArgs: normalizeInternalToolArgs(tool, args),
         toolArgsRedacted,
         apifyClient: new ApifyClient({ token: apifyToken, requestOrigin }),
     };

@@ -196,7 +196,7 @@ export function getServerActorsAsTools(actorsInfo: ActorInfo[]): ToolEntry[] {
             idleTimeoutSecs: actor.actorStandby?.idleTimeoutSecs,
         });
         const policy = getActorToolPolicy(actorFullName)?.serverTool;
-        const { inputSchema, ajvValidate } = buildServerActorToolSchemas(toolInfo);
+        const { inputSchema, ajvValidate } = buildServerActorToolSchemas(toolInfo, policy?.querySchema);
         for (const [name, text] of Object.entries(policy?.inputDescriptions ?? {})) {
             const property = inputSchema.properties?.[name] as { description?: string } | undefined;
             if (property) property.description = text;

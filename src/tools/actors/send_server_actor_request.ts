@@ -82,10 +82,10 @@ type SendServerActorRequestArgs = z.infer<typeof sendServerActorRequestArgs>;
  * `path` is a plain string, not an enum: a creator can document thousands of paths, and the Actor Server answers an
  * unknown one with a 404.
  */
-export function buildServerActorToolSchemas({
-    methods,
-    hasRequestBody,
-}: Pick<ServerActorToolInfo, 'methods' | 'hasRequestBody'>) {
+export function buildServerActorToolSchemas(
+    { methods, hasRequestBody }: Pick<ServerActorToolInfo, 'methods' | 'hasRequestBody'>,
+    querySchema?: z.ZodTypeAny,
+) {
     const method = z.enum(methods).describe('HTTP method of the operation.');
     const path = z
         .string()
@@ -94,7 +94,7 @@ export function buildServerActorToolSchemas({
     const args = z.object({
         method: methods.length === 1 ? method.default(methods[0]) : method,
         path,
-        query: sendServerActorRequestArgs.shape.query,
+        query: querySchema ?? sendServerActorRequestArgs.shape.query,
         ...(hasRequestBody && { body: sendServerActorRequestArgs.shape.body }),
     });
     // `useDefaults` fills a defaulted method before the request is built from the arguments.
