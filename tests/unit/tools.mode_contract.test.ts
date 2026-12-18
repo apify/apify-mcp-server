@@ -246,7 +246,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
         }
 
         // Locks the invariant that search-actors-widget reuses the shared base schema
-        // verbatim (see #700). Prevents silent drift on limit/offset/keywords.
+        // verbatim (see #700). Prevents silent drift of the arguments.
         it('uses searchActorsBaseArgsSchema.strict() for search-actors-widget inputSchema', () => {
             const widgetTool = WIDGET_BY_BASE_TOOL.get(HELPER_TOOLS.STORE_SEARCH);
             expect(widgetTool).toBeDefined();

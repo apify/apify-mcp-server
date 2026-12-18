@@ -376,7 +376,8 @@ export type ActorToolResolutionResult = {
     toolMode: ACTOR_TOOL_MODE;
 };
 
-export type ActorStoreList = ActorStoreListOutdated & {
+// `stats` is partial: the Recombee-backed store searches omit the counts they do not have.
+export type ActorStoreList = Omit<ActorStoreListOutdated, 'stats'> & {
     actorReviewCount?: number;
     actorReviewRating?: number;
     badge?: string | null;
@@ -384,9 +385,11 @@ export type ActorStoreList = ActorStoreListOutdated & {
     currentPricingInfo: ActorRunPricingInfo;
     notice?: string | null;
     userFullName?: string;
-    /** Populated when the search call is made with `includeInputSchema=true`. */
+    /** Sent by `/unstable/store` for the MCP request origin. */
     inputSchema?: ActorStoreInputSchema;
-    stats: ActorStats & {
+    /** `/unstable/store` fields the card has no renderer for, shown as they come. */
+    extraFields?: Record<string, unknown>;
+    stats: Partial<ActorStats> & {
         actorReviewCount?: number;
         actorReviewRating?: number;
         publicActorRunStats30Days?: Partial<Record<string, number>> & {
@@ -744,7 +747,7 @@ export type ActorsMcpServerOptions = {
     shouldServeInstructions?: boolean;
 };
 
-/** Compact schema returned by `GET /v2/store?includeInputSchema=true`; produced by apify-core `trimInputSchema`. */
+/** Compact schema returned by `GET /unstable/store`; produced by apify-core `trimInputSchema`. */
 export type ActorStoreInputSchema = {
     type: 'object';
     properties: Record<string, { type: string | string[] }>;
@@ -781,6 +784,7 @@ export type StructuredActorCard = {
     isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
+    extraFields?: Record<string, unknown>;
     inputFieldsTotalCount?: number;
 };
 

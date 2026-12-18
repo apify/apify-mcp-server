@@ -52,7 +52,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS],
             }),
         );
@@ -117,8 +117,6 @@ describe('search-actors without widget (searchActors)', () => {
             stubToolCallContext(
                 {
                     keywords: SEARCH_KEYWORDS,
-                    limit: 5,
-                    offset: 0,
                 },
                 mockApifyClient(),
                 { loadedToolNames: [] },
@@ -159,8 +157,6 @@ describe('search-actors without widget (searchActors)', () => {
             stubToolCallContext(
                 {
                     keywords: SEARCH_KEYWORDS,
-                    limit: 5,
-                    offset: 0,
                 },
                 mockApifyClient(),
                 { loadedToolNames: [] },
@@ -188,27 +184,6 @@ describe('search-actors without widget (searchActors)', () => {
         expect(content[1].text).toBe(NO_ACTORS_FOUND_TEXT);
     });
 
-    it('describes an empty page at a later offset without saying the results ended', async () => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue([]);
-
-        const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 8 }, mockApifyClient(), {
-                loadedToolNames: [],
-            }),
-        );
-
-        const { structuredContent, content } = result as {
-            structuredContent: Record<string, unknown>;
-            content: { type: string; text: string }[];
-        };
-        const text = `No Actors returned at offset 8 for the search query "${SEARCH_KEYWORDS}".`;
-        expect(structuredContent).toEqual({ actors: [], query: SEARCH_KEYWORDS, count: 0, instructions: text });
-        expect(content).toEqual([
-            { type: 'text', text: JSON.stringify(structuredContent) },
-            { type: 'text', text },
-        ]);
-    });
-
     it('declares every field the structured card emits (guards schema/runtime drift)', () => {
         // Regression guard for #889: the advertised output schema must declare every field
         // the runtime card actually emits. `pictureUrl` was emitted but undeclared — this
@@ -229,7 +204,7 @@ describe('search-actors without widget (searchActors)', () => {
         const taggedApifyClient = mockApifyClient({ marker: 'tagged-client' });
 
         await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, taggedApifyClient, {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, taggedApifyClient, {
                 loadedToolNames: [],
             }),
         );
@@ -244,7 +219,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call({
-            ...stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            ...stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
             }),
             apifyToken: 'apify_ui_test',
@@ -265,7 +240,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call({
-            ...stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            ...stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
             }),
             apifyToken: 'apify_ui_test',
@@ -288,7 +263,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
             }),
         );
@@ -306,7 +281,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_CALL],
             }),
         );
@@ -336,7 +311,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
             }),
         );
@@ -353,7 +328,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
             }),
         );
@@ -371,7 +346,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
                 loadedActorIds: [MOCK_STORE_ACTOR.id],
             }),
@@ -391,7 +366,7 @@ describe('search-actors without widget (searchActors)', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR, otherActor]);
 
         const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
                 loadedActorIds: [MOCK_STORE_ACTOR.id],
             }),

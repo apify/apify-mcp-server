@@ -2,12 +2,7 @@
  * Exports used by this package's test kit. The hosted server's tests import the separate `./test-kit` entry point.
  */
 
-import {
-    HELPER_TOOLS,
-    MAX_INLINE_BYTES,
-    MAX_LIMIT_WITH_INPUT_SCHEMA,
-    SERVER_MODE_AUTO_DETECTION_ENABLED,
-} from './const.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES, SERVER_MODE_AUTO_DETECTION_ENABLED } from './const.js';
 import { RESOURCE_MIME_TYPE } from './resources/widgets.js';
 import { toolCategoriesEnabledByDefault } from './tools/index.js';
 import { UNCATEGORIZED_TOOLS } from './tools/registry.js';
@@ -19,7 +14,6 @@ import { AUTO_INJECTED_TOOLS } from './utils/tools_loader.js';
 export {
     HELPER_TOOLS,
     MAX_INLINE_BYTES,
-    MAX_LIMIT_WITH_INPUT_SCHEMA,
     SERVER_MODE_AUTO_DETECTION_ENABLED,
     RESOURCE_MIME_TYPE,
     toolCategoriesEnabledByDefault,

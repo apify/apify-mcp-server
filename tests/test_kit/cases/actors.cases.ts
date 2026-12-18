@@ -3,7 +3,7 @@ import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect } from 'vitest';
 
 import { actorNameToToolName, getCategoryTools } from '@apify/actors-mcp-server/internals.js';
-import { MAX_LIMIT_WITH_INPUT_SCHEMA, MAX_INLINE_BYTES } from '@apify/actors-mcp-server/internals/test-kit.js';
+import { MAX_INLINE_BYTES } from '@apify/actors-mcp-server/internals/test-kit.js';
 
 import {
     ACTOR_EXAMPLE_MCP_SERVER,
@@ -277,7 +277,7 @@ export const actorsCases: Case[] = [
         run: withClient(undefined, async (client) => {
             const result = await client.callTool({
                 name: 'search-actors',
-                arguments: { keywords: ACTOR_NORMAL_MODE, limit: 5 },
+                arguments: { keywords: ACTOR_NORMAL_MODE },
             });
             const content = result.content as { text: string }[];
             expect(JSON.parse(content[0].text)).toEqual(result.structuredContent);
@@ -292,7 +292,7 @@ export const actorsCases: Case[] = [
         run: withClient(undefined, async (client) => {
             const result = await client.callTool({
                 name: 'search-actors',
-                arguments: { keywords: 'rental', limit: MAX_LIMIT_WITH_INPUT_SCHEMA },
+                arguments: { keywords: 'rental' },
             });
             const content = result.content as { text: string }[];
             expect(content.length).toBe(2);
@@ -812,7 +812,7 @@ export const actorsCases: Case[] = [
             const toolName = 'search-actors';
             const result = await client.callTool({
                 name: toolName,
-                arguments: { keywords: 'rag web browser', limit: 5, offset: 0 },
+                arguments: { keywords: 'rag web browser' },
             });
 
             const content = result.content as { text: string; isError?: boolean }[];

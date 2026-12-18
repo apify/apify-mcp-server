@@ -287,7 +287,7 @@ Harness failures (MCP spawn, an MCP server not connected at init, OpenRouter, ju
 **Judge input format:**
 ```
 USER: Find actors for Google Maps
-AGENT: [Called tool: search-actors with args: {"keywords":"google maps","limit":5}]
+AGENT: [Called tool: search-actors with args: {"keywords":"google maps"}]
 AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ```
 

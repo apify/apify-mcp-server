@@ -19,7 +19,7 @@ import {
 import { actorSearchWidgetOutputSchema } from '../structured_output_schemas.js';
 
 /**
- * Widget-only input: mirrors the base tool's keywords/limit/offset. `.strict()`
+ * Widget-only input: mirrors the base tool's arguments. `.strict()`
  * marks additional properties as disallowed; in practice the server's AJV layer
  * strips unknown keys before this schema runs, so stray keys are removed silently
  * rather than causing a hard rejection.
@@ -40,7 +40,7 @@ function buildDescription({ hasTool, clientParam }: ToolDescriptionContext): str
         (e.g., "find me scrapers for Instagram", "show me Amazon Actors", "what tools exist for Twitter").
         The response renders as an interactive widget the user can view directly.
         ${hasTool(HELPER_TOOLS.STORE_SEARCH) ? `\n${silentSearchHint}\n` : ''}
-        Input: keywords (plus optional limit/offset). Output fields are fixed by the widget contract.
+        Input: keywords. Output fields are fixed by the widget contract.
     ` + runLimitation
     );
 }
@@ -75,8 +75,6 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
             searchAgentSafeActors({
                 keywords: parsed.keywords,
                 apifyClient,
-                limit: parsed.limit,
-                offset: parsed.offset,
                 useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
@@ -85,7 +83,7 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         if (actors.length === 0) {
             // Honor the widget tool's declared outputSchema: widgetActors is required, so
             // emit an empty array rather than dropping the field.
-            const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
+            const instructions = buildNoActorsFoundInstructions(parsed.keywords);
             return respondOk(instructions, {
                 structuredContent: {
                     actors: [],

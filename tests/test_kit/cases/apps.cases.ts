@@ -74,7 +74,7 @@ export const appsCases: Case[] = [
         run: withClient({ tools: ['actors'], serverMode: 'apps' }, async (client) => {
             const result = await client.callTool({
                 name: 'search-actors-widget',
-                arguments: { keywords: 'python', limit: 5 },
+                arguments: { keywords: 'python' },
             });
 
             const content = result as {
