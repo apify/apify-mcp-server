@@ -140,12 +140,30 @@ async function resolveActorFromTask(
     return { ...resolvedActor, info: { ...resolvedActor.info, standbyUrl } };
 }
 
-/**
- * Runs one operation on an MCP server Actor's server under the caller's token: resolves the Actor, rejects one
- * without the `mcp` interface before connecting, and turns a failed connection, an abort or a thrown error into
- * a response. `operation` completes "Failed to … on Actor 'name'". Every response after the lookup, except an
- * abort, carries the Actor ID for telemetry.
- */
+async function resolveActorMcpEndpoint(
+    { definition, info }: ActorDefinitionWithInfo,
+    loadedToolNames: readonly string[],
+    taskId?: string,
+): Promise<{ serverUrl: string } | { error: ToolResponse }> {
+    const actorId = info.id;
+    const webServerMcpPath = getActorMCPServerPath(definition);
+    const interfaces = resolveActorInterfaces({ definition, actor: info, webServerMcpPath });
+    if (!webServerMcpPath || !interfaces.mcp) {
+        const text =
+            taskId === undefined
+                ? buildNotMcpServerText(definition.actorFullName, interfaces, loadedToolNames)
+                : `Task ${taskId} does not expose an MCP server.`;
+        return { error: respondUserError(text, { actorId, detail: 'not an MCP server' }) };
+    }
+
+    try {
+        return { serverUrl: await getActorMCPServerURL(info, webServerMcpPath) };
+    } catch (error) {
+        return { error: respondServerError((error as Error).message, { actorId }) };
+    }
+}
+
+/** Runs one operation on the Actor's MCP server with the caller's token. */
 export async function runOnActorMcpServer(
     toolArgs: InternalToolArgs,
     params: { actor?: string; taskId?: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
@@ -154,65 +172,45 @@ export async function runOnActorMcpServer(
     if (!apifyToken) {
         return respondUserError(
             "An Apify API token is required: the connection to the Actor's MCP server carries it.",
-            {
-                category: FAILURE_CATEGORY.AUTH,
-            },
+            { category: FAILURE_CATEGORY.AUTH },
         );
     }
+
     const resolvedActor = await resolveActorForServerTool(toolArgs, params);
     if ('error' in resolvedActor) return resolvedActor.error;
-    const { definition, info } = resolvedActor;
-    const { actorFullName } = definition;
-    const withActorId = (response: ToolResponse): ToolResponse => ({
-        ...response,
-        toolTelemetry: { ...response.toolTelemetry, actorId: info.id },
-    });
 
-    const webServerMcpPath = getActorMCPServerPath(definition);
-    const interfaces = resolveActorInterfaces({ definition, actor: info, webServerMcpPath });
-    if (!webServerMcpPath || !interfaces.mcp) {
-        const text =
-            params.taskId === undefined
-                ? buildNotMcpServerText(actorFullName, interfaces, loadedToolNames)
-                : `Task ${params.taskId} does not expose an MCP server.`;
-        return withActorId(
-            respondUserError(text, {
-                detail: 'not an MCP server',
-            }),
-        );
-    }
-    let serverUrl: string;
-    try {
-        serverUrl = await getActorMCPServerURL(info, webServerMcpPath);
-    } catch (error) {
-        return withActorId(respondServerError((error as Error).message));
-    }
+    const endpoint = await resolveActorMcpEndpoint(resolvedActor, loadedToolNames, params.taskId);
+    if ('error' in endpoint) return endpoint.error;
     if (signal.aborted) return respondAborted();
 
     const outcome = await withRemoteMcpClient(
-        serverUrl,
+        endpoint.serverUrl,
         { token: apifyToken, requestOrigin: apifyClient.requestOrigin },
         mcpSessionId,
         signal,
         params.run,
     );
+
+    const actorId = resolvedActor.info.id;
     switch (outcome.outcome) {
         case 'connect-failed':
-            return withActorId(respondServerError(`Failed to connect to MCP server ${serverUrl}`));
+            return respondServerError(`Failed to connect to MCP server ${endpoint.serverUrl}`, { actorId });
         case 'aborted':
             return respondAborted();
-        case 'error':
-            logHttpError(outcome.error, `Failed to ${params.operation} on Actor '${actorFullName}'`, {
-                actorName: actorFullName,
+        case 'error': {
+            const actorName = resolvedActor.definition.actorFullName;
+            const message = `Failed to ${params.operation} on Actor '${actorName}'`;
+            logHttpError(outcome.error, message, { actorName });
+            return respondServerError(`${message}: ${remoteMcpFailureDetail(outcome.error)}`, {
+                actorId,
+                error: outcome.error,
             });
-            return withActorId(
-                respondServerError(
-                    `Failed to ${params.operation} on Actor '${actorFullName}': ${remoteMcpFailureDetail(outcome.error)}`,
-                    { error: outcome.error },
-                ),
-            );
+        }
         case 'success':
-            return withActorId(outcome.value);
+            return {
+                ...outcome.value,
+                toolTelemetry: { ...outcome.value.toolTelemetry, actorId },
+            };
     }
 }
 
