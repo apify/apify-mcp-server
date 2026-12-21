@@ -10,7 +10,6 @@ import {
     TOOL_STATUS,
 } from '../../src/const.js';
 import { ActorLoadError } from '../../src/errors.js';
-import { REDACTION_PLACEHOLDER } from '../../src/resources/api_resources.js';
 import {
     buildCallActorDescription,
     buildCallActorErrorResponse,
@@ -19,6 +18,7 @@ import {
 } from '../../src/tools/actors/call_actor.js';
 import type { InternalToolArgs, ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
+import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
 import { ACTOR_RUN_LIMIT_MESSAGE } from '../../src/utils/apify_errors.js';
 import { only, textOf, type TextToolResult } from './helpers/tool_context.js';
 

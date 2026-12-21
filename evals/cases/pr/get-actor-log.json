@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/get-actor-log/debug-failed-run",
+    "category": "get-actor-log",
+    "kind": "tool-call",
+    "query": "Pull up the log of this run, I want to see the last error it printed: https://console.apify.com/actors/runs/Gx4Td9LmWq2ZrB7Pn",
+    "expectedTools": [
+      "get-actor-run-log"
+    ],
+    "expectedArgs": {
+      "runId": "Gx4Td9LmWq2ZrB7Pn"
+    },
+    "tools": [
+      "runs"
+    ]
+  }
+]

@@ -4,9 +4,9 @@ import { z } from 'zod';
 import log from '@apify/log';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { isMemoryQuotaError } from '../../utils/apify_errors.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { respondAborted, respondUserError } from '../../utils/mcp.js';
@@ -55,6 +55,8 @@ USAGE EXAMPLES:
 - user_input: Run task E2jjCZBezvAZnX8Rb with maxResults set to 10`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-runs-post
  */
@@ -64,9 +66,9 @@ export const callActorTask: ToolEntry = Object.freeze({
     title: 'Call Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(callActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorCallOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(callActorTaskArgs)),
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorTaskArgs.shape)),
     annotations: {
         title: 'Call Actor task',

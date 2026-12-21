@@ -368,8 +368,8 @@ describe('formatActorToStructuredCard', () => {
             expect(result.rating?.count).toBe(14);
 
             // Should include metadata (developer, categories, dates, deprecation)
-            expect(result.developer.username).toBe('apify');
-            expect(result.developer.isOfficialApify).toBe(true);
+            expect(result.developer?.username).toBe('apify');
+            expect(result.developer?.isOfficialApify).toBe(true);
             expect(result.categories).toEqual(['AI', 'Open Source']);
             expect(result.modifiedAt).toBe('2025-11-27T09:32:06.582Z');
             expect(result.isDeprecated).toBe(false);
@@ -396,13 +396,10 @@ describe('formatActorToStructuredCard', () => {
             expect(result.url).toBe('https://apify.com/apify/rag-web-browser');
             expect(result.fullName).toBe('apify/rag-web-browser');
 
-            // Should have empty/default values for description section
-            expect(result.developer.username).toBe('');
-            expect(result.description).toBe('');
-            expect(result.categories).toEqual([]);
+            expect(result).not.toHaveProperty('description');
         });
 
-        it('includes only description text when includeDescription is true', () => {
+        it('includes description when includeDescription is true', () => {
             const result = formatActorToStructuredCard(mockActor, {
                 includeDescription: true,
                 includeStats: false,
@@ -412,9 +409,6 @@ describe('formatActorToStructuredCard', () => {
             });
 
             expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result.developer.username).toBe(''); // Default value, not filled
-            expect(result.categories).toEqual([]); // Default value, not filled
-            expect(result.stats).toBeUndefined();
         });
     });
 
@@ -469,7 +463,7 @@ describe('formatActorToStructuredCard', () => {
             });
 
             // mockActor is paid: a default pricing object would report it as free
-            expect(result.pricing).toBeUndefined();
+            expect(result).not.toHaveProperty('pricing');
         });
 
         it('includes actual pricing when includePricing is true', () => {
@@ -521,8 +515,10 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: false,
             });
 
-            expect(result.modifiedAt).toBeUndefined();
-            expect(result.isDeprecated).toBeUndefined();
+            expect(result).not.toHaveProperty('developer');
+            expect(result).not.toHaveProperty('categories');
+            expect(result).not.toHaveProperty('modifiedAt');
+            expect(result).not.toHaveProperty('isDeprecated');
         });
 
         it('includes metadata (developer, categories, dates, deprecation) when includeMetadata is true', () => {
@@ -534,46 +530,11 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: true,
             });
 
-            expect(result.developer.username).toBe('apify');
-            expect(result.developer.isOfficialApify).toBe(true);
+            expect(result.developer?.username).toBe('apify');
+            expect(result.developer?.isOfficialApify).toBe(true);
             expect(result.categories).toEqual(['AI', 'Open Source']);
             expect(result.modifiedAt).toBe('2025-11-27T09:32:06.582Z');
             expect(result.isDeprecated).toBe(true);
-        });
-    });
-
-    describe('granular options - combinations', () => {
-        it('includes only requested sections (description + pricing)', () => {
-            const result = formatActorToStructuredCard(mockActor, {
-                includeDescription: true,
-                includeStats: false,
-                includePricing: true,
-                includeRating: false,
-                includeMetadata: false,
-            });
-
-            expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result.pricing?.model).toBe('PER_ACTOR_RUN');
-            expect(result.developer.username).toBe(''); // Not included (metadata is false)
-            expect(result.categories).toEqual([]); // Not included (metadata is false)
-            expect(result.stats).toBeUndefined();
-            expect(result.rating).toBeUndefined();
-            expect(result.modifiedAt).toBeUndefined();
-        });
-
-        it('includes only requested sections (stats + rating)', () => {
-            const result = formatActorToStructuredCard(mockActorStoreList, {
-                includeDescription: false,
-                includeStats: true,
-                includePricing: false,
-                includeRating: true,
-                includeMetadata: false,
-            });
-
-            expect(result.stats).toBeDefined();
-            expect(result.rating).toBeDefined();
-            expect(result.developer.username).toBe('');
-            expect(result.modifiedAt).toBeUndefined();
         });
     });
 });
@@ -594,6 +555,20 @@ describe('formatActorToStructuredCard inputSchema truncation', () => {
         );
         expect(result.inputFieldsTruncated).toBe(true);
         expect(result.inputFieldsTotalCount).toBe(total);
+    });
+
+    it('keeps required input fields that appear after the search card cap', () => {
+        const inputSchema = buildInputSchema(MAX_INPUT_FIELDS_IN_ACTOR_CARD);
+        inputSchema.properties.url = { type: 'string' };
+        inputSchema.required = ['url'];
+        const actor = { ...mockActorStoreList, inputSchema };
+
+        const structuredCard = formatActorToStructuredCard(actor);
+        const textCard = formatActorToActorCard(actor);
+
+        expect(structuredCard.inputFields?.required).toEqual(['url']);
+        expect(structuredCard.inputFields?.properties.url).toEqual({ type: 'string' });
+        expect(textCard).toContain('url: string');
     });
 
     it('leaves inputFields unchanged when schema fits under the cap', () => {

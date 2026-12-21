@@ -15,6 +15,7 @@ import type z from 'zod';
 import type { ApifyClient } from './apify_client.js';
 import type { FAILURE_CATEGORY, TELEMETRY_ENV, TOOL_STATUS } from './const.js';
 import type { ApiMethod } from './tools/api/apify_api_spec.js';
+import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
 import type { CATEGORY_NAMES } from './tools/registry.js';
 import type { ToolResponse } from './utils/mcp.js';
 import type { PricingTier, StructuredPricingInfo } from './utils/pricing_info.js';
@@ -27,11 +28,14 @@ export type SchemaProperties = {
     description: string;
 
     enum?: string[]; // Array of string options for the enum
-    enumTitles?: string[]; // Array of string titles for the enum
+    enumTitles?: string[]; // Titles for the `enum` (or `enumSuggestedValues`) values, by position
+    enumSuggestedValues?: string[];
     default?: unknown;
     prefill?: unknown;
+    example?: unknown;
 
     items?: SchemaProperties;
+    minItems?: number;
     editor?: string;
     examples?: unknown[];
     isSecret?: boolean;
@@ -222,6 +226,7 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
+    actorPropertyNameByServedName?: Map<string, string>;
 };
 
 /**
@@ -496,7 +501,7 @@ export type ToolCallTelemetryProperties = {
 };
 
 /**
- * Segment 'MCP Reported Problem' event payload: the `report-problem` submission plus the same
+ * Segment 'MCP Reported Problem' event payload: the `send-feedback` submission plus the same
  * session/client context carried by {@link ToolCallTelemetryProperties}. A downstream Segment
  * destination consumes this event for Slack/GitHub fan-out.
  */
@@ -512,6 +517,7 @@ export type ReportedProblemTelemetryProperties = Pick<
     | 'mcp_url_client'
 > & {
     message: string;
+    source?: z.infer<typeof sendFeedbackArgsSchema>['source'];
     actor_id?: string;
     actor_run_id?: string;
     related_tools?: string[];
@@ -731,6 +737,11 @@ export type ActorsMcpServerOptions = {
      * @deprecated Use `serverMode` instead.
      */
     uiMode?: string;
+    /**
+     * Serve the server instructions to the client. Default: true.
+     * False leaves the tool descriptions as the only guidance; the evals use it to test them alone.
+     */
+    shouldServeInstructions?: boolean;
 };
 
 /** Compact schema returned by `GET /v2/store?includeInputSchema=true`; produced by apify-core `trimInputSchema`. */
@@ -746,13 +757,13 @@ export type StructuredActorCard = {
     id: string;
     fullName: string;
     pictureUrl?: string;
-    developer: {
+    developer?: {
         username: string;
         isOfficialApify: boolean;
         url: string;
     };
-    description: string;
-    categories: string[];
+    description?: string;
+    categories?: string[];
     pricing?: StructuredPricingInfo;
     /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
     defaultMemoryMbytes?: number;

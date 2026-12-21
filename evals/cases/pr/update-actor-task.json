@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pr/update-actor-task/change-input",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "In my task price-watch-weekly, swap the search term from \"standing desk\" to \"ergonomic chair\" and leave everything else as it is.",
+    "expectedTools": [
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "price-watch-weekly"
+    },
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/update-actor-task/run-options",
+    "category": "update-actor-task",
+    "kind": "tool-call",
+    "query": "Set my task amazon-reviews-monthly to a 2 hour timeout and 4 GB of memory.",
+    "expectedTools": [
+      "update-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "amazon-reviews-monthly"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]

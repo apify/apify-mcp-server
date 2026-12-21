@@ -22,7 +22,11 @@ function truncateInputSchema(inputSchema: ActorStoreInputSchema): ActorStoreInpu
     const entries = Object.entries(inputSchema.properties);
     if (entries.length <= MAX_INPUT_FIELDS_IN_ACTOR_CARD) return inputSchema;
 
-    const shownEntries = entries.slice(0, MAX_INPUT_FIELDS_IN_ACTOR_CARD);
+    const requiredNames = new Set(inputSchema.required);
+    const shownEntries = [
+        ...entries.filter(([name]) => requiredNames.has(name)),
+        ...entries.filter(([name]) => !requiredNames.has(name)),
+    ].slice(0, MAX_INPUT_FIELDS_IN_ACTOR_CARD);
     const shownPropertyNames = new Set(shownEntries.map(([name]) => name));
 
     return {
@@ -298,18 +302,18 @@ export function formatActorToStructuredCard(
         id: actor.id,
         fullName: data.actorFullName,
         pictureUrl: data.pictureUrl,
-        developer: data.developer,
-        description: data.description,
-        categories: data.categories,
-        pricing,
+        ...(options.includeMetadata && { developer: data.developer }),
+        ...(options.includeDescription && { description: data.description }),
+        ...(options.includeMetadata && { categories: data.categories }),
+        ...(options.includePricing && { pricing }),
         ...(data.defaultMemory && {
             defaultMemoryMbytes: data.defaultMemory.memoryMbytes,
             actorStartCostAtDefaultMemoryUsd: data.defaultMemory.actorStartCostUsd,
         }),
         stats: data.stats,
         rating: data.rating,
-        modifiedAt: data.modifiedAt,
-        isDeprecated: data.isDeprecated,
+        ...(options.includeMetadata && { modifiedAt: data.modifiedAt }),
+        ...(options.includeMetadata && { isDeprecated: data.isDeprecated }),
         inputFields: inputSchema ? truncateInputSchema(inputSchema) : undefined,
         ...(isInputFieldsTruncated && {
             inputFieldsTruncated: true,

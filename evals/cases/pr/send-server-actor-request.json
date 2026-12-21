@@ -1,0 +1,33 @@
+[
+  {
+    "id": "pr/send-server-actor-request/explicit-endpoint",
+    "category": "send-server-actor-request",
+    "kind": "tool-call",
+    "query": "Hit GET /search?query=eu+ai+act+timeline&maxResults=1 on https://apify.com/apify/rag-web-browser and show me the raw response",
+    "expectedTools": [
+      "send-server-actor-request"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/send-server-actor-request/post-with-body",
+    "category": "send-server-actor-request",
+    "kind": "tool-call",
+    "query": "POST {\"firstNumber\": 2, \"secondNumber\": 3} to /add on https://apify.com/apify/server-actor-test and show me the response",
+    "expectedTools": [
+      "send-server-actor-request"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/send-server-actor-request/single-result-no-endpoint",
+    "category": "send-server-actor-request",
+    "kind": "tool-call",
+    "query": "I need just one quick result from https://apify.com/apify/rag-web-browser for 'eu ai act timeline', straight from its HTTP API, no batch run.",
+    "expectedTools": [
+      "send-server-actor-request",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  }
+]
