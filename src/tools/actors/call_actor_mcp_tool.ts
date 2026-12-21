@@ -1,7 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { CallToolResultSchema, McpError } from '@modelcontextprotocol/sdk/types.js';
-import type { Task } from 'apify-client';
 import dedent from 'dedent';
 import { z } from 'zod';
 
@@ -17,19 +16,16 @@ import type {
     ToolDescriptionContext,
     ToolEntry,
 } from '../../types.js';
-import { ACTOR_TENANCY, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
+import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
-import { findServerTool, resolveActorInterfaces, resolveActorTenancy } from '../actor_tool_naming.js';
+import { findServerTool, resolveActorInterfaces } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
-import { getTaskByIdOrName, TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
-import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 /** The MCP spec's upper bound for a tool name. */
 export const MCP_TOOL_NAME_MAX_LENGTH = 128;
@@ -82,55 +78,6 @@ function buildNotMcpServerText(
         return `${text} It can be run from an input with ${HELPER_TOOLS.ACTOR_CALL}.`;
     }
     return text;
-}
-
-type ServerActorContext = Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>;
-type ActorLookupResult = ActorDefinitionWithInfo | { error: ToolResponse };
-
-/** The caller checks whether the Actor exposes the MCP or HTTP interface required by the tool. */
-export async function resolveActorForServerTool(
-    context: ServerActorContext,
-    { actor, taskId }: { actor?: string; taskId?: string },
-): Promise<ActorLookupResult> {
-    if (taskId !== undefined && actor === undefined) return await resolveActorFromTask(taskId, context);
-    if (actor === undefined || taskId !== undefined) {
-        return { error: respondUserError('Provide exactly one of actor or taskId.') };
-    }
-
-    const actorName = fixActorNameInput(actor);
-    if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
-
-    const resolvedActor = await getActorDefinitionCached(actorName, context.apifyClient);
-    if (resolvedActor) return resolvedActor;
-
-    const hint = 'An Actor task is given in taskId, not in actor.';
-    return { error: buildActorNotFoundResponse(actorName, context.loadedToolNames, hint) };
-}
-
-/** Returns the parent Actor with the task's Standby URL and the interface of the build the task runs. */
-async function resolveActorFromTask(taskId: string, { apifyClient }: ServerActorContext): Promise<ActorLookupResult> {
-    const task = await getTaskByIdOrName(apifyClient, taskId);
-    if (!task) {
-        return { error: respondUserError(`Task ${taskId} was not found. An Actor is given in actor, not in taskId.`) };
-    }
-
-    const resolvedActor = await getActorDefinitionCached(task.actId, apifyClient, task);
-    if (!resolvedActor) return { error: respondUserError(`The Actor of task ${taskId} was not found.`) };
-    if (resolveActorTenancy(resolvedActor.info) === ACTOR_TENANCY.MULTI_TENANT) {
-        return {
-            error: respondUserError(
-                `Task ${taskId} belongs to the multi-tenant Server Actor '${resolvedActor.definition.actorFullName}'. ` +
-                    'The Apify platform does not serve tasks of multi-tenant Server Actors.',
-                { actorId: resolvedActor.info.id },
-            ),
-        };
-    }
-    // apify-client's Task type omits standbyUrl. Copy info so cached Actors keep their own URL.
-    const { standbyUrl } = task as Task & { standbyUrl?: string | null };
-    if (!standbyUrl) {
-        return { error: respondUserError(`Task ${taskId} has no Standby URL.`, { actorId: resolvedActor.info.id }) };
-    }
-    return { ...resolvedActor, info: { ...resolvedActor.info, standbyUrl } };
 }
 
 async function resolveActorMcpEndpoint(

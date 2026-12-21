@@ -40,7 +40,7 @@ import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js'
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
 import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
-import { resolveActorForServerTool } from './call_actor_mcp_tool.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
 /** Scalars and arrays: an Actor Server can document an array parameter. One flat union, so a bad value gets one error per shape. */
