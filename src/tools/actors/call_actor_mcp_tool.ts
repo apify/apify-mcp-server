@@ -17,8 +17,6 @@ import type {
     ToolEntry,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
@@ -26,8 +24,7 @@ import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { findServerTool, resolveActorInterfaces } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 /** The MCP spec's upper bound for a tool name. */
 export const MCP_TOOL_NAME_MAX_LENGTH = 128;
@@ -75,23 +72,6 @@ function buildNotMcpServerText(
         return `${text} It can be run from an input with ${HELPER_TOOLS.ACTOR_CALL}.`;
     }
     return text;
-}
-
-type ServerActorContext = Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>;
-type ActorLookupResult = ActorDefinitionWithInfo | { error: ToolResponse };
-
-/** The caller checks whether the Actor exposes the MCP or HTTP interface required by the tool. */
-export async function resolveActorForServerTool(
-    context: ServerActorContext,
-    { actor }: { actor: string },
-): Promise<ActorLookupResult> {
-    const actorName = fixActorNameInput(actor);
-    if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
-
-    const resolvedActor = await getActorDefinitionCached(actorName, context.apifyClient);
-    if (resolvedActor) return resolvedActor;
-
-    return { error: buildActorNotFoundResponse(actorName, context.loadedToolNames) };
 }
 
 async function resolveActorMcpEndpoint(
