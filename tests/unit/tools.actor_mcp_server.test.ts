@@ -823,6 +823,23 @@ describe('reaching the MCP server through a task', () => {
         expect(requestHeaders).toHaveLength(0);
     });
 
+    it('names an unresolved inherited build for a task whose Actor is already cached', async () => {
+        const actorId = 'cached-actor-with-missing-build-id';
+        const { apifyClient } = mockTaskWithStandby(actorId, undefined, {
+            actorStandby: { isEnabled: true, build: 'legacy' },
+        });
+        await execute(executeCallActorMcpTool, { actor: actorId, tool: 'add' }, { apifyClient });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(JSON.stringify(result.content)).toContain("'legacy'");
+    });
+
     it('uses the Actor build through the task when the Actor prevents Standby overrides', async () => {
         const { apifyClient } = mockTaskWithStandby(
             'locked-standby-build-id',

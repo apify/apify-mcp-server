@@ -109,11 +109,12 @@ export async function getActorDefinition(
 
         const actorForBuildLookup = taskStandby ? { ...actor, actorStandby: taskStandby } : actor;
         const serverDefinition = await resolveServerInterfaceDefinition(actorForBuildLookup, defaultBuild, apifyClient);
+        const { isEnabled, build: standbyBuild } = actorForBuildLookup.actorStandby ?? {};
         const buildDefinition = defaultBuild?.actorDefinition ?? serverDefinition;
         return {
             definition: pruneActorDefinition({ actor, buildDefinition, serverDefinition, limit }),
             info: actor,
-            ...(taskStandby?.build && !serverDefinition && { unresolvedStandbyBuild: taskStandby.build }),
+            ...(isEnabled && standbyBuild && !serverDefinition && { unresolvedStandbyBuild: standbyBuild }),
         };
     } catch (error) {
         const statusCode = getHttpStatusCode(error);
