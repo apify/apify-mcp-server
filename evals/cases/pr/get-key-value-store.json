@@ -3,27 +3,12 @@
     "id": "pr/get-key-value-store/details",
     "category": "get-key-value-store",
     "kind": "tool-call",
-    "query": "Get details about key-value store des32s",
+    "query": "How much space is this key-value store taking up, and when was it last modified? https://console.apify.com/storage/key-value-stores/Qm2Xd8ZbLr5HwT7Ke",
     "expectedTools": [
       "get-key-value-store"
     ],
     "expectedArgs": {
-      "keyValueStoreId": "des32s"
-    },
-    "tools": [
-      "storage"
-    ]
-  },
-  {
-    "id": "pr/get-key-value-store/metadata",
-    "category": "get-key-value-store",
-    "kind": "tool-call",
-    "query": "Show me the metadata for key-value store abc123",
-    "expectedTools": [
-      "get-key-value-store"
-    ],
-    "expectedArgs": {
-      "keyValueStoreId": "abc123"
+      "keyValueStoreId": "Qm2Xd8ZbLr5HwT7Ke"
     },
     "tools": [
       "storage"

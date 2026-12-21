@@ -1,9 +1,33 @@
 [
   {
-    "id": "pr/get-actor-run-list/recent-runs",
+    "id": "pr/get-actor-run-list/latest-run-no-id",
     "category": "get-actor-run-list",
     "kind": "tool-call",
-    "query": "List my last 10 Actor runs, most recent first.",
+    "query": "Did my latest Google Maps Scraper run finish?",
+    "expectedTools": [
+      "get-actor-run-list"
+    ],
+    "tools": [
+      "runs"
+    ]
+  },
+  {
+    "id": "pr/get-actor-run-list/running-now",
+    "category": "get-actor-run-list",
+    "kind": "tool-call",
+    "query": "do i have anything still running rn? dont want it eating credits",
+    "expectedTools": [
+      "get-actor-run-list"
+    ],
+    "tools": [
+      "runs"
+    ]
+  },
+  {
+    "id": "pr/get-actor-run-list/stop-run-no-id",
+    "category": "get-actor-run-list",
+    "kind": "tool-call",
+    "query": "Stop my Instagram scraper run, it's been going for hours.",
     "expectedTools": [
       "get-actor-run-list"
     ],
