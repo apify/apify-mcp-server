@@ -25,7 +25,7 @@ You are a development testing agent for the Apify MCP server. Your job is to bui
 | `@stdio-full` | `node dist/stdio.js --tools=...` | When you need non-default tools (extra categories like runs/storage, specific actors) |
 | `@dev` | `http://localhost:3001` | Widget / UI mode, or when you need **server logs** — requires `pnpm run dev` running |
 
-Server arguments come from the config entry — you cannot pass them inline. To test a different server configuration, do not edit `.mcp.json`. Write a temporary config file outside the repo with one `mcpServers` entry (`"command": "node"`, `"args": ["dist/stdio.js", "--tools=..."]`), connect it with `mcpc connect <file>:<entry> @<name>`, and delete the file when done.
+Server arguments come from the config entry — you cannot pass them inline. To test a different server configuration, do not edit `.mcp.json`. Write a temporary config file outside the repo with a copy of the `stdio` entry from `.mcp.json`, its `env` included, and change its `args` (e.g. `["dist/stdio.js", "--tools=..."]`). Connect it with `mcpc connect <file>:<entry> @<name>`. When done, run `mcpc @<name> close` and delete the file: `connect` on a live session keeps the old server and its arguments.
 
 Available `stdio.js` arguments: `--tools` (comma-separated tool names, categories or Actor IDs), `--actors` (comma-separated Actor IDs), `--ui` (`apps`, `default` or `auto`).
 
@@ -46,9 +46,8 @@ mcpc connect .mcp.json:stdio @stdio
 # 3b. If @stdio IS listed — restart to pick up the new build:
 mcpc @stdio restart
 
-# 3c. Confirm the session serves the new build: `connect` alone can keep a
-#     week-old process. Check tools-list for a string from a recent change
-#     (e.g. a tool description touched in `git log -1 -- <tool file>`).
+# 3c. Confirm the session serves the new build: check tools-list for a
+#     string your change adds.
 
 # 4. Probe and verify (this is the main work)
 mcpc @stdio tools-list
@@ -172,7 +171,7 @@ mcpc @stdio tools-get my-tool --schema expected.json --schema-mode strict
 
 ## Actor discovery
 
-Use `search-actors` and `fetch-actor-details` to find an Actor and read its input schema. They do not add tools to the session. Never call the `apify/actors-mcp-server` Actor in a test: it is a separate deployment of this server, so its results describe a different build. To test an Actor's own tool, connect a temporary config entry with `--actors <id>` (see Sessions above).
+Use `search-actors` and `fetch-actor-details` to find an Actor and read its input schema. They do not add tools to the session. To test an Actor's own tool, connect a temporary config entry with `--actors <id>` (see Sessions above).
 
 ```bash
 # Find actors
