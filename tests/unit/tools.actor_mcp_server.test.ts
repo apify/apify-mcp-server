@@ -379,6 +379,7 @@ describe('call-actor-mcp-tool', () => {
 
         expect(result.isError).toBe(true);
         expect(JSON.stringify(result.content)).toContain('Failed to connect to MCP server');
+        expect(result.toolTelemetry).toMatchObject({ actorId: 'unreachable-mcp-server-id' });
     });
 
     it('passes through a usage-limit block that Actor Standby answers before the server starts', async () => {
@@ -417,6 +418,7 @@ describe('call-actor-mcp-tool', () => {
         expect(result.toolTelemetry).toMatchObject({
             toolStatus: TOOL_STATUS.SOFT_FAIL,
             failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+            actorId: 'example-mcp-server-id',
         });
     });
 
