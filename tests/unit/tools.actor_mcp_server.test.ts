@@ -33,6 +33,7 @@ import {
 } from '../../src/tools/actors/fetch_actor_mcp_tool_list.js';
 import type { Actor, ActorDefinitionPruned, HelperTool, ToolEntry, ToolTelemetryContext } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { mockActor } from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import { expectSoftFailInvalidInput, mockApifyClient, only, stubToolCallContext } from './helpers/tool_context.js';
@@ -474,7 +475,9 @@ describe('call-actor-mcp-tool', () => {
         const controller = new AbortController();
         controller.abort();
 
-        expect(await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal })).toEqual({});
+        expect(await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal })).toEqual(
+            respondAborted(),
+        );
         expect(requestHeaders).toHaveLength(0);
     });
 
@@ -567,7 +570,7 @@ describe.each([
         await vi.waitFor(() => expect(remoteCalls.length + listCursors.length).toBe(1));
         controller.abort();
 
-        expect(await pending).toEqual({});
+        expect(await pending).toEqual(respondAborted());
     });
 
     it('tells the remote server that a request which timed out is cancelled', async () => {

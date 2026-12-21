@@ -22,6 +22,7 @@ import {
     respondUserError,
     type ToolResponse,
 } from '../../src/utils/mcp.js';
+import { extractToolTelemetry } from '../../src/utils/tool_status.js';
 import { textOf } from './helpers/tool_context.js';
 
 describe('session reference in telemetry', () => {
@@ -475,10 +476,11 @@ describe('respondRaw()', () => {
 });
 
 describe('respondAborted()', () => {
-    it('returns an empty object with nothing on the wire', () => {
+    it('records cancellation and leaves an empty result after telemetry extraction', () => {
         const result = respondAborted();
+        const { toolStatus } = extractToolTelemetry(result, undefined, undefined);
+        expect(toolStatus).toBe(TOOL_STATUS.ABORTED);
         expect(result).toEqual({});
-        expect(JSON.stringify(result)).toBe('{}');
     });
 });
 
