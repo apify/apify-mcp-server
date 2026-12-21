@@ -34,12 +34,12 @@
     "id": "pr/send-server-actor-request/through-task",
     "category": "send-server-actor-request",
     "kind": "tool-call",
-    "query": "Send GET /search?query=eu+ai+act+timeline&maxResults=1 through my Actor task janedoe/rag-browser-eu, a saved task of apify/rag-web-browser, and show me the raw response",
+    "query": "Send GET /search?query=eu+ai+act+timeline&maxResults=1 through my Actor task janedoe/search-eu, a saved task of a single-tenant Server Actor, and show me the raw response",
     "expectedTools": [
       "send-server-actor-request"
     ],
     "expectedArgs": {
-      "taskId": "janedoe/rag-browser-eu"
+      "taskId": "janedoe/search-eu"
     },
     "gate": "blocking"
   }

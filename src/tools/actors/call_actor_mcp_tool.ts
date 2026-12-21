@@ -28,7 +28,6 @@ import { respondAborted, respondRaw, respondServerError, respondUserError } from
 import { findServerTool, resolveActorInterfaces, resolveActorTenancy } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName, TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
-import { getActorDefinition } from './actor_definition.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import { buildActorNotFoundResponse } from './fetch_actor_details.js';
 
@@ -57,7 +56,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         : '';
     return dedent`
         Call one tool on an Actor's MCP server and return its result.${toolList}
-        Give taskId instead of actor to connect through one of the Actor's tasks; a run started then uses the task's saved input.
+        Give taskId instead of actor to connect through one of the Actor's tasks.
+        If the server is configured to receive input, a new run uses the task's saved input.
         It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event. What the tool itself does depends on the Actor.
 
         Example call: {"actor": "username/name", "tool": "search", "arguments": {"query": "apify"}}
@@ -85,57 +85,59 @@ function buildNotMcpServerText(
     return text;
 }
 
+type ServerActorContext = Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>;
+type ActorLookupResult = ActorDefinitionWithInfo | { error: ToolResponse };
+
 /**
- * Resolves the Actor a Server Actor tool reaches from exactly one of `actor` or `taskId`. For a task, the Actor's
- * `standbyUrl` is replaced by the task's, whose runs use the task's input.
+ * Both lookup paths return the Actor and its definition. The caller checks whether
+ * the Actor exposes the MCP or HTTP interface required by the tool.
  */
-export async function resolveServerActorTarget(
-    { apifyClient, loadedToolNames }: Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>,
+export async function resolveActorForServerTool(
+    context: ServerActorContext,
     { actor, taskId }: { actor?: string; taskId?: string },
-): Promise<ActorDefinitionWithInfo | { error: ToolResponse }> {
-    const identifierError = { error: respondUserError('Provide exactly one of actor or taskId.') };
-    if (actor !== undefined) {
-        if (taskId !== undefined) return identifierError;
-        const actorName = fixActorNameInput(actor);
-        if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
-        const cached = await getActorDefinitionCached(actorName, apifyClient);
-        return (
-            cached ?? {
-                error: buildActorNotFoundResponse(
-                    actorName,
-                    loadedToolNames,
-                    'An Actor task is given in taskId, not in actor.',
-                ),
-            }
-        );
+): Promise<ActorLookupResult> {
+    if (taskId !== undefined && actor === undefined) return await resolveActorFromTask(taskId, context);
+    if (actor === undefined || taskId !== undefined) {
+        return { error: respondUserError('Provide exactly one of actor or taskId.') };
     }
-    if (taskId === undefined) return identifierError;
+
+    const actorName = fixActorNameInput(actor);
+    if (!actorName) return { error: respondUserError(EMPTY_ACTOR_NAME_MESSAGE) };
+
+    const resolvedActor = await getActorDefinitionCached(actorName, context.apifyClient);
+    if (resolvedActor) return resolvedActor;
+
+    const hint = 'An Actor task is given in taskId, not in actor.';
+    return { error: buildActorNotFoundResponse(actorName, context.loadedToolNames, hint) };
+}
+
+/** Returns the parent Actor with the task's Standby URL and the interface of the build the task runs. */
+async function resolveActorFromTask(
+    taskId: string,
+    { apifyClient, loadedToolNames }: ServerActorContext,
+): Promise<ActorLookupResult> {
     const task = await getTaskByIdOrName(apifyClient, taskId);
-    if (!task)
+    if (!task) {
         return { error: respondUserError(`Task ${taskId} was not found. An Actor is given in actor, not in taskId.`) };
-    const cached = await getActorDefinitionCached(task.actId, apifyClient);
-    if (!cached) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
-    if (resolveActorTenancy(cached.info) === ACTOR_TENANCY.MULTI_TENANT) {
+    }
+
+    const resolvedActor = await getActorDefinitionCached(task.actId, apifyClient, task);
+    if (!resolvedActor) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
+    if (resolveActorTenancy(resolvedActor.info) === ACTOR_TENANCY.MULTI_TENANT) {
         return {
             error: respondUserError(
-                `Task ${taskId} belongs to the multi-tenant Server Actor '${cached.definition.actorFullName}'. ` +
+                `Task ${taskId} belongs to the multi-tenant Server Actor '${resolvedActor.definition.actorFullName}'. ` +
                     'The Apify platform does not serve tasks of multi-tenant Server Actors.',
-                { actorId: cached.info.id },
+                { actorId: resolvedActor.info.id },
             ),
         };
     }
-    // The platform runs the task on the Standby build it names, so its server interface is read from that build.
-    // That definition is the task's, so it bypasses the cache.
-    const standbyBuild = task.actorStandby?.build;
-    const target =
-        standbyBuild && standbyBuild !== cached.info.actorStandby?.build
-            ? await getActorDefinition(task.actId, apifyClient, { standbyBuild })
-            : cached;
-    if (!target) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
-    // apify-client's `Task` type lacks `standbyUrl`, which the API returns. `target` can be the process-wide entry
-    // of a public Actor, so the task's URL goes on a copy.
+    // apify-client's Task type omits standbyUrl. Copy info so cached Actors keep their own URL.
     const { standbyUrl } = task as Task & { standbyUrl?: string | null };
-    return { ...target, info: { ...target.info, standbyUrl } };
+    if (!standbyUrl) {
+        return { error: respondUserError(`Task ${taskId} has no Standby URL.`, { actorId: resolvedActor.info.id }) };
+    }
+    return { ...resolvedActor, info: { ...resolvedActor.info, standbyUrl } };
 }
 
 /**
@@ -157,9 +159,9 @@ export async function runOnActorMcpServer(
             },
         );
     }
-    const resolved = await resolveServerActorTarget(toolArgs, params);
-    if ('error' in resolved) return resolved.error;
-    const { definition, info } = resolved;
+    const resolvedActor = await resolveActorForServerTool(toolArgs, params);
+    if ('error' in resolvedActor) return resolvedActor.error;
+    const { definition, info } = resolvedActor;
     const { actorFullName } = definition;
     const withActorId = (response: ToolResponse): ToolResponse => ({
         ...response,
@@ -169,8 +171,12 @@ export async function runOnActorMcpServer(
     const webServerMcpPath = getActorMCPServerPath(definition);
     const interfaces = resolveActorInterfaces({ definition, actor: info, webServerMcpPath });
     if (!webServerMcpPath || !interfaces.mcp) {
+        const text =
+            params.taskId === undefined
+                ? buildNotMcpServerText(actorFullName, interfaces, loadedToolNames)
+                : `Task ${params.taskId} does not expose an MCP server.`;
         return withActorId(
-            respondUserError(buildNotMcpServerText(actorFullName, interfaces, loadedToolNames), {
+            respondUserError(text, {
                 detail: 'not an MCP server',
             }),
         );

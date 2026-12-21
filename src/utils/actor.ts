@@ -1,3 +1,5 @@
+import type { Task } from 'apify-client';
+
 import type { ApifyClient } from '../apify_client.js';
 import { getActorMCPServerPath } from '../mcp/actors.js';
 import { actorDefinitionCache } from '../state.js';
@@ -6,38 +8,43 @@ import { getActorDefinition } from '../tools/actors/actor_definition.js';
 import type { ActorDefinitionWithInfo, ActorToolResolutionResult } from '../types.js';
 
 /**
- * Returns the cached Actor definition + info, fetching from the platform on miss
- * and populating the cache on the way back.
+ * Returns the Actor and its definition. A task without a build override can reuse
+ * a cached Actor. Task lookups never write to the Actor cache.
  *
  * `actorDefinitionCache` is process-wide and a hit skips the platform's access check, so only a public
  * Actor's definition goes into it. A private Actor is fetched under the caller's own token every time.
  *
  * Returns `null` if the Actor does not exist (404 / 400 from the platform).
- * Non-404 errors propagate to the caller.
+ * Other API errors propagate to the caller.
  */
 export async function getActorDefinitionCached(
     actorIdOrName: string,
     apifyClient: ApifyClient,
+    task?: Pick<Task, 'actorStandby'>,
 ): Promise<ActorDefinitionWithInfo | null> {
     // The platform resolves `~name` to the caller's own Actor (apify-client sends `/name` as `~name`), so one
     // string names a different Actor per token and must not be a key in the process-wide cache.
     const isCallerRelativeName = /^[~/]/.test(actorIdOrName);
-    const cached = isCallerRelativeName ? undefined : actorDefinitionCache.get(actorIdOrName);
-    if (cached) return cached;
-    const fetched = await getActorDefinition(actorIdOrName, apifyClient);
+    const canReadCache = !isCallerRelativeName && !task?.actorStandby?.build;
+    const cachedActor = canReadCache ? actorDefinitionCache.get(actorIdOrName) : undefined;
+    if (cachedActor) return cachedActor;
+    // Task lookups can omit the default build's input schema and README, so never cache them as Actor definitions.
+    if (task) return await getActorDefinition(actorIdOrName, apifyClient, { task });
+
+    const fetchedActor = await getActorDefinition(actorIdOrName, apifyClient);
     // Without a token, a Standby build named by an untagged build number can't be resolved (listing builds needs
     // auth), so the definition comes back with no server interface. Caching it would hide the interface from later
     // callers with a token. The definition can't tell that apart from a Standby Actor that declares no interface,
     // so neither is cached for anonymous reads; they re-fetch every time (#1642).
     const isUnresolvedAnonymousServer =
         !apifyClient.token &&
-        fetched?.info.actorStandby?.isEnabled === true &&
-        !fetched.definition.webServerMcpPath &&
-        !fetched.definition.hasWebServerSchema;
-    if (fetched?.info.isPublic && !isUnresolvedAnonymousServer && !isCallerRelativeName) {
-        actorDefinitionCache.set(actorIdOrName, fetched);
+        fetchedActor?.info.actorStandby?.isEnabled === true &&
+        !fetchedActor.definition.webServerMcpPath &&
+        !fetchedActor.definition.hasWebServerSchema;
+    if (fetchedActor?.info.isPublic && !isUnresolvedAnonymousServer && !isCallerRelativeName) {
+        actorDefinitionCache.set(actorIdOrName, fetchedActor);
     }
-    return fetched;
+    return fetchedActor;
 }
 
 /**

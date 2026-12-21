@@ -40,7 +40,7 @@ import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js'
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
 import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
-import { resolveServerActorTarget } from './call_actor_mcp_tool.js';
+import { resolveActorForServerTool } from './call_actor_mcp_tool.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
 /** Scalars and arrays: an Actor Server can document an array parameter. One flat union, so a bad value gets one error per shape. */
@@ -381,7 +381,7 @@ function buildRequestRecoveryText({
     operations,
 }: {
     status: number;
-    actorName: string;
+    actorName: string | undefined;
     loadedToolNames: readonly string[];
     hasErrorMessage: boolean;
     operations: readonly string[] | undefined;
@@ -390,8 +390,12 @@ function buildRequestRecoveryText({
     if (status === 503) return 'The Actor Server is temporarily unavailable.';
     if (![400, 404, 405, 422].includes(status)) return undefined;
     // Listed here so the agent can retry without first looking the operations up.
+    const documentedOperations = formatDocumentedOperations(operations);
+    if (actorName === undefined) {
+        return documentedOperations.trimEnd() || undefined;
+    }
     const documentation =
-        formatDocumentedOperations(operations) +
+        documentedOperations +
         (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
             ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
             : 'The Actor README may describe its HTTP endpoints.');
@@ -408,7 +412,8 @@ function buildResponse(
         apifyToken: token,
         loadedToolNames,
         operations,
-    }: Pick<InternalToolArgs, 'apifyToken' | 'loadedToolNames'> & { operations?: readonly string[] },
+        taskId,
+    }: Pick<InternalToolArgs, 'apifyToken' | 'loadedToolNames'> & { operations?: readonly string[]; taskId?: string },
 ): ToolResponse {
     const { status } = response;
     const contentType = response.contentType?.replaceAll(token, REDACTION_PLACEHOLDER);
@@ -458,7 +463,7 @@ function buildResponse(
     const errorMessage = status >= 400 && body ? getReadableErrorMessage(body) : undefined;
     const recoveryText = buildRequestRecoveryText({
         status,
-        actorName: request.actorName,
+        actorName: taskId === undefined ? request.actorName : undefined,
         loadedToolNames,
         hasErrorMessage: errorMessage !== undefined,
         operations,
@@ -522,9 +527,9 @@ export async function executeSendServerActorRequest(
         return respondUserError('A GET request cannot have a body. Send the data in query instead.');
     }
 
-    const resolved = await resolveServerActorTarget(toolArgs, args);
-    if ('error' in resolved) return resolved.error;
-    const { definition, info } = resolved;
+    const resolvedActor = await resolveActorForServerTool(toolArgs, args);
+    if ('error' in resolvedActor) return resolvedActor.error;
+    const { definition, info } = resolvedActor;
     const tenancy = resolveActorTenancy(info);
     // Every response from here on names the Actor, and the status once one arrived, in telemetry.
     const withActorTelemetry = (response: ToolResponse, httpStatus?: number): ToolResponse => ({
@@ -544,9 +549,11 @@ export async function executeSendServerActorRequest(
         webServerMcpPath: getActorMCPServerPath(definition),
     });
     if (!interfaces.server) {
-        return withActorTelemetry(
-            respondUserError(buildNoServerInterfaceText(definition.actorFullName, interfaces, loadedToolNames)),
-        );
+        const text =
+            args.taskId === undefined
+                ? buildNoServerInterfaceText(definition.actorFullName, interfaces, loadedToolNames)
+                : `Task ${args.taskId} does not expose an HTTP API with a schema.`;
+        return withActorTelemetry(respondUserError(text));
     }
     const target = buildRequestUrl(
         info,
@@ -579,6 +586,7 @@ export async function executeSendServerActorRequest(
                 apifyToken,
                 loadedToolNames,
                 operations: definition.webServerOperations,
+                taskId: args.taskId,
             }),
             response.status,
         );
@@ -637,7 +645,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         Send one HTTP request to an Actor Server, the live HTTP API of a Server Actor.
         The Actor's API schema (OpenAPI) and README describe its endpoints.${details}
         Give the method, the path, and optionally query parameters and a JSON body; the Actor Server's host and your Apify API token are added for you.
-        Give taskId instead of actor to send through one of the Actor's tasks; a run started then uses the task's saved input.
+        Give taskId instead of actor to send through one of the Actor's tasks.
+        If the server is configured to receive input, a new run uses the task's saved input.
         Only an Actor with an Actor Server and an API schema takes requests here; the Actor accepts or rejects the method and path.
         A request to a single-tenant Actor Server can start a run of the Actor in your account, kept until its idle timeout; a multi-tenant Actor Server charges per event.
         ${SERVER_REQUEST_TRANSPORT_NOTE}

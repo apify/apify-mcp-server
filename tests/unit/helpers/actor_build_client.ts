@@ -111,6 +111,7 @@ export function mockActorBuildClient({
 }) {
     const pulledBuildIds: string[] = [];
     const buildGet = vi.fn(async (buildId: string) => builds[buildId]);
+    const getDefaultBuild = vi.fn(async () => ({ get: async () => defaultBuild }));
     const list = vi.fn(() => ({
         async *[Symbol.asyncIterator]() {
             if (buildListFailure) throw buildListFailure;
@@ -124,10 +125,10 @@ export function mockActorBuildClient({
         token: hasToken ? 'test-token' : undefined,
         actor: () => ({
             get: async () => actor,
-            defaultBuild: async () => ({ get: async () => defaultBuild }),
+            defaultBuild: getDefaultBuild,
             builds: () => ({ list }),
         }),
         build: (buildId: string) => ({ get: () => buildGet(buildId) }),
     });
-    return { apifyClient, buildGet, list, pulledBuildIds };
+    return { apifyClient, buildGet, getDefaultBuild, list, pulledBuildIds };
 }

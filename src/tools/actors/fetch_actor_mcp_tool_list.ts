@@ -35,7 +35,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         : '';
     return dedent`
         List an Actor's MCP tools with each tool's name, description, input schema, annotations, and metadata, as the server reports them.${callTool}
-        Give taskId instead of actor to connect through one of the Actor's tasks; a run started then uses the task's saved input.
+        Give taskId instead of actor to connect through one of the Actor's tasks.
+        If the server is configured to receive input, a new run uses the task's saved input.
         Each call asks the server again; nothing is cached. It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event.
 
         USAGE:

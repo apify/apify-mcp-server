@@ -19,7 +19,7 @@ const PUBLIC_CONFIG_FIELDS = [
  */
 export const TASK_ID_DESCRIPTION =
     'A task of the Actor: its ID, its name (resolved against your own tasks), or "username/task-name". ' +
-    "The Actor is reached through the task, so a run started this way uses the task's saved input. " +
+    "If the server is configured to receive input, a new run uses the task's saved input. " +
     'Provide exactly one of taskId or actor.';
 
 /** Fetches a task by ID, name, or `username/name`. */

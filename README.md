@@ -209,6 +209,8 @@ You can also expose a specific Actor as its own tool, for example `apify/instagr
 
 **Actors that run their own MCP server.** Some Actors are MCP servers themselves. `fetch-actor-mcp-tool-list` lists their tools, and `call-actor-mcp-tool` calls one. When such an Actor is loaded as a tool source and has no API schema, its tools are exposed under names in the form `username--actor-name--tool-name`; an Actor with an API schema, such as `apify/web-search`, gets its server tool instead, and `call-actor-mcp-tool` reaches its MCP tools. Apify Store also lists MCP-related Actors from independent creators; those are separate products with their own READMEs and pricing.
 
+For a single-tenant Server Actor, `fetch-actor-mcp-tool-list`, `call-actor-mcp-tool`, and `send-server-actor-request` also accept `taskId` in place of `actor`. For example, pass `{"taskId":"janedoe/weather-berlin"}` to `fetch-actor-mcp-tool-list`. If the server is configured to receive input, a new run uses the task's saved input.
+
 ### Actor output schemas
 
 The server tells the agent what an Actor returns before the Actor runs. The output schema is the `fields` definition of the [dataset schema](https://docs.apify.com/platform/storage/dataset-schema) the Actor declares for its default dataset. The server does not derive a schema from the results of past runs, so an Actor that declares no `fields` has no output schema. This works the same on the hosted and the local server.
