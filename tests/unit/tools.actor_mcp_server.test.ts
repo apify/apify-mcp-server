@@ -657,6 +657,24 @@ describe('reaching the MCP server through a task', () => {
         expect(requestHeaders).toHaveLength(0);
     });
 
+    it('rejects a task whose Actor the API does not know without connecting or naming the Actor search', async () => {
+        const { apifyClient: taskClient } = mockTaskApiClient(mockTask({ actId: 'deleted-actor-id', standbyUrl }));
+        const apifyClient = Object.assign(
+            new ApifyClient({ token: TOKEN }),
+            taskClient,
+            mockApifyClient({ actor: () => ({ get: async () => undefined }) }),
+        );
+
+        const context = stubToolCallContext({ taskId: 'my-task', tool: 'add' }, apifyClient);
+        context.loadedToolNames = [HELPER_TOOLS.STORE_SEARCH];
+        const result = (await executeCallActorMcpTool(context)) as ToolResult;
+
+        expectSoftFailInvalidInput(result);
+        // Searching Apify Store does not recover a task whose Actor is gone.
+        expect(JSON.stringify(result.content)).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+        expect(requestHeaders).toHaveLength(0);
+    });
+
     it('rejects a task of a multi-tenant Actor without connecting, since the platform does not serve one', async () => {
         const apifyClient = mockTaskOf(
             'apify/multi-tenant-mcp-server',

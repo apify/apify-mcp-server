@@ -15,7 +15,7 @@ import type { ActorDefinitionWithInfo, ActorToolResolutionResult } from '../type
  * Actor's definition goes into it. A private Actor is fetched under the caller's own token every time.
  *
  * Returns `null` if the Actor does not exist (404 / 400 from the platform).
- * Other API errors propagate to the caller.
+ * Non-404 errors propagate to the caller.
  */
 export async function getActorDefinitionCached(
     actorIdOrName: string,
@@ -26,25 +26,25 @@ export async function getActorDefinitionCached(
     // string names a different Actor per token and must not be a key in the process-wide cache.
     const isCallerRelativeName = /^[~/]/.test(actorIdOrName);
     const canReadCache = !isCallerRelativeName && !task?.actorStandby?.build;
-    const cachedActor = canReadCache ? actorDefinitionCache.get(actorIdOrName) : undefined;
-    if (cachedActor) return cachedActor;
+    const cached = canReadCache ? actorDefinitionCache.get(actorIdOrName) : undefined;
+    if (cached) return cached;
     // Task lookups can omit the default build's input schema and README, so never cache them as Actor definitions.
     if (task) return await getActorDefinition(actorIdOrName, apifyClient, { task });
 
-    const fetchedActor = await getActorDefinition(actorIdOrName, apifyClient);
+    const fetched = await getActorDefinition(actorIdOrName, apifyClient);
     // Without a token, a Standby build named by an untagged build number can't be resolved (listing builds needs
     // auth), so the definition comes back with no server interface. Caching it would hide the interface from later
     // callers with a token. The definition can't tell that apart from a Standby Actor that declares no interface,
     // so neither is cached for anonymous reads; they re-fetch every time (#1642).
     const isUnresolvedAnonymousServer =
         !apifyClient.token &&
-        fetchedActor?.info.actorStandby?.isEnabled === true &&
-        !fetchedActor.definition.webServerMcpPath &&
-        !fetchedActor.definition.hasWebServerSchema;
-    if (fetchedActor?.info.isPublic && !isUnresolvedAnonymousServer && !isCallerRelativeName) {
-        actorDefinitionCache.set(actorIdOrName, fetchedActor);
+        fetched?.info.actorStandby?.isEnabled === true &&
+        !fetched.definition.webServerMcpPath &&
+        !fetched.definition.hasWebServerSchema;
+    if (fetched?.info.isPublic && !isUnresolvedAnonymousServer && !isCallerRelativeName) {
+        actorDefinitionCache.set(actorIdOrName, fetched);
     }
-    return fetchedActor;
+    return fetched;
 }
 
 /**

@@ -57,7 +57,6 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return dedent`
         Call one tool on an Actor's MCP server and return its result.${toolList}
         Give taskId instead of actor to connect through one of the Actor's tasks.
-        If the server is configured to receive input, a new run uses the task's saved input.
         It connects with your Apify API token. Connecting can start a Server Actor run in your account, kept until its idle timeout; a multi-tenant Server Actor charges per event. What the tool itself does depends on the Actor.
 
         Example call: {"actor": "username/name", "tool": "search", "arguments": {"query": "apify"}}
@@ -88,10 +87,7 @@ function buildNotMcpServerText(
 type ServerActorContext = Pick<InternalToolArgs, 'apifyClient' | 'loadedToolNames'>;
 type ActorLookupResult = ActorDefinitionWithInfo | { error: ToolResponse };
 
-/**
- * Both lookup paths return the Actor and its definition. The caller checks whether
- * the Actor exposes the MCP or HTTP interface required by the tool.
- */
+/** The caller checks whether the Actor exposes the MCP or HTTP interface required by the tool. */
 export async function resolveActorForServerTool(
     context: ServerActorContext,
     { actor, taskId }: { actor?: string; taskId?: string },
@@ -112,17 +108,14 @@ export async function resolveActorForServerTool(
 }
 
 /** Returns the parent Actor with the task's Standby URL and the interface of the build the task runs. */
-async function resolveActorFromTask(
-    taskId: string,
-    { apifyClient, loadedToolNames }: ServerActorContext,
-): Promise<ActorLookupResult> {
+async function resolveActorFromTask(taskId: string, { apifyClient }: ServerActorContext): Promise<ActorLookupResult> {
     const task = await getTaskByIdOrName(apifyClient, taskId);
     if (!task) {
         return { error: respondUserError(`Task ${taskId} was not found. An Actor is given in actor, not in taskId.`) };
     }
 
     const resolvedActor = await getActorDefinitionCached(task.actId, apifyClient, task);
-    if (!resolvedActor) return { error: buildActorNotFoundResponse(task.actId, loadedToolNames) };
+    if (!resolvedActor) return { error: respondUserError(`The Actor of task ${taskId} was not found.`) };
     if (resolveActorTenancy(resolvedActor.info) === ACTOR_TENANCY.MULTI_TENANT) {
         return {
             error: respondUserError(

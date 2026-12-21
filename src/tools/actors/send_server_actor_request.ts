@@ -646,7 +646,6 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         The Actor's API schema (OpenAPI) and README describe its endpoints.${details}
         Give the method, the path, and optionally query parameters and a JSON body; the Actor Server's host and your Apify API token are added for you.
         Give taskId instead of actor to send through one of the Actor's tasks.
-        If the server is configured to receive input, a new run uses the task's saved input.
         Only an Actor with an Actor Server and an API schema takes requests here; the Actor accepts or rejects the method and path.
         A request to a single-tenant Actor Server can start a run of the Actor in your account, kept until its idle timeout; a multi-tenant Actor Server charges per event.
         ${SERVER_REQUEST_TRANSPORT_NOTE}
