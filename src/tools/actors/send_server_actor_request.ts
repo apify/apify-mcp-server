@@ -391,17 +391,18 @@ function buildRequestRecoveryText({
     if (![400, 404, 405, 422].includes(status)) return undefined;
     // Listed here so the agent can retry without first looking the operations up.
     const documentedOperations = formatDocumentedOperations(operations);
-    if (actorName === undefined) {
-        return documentedOperations.trimEnd() || undefined;
+    let documentation = documentedOperations.trimEnd();
+    if (actorName !== undefined) {
+        documentation =
+            documentedOperations +
+            (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
+                ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
+                : 'The Actor README may describe its HTTP endpoints.');
     }
-    const documentation =
-        documentedOperations +
-        (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
-            ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
-            : 'The Actor README may describe its HTTP endpoints.');
-    return hasErrorMessage
-        ? `The Actor Server error may name the expected HTTP method, path, or parameters. ${documentation}`
-        : documentation;
+    const errorHint = hasErrorMessage
+        ? 'The Actor Server error may name the expected HTTP method, path, or parameters.'
+        : undefined;
+    return [errorHint, documentation].filter(Boolean).join(' ') || undefined;
 }
 
 /** The tool response for what the Actor Server sent back, with the session token masked. */

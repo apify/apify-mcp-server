@@ -780,6 +780,19 @@ describe('returning an Actor Server error', () => {
         expect(nextStep).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
+    it('gives a request rejected through a task the error hint that opens the next step for an Actor', async () => {
+        const apifyClient = mockTaskOf('apify/task-error-hint');
+
+        const throughActor = await callTool({ path: '/fetch' });
+        const throughTask = await callTool({ actor: undefined, taskId: 'my-task', path: '/fetch' }, { apifyClient });
+        const { nextStep: actorNextStep } = throughActor.structuredContent as { nextStep: string };
+        const { nextStep: taskNextStep } = throughTask.structuredContent as { nextStep?: string };
+
+        // The task has no documented operations here, so its next step is the hint alone.
+        expect(taskNextStep).toBeDefined();
+        expect(actorNextStep.startsWith(taskNextStep!)).toBe(true);
+    });
+
     it('lists at most the operation limit and counts the rest', async () => {
         const manyOperations = 'acme/many-operations';
         const operations = Array.from({ length: RECOVERY_MAX_OPERATIONS + 3 }, (_, i) => `GET /op${i}`);
