@@ -1,10 +1,6 @@
 import type { TaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/interfaces.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type {
-    ProgressNotification,
-    ServerNotification,
-    TaskStatusNotification,
-} from '@modelcontextprotocol/sdk/types.js';
+import type { ProgressNotification, TaskStatusNotification } from '@modelcontextprotocol/sdk/types.js';
 
 import log from '@apify/log';
 
@@ -38,7 +34,7 @@ import {
 
 /** Sends notifications/progress via the session transport (like emitTaskStatusNotification below) —
  *  the creating request's stream is already closed by the time task execution runs. */
-function sendTaskProgressNotification(server: Server): (notification: ProgressNotification) => Promise<void> {
+function createTaskProgressSender(server: Server): (notification: ProgressNotification) => Promise<void> {
     return async (notification) => server.notification(notification);
 }
 
@@ -93,11 +89,7 @@ export async function emitTaskStatusNotification(
  * @param params.userId - User identity resolved by the tool-call handler
  * @param params.taskStore - Task store (legacy) for status/result persistence
  * @param params.server - v1 SDK server (legacy) for task-status notifications and logging
- * @param params.sendNotification - Progress-notification sink for the running tool
  */
-
-// TODO(#1156): collapse this flat param list (and its siblings in tool_call_engine.ts and
-// tool_dispatch.ts) into lifetime-scoped session/request context objects.
 export async function executeToolAndUpdateTask(params: {
     taskId: string;
     tool: ToolEntry;
@@ -116,7 +108,6 @@ export async function executeToolAndUpdateTask(params: {
     telemetryData: ToolCallTelemetryProperties | null;
     userId: string | null;
     telemetryEnv: TelemetryEnv;
-    sendNotification: (notification: ServerNotification) => Promise<void>;
     usageNotice?: UsageNoticeOptions;
 }): Promise<void> {
     const {
@@ -137,7 +128,6 @@ export async function executeToolAndUpdateTask(params: {
         telemetryData,
         userId,
         telemetryEnv,
-        sendNotification,
         usageNotice,
     } = params;
     const emitLog = async (msg: { level: string; data?: unknown }) =>
@@ -264,7 +254,7 @@ export async function executeToolAndUpdateTask(params: {
         const progressTracker =
             tool.type === TOOL_TYPE.ACTOR_MCP
                 ? null
-                : createProgressTracker(progressToken, sendTaskProgressNotification(server), taskId, onStatusMessage);
+                : createProgressTracker(progressToken, createTaskProgressSender(server), taskId, onStatusMessage);
         const usageCheck = prepareUsageCheck({
             options: usageNotice,
             tool,
@@ -279,11 +269,8 @@ export async function executeToolAndUpdateTask(params: {
             apifyToken,
             apifyClient,
             mcpSessionId,
-            progressToken,
             progressTracker,
-            shouldForwardNotifications: false,
             signal: cancelWatcher.signal,
-            sendNotification,
             emitLog,
             actorStore,
             tools,

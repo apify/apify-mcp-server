@@ -23,7 +23,7 @@ import { withRemoteMcpClient } from './remote_tool_call.js';
 /**
  * Dispatch removes embedded telemetry before returning, so callers use the returned diagnostics.
  * Task callers pass the cancellation watcher's signal so a client disconnect cannot cancel a task.
- * They suppress remote MCP notification forwarding because the original request has already ended.
+ * Only synchronous calls can forward remote notifications because the task's original request has already ended.
  */
 export async function dispatchToolCall(params: {
     tool: ToolEntry;
@@ -32,11 +32,12 @@ export async function dispatchToolCall(params: {
     apifyToken: string;
     apifyClient: ApifyClient;
     mcpSessionId: string | undefined;
-    progressToken: string | number | undefined;
     progressTracker: ReturnType<typeof createProgressTracker>;
-    shouldForwardNotifications: boolean;
+    actorMcpNotifications?: {
+        progressToken: string | number;
+        sendNotification: (notification: ServerNotification) => Promise<void>;
+    };
     signal: AbortSignal;
-    sendNotification: (notification: ServerNotification) => Promise<void>;
     emitLog: (msg: { level: string; data?: unknown }) => Promise<void>;
     actorStore?: ActorStore;
     /** The live tool registry; tool args derive `loadedToolNames` from it at call time. */
@@ -55,11 +56,9 @@ export async function dispatchToolCall(params: {
         apifyToken,
         apifyClient,
         mcpSessionId,
-        progressToken,
         progressTracker,
-        shouldForwardNotifications,
+        actorMcpNotifications,
         signal,
-        sendNotification,
         emitLog,
         actorStore,
         tools,
@@ -113,23 +112,20 @@ export async function dispatchToolCall(params: {
         }
 
         case TOOL_TYPE.ACTOR_MCP: {
-            // Gated off for tasks (shouldForwardNotifications=false): the originating request is
-            // already answered, so forwarding against its progressToken would misroute.
-            const shouldForward = shouldForwardNotifications && progressToken !== undefined && progressToken !== null;
-
             const outcome = await withRemoteMcpClient(
                 tool.serverUrl,
                 { token: apifyToken, requestOrigin: apifyClient.requestOrigin },
                 mcpSessionId,
                 signal,
                 async (client) => {
-                    if (shouldForward) {
+                    const progressToken = actorMcpNotifications?.progressToken;
+                    if (actorMcpNotifications) {
                         for (const schema of ServerNotificationSchema.options) {
                             const method = schema.shape.method.value;
                             // Forward notifications from the proxy client to the server
                             client.setNotificationHandler(schema, async (notification) => {
                                 log.debug('Sending MCP notification', { method, mcpSessionId, notification });
-                                await sendNotification(notification);
+                                await actorMcpNotifications.sendNotification(notification);
                             });
                         }
                     }
@@ -147,7 +143,7 @@ export async function dispatchToolCall(params: {
                             arguments: toolArgs,
                             // Without forwarding there is no route back for remote progress — don't
                             // hand the remote a token nobody listens to.
-                            ...(shouldForward ? { _meta: { progressToken } } : {}),
+                            ...(actorMcpNotifications ? { _meta: { progressToken } } : {}),
                         },
                         CallToolResultSchema,
                         { timeout: EXTERNAL_TOOL_CALL_TIMEOUT_MSEC, signal },

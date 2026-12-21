@@ -567,11 +567,10 @@ export async function executeSyncToolCall(
             apifyToken,
             apifyClient,
             mcpSessionId,
-            progressToken,
             progressTracker,
-            shouldForwardNotifications: true,
+            actorMcpNotifications:
+                progressToken !== undefined && progressToken !== null ? { progressToken, sendNotification } : undefined,
             signal,
-            sendNotification,
             emitLog,
             actorStore,
             tools,

@@ -581,7 +581,6 @@ export class LegacyMcpServer {
                             telemetryData,
                             userId,
                             telemetryEnv: this.host.telemetryEnv,
-                            sendNotification,
                             usageNotice: getUsageNoticeOptions(this.host, clientContext),
                         }).catch((error) =>
                             // Benign task-expiry is handled in-method (see the catch block and
