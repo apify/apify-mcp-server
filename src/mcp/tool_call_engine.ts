@@ -69,49 +69,98 @@ const PROGRESS_TRACKER_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_BUILD,
 ]);
 
-/** The value or subschema at JSON pointer `path`: `undefined` when it does not exist. */
-function resolveJsonPointer(root: unknown, path: string, isSchema: boolean): unknown {
-    const segments = path
-        .split('/')
-        .slice(1)
-        .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'));
+/**
+ * How many errors a validation failure text lists. A union can fail with an error per branch; these are enough to
+ * fix the call.
+ */
+const MAX_LISTED_ERRORS = 20;
+/**
+ * Where a longer validation failure text, which is also logged, is cut. Each listed error can repeat a long
+ * allowed-values list or name from the schema.
+ */
+const MAX_FAILURE_TEXT_LENGTH = 10_000;
+/**
+ * How long an enum error's list of allowed values may be. A longer list shows its first values and how many more, so
+ * the parameter description after it still fits in the failure text.
+ */
+const MAX_ALLOWED_VALUES_LENGTH = 5_000;
+
+/** A JSON pointer segment with its `~1` and `~0` escapes decoded, in that order. */
+function decodeJsonPointerSegment(segment: string): string {
+    return segment.replaceAll('~1', '/').replaceAll('~0', '~');
+}
+
+/** The value at JSON pointer `path`: `undefined` when it does not exist. */
+function resolveJsonPointer(root: unknown, path: string): unknown {
+    const segments = path.split('/').slice(1).map(decodeJsonPointerSegment);
     return segments.reduce<unknown>((node, segment) => {
         if (typeof node !== 'object' || node === null) return undefined;
-        if (!isSchema) return (node as Record<string, unknown>)[segment];
-        const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
-        return properties?.[segment] ?? items;
+        return (node as Record<string, unknown>)[segment];
     }, root);
 }
 
 /**
- * The validation failure text: each error with the type received for a type error, then the description of each
- * failing parameter, so the caller learns what the parameter takes without another lookup.
+ * `Parameter <prefix>: <description>` for the longest prefix of the JSON pointer `path` whose subschema has a
+ * description, found in one walk down the path. Dictionary values may have no description; their parent explains
+ * the accepted shape. `undefined` when no prefix below the root has a description.
+ */
+function buildParameterDescription(inputSchema: unknown, path: string): string | undefined {
+    const segments = path.split('/');
+    let node = inputSchema;
+    let described: { depth: number; description: string } | undefined;
+    for (let depth = 1; depth < segments.length && typeof node === 'object' && node !== null; depth++) {
+        const { properties, items } = node as { properties?: Record<string, unknown>; items?: unknown };
+        node = properties?.[decodeJsonPointerSegment(segments[depth])] ?? items;
+        const { description } = (node ?? {}) as { description?: unknown };
+        if (typeof description === 'string') described = { depth, description };
+    }
+    return described && `Parameter ${segments.slice(0, described.depth + 1).join('/')}: ${described.description}`;
+}
+
+/**
+ * The allowed values as a JSON list of at most `MAX_ALLOWED_VALUES_LENGTH` characters, then how many more. The first
+ * value is always listed, even when it alone is longer: `[] and 1 more` would say nothing.
+ */
+function formatAllowedValues(values: unknown[]): string {
+    const listed: string[] = [];
+    // The opening `[`; each value adds itself and the `,` or `]` after it.
+    let length = 1;
+    for (const value of values) {
+        const json = JSON.stringify(value);
+        length += json.length + 1;
+        if (listed.length > 0 && length > MAX_ALLOWED_VALUES_LENGTH) break;
+        listed.push(json);
+    }
+    const rest = values.length - listed.length;
+    return `[${listed.join(',')}]${rest > 0 ? ` and ${rest} more` : ''}`;
+}
+
+/**
+ * The validation failure text: up to `MAX_LISTED_ERRORS` errors, each with the type received for a type error or the
+ * allowed values for an enum error, then the description of each listed error's parameter, so the caller learns what
+ * the parameter takes without another lookup. Cut at `MAX_FAILURE_TEXT_LENGTH`.
  */
 function buildAjvFailureText(errors: ErrorObject[], args: unknown, inputSchema: unknown): string {
     const parameterPaths = new Set<string>();
-    const failures = errors.map((error) => {
+    const failures = errors.slice(0, MAX_LISTED_ERRORS).map((error) => {
         const { missingProperty } = error.params as { missingProperty?: string };
         parameterPaths.add(missingProperty ? `${error.instancePath}/${missingProperty}` : error.instancePath);
         const received =
-            error.keyword === 'type'
-                ? `, got ${getJsonTypeName(resolveJsonPointer(args, error.instancePath, false))}`
-                : '';
-        const allowedValues = error.keyword === 'enum' ? `: ${JSON.stringify(error.params.allowedValues)}` : '';
+            error.keyword === 'type' ? `, got ${getJsonTypeName(resolveJsonPointer(args, error.instancePath))}` : '';
+        const allowedValues = error.keyword === 'enum' ? `: ${formatAllowedValues(error.params.allowedValues)}` : '';
         return `${error.instancePath || 'root'}: ${error.message || 'validation error'}${received}${allowedValues}`;
     });
+    if (errors.length > MAX_LISTED_ERRORS) failures.push(`and ${errors.length - MAX_LISTED_ERRORS} more`);
     const descriptions = new Set<string>();
-    for (let path of parameterPaths) {
-        // Dictionary values may have no description; their parent explains the accepted shape.
-        while (path) {
-            const { description } = (resolveJsonPointer(inputSchema, path, true) ?? {}) as { description?: unknown };
-            if (typeof description === 'string') {
-                descriptions.add(`Parameter ${path}: ${description}`);
-                break;
-            }
-            path = path.slice(0, path.lastIndexOf('/'));
-        }
+    for (const path of parameterPaths) {
+        const description = buildParameterDescription(inputSchema, path);
+        if (description) descriptions.add(description);
     }
-    return [`Validation errors: ${failures.join('; ')}.`, ...descriptions].join('\n');
+    const text = [`Validation errors: ${failures.join('; ')}.`, ...descriptions].join('\n');
+    if (text.length <= MAX_FAILURE_TEXT_LENGTH) return text;
+    let cut = text.slice(0, MAX_FAILURE_TEXT_LENGTH);
+    if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+    return `${cut}…`;
 }
 
 /** The default tools that replaced the default `apify--rag-web-browser` in 0.21.0, with what each does. */
@@ -131,11 +180,18 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
     return `\nTool "${name}" was replaced: ${replacements.map(([toolName, use]) => `${toolName} ${use}`).join(' and ')}.`;
 }
 
+export const PREPARATION_KIND = {
+    PREPARED: 'PREPARED',
+    INVALID: 'INVALID',
+    ERROR: 'ERROR',
+} as const;
+
 /**
  * A pre-dispatch failure. With `isToolExecutionError` the shell answers `message` as an `isError` tool result (in a
  * failed task for a task call); otherwise as a MethodNotFound (`isTaskUnsupported`) or InvalidParams protocol error.
  */
 export type InvalidToolCall = {
+    kind: typeof PREPARATION_KIND.INVALID;
     message: string;
     /**
      * Both served MCP revisions classify input-validation errors as tool execution errors (SEP-1303).
@@ -153,6 +209,7 @@ export type InvalidToolCall = {
 
 /** Successful preparation output for the task and synchronous paths. */
 export type PreparedCall = {
+    kind: typeof PREPARATION_KIND.PREPARED;
     tool: ToolEntry;
     toolArgs: Record<string, unknown>;
     logSafeArgs: unknown;
@@ -175,6 +232,7 @@ export type ToolCallOutcome = {
 
 /** Classified non-protocol failure after resolution, retaining v1 actor telemetry context. */
 export type PreparedCallError = ToolCallOutcome & {
+    kind: typeof PREPARATION_KIND.ERROR;
     resolvedToolName: string;
     decodedArgs: Record<string, unknown>;
 };
@@ -241,6 +299,7 @@ export async function prepareToolCall(params: {
 
     if (!apifyToken && !allowUnauthMode) {
         return {
+            kind: PREPARATION_KIND.INVALID,
             message: dedent`
                 Apify API token is required but was not provided.
                 Please set the APIFY_TOKEN environment variable or pass it as a parameter in the request header as Authorization Bearer <token>.
@@ -271,12 +330,13 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName: name, decodedArgs: args };
+        return { kind: PREPARATION_KIND.ERROR, ...outcome, resolvedToolName: name, decodedArgs: args };
     }
 
     if (!toolEntry) {
         const availableTools = Array.from(tools.keys());
         return {
+            kind: PREPARATION_KIND.INVALID,
             message:
                 dedent`
                 Tool "${name}" was not found.
@@ -318,6 +378,7 @@ export async function prepareToolCall(params: {
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
         if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: dedent`
                     Tool "${tool.name}" does not support long running task calls.
                     Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
@@ -356,6 +417,7 @@ export async function prepareToolCall(params: {
             tool.type === TOOL_TYPE.ACTOR ? getDeniedDirectActorInputs(tool.actorFullName, toolArgs) : [];
         if (tool.type === TOOL_TYPE.ACTOR && deniedInputs.length) {
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.actorFullName, deniedInputs)}`,
                 isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
@@ -388,6 +450,7 @@ export async function prepareToolCall(params: {
                     : undefined;
             const ajvErrorDetails = extractAjvErrorDetails(errors);
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: [
                     `Invalid arguments for tool "${tool.name}".`,
                     buildAjvFailureText(errors, toolArgs, tool.inputSchema),
@@ -427,6 +490,7 @@ export async function prepareToolCall(params: {
         const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
 
         return {
+            kind: PREPARATION_KIND.PREPARED,
             tool,
             toolArgs,
             logSafeArgs,
@@ -449,7 +513,7 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName, decodedArgs };
+        return { kind: PREPARATION_KIND.ERROR, ...outcome, resolvedToolName, decodedArgs };
     }
 }
 
@@ -518,11 +582,10 @@ export async function executeSyncToolCall(
             apifyToken,
             apifyClient,
             mcpSessionId,
-            progressToken,
             progressTracker,
-            shouldForwardNotifications: true,
+            actorMcpNotifications:
+                progressToken !== undefined && progressToken !== null ? { progressToken, sendNotification } : undefined,
             signal,
-            sendNotification,
             emitLog,
             actorStore,
             tools,

@@ -140,6 +140,11 @@ function formatUrlWithoutSecrets(url: string): string {
     return url.slice(0, queryIndex) + (hashIndex === -1 ? '' : url.slice(hashIndex));
 }
 
+/** The API leaves the URL out for accounts that cannot modify the Actor, so there is nothing to point to. */
+function formatHiddenUrlRemedy(source: 'repository' | 'gist'): string {
+    return `the API hides the ${source} URL from accounts that cannot modify the Actor. Ask the Actor's owner for the source.`;
+}
+
 /**
  * Why a version not stored as files is refused, and what to use instead. A version keeps the URL fields of a source
  * type it used before, so only the URL of its current type is named.
@@ -147,11 +152,13 @@ function formatUrlWithoutSecrets(url: string): string {
 function formatSourceTypeRefusal(version: ActorVersion, versionLabel: string): string {
     if (version.sourceType === ActorSourceType.GitRepo) {
         const url = version.gitRepoUrl ? ` ${formatUrlWithoutSecrets(version.gitRepoUrl)}` : '';
-        return `${versionLabel} has its files in the Git repository${url}, not stored on Apify, so this tool cannot work on them; use the repository.`;
+        const remedy = url ? 'use the repository.' : formatHiddenUrlRemedy('repository');
+        return `${versionLabel} has its files in the Git repository${url}, not stored on Apify, so this tool cannot work on them; ${remedy}`;
     }
     if (version.sourceType === ActorSourceType.GitHubGist) {
         const url = version.gitHubGistUrl ? ` ${formatUrlWithoutSecrets(version.gitHubGistUrl)}` : '';
-        return `${versionLabel} has its files in the GitHub gist${url}, not stored on Apify, so this tool cannot work on them; use the gist.`;
+        const remedy = url ? 'use the gist.' : formatHiddenUrlRemedy('gist');
+        return `${versionLabel} has its files in the GitHub gist${url}, not stored on Apify, so this tool cannot work on them; ${remedy}`;
     }
     // TODO(#1452): Read and write zip-stored (TARBALL) versions with adm-zip 0.6.1 or later, within the download and
     // unpacking limits the issue lists.

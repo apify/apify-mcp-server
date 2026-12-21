@@ -1,6 +1,8 @@
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { ErrorCode, McpError, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ErrorCode, McpError, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
 import { ApifyClient as ApifyClientBase } from 'apify-client';
 import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -905,6 +907,44 @@ describe('executeToolAndUpdateTask()', () => {
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts).toHaveLength(2);
             expect(texts[1]).toBe(sentence);
+        });
+    });
+});
+
+describe('Actor MCP notification forwarding', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('forwards only progress for the active call and keeps remote cancellations local', async () => {
+        const remote = new Server({ name: 'remote', version: '1' }, { capabilities: { tools: {} } });
+        const client = new Client({ name: 'proxy', version: '1' });
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+        const progress = { method: 'notifications/progress', params: { progressToken: 0, progress: 1 } } as const;
+        remote.setRequestHandler(CallToolRequestSchema, async () => {
+            await remote.notification(progress);
+            await remote.notification({
+                method: 'notifications/progress',
+                params: { progressToken: '0', progress: 2 },
+            });
+            await remote.notification({ method: 'notifications/cancelled', params: { requestId: 55 } });
+            return { content: [] };
+        });
+        await remote.connect(serverTransport);
+        await client.connect(clientTransport);
+        vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client);
+
+        await withServer(async (server) => {
+            const tool = makeActorMcpTool();
+            server.upsertTools([tool]);
+            const sendNotification = vi.fn();
+            const handler = getRequestHandler(server, 'tools/call');
+            await handler(
+                {
+                    method: 'tools/call',
+                    params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1', progressToken: 0 } },
+                },
+                { signal: new AbortController().signal, sendNotification },
+            );
+            expect(sendNotification.mock.calls).toEqual([[progress]]);
         });
     });
 });

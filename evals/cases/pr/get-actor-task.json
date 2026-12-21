@@ -1,29 +1,14 @@
 [
   {
-    "id": "pr/get-actor-task/insta-daily-config",
+    "id": "pr/get-actor-task/saved-input",
     "category": "get-actor-task",
     "kind": "tool-call",
-    "query": "What is the configuration of my task insta-daily?",
+    "query": "What input does my task price-watch-weekly run with right now?",
     "expectedTools": [
       "get-actor-task"
     ],
     "expectedArgs": {
-      "taskId": "insta-daily"
-    },
-    "tools": [
-      "tasks"
-    ]
-  },
-  {
-    "id": "pr/get-actor-task/insta-daily-published",
-    "category": "get-actor-task",
-    "kind": "tool-call",
-    "query": "Is my task insta-daily published?",
-    "expectedTools": [
-      "get-actor-task"
-    ],
-    "expectedArgs": {
-      "taskId": "insta-daily"
+      "taskId": "price-watch-weekly"
     },
     "tools": [
       "tasks"

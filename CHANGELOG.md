@@ -3,7 +3,30 @@
 All notable changes to this project will be documented in this file.
 
 <!-- git-cliff-unreleased-start -->
-## 0.24.1 - **not yet released**
+## 0.25.2 - **not yet released**
+
+### 🚀 Features
+
+- **evals:** Run on Haiku 5.5 at low effort, pr tier without instructions ([#2036](https://github.com/apify/apify-mcp-server/pull/2036)) ([424df4c](https://github.com/apify/apify-mcp-server/commit/424df4ce703b6adcc8398c6af3e3eb69dee02a14)) by [@jirispilka](https://github.com/jirispilka)
+- Say when to use the docs tools in their descriptions ([#2041](https://github.com/apify/apify-mcp-server/pull/2041)) ([f33b18d](https://github.com/apify/apify-mcp-server/commit/f33b18d295cb6acca9687ea539f7599e49840648)) by [@jirispilka](https://github.com/jirispilka)
+
+### 🐛 Bug Fixes
+
+- **deps:** Bump cross-spawn and vite to patched versions ([#2068](https://github.com/apify/apify-mcp-server/pull/2068)) ([984f497](https://github.com/apify/apify-mcp-server/commit/984f49701e52d1298c8925117fde60e4355815ce)) by [@MQ37](https://github.com/MQ37)
+- Keep Actor MCP notifications scoped to the active call ([#2075](https://github.com/apify/apify-mcp-server/pull/2075)) ([0b5aded](https://github.com/apify/apify-mcp-server/commit/0b5adedde810834d468876cce3bd560da37bed26)) by [@jirispilka](https://github.com/jirispilka)
+
+
+<!-- git-cliff-unreleased-end -->
+## [0.25.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.1) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+- Fix get-actor-version hints for large files ([#2051](https://github.com/apify/apify-mcp-server/pull/2051)) ([b933b31](https://github.com/apify/apify-mcp-server/commit/b933b31bd7b9775f449ec5151fc131454e1daee0)) by [@ligockym](https://github.com/ligockym), closes [#1470](https://github.com/apify/apify-mcp-server/issues/1470)
+- Keep the validation error text short ([#2061](https://github.com/apify/apify-mcp-server/pull/2061)) ([9aef690](https://github.com/apify/apify-mcp-server/commit/9aef690a60b555bcf679e4a4a20d15b68726f223)) by [@MQ37](https://github.com/MQ37)
+- Cut a long apify-api-search query to 300 characters ([#2060](https://github.com/apify/apify-mcp-server/pull/2060)) ([9cc7288](https://github.com/apify/apify-mcp-server/commit/9cc72885e9356a24d40959c5774d2f1f68374ab7)) by [@MQ37](https://github.com/MQ37)
+
+
+## [0.25.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.0) (2026-12-14)
 
 ### 🚀 Features
 
@@ -17,9 +40,9 @@ All notable changes to this project will be documented in this file.
 
 - Keep Actor input-schema constraints for agents ([#2008](https://github.com/apify/apify-mcp-server/pull/2008)) ([2bf29a9](https://github.com/apify/apify-mcp-server/commit/2bf29a9267aac13aaf105136919febcb9fb48ffc)) by [@MQ37](https://github.com/MQ37), closes [#1266](https://github.com/apify/apify-mcp-server/issues/1266)
 - Serve Actor input field names like tool names ([#2009](https://github.com/apify/apify-mcp-server/pull/2009)) ([61e8aee](https://github.com/apify/apify-mcp-server/commit/61e8aeeb556bd2e33359ae7cdfd687ed5951fcb5)) by [@MQ37](https://github.com/MQ37)
+- Mask access tokens in error responses and Sentry events ([#2045](https://github.com/apify/apify-mcp-server/pull/2045)) ([9ea247f](https://github.com/apify/apify-mcp-server/commit/9ea247f37b2e8faa8050a15660346cc8b9f4ff2f)) by [@MQ37](https://github.com/MQ37)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.24.0](https://github.com/apify/apify-mcp-server/releases/tag/v0.24.0) (2026-12-10)
 
 ### 🚀 Features

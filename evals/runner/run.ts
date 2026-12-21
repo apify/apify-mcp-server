@@ -35,7 +35,7 @@ import { hideBin } from 'yargs/helpers';
 
 import { readJsonFile } from '../../src/utils/generic.js';
 import { assertStdioBinExists } from '../agent/claude_agent.js';
-import { MODELS } from '../config.js';
+import { AGENT_EFFORT_LEVELS, MODELS } from '../config.js';
 import { findMissingEnvVars, LANGFUSE_ENV_VARS, sanitizeProcessEnv } from '../environment.js';
 import { ClaudeJudgeClient } from '../judge/claude_client.js';
 import { OpenRouterClient } from '../judge/openrouter_client.js';
@@ -75,11 +75,10 @@ export const DEFAULT_TOOL_TIMEOUT_SECONDS = 60;
 /**
  * Default `--pass-threshold` (passed trials / requested trials) for exit code 0.
  *
- * Below 1.0 because a few tool-call cases in `evals/cases/pr` fail often on Haiku. In the 29
- * master runs from 2026-11-20 to 2026-12-10, `pr/search-apify-docs/mcp-server-docs`,
- * `pr/apify--rag-web-browser/sf-weather-forecast` and `pr/fetch-actor-details/typo-actor-name`
- * each failed in 14 to 24 runs, and every other case passed in at least 23. 27 of the 29 runs
- * scored 0.97 to 0.99. CI applies the same 0.9 gate.
+ * Below 1.0 because a few tool-call cases in `evals/cases/pr` fail often on Haiku. One local run of
+ * three iterations on Haiku 5.5 at low effort on 2026-12-12 scored 0.98 without the server
+ * instructions (CI's pr setting) and 0.95 with them; four to eight of the 127 cases failed at
+ * least once. CI applies the same 0.9 gate.
  */
 export const DEFAULT_PASS_THRESHOLD = 0.9;
 
@@ -92,6 +91,8 @@ type CliArgs = {
     cases?: string;
     dataset?: string;
     agentModel: string;
+    agentEffort: (typeof AGENT_EFFORT_LEVELS)[number];
+    serverInstructions: boolean;
     judgeModel?: string;
     toolTimeout: number;
     concurrency: number;
@@ -162,6 +163,18 @@ async function parseCliArgs(): Promise<ParsedCliArgs> {
                 description: 'Langfuse dataset to run instead of case files',
             },
             'agent-model': { type: 'string', description: 'LLM model for the agent', default: MODELS.agent },
+            'agent-effort': {
+                choices: AGENT_EFFORT_LEVELS,
+                description: 'Reasoning effort for the agent',
+                default: MODELS.agentEffort,
+            },
+            'server-instructions': {
+                type: 'boolean',
+                description:
+                    'Show the MCP server instructions to the agent. With --server-instructions=false ' +
+                    'only the tool descriptions guide it; CI runs the pr tier that way.',
+                default: true,
+            },
             'judge-model': {
                 type: 'string',
                 description: `LLM model for the judge (default: ${MODELS.judge}, or ${MODELS.claudeJudge} with --claude-judge)`,
@@ -308,8 +321,9 @@ async function main() {
         console.log(
             `▶️  Running experiment "${runName}" over ${requestedIds.length} item(s)` +
                 `${iterations > 1 ? ` x ${iterations} iteration(s)` : ''}, concurrency ${argv.concurrency} ` +
-                `(agent: ${argv.agentModel} via Claude Agent SDK ${agentSdkVersion}` +
+                `(agent: ${argv.agentModel}, effort ${argv.agentEffort}, via Claude Agent SDK ${agentSdkVersion}` +
                 `${argv.subscription ? ', Claude Code login' : ', ANTHROPIC_API_KEY'}` +
+                `${argv.serverInstructions ? '' : ', no server instructions'}` +
                 ', MCP tools only' +
                 `; judge: ${judgeModel} via ${argv.claudeJudge ? 'Claude Code login' : 'OpenRouter'})`,
         );
@@ -323,6 +337,8 @@ async function main() {
                 llmClient,
                 apifyToken,
                 agentModel: argv.agentModel,
+                agentEffort: argv.agentEffort,
+                hasServerInstructions: argv.serverInstructions,
                 judgeModel,
                 toolTimeout: argv.toolTimeout,
                 mcpToolsOnly: argv.mcpToolsOnly,
@@ -341,6 +357,8 @@ async function main() {
             maxConcurrency: argv.concurrency,
             metadata: {
                 agentModel: argv.agentModel,
+                agentEffort: argv.agentEffort,
+                serverInstructions: argv.serverInstructions,
                 judgeModel,
                 judgeProvider: argv.claudeJudge ? 'claude-agent-sdk' : 'openrouter',
                 toolTimeout: argv.toolTimeout,

@@ -221,6 +221,8 @@ describe('createExperimentTask()', () => {
             llmClient: {} as JudgeClient,
             apifyToken: 'token',
             agentModel: 'agent',
+            agentEffort: 'low',
+            hasServerInstructions: true,
             judgeModel: 'judge',
             toolTimeout: 1,
             mcpToolsOnly: false,
@@ -371,6 +373,8 @@ describe('createExperimentTask()', () => {
             llmClient: {} as JudgeClient,
             apifyToken: 'token',
             agentModel: 'agent',
+            agentEffort: 'low',
+            hasServerInstructions: true,
             judgeModel: 'judge',
             toolTimeout: 1,
             mcpToolsOnly: true,
@@ -380,6 +384,30 @@ describe('createExperimentTask()', () => {
 
         await task(makeToolCallItem());
         expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ mcpToolsOnly: true }));
+    });
+
+    it.each([
+        ['an agent item', makeItem],
+        ['a tool-call item', makeToolCallItem],
+    ])('runs %s at the run-wide effort, without the server instructions when they are off', async (_kind, make) => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const task = createExperimentTask({
+            llmClient: {} as JudgeClient,
+            apifyToken: 'token',
+            agentModel: 'agent',
+            agentEffort: 'high',
+            hasServerInstructions: false,
+            judgeModel: 'judge',
+            toolTimeout: 1,
+            mcpToolsOnly: false,
+            totalTrials: 1,
+            runId: 'r3k9f2qa7c',
+        });
+
+        await task(make());
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(
+            expect.objectContaining({ effort: 'high', hasServerInstructions: false }),
+        );
     });
 
     it('carries a runner-injected iteration through to the output', async () => {
