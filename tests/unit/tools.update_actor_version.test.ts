@@ -2544,6 +2544,24 @@ describe('update-actor-version', () => {
             expect(buildMock).not.toHaveBeenCalled();
         });
 
+        it('keeps the write and starts no build when the request is cancelled during the Console link lookup', async () => {
+            const controller = new AbortController();
+            vi.mocked(getUserInfoCached).mockImplementationOnce(async () => {
+                controller.abort();
+                return mockUserInfo();
+            });
+
+            const result = await callToolInConsole(
+                { autoBuild: true, operations: [write('b.js', 'b')] },
+                controller.signal,
+            );
+
+            expect(result).toEqual(respondAborted());
+            expect(getUserInfoCached).toHaveBeenCalledTimes(1);
+            expect(versionUpdateMock).toHaveBeenCalledTimes(1);
+            expect(buildMock).not.toHaveBeenCalled();
+        });
+
         it('keeps the build it started when the request is cancelled during the build start', async () => {
             const controller = new AbortController();
             buildMock.mockImplementation(async () => {

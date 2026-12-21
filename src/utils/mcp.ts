@@ -246,7 +246,7 @@ export function respondRaw(result: CallToolResult): ToolResponse {
  * Carries only `toolTelemetry`, so dispatch records ABORTED instead of SUCCEEDED, then strips it.
  */
 export function respondAborted(): ToolResponse {
-    return { toolTelemetry: { toolStatus: TOOL_STATUS.ABORTED } } as unknown as ToolResponse;
+    return { toolTelemetry: { toolStatus: TOOL_STATUS.ABORTED } } as ToolResponse;
 }
 
 /**
