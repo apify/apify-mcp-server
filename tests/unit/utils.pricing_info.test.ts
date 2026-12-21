@@ -22,6 +22,7 @@ const multiTierPayPerEvent = {
             scraped: {
                 eventTitle: 'Scraped place',
                 eventDescription: 'A Google Maps place scraped',
+                isPrimaryEvent: true,
                 eventTieredPricingUsd: {
                     FREE: { tieredEventPriceUsd: 0.004 },
                     BRONZE: { tieredEventPriceUsd: 0.004 },
@@ -966,6 +967,38 @@ describe('paid-plan price in simplified structured pricing', () => {
             [undefined, undefined],
             [undefined, undefined],
         ]);
+    });
+
+    it('takes the default dataset item event when no event is flagged primary', () => {
+        const info = payPerEvent({
+            a: tieredEvent('A', { FREE: 0.01, GOLD: 0.005 }),
+            'apify-default-dataset-item': tieredEvent('Result', { FREE: 0.02, GOLD: 0.01 }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.map((event) => [event.isPrimaryEvent, event.paidPlanPriceUsd])).toEqual([
+            [undefined, undefined],
+            [true, 0.01],
+        ]);
+    });
+
+    it('flags no event when only one is tiered, none is flagged and none is the default dataset item', () => {
+        // cheapapi/backlink-checker: the Store shows "Pay per event + usage", not the tiered add-on's price.
+        const info = payPerEvent({
+            report: { eventTitle: 'Domain report', eventPriceUsd: 0.035 },
+            'extra-page': tieredEvent('Low-yield extra page', { FREE: 0.0303, GOLD: 0.0303 }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.map((event) => event.isPrimaryEvent)).toEqual([undefined, undefined]);
+    });
+
+    it('flags Actor start as one-time when the API leaves the flag out', () => {
+        const info = payPerEvent({
+            'apify-actor-start': tieredEvent('Actor start', { FREE: 0.00005, GOLD: 0.000035 }),
+            'apify-default-dataset-item': tieredEvent('Result', { FREE: 0.0015, GOLD: 0.00105 }),
+        });
+        for (const out of [pricingInfoToSimplifiedStructured(info, 'FREE'), pricingInfoToStructured(info, 'FREE')]) {
+            expect(out.events?.map((event) => event.isOneTimeEvent)).toEqual([true, undefined]);
+        }
     });
 
     it('keeps the paid-plan price on the primary event when descriptions are trimmed (more than 5 events)', () => {

@@ -24,7 +24,7 @@
  *     priceUsd?: number,
  *     paidPlanPriceUsd?: number,     // simplified only, on the advertised event
  *     tieredPricing?: [{ tier: string, priceUsd: number }],
- *     isPrimaryEvent?: boolean,      // the advertised event (API flag, else the only multi-tier event)
+ *     isPrimaryEvent?: boolean,      // the advertised event (only event, API flag, else the default dataset item event)
  *     isOneTimeEvent?: boolean,
  *   }],
  *   pricingNote?: string,
@@ -253,18 +253,25 @@ function getEventPriceByTier(tieredMap: Record<string, TieredEventPrice>): Recor
     return Object.fromEntries(Object.entries(tieredMap).map(([tier, entry]) => [tier, entry.tieredEventPriceUsd]));
 }
 
+/** The platform event charged at every run start, once per started GB of run memory. */
+const ACTOR_START_EVENT_NAME = 'apify-actor-start';
+const DEFAULT_DATASET_ITEM_EVENT_NAME = 'apify-default-dataset-item';
+
 /**
- * Event whose price the Store badge advertises: the only event, else the flagged primary event,
- * else the only multi-tier event. With several tiered events and no flag there is no truthful
- * single number. Structured output flags this event `isPrimaryEvent`, so the widget badge picks
+ * Event whose price the Store badge advertises, by the Store's own rule (`getPrimaryEvent` in apify-core):
+ * the only event, else the flagged primary event, else the default dataset item event. Otherwise the
+ * Store shows no price. Structured output flags this event `isPrimaryEvent`, so the widget badge picks
  * the same event for every plan.
  */
-function findAdvertisedEvent(events: ActorChargeEvent[]): ActorChargeEvent | undefined {
+function findAdvertisedEvent(actorChargeEvents: Record<string, ActorChargeEvent>): ActorChargeEvent | undefined {
+    const events = Object.values(actorChargeEvents);
     if (events.length === 1) return events[0];
-    const primaryEvent = events.find((event) => event.isPrimaryEvent);
-    if (primaryEvent) return primaryEvent;
-    const tieredEvents = events.filter((event) => hasMultipleTiers(event.eventTieredPricingUsd));
-    return tieredEvents.length === 1 ? tieredEvents[0] : undefined;
+    return events.find((event) => event.isPrimaryEvent) ?? actorChargeEvents[DEFAULT_DATASET_ITEM_EVENT_NAME];
+}
+
+/** The platform charges Actor start once per started GB of memory, so the Store treats it as one-time without the flag. */
+function isOneTimeChargeEvent(eventName: string, event: ActorChargeEvent): boolean {
+    return eventName === ACTOR_START_EVENT_NAME || !!event.isOneTimeEvent;
 }
 
 /** Paid-plan price of the advertised event. A flat-priced event has no tiers to compare, so it has none. */
@@ -411,8 +418,6 @@ export function getCurrentPricingInfo(pricingInfos: PricingInfo[], now: Date): P
     return validPricingInfos[0] ?? null;
 }
 
-/** The platform event charged at every run start, once per started GB of run memory. */
-const ACTOR_START_EVENT_NAME = 'apify-actor-start';
 const ACTOR_START_EVENT_MEMORY_MBYTES = 1024;
 
 /**
@@ -542,10 +547,9 @@ function structurePayPerEventComplete(
 ): Partial<StructuredPricingInfo> {
     if (!pricingPerEvent?.actorChargeEvents) return {};
 
-    const events = Object.values(pricingPerEvent.actorChargeEvents);
-    const advertisedEvent = findAdvertisedEvent(events);
+    const advertisedEvent = findAdvertisedEvent(pricingPerEvent.actorChargeEvents);
     return {
-        events: events.map((event) => ({
+        events: Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => ({
             title: event.eventTitle,
             description: event.eventDescription || '',
             priceUsd: typeof event.eventPriceUsd === 'number' ? event.eventPriceUsd : undefined,
@@ -556,7 +560,7 @@ function structurePayPerEventComplete(
                   }))
                 : undefined,
             ...(event === advertisedEvent ? { isPrimaryEvent: true } : {}),
-            ...(event.isOneTimeEvent ? { isOneTimeEvent: true } : {}),
+            ...(isOneTimeChargeEvent(eventName, event) ? { isOneTimeEvent: true } : {}),
         })),
     };
 }
@@ -635,7 +639,10 @@ function formatPayPerEventSimplified(
     const anyMultiTier = events.some((event) => hasMultipleTiers(event.eventTieredPricingUsd));
     const noteTier = anyMultiTier ? getSingleResolvedTier(resolvedTiers) : null;
     const pricingNote = noteTier
-        ? buildPricingNote(noteTier, buildEventPaidPlanHint(findAdvertisedEvent(events), events.length, userTier))
+        ? buildPricingNote(
+              noteTier,
+              buildEventPaidPlanHint(findAdvertisedEvent(pricingPerEvent.actorChargeEvents), events.length, userTier),
+          )
         : null;
     const tail = [pricingNote, omitDescriptions ? EVENT_DESCRIPTIONS_OMITTED_NOTE : null]
         .filter((n): n is string => !!n)
@@ -711,15 +718,15 @@ function structurePayPerEventSimplified(
 
     const rawEvents = Object.values(pricingPerEvent.actorChargeEvents);
     const omitDescriptions = shouldOmitEventDescriptions(rawEvents.length);
-    const advertisedEvent = findAdvertisedEvent(rawEvents);
+    const advertisedEvent = findAdvertisedEvent(pricingPerEvent.actorChargeEvents);
     const noteHint = buildEventPaidPlanHint(advertisedEvent, rawEvents.length, userTier);
     const resolvedTiers = new Set<string>();
-    const events = rawEvents.map((event) => {
+    const events = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => {
         const baseEvent = {
             title: event.eventTitle,
             ...(omitDescriptions ? {} : { description: event.eventDescription || '' }),
             ...(event === advertisedEvent ? { isPrimaryEvent: true as const } : {}),
-            ...(event.isOneTimeEvent ? { isOneTimeEvent: true as const } : {}),
+            ...(isOneTimeChargeEvent(eventName, event) ? { isOneTimeEvent: true as const } : {}),
         };
 
         const resolved = resolveEventPrice(event, userTier);
