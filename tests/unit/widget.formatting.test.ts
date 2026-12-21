@@ -110,15 +110,15 @@ describe('widget pricing badge', () => {
         ).toBe('$0.0945 / 1,000 reviews');
     });
 
-    it('renders the event the server chose when no event is flagged primary (the only tiered one)', () => {
-        // compass/crawler-google-places-like: only "Scraped place" has tiers, "Actor start" is a flat one-time fee.
+    it('renders the default dataset item event when no event is flagged primary', () => {
+        // As the Store does (getPrimaryEvent in apify-core): no flag, so the default dataset item event is advertised.
         const actor = {
             ...twitterXScraperStoreActor,
             currentPricingInfo: {
                 pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
                 pricingPerEvent: {
                     actorChargeEvents: {
-                        place: {
+                        'apify-default-dataset-item': {
                             eventTitle: 'Scraped place',
                             eventDescription: 'A Google Maps place scraped',
                             eventTieredPricingUsd: {
