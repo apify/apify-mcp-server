@@ -75,7 +75,7 @@ Assign one of these categories:
 | **Stale** | We asked for info, no reply for 2+ weeks | Close with helpful pointer |
 | **Actionable bug** | Real server-side bug we need to fix | Acknowledge, investigate further |
 
-To check what the hosted server logged, use the Apify Mezmo connector (`mcp__claude_ai_Apify_Mezmo__*`) with `app:apify-mcp-server`. Levels are uppercase (`level:ERROR`, `level:WARNING`); `level:error` returns nothing. If the connector isn't available, say the logs were not checked rather than claiming the server works.
+To check what the hosted server logged, use the Apify Mezmo connector (`mcp__claude_ai_Apify_Mezmo__*`) with `app:apify-mcp-server tag:production`. Client and upstream failures are logged at `level:SOFT_FAIL`, server errors at `level:ERROR`. If the connector isn't available, say the logs were not checked rather than claiming the server works.
 
 ### Common root causes (from past triage)
 
