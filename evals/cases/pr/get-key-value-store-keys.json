@@ -3,27 +3,28 @@
     "id": "pr/get-key-value-store-keys/list-keys",
     "category": "get-key-value-store-keys",
     "kind": "tool-call",
-    "query": "List the keys in key-value store abc123",
+    "query": "Which records are in this store? https://console.apify.com/storage/key-value-stores/Hn3Qz7RwXe5UbD9Ka",
     "expectedTools": [
       "get-key-value-store-keys"
     ],
     "expectedArgs": {
-      "keyValueStoreId": "abc123"
+      "keyValueStoreId": "Hn3Qz7RwXe5UbD9Ka"
     },
     "tools": [
       "storage"
     ]
   },
   {
-    "id": "pr/get-key-value-store-keys/which-keys-stored",
+    "id": "pr/get-key-value-store-keys/find-record-forgot-key",
     "category": "get-key-value-store-keys",
     "kind": "tool-call",
-    "query": "What keys are stored in my key-value store des32s?",
+    "query": "I need the screenshot from my key-value store page-captures but I don't remember what it's named.",
     "expectedTools": [
-      "get-key-value-store-keys"
+      "get-key-value-store-keys",
+      "get-key-value-store"
     ],
     "expectedArgs": {
-      "keyValueStoreId": "des32s"
+      "keyValueStoreId": "page-captures"
     },
     "tools": [
       "storage"

@@ -394,6 +394,9 @@ export type McpAgentTaskOptions = {
     llmClient: JudgeClient;
     apifyToken: string;
     agentModel: string;
+    agentEffort: NonNullable<AgentRunOptions['effort']>;
+    /** False runs every item against a server that serves no instructions. */
+    hasServerInstructions: boolean;
     judgeModel: string;
     toolTimeout: number;
     /** Restrict the agent to MCP tools only, dropping Claude Code's built-in toolset. */
@@ -468,7 +471,18 @@ function emitTrace(
  * Errors are prefixed with the item id because the SDK's own log line carries none.
  */
 export function createExperimentTask(options: McpAgentTaskOptions) {
-    const { llmClient, apifyToken, agentModel, judgeModel, toolTimeout, mcpToolsOnly, totalTrials, runId } = options;
+    const {
+        llmClient,
+        apifyToken,
+        agentModel,
+        agentEffort,
+        hasServerInstructions,
+        judgeModel,
+        toolTimeout,
+        mcpToolsOnly,
+        totalTrials,
+        runId,
+    } = options;
 
     // Progress, one line per finished trial. The scored verdict comes later from the
     // evaluators; this reads the task output, which carries the same pass/fail signal.
@@ -504,6 +518,8 @@ export function createExperimentTask(options: McpAgentTaskOptions) {
         if (item.metadata.kind === 'tool-call') {
             return await runToolCallItem(item, {
                 agentModel,
+                agentEffort,
+                hasServerInstructions,
                 apifyToken,
                 toolTimeout,
                 mcpToolsOnly: itemMcpToolsOnly,
@@ -513,6 +529,8 @@ export function createExperimentTask(options: McpAgentTaskOptions) {
 
         return await runAgentItem(item, {
             agentModel,
+            agentEffort,
+            hasServerInstructions,
             apifyToken,
             toolTimeout,
             mcpToolsOnly: itemMcpToolsOnly,
@@ -531,6 +549,8 @@ async function runAgentItem(
     item: McpAgentItem,
     options: {
         agentModel: string;
+        agentEffort: NonNullable<AgentRunOptions['effort']>;
+        hasServerInstructions: boolean;
         apifyToken: string;
         toolTimeout: number;
         mcpToolsOnly: boolean;
@@ -539,10 +559,22 @@ async function runAgentItem(
         runId: string;
     },
 ): Promise<McpAgentTaskOutput> {
-    const { agentModel, apifyToken, toolTimeout, mcpToolsOnly, judgeModel, llmClient, runId } = options;
+    const {
+        agentModel,
+        agentEffort,
+        hasServerInstructions,
+        apifyToken,
+        toolTimeout,
+        mcpToolsOnly,
+        judgeModel,
+        llmClient,
+        runId,
+    } = options;
 
     const { adapted, resolved } = await runAgentWithRetry(item, runId, {
         model: agentModel,
+        effort: agentEffort,
+        hasServerInstructions,
         apifyToken,
         tools: item.metadata.tools,
         failTools: item.metadata.failTools,
@@ -595,11 +627,21 @@ async function runAgentItem(
  */
 async function runToolCallItem(
     item: McpAgentItem,
-    options: { agentModel: string; apifyToken: string; toolTimeout: number; mcpToolsOnly: boolean; runId: string },
+    options: {
+        agentModel: string;
+        agentEffort: NonNullable<AgentRunOptions['effort']>;
+        hasServerInstructions: boolean;
+        apifyToken: string;
+        toolTimeout: number;
+        mcpToolsOnly: boolean;
+        runId: string;
+    },
 ): Promise<McpAgentTaskOutput> {
-    const { agentModel, apifyToken, toolTimeout, mcpToolsOnly, runId } = options;
+    const { agentModel, agentEffort, hasServerInstructions, apifyToken, toolTimeout, mcpToolsOnly, runId } = options;
     const { adapted } = await runAgentWithRetry(item, runId, {
         model: agentModel,
+        effort: agentEffort,
+        hasServerInstructions,
         apifyToken,
         tools: item.metadata.tools,
         toolTimeoutSeconds: toolTimeout,

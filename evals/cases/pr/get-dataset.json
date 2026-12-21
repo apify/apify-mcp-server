@@ -3,13 +3,12 @@
     "id": "pr/get-dataset/fields-list",
     "category": "get-dataset",
     "kind": "tool-call",
-    "query": "What fields does dataset UvsU contain?",
+    "query": "What fields does my dataset shopify-leads have, and how many items are in it?",
     "expectedTools": [
-      "get-dataset",
-      "get-dataset-schema"
+      "get-dataset"
     ],
     "expectedArgs": {
-      "datasetId": "UvsU"
+      "datasetId": "shopify-leads"
     },
     "tools": [
       "storage"
@@ -19,27 +18,12 @@
     "id": "pr/get-dataset/item-count",
     "category": "get-dataset",
     "kind": "tool-call",
-    "query": "How many items are in dataset abc123?",
+    "query": "How big is this dataset? I want to know if I can pull it all at once: https://console.apify.com/storage/datasets/Rk5Vn2XcBt8JmQ4Hs",
     "expectedTools": [
       "get-dataset"
     ],
     "expectedArgs": {
-      "datasetId": "abc123"
-    },
-    "tools": [
-      "storage"
-    ]
-  },
-  {
-    "id": "pr/get-dataset/metadata-stats",
-    "category": "get-dataset",
-    "kind": "tool-call",
-    "query": "Show me the metadata and stats for dataset des32s",
-    "expectedTools": [
-      "get-dataset"
-    ],
-    "expectedArgs": {
-      "datasetId": "des32s"
+      "datasetId": "Rk5Vn2XcBt8JmQ4Hs"
     },
     "tools": [
       "storage"

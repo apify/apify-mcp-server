@@ -285,6 +285,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * Read by the legacy adapter after `applyInitialize`, when the tool set is final.
      */
     public getServerInstructions(): string {
+        if (this.options.shouldServeInstructions === false) return '';
         return getServerInstructions(this.serverMode, {
             hasTool: (name) => this.tools.has(name),
             clientParam: this.options.clientParam,
@@ -302,6 +303,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * known yet at `server/discover` time, only at request time.
      */
     public getStatelessServerInstructions(requestUrl?: string): string {
+        if (this.options.shouldServeInstructions === false) return '';
         const mode = resolveServerMode(this.serverModeOption, false);
         const notSendFeedback = (name: string) => name !== HELPER_TOOLS.FEEDBACK_SEND;
         if (requestUrl === undefined) {

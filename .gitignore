@@ -23,7 +23,6 @@ storage/key_value_stores/default/*
 # Aider coding agent files
 .aider*
 .codex
-.shepherd
 
 
 # MCP registry private key
