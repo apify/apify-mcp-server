@@ -24,5 +24,18 @@
       "actor": "apify/example-mcp-server"
     },
     "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-mcp-tool-list/list-through-task",
+    "category": "fetch-actor-mcp-tool-list",
+    "kind": "tool-call",
+    "query": "Which MCP tools does my Actor task Qf3LmZ8xRt6VbN2Kp expose? It is a saved task of an MCP server Actor.",
+    "expectedTools": [
+      "fetch-actor-mcp-tool-list"
+    ],
+    "expectedArgs": {
+      "taskId": "Qf3LmZ8xRt6VbN2Kp"
+    },
+    "gate": "blocking"
   }
 ]
