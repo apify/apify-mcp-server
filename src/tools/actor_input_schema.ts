@@ -443,9 +443,8 @@ function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false)
 export function transformActorInputSchemaProperties(input: Readonly<ActorInputSchema>): ActorInputSchemaProperties {
     // Deep clone input to avoid mutating the original object
     const inputClone: ActorInputSchema = structuredClone(input);
-    // Before the required marker, so the marker also prefixes descriptions that the Apify editors replace.
-    let transformedProperties = buildApifySpecificProperties(inputClone.properties);
-    transformedProperties = markInputPropertiesAsRequired({ ...inputClone, properties: transformedProperties });
+    let transformedProperties = markInputPropertiesAsRequired(inputClone);
+    transformedProperties = buildApifySpecificProperties(transformedProperties);
     transformedProperties = inferArrayItemsTypeIfMissing(transformedProperties);
     transformedProperties = shortenProperties(transformedProperties);
     transformedProperties = addExampleValuesToDescriptions(transformedProperties);
