@@ -72,6 +72,45 @@ describe('getActorDefinition()', () => {
     });
 });
 
+describe('getActorDefinition() takes Actor fields from the Actor and build fields from the default build', () => {
+    it('returns the ID, full name, description, picture and run options of the Actor with the build tag and README', async () => {
+        const actor = mockActor({
+            description: 'Searches the web',
+            readmeSummary: 'A web search Actor',
+            pictureUrl: 'https://images.example.com/mcp-server.png',
+        });
+        const { apifyClient } = mockActorBuildClient({
+            actor,
+            defaultBuild: mockDefaultBuild({ buildTag: 'latest', readme: '# Web search' }),
+        });
+
+        const result = await getActorDefinition('acme/mcp-server', apifyClient);
+
+        expect(result?.definition).toMatchObject({
+            id: actor.id,
+            actorFullName: `${actor.username}/${actor.name}`,
+            description: 'Searches the web',
+            readmeSummary: 'A web search Actor',
+            pictureUrl: 'https://images.example.com/mcp-server.png',
+            defaultRunOptions: actor.defaultRunOptions,
+            buildTag: 'latest',
+            readme: '# Web search',
+        });
+    });
+
+    it('cuts the README at the limit and keeps the headings that follow', async () => {
+        const { apifyClient } = mockActorBuildClient({
+            actor: mockActor(),
+            defaultBuild: mockDefaultBuild({ readme: '# Web search\nLong introduction\n## Pricing\nPay per result' }),
+        });
+
+        const result = await getActorDefinition('acme/mcp-server', apifyClient, 12);
+
+        expect(result?.definition.readme).toContain('## Pricing');
+        expect(result?.definition.readme).not.toContain('Pay per result');
+    });
+});
+
 describe('getActorDefinition() reads the server interface from the standby build', () => {
     const STANDBY_DEFINITION = {
         actorSpecification: 1,

@@ -163,7 +163,7 @@ async function resolveActorMcpEndpoint(
     }
 }
 
-/** Runs one operation on the Actor's MCP server with the caller's token. */
+/** Runs one operation on the Actor's MCP server with the caller's token. `operation` completes "Failed to … on Actor 'name'". */
 export async function runOnActorMcpServer(
     toolArgs: InternalToolArgs,
     params: { actor?: string; taskId?: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
