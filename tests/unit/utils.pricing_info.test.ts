@@ -289,6 +289,39 @@ describe('pricingInfoToString (complete mode)', () => {
         );
     });
 
+    it('keeps sub-cent plan prices exact, so plans that differ below a cent stay apart', () => {
+        // epctex/etsy-scraper's Actor start: rounding to 6 decimals showed Starter at the Free price.
+        const info = {
+            pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+            pricingPerEvent: {
+                actorChargeEvents: {
+                    'apify-actor-start': {
+                        eventTitle: 'Actor start',
+                        isOneTimeEvent: true,
+                        eventTieredPricingUsd: {
+                            FREE: { tieredEventPriceUsd: 0.00005 },
+                            BRONZE: { tieredEventPriceUsd: 0.0000495 },
+                        },
+                    },
+                },
+            },
+        } as unknown as PricingInfo;
+        expect(pricingInfoToString(info)).toContain('Free: $0.00005, Starter: $0.0000495');
+    });
+
+    it('quotes Actor start per event when the API leaves out the one-time flag', () => {
+        const info = {
+            pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+            pricingPerEvent: {
+                actorChargeEvents: {
+                    'apify-actor-start': { eventTitle: 'Actor start', eventPriceUsd: 0.00005 },
+                },
+            },
+        } as unknown as PricingInfo;
+        expect(pricingInfoToString(info)).toContain('$0.00005 per event');
+        expect(pricingInfoToSimplifiedString(info, 'FREE')).toContain('$0.00005 per event');
+    });
+
     it('E5: PRICE_PER_DATASET_ITEM lists all plans per 1,000 results', () => {
         expect(pricingInfoToString(multiTierDatasetItem)).toBe(
             'This Actor has tiered pricing: Free: $5.00, Starter: $4.00, Business: $2.00 / 1,000 results.',

@@ -282,12 +282,12 @@ function resolveEventPaidPlanPrice(event: ActorChargeEvent | undefined, userTier
     return resolvePaidPlanPrice(getEventPriceByTier(tieredMap), userTier, ownPrice);
 }
 
-/** Currency text with 2 to 6 decimals: "$5.00", "$0.0945", "$0.00005" — sub-cent prices are never rounded to "$0.00". */
+/** Currency text with 2 to 10 decimals: "$5.00", "$0.0945", "$0.0000495". Tier prices differ below a cent, so none is rounded. */
 const USD_FORMAT = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
+    maximumFractionDigits: 10,
 });
 
 const PER_THOUSAND = 1000;
@@ -306,8 +306,8 @@ function buildPerThousandQuote(unitLabel: string): PriceQuote {
  * the platform charges the `apify-actor-start` event once per started GB of run memory
  * (https://docs.apify.com/actors/monetize/pay-per-event#synthetic-start-event).
  */
-function resolveEventQuote(event: ActorChargeEvent): PriceQuote {
-    return event.isOneTimeEvent ? PER_EVENT_QUOTE : buildPerThousandQuote('events');
+function resolveEventQuote(eventName: string, event: ActorChargeEvent): PriceQuote {
+    return isOneTimeChargeEvent(eventName, event) ? PER_EVENT_QUOTE : buildPerThousandQuote('events');
 }
 
 function formatQuotedPrice(price: number, quote: PriceQuote): string {
@@ -342,14 +342,20 @@ function buildPaidPlanHint({
 
 /** Hint for the advertised event, quoted the way its event line is. */
 function buildEventPaidPlanHint(
-    event: ActorChargeEvent | undefined,
-    eventCount: number,
+    actorChargeEvents: Record<string, ActorChargeEvent>,
     userTier: PricingTier,
 ): PaidPlanHint | null {
-    const price = resolveEventPaidPlanPrice(event, userTier);
-    if (!event || price === undefined) return null;
+    const advertisedEvent = findAdvertisedEvent(actorChargeEvents);
+    const price = resolveEventPaidPlanPrice(advertisedEvent, userTier);
+    const entries = Object.entries(actorChargeEvents);
+    const [eventName, event] = entries.find(([, candidate]) => candidate === advertisedEvent) ?? [];
+    if (!eventName || !event || price === undefined) return null;
     // With several events, say which one the number is about.
-    return { price, quote: resolveEventQuote(event), title: eventCount > 1 ? event.eventTitle : undefined };
+    return {
+        price,
+        quote: resolveEventQuote(eventName, event),
+        title: entries.length > 1 ? event.eventTitle : undefined,
+    };
 }
 
 /**
@@ -487,16 +493,16 @@ function formatPayPerEventComplete(
 ): string {
     if (!pricingPerEvent?.actorChargeEvents) return EVENTS_UNAVAILABLE_TEXT;
 
-    const eventLines = Object.values(pricingPerEvent.actorChargeEvents).map((event) => {
-        const detail = formatCompleteEventDetail(event);
+    const eventLines = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => {
+        const detail = formatCompleteEventDetail(eventName, event);
         return `  - **${event.eventTitle}**: ${event.eventDescription ?? ''} (${detail})`;
     });
 
     return `This Actor is paid per event:\n${eventLines.join('\n')}`;
 }
 
-function formatCompleteEventDetail(event: ActorChargeEvent): string {
-    const quote = resolveEventQuote(event);
+function formatCompleteEventDetail(eventName: string, event: ActorChargeEvent): string {
+    const quote = resolveEventQuote(eventName, event);
     if (typeof event.eventPriceUsd === 'number') return formatQuotedPrice(event.eventPriceUsd, quote);
     const tiered = event.eventTieredPricingUsd as Record<string, TieredEventPrice> | undefined;
     if (!hasTiers(tiered)) return 'No price info';
@@ -625,12 +631,13 @@ function formatPayPerEventSimplified(
     const events = Object.values(pricingPerEvent.actorChargeEvents);
     const omitDescriptions = shouldOmitEventDescriptions(events.length);
     const resolvedTiers = new Set<string>();
-    const eventLines = events.map((event) => {
+    const eventLines = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => {
         const resolved = resolveEventPrice(event, userTier);
         if (resolved?.tier) resolvedTiers.add(resolved.tier);
         const price = resolved?.priceUsd;
 
-        const detail = typeof price === 'number' ? formatQuotedPrice(price, resolveEventQuote(event)) : 'No price info';
+        const detail =
+            typeof price === 'number' ? formatQuotedPrice(price, resolveEventQuote(eventName, event)) : 'No price info';
         if (omitDescriptions) return `  - **${event.eventTitle}**: ${detail}`;
         return `  - **${event.eventTitle}**: ${event.eventDescription ?? ''} (${detail})`;
     });
@@ -639,10 +646,7 @@ function formatPayPerEventSimplified(
     const anyMultiTier = events.some((event) => hasMultipleTiers(event.eventTieredPricingUsd));
     const noteTier = anyMultiTier ? getSingleResolvedTier(resolvedTiers) : null;
     const pricingNote = noteTier
-        ? buildPricingNote(
-              noteTier,
-              buildEventPaidPlanHint(findAdvertisedEvent(pricingPerEvent.actorChargeEvents), events.length, userTier),
-          )
+        ? buildPricingNote(noteTier, buildEventPaidPlanHint(pricingPerEvent.actorChargeEvents, userTier))
         : null;
     const tail = [pricingNote, omitDescriptions ? EVENT_DESCRIPTIONS_OMITTED_NOTE : null]
         .filter((n): n is string => !!n)
@@ -719,7 +723,7 @@ function structurePayPerEventSimplified(
     const rawEvents = Object.values(pricingPerEvent.actorChargeEvents);
     const omitDescriptions = shouldOmitEventDescriptions(rawEvents.length);
     const advertisedEvent = findAdvertisedEvent(pricingPerEvent.actorChargeEvents);
-    const noteHint = buildEventPaidPlanHint(advertisedEvent, rawEvents.length, userTier);
+    const noteHint = buildEventPaidPlanHint(pricingPerEvent.actorChargeEvents, userTier);
     const resolvedTiers = new Set<string>();
     const events = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => {
         const baseEvent = {
