@@ -13,6 +13,7 @@ All notable changes to this project will be documented in this file.
 ### 🐛 Bug Fixes
 
 - **deps:** Bump cross-spawn and vite to patched versions ([#2068](https://github.com/apify/apify-mcp-server/pull/2068)) ([984f497](https://github.com/apify/apify-mcp-server/commit/984f49701e52d1298c8925117fde60e4355815ce)) by [@MQ37](https://github.com/MQ37)
+- Keep Actor MCP notifications scoped to the active call ([#2075](https://github.com/apify/apify-mcp-server/pull/2075)) ([0b5aded](https://github.com/apify/apify-mcp-server/commit/0b5adedde810834d468876cce3bd560da37bed26)) by [@jirispilka](https://github.com/jirispilka)
 
 
 <!-- git-cliff-unreleased-end -->

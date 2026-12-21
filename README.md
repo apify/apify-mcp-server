@@ -481,7 +481,7 @@ pnpm run dev              # Streamable HTTP server on http://localhost:3001, hot
 pnpm run inspector:stdio  # MCP Inspector against the stdio server
 ```
 
-The development HTTP server doesn't read `APIFY_TOKEN` from the environment. Pass your token in an `Authorization: Bearer` header or a `?token=` query parameter, for example from the [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
+The development HTTP server doesn't read `APIFY_TOKEN` from the environment. Pass your token in an `Authorization: Bearer` header, for example from the [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
 To publish a canary build of a pull request to [pkg.pr.new](https://pkg.pr.new/), add the `beta` label to it.
 
