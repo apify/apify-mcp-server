@@ -177,6 +177,8 @@ Requires Node.js 22 or later.
 
 If you've run `apify login`, the server can also read the token saved by the Apify CLI. Run `npx @apify/actors-mcp-server --help` for all options.
 
+> **Security note:** For reproducible or shared setups, pin an explicit version (e.g. `@apify/actors-mcp-server@<version>`) instead of unpinned `npx`. Prefer `apify login` or environment injection over committing plaintext `APIFY_TOKEN` values in shared MCP config files, and use a dedicated least-privilege token where possible.
+
 </details>
 
 The server is also listed in the [Docker MCP catalog](https://hub.docker.com/mcp/server/apify-mcp-server/overview), and each [release](https://github.com/apify/apify-mcp-server/releases/latest) ships an MCP bundle file ([`apify-mcp-server.mcpb`](https://github.com/apify/apify-mcp-server/releases/latest/download/apify-mcp-server.mcpb)) for one-click installation in clients that support it.
@@ -482,6 +484,7 @@ pnpm run inspector:stdio  # MCP Inspector against the stdio server
 ```
 
 The development HTTP server doesn't read `APIFY_TOKEN` from the environment. Pass your token in an `Authorization: Bearer` header or a `?token=` query parameter, for example from the [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
+*(Prefer the `Authorization: Bearer` header over `?token=` when possible, since query parameters can end up in logs or shell/browser history.)*
 
 To publish a canary build of a pull request to [pkg.pr.new](https://pkg.pr.new/), add the `beta` label to it.
 
