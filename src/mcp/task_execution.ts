@@ -243,6 +243,7 @@ export async function executeToolAndUpdateTask(params: {
         };
 
         // The creating request has ended, so task progress must go through the session.
+        // ACTOR_MCP gets no tracker: dispatch never reads or stops one on that branch.
         const progressTracker =
             tool.type === TOOL_TYPE.ACTOR_MCP
                 ? null
