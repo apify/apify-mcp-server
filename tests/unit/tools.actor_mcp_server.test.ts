@@ -807,7 +807,7 @@ describe('reaching the MCP server through a task', () => {
         expect(result.structuredContent).toEqual(REMOTE_RESULTS.add.structuredContent);
     });
 
-    it('rejects an unresolved task build without using the Actor build', async () => {
+    it('rejects an unresolved task build, naming it, without using the Actor build', async () => {
         const actorId = 'task-with-missing-build-id';
         const { apifyClient } = mockTaskWithStandby(actorId, { build: 'legacy' }, { defaultMcpPath: '/mcp' });
 
@@ -818,6 +818,7 @@ describe('reaching the MCP server through a task', () => {
         );
 
         expectSoftFailInvalidInput(result);
+        expect(JSON.stringify(result.content)).toContain("'legacy'");
         expect(result.toolTelemetry).toMatchObject({ actorId });
         expect(requestHeaders).toHaveLength(0);
     });

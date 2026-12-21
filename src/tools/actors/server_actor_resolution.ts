@@ -57,5 +57,14 @@ async function resolveActorFromTask(taskId: string, { apifyClient }: ServerActor
     if (!standbyUrl) {
         return { error: respondUserError(`Task ${taskId} has no Standby URL.`, { actorId: resolvedActor.info.id }) };
     }
+    if (resolvedActor.unresolvedStandbyBuild) {
+        return {
+            error: respondUserError(
+                `Task ${taskId} runs Standby build '${resolvedActor.unresolvedStandbyBuild}', ` +
+                    `which Actor '${resolvedActor.definition.actorFullName}' does not have.`,
+                { actorId: resolvedActor.info.id, detail: 'unresolved Standby build' },
+            ),
+        };
+    }
     return { ...resolvedActor, info: { ...resolvedActor.info, standbyUrl } };
 }

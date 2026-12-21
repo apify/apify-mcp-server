@@ -128,6 +128,8 @@ export type ServerActorToolInfo = {
 export type ActorDefinitionWithInfo = {
     definition: ActorDefinitionPruned;
     info: Actor;
+    /** Set on a task lookup when the Standby build the task runs was not found, so no server interface is known. */
+    unresolvedStandbyBuild?: string;
 };
 
 /**

@@ -113,6 +113,7 @@ export async function getActorDefinition(
         return {
             definition: pruneActorDefinition({ actor, buildDefinition, serverDefinition, limit }),
             info: actor,
+            ...(taskStandby?.build && !serverDefinition && { unresolvedStandbyBuild: taskStandby.build }),
         };
     } catch (error) {
         const statusCode = getHttpStatusCode(error);
