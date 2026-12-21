@@ -8,6 +8,9 @@
       "update-actor-version",
       "get-actor-version"
     ],
+    "expectedArgs": {
+      "versionNumber": "2.0"
+    },
     "tools": [
       "versions"
     ]
@@ -21,6 +24,9 @@
       "update-actor-version",
       "get-actor-version"
     ],
+    "expectedArgs": {
+      "versionNumber": "2.0"
+    },
     "tools": [
       "versions"
     ]

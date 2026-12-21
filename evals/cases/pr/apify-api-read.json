@@ -5,11 +5,11 @@
     "kind": "tool-call",
     "query": "Which plan is my account on, and whats my user name?",
     "expectedTools": [
-      "apify-api-read",
-      "apify-api-search"
+      "apify-api-read"
     ],
     "tools": [
-      "api"
+      "apify-api-read",
+      "apify-api-write"
     ]
   }
 ]
