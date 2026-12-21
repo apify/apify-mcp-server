@@ -126,8 +126,15 @@ export async function dispatchToolCall(params: {
                     if (shouldForward) {
                         for (const schema of ServerNotificationSchema.options) {
                             const method = schema.shape.method.value;
-                            // Forward notifications from the proxy client to the server
+                            // Request IDs belong to the remote connection. Keep the SDK's cancellation handler.
+                            if (method === 'notifications/cancelled') continue;
                             client.setNotificationHandler(schema, async (notification) => {
+                                // A different token could route progress to another active call.
+                                if (
+                                    notification.method === 'notifications/progress' &&
+                                    notification.params.progressToken !== progressToken
+                                )
+                                    return;
                                 log.debug('Sending MCP notification', { method, mcpSessionId, notification });
                                 await sendNotification(notification);
                             });
