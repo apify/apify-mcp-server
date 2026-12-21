@@ -995,6 +995,50 @@ export const actorsCases: Case[] = [
         }),
     },
     {
+        name: 'sends a request through an Actor task, starting a run of that task with its saved input',
+        isDeploymentTest: false,
+        run: withClient({ tools: ['actors'] }, async (client, ctx) => {
+            const apifyClient = ctx.createApifyClient();
+            const input = { firstNumber: 7, secondNumber: 8 };
+            // The fixture does not pass input to its Standby runs; the task turns that on. The API requires
+            // `tenancy` with it, which the client's `ActorStandby` type lacks, hence the separate variable.
+            const actorStandby = { tenancy: 'SINGLE_TENANT', shouldPassActorInput: true };
+            // Unique per call: three transport dimensions register the same case and CI runs PRs concurrently.
+            const task = await apifyClient.tasks().create({
+                actId: ACTOR_SERVER_ACTOR_TEST,
+                name: `test-task-${Math.random().toString(36).slice(2, 8)}-server`,
+                input,
+                actorStandby,
+            });
+            try {
+                const result = await client.callTool({
+                    name: 'send-server-actor-request',
+                    arguments: {
+                        taskId: task.id,
+                        method: 'GET',
+                        path: '/add',
+                        query: { firstNumber: 2, secondNumber: 3 },
+                    },
+                });
+                const { structuredContent } = result as { structuredContent?: ServerActorRequestContent };
+
+                expect(result.isError).not.toBe(true);
+                expect(structuredContent?.status).toBe(200);
+                expect(JSON.parse(structuredContent!.body)).toMatchObject({ sum: 5 });
+
+                // Only a request to the task's Standby URL starts a run of the task.
+                const { items: runs } = await apifyClient.task(task.id).runs().list();
+                expect(runs).toHaveLength(1);
+                const savedInput = await apifyClient.keyValueStore(runs[0].defaultKeyValueStoreId).getRecord('INPUT');
+                expect(savedInput?.value).toEqual(input);
+            } finally {
+                const { items: runs } = await apifyClient.task(task.id).runs().list();
+                await Promise.all(runs.map(async (run) => apifyClient.run(run.id).abort()));
+                await apifyClient.task(task.id).delete();
+            }
+        }),
+    },
+    {
         // The fixture answers asText=1 with a 400, so this pins the true/false encoding.
         name: 'sends a query boolean to a Server Actor as true and returns its text response',
         isDeploymentTest: false,
