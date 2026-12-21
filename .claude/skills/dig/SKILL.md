@@ -87,7 +87,7 @@ gh issue list -R apify/ai-team --search "<keywords>" --json number,title,state
 gh issue list -R apify/apify-mcp-server-internal --search "<keywords>" --json number,title,state
 ```
 
-If a matching issue exists, update it instead of creating a new one, so its evidence and board item stay in one place. Re-fetch the body first, keep the Problem section and any text the user wrote, and replace only the fix section (Change / Tests / Affected).
+If a matching issue exists, update it instead of creating a new one, so its evidence and board item stay in one place. Re-fetch the body first, keep the Problem section and any text the user wrote, and replace only Proposed solution and Plan.
 
 ### Create issues
 
