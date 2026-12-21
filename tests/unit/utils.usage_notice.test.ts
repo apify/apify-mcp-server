@@ -37,8 +37,12 @@ const NOTICE_ANSWER = { status: 200, body: { data: { notice: NOTICE } } };
  * aborted). The client is real, so its interceptors serialize the body and parse the JSON answer; only the transport
  * is fake. The tool serves the run output schema unless `overrides` say otherwise.
  */
-function makeCheck(answer: { status: number; body: unknown } | Error | 'hang', overrides: Partial<UsageCheck> = {}) {
-    const apifyClient = new ApifyClient({ token: 'test-token', maxRetries: 0 });
+function makeCheck(
+    answer: { status: number; body: unknown } | Error | 'hang',
+    overrides: Partial<UsageCheck> = {},
+    clientOptions: Partial<ConstructorParameters<typeof ApifyClient>[0]> = {},
+) {
+    const apifyClient = new ApifyClient({ token: 'test-token', maxRetries: 0, ...clientOptions });
     const adapter = vi.fn(async (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
         if (answer === 'hang') {
             return new Promise((_resolve, reject) => {
@@ -135,6 +139,20 @@ describe('usage notice on a tool result', () => {
         const [config] = adapter.mock.calls[0];
         expect(config).toMatchObject({ url: `${getApifyAPIBaseUrl()}/unstable/users/me/usage-notice`, method: 'post' });
         expect(JSON.parse(config.data)).toEqual({ toolName: check.toolName, mcpClientName: check.mcpClientName });
+    });
+
+    it('asks the API origin the server was given', async () => {
+        const apiBaseUrl = 'http://api.internal.example:3333';
+        const platformUrls = {
+            apiBaseUrl,
+            apiPublicBaseUrl: 'https://api.example.test',
+            consoleBaseUrl: 'https://console.example.test',
+        };
+        const { check, adapter } = makeCheck(NOTICE_ANSWER, {}, { platformUrls });
+
+        await appendUsageNotice(TOOL_RESULT, check);
+
+        expect(adapter.mock.calls[0][0].url).toBe(`${apiBaseUrl}/unstable/users/me/usage-notice`);
     });
 
     it('points nextStep at the notice when the output has no nextStep of its own', async () => {
