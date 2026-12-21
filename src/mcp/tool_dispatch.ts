@@ -21,24 +21,9 @@ import type { RemoteMcpCallOutcome } from './remote_tool_call.js';
 import { withRemoteMcpClient } from './remote_tool_call.js';
 
 /**
- * Runs a validated tool call through the single tool-type dispatch switch and returns the raw
- * result plus derived telemetry. The exhaustive switch turns a future 4th TOOL_TYPE into a compile
- * error (same `satisfies never` idiom as getToolFullName) instead of a silent runtime fall-through.
- * Both the sync `CallToolRequestSchema` handler and `executeToolAndUpdateTask` call this after their
- * own pre-dispatch validation and keep their own try/catch + buildToolCallErrorResult around it.
- * INTERNAL and ACTOR execution errors propagate to the caller's catch; the ACTOR_MCP case keeps its
- * own inner catch and returns a soft-fail result instead of throwing — except on abort, which
- * returns an empty result like ACTOR.
- *
- * `extractToolTelemetry` (via `applyToolTelemetry`) runs once here, in the INTERNAL and ACTOR
- * cases, and strips `toolTelemetry` in place, so callers must not re-strip. ACTOR_MCP sets
- * telemetry manually instead. The caller constructs `progressTracker`; dispatch consumes it and stops
- * it in the branch `finally`. The abort source is the `signal` param: the request signal for sync; the
- * task caller passes the cancel watcher's signal, so a client disconnect never cancels a task.
- * `shouldForwardNotifications` gates only the ACTOR_MCP raw-notification forwarder (true for sync,
- * false for task, whose originating request is already answered). `taskMode` is a passthrough to
- * `tool.call` / `executeActorTool`, never a dispatch selector. `emitLog` (required) is the
- * side-channel for ACTOR_MCP connect failures; shells without a transport may pass a no-op.
+ * Dispatch removes embedded telemetry before returning, so callers use the returned diagnostics.
+ * Task callers pass the cancellation watcher's signal so a client disconnect cannot cancel a task.
+ * They suppress remote MCP notification forwarding because the original request has already ended.
  */
 export async function dispatchToolCall(params: {
     tool: ToolEntry;
@@ -128,12 +113,6 @@ export async function dispatchToolCall(params: {
         }
 
         case TOOL_TYPE.ACTOR_MCP: {
-            // This case never throws: connect/exec failures resolve to a soft-fail `result`
-            // (isError body) below instead, and an abort resolves to an empty one. As a task, that
-            // means the outer completeTask stores it via the 'completed' path (isError body) —
-            // deliberately matching sync's own soft-fail semantics, unlike ACTOR/INTERNAL, whose
-            // thrown errors land in the task caller's 'failed' path.
-
             // Gated off for tasks (shouldForwardNotifications=false): the originating request is
             // already answered, so forwarding against its progressToken would misroute.
             const shouldForward = shouldForwardNotifications && progressToken !== undefined && progressToken !== null;
@@ -256,7 +235,6 @@ export async function dispatchToolCall(params: {
                     actorId: tool.actorId,
                     input: toolArgs,
                     apifyClient,
-                    callOptions: { memory: tool.memoryMbytes },
                     progressTracker,
                     abortSignal: signal,
                     mcpSessionId,
@@ -275,7 +253,7 @@ export async function dispatchToolCall(params: {
 
                 // Mirror the INTERNAL branch: read the telemetry the executor embedded on error
                 // results (e.g. respondUserError → SOFT_FAIL/INVALID_INPUT), strip it from the wire,
-                // and set failure_category so the report-problem nudge picks the softer variant.
+                // and set failure_category so the send-feedback nudge picks the softer variant.
                 ({ toolStatus, callDiagnostics } = applyToolTelemetry(
                     executorResult as Record<string, unknown>,
                     actorName,

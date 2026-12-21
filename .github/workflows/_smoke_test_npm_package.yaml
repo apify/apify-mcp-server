@@ -33,7 +33,7 @@ jobs:
                 if: ${{ inputs.from_source }}
             -   name: Install pnpm and dependencies
                 if: ${{ inputs.from_source }}
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Build and pack
                 # `pnpm pack` keeps only what package.json#files lists, the same
                 # content `pnpm publish` uploads, so the install below sees what

@@ -3,9 +3,9 @@ import { z } from 'zod';
 import log from '@apify/log';
 
 import { ALLOWED_DOC_DOMAINS, HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondServerError, respondUserError } from '../../utils/mcp.js';
@@ -19,8 +19,6 @@ const fetchApifyDocsToolArgsSchema = z.object({
             `URL of the Apify documentation page to fetch. This should be the full URL, including the protocol (e.g., https://docs.apify.com/).`,
         ),
 });
-
-const fetchApifyDocsToolInputSchema = z.toJSONSchema(fetchApifyDocsToolArgsSchema) as ToolInputSchema;
 
 /**
  * Apify/Crawlee docs serve Markdown at `{path}.md`. We append `.md` to the pathname,
@@ -106,13 +104,12 @@ async function readDocsPage(response: Response): Promise<string | undefined> {
 }
 
 function buildFetchErrorMessage(url: string, detail: string): string {
-    return `Failed to fetch the documentation page at "${url}". ${detail} \
-Please verify the URL is correct and accessible. \
-You can search for available documentation pages using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`;
+    return `Failed to fetch the documentation page at "${url}". ${detail} Please verify the URL is correct and accessible.`;
 }
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return `Fetch the full content of an Apify or Crawlee documentation page by its URL.
+Use this when the user gives a docs.apify.com or crawlee.dev URL: it returns the page's Markdown source.
 ${hasTool(HELPER_TOOLS.DOCS_SEARCH) ? `Use this after finding a relevant page with the ${HELPER_TOOLS.DOCS_SEARCH} tool.\n` : ''}
 USAGE:
 - Use when you need the complete content of a specific docs page for detailed answers.
@@ -123,15 +120,17 @@ USAGE EXAMPLES:
 - user_input: Fetch https://crawlee.dev/docs/guides/basic-concepts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchApifyDocsToolArgsSchema);
+
 export const fetchApifyDocs: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.DOCS_FETCH,
     title: 'Fetch Apify docs',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: fetchApifyDocsToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: fetchApifyDocsToolOutputSchema,
-    ajvValidate: compileSchema(fetchApifyDocsToolInputSchema),
     annotations: {
         title: 'Fetch Apify docs',
         readOnlyHint: true,
@@ -153,9 +152,7 @@ export const fetchApifyDocs: ToolEntry = Object.freeze({
             return respondUserError(
                 `Invalid URL: "${url}". \
 Only documentation URLs from Apify and Crawlee are allowed \
-(starting with ${ALLOWED_DOC_DOMAINS.map((d) => `"${d}"`).join(' or ')}). \
-Please provide a valid documentation URL. \
-You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
+(starting with ${ALLOWED_DOC_DOMAINS.map((d) => `"${d}"`).join(' or ')}).`,
             );
         }
 
@@ -199,8 +196,7 @@ You can find documentation URLs using the ${HELPER_TOOLS.DOCS_SEARCH} tool.`,
             );
         }
 
-        return respondOk(`Fetched content from ${url}:\n\n${markdown}`, {
-            structuredContent: { url, content: markdown },
-        });
+        const structuredContent = { url, content: markdown };
+        return respondOk(JSON.stringify(structuredContent), { structuredContent });
     },
 } as const);

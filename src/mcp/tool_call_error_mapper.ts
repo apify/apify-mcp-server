@@ -1,6 +1,7 @@
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../const.js';
 import { UserInputError } from '../errors.js';
 import type { CallDiagnostics, ToolStatus } from '../types.js';
+import { maskAccessKeyTokens } from '../utils/access_key_token_mask.js';
 import { isPermissionApprovalError } from '../utils/apify_errors.js';
 import { isZodValidationError } from '../utils/logging.js';
 import type { ToolResponse } from '../utils/mcp.js';
@@ -97,14 +98,17 @@ export function buildToolCallErrorResult(error: unknown, params: ToolCallErrorPa
                 failure_category: FAILURE_CATEGORY.INVALID_INPUT,
                 failure_detail: issueText.slice(0, 200),
             },
-            userText: `Invalid arguments for tool "${toolName}": ${issueText}.`,
+            userText: maskAccessKeyTokens(`Invalid arguments for tool "${toolName}": ${issueText}.`),
         };
     }
     return {
         kind: TOOL_CALL_ERROR_KIND.EXECUTION,
         toolStatus,
         callDiagnostics,
-        // A UserInputError message is the full text to show; wrapping it adds a second period.
-        userText: error instanceof UserInputError ? error.message : getToolCallErrorUserText(toolName, error),
+        // A UserInputError message is the full text to show; wrapping it adds a second period. Masked like every error
+        // response built in `utils/mcp.ts`, since callers wrap this text in a result themselves.
+        userText: maskAccessKeyTokens(
+            error instanceof UserInputError ? error.message : getToolCallErrorUserText(toolName, error),
+        ),
     };
 }

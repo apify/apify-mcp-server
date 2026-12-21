@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/delete-schedule/remove",
+    "category": "delete-schedule",
+    "kind": "tool-call",
+    "query": "I don't need this schedule any more, get rid of it for good: https://console.apify.com/schedules/Wd9HcT4yPs7GkJ2Mx",
+    "expectedTools": [
+      "delete-schedule",
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "Wd9HcT4yPs7GkJ2Mx"
+    },
+    "tools": [
+      "schedules"
+    ]
+  }
+]

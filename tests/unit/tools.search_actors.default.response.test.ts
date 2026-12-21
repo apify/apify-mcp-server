@@ -320,7 +320,13 @@ describe('search-actors without widget (searchActors)', () => {
             simplifyPricingForUserTier: true,
         });
 
-        expect(Object.keys(structuredContent).sort()).toEqual(['actors', 'count', 'query', 'userTier']);
+        expect(Object.keys(structuredContent).sort()).toEqual([
+            'actors',
+            'count',
+            'query',
+            'storePriceBaseline',
+            'userTier',
+        ]);
         expect(content[1].text).toBe(
             `# Search results:\n- **Search query:** ${SEARCH_KEYWORDS}\n- **Number of Actors found:** 1\n\n# Actors:\n\n${cardText}`,
         );

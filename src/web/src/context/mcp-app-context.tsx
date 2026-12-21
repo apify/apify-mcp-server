@@ -25,7 +25,7 @@ const McpAppContext = createContext<McpAppState | null>(null);
  *
  * Both paths are no-ops on hosts that deliver `structuredContent` (claude.ai, ChatGPT,
  * MCP Jam). When ext-apps#696 is fixed, remove the workaround: grep for "ext-apps#696" —
- * this block, the `refetchToolForArgs` wiring in init-widget/entries, and the AGENTS.md note.
+ * this block and the `refetchToolForArgs` wiring in init-widget/entries.
  */
 export type RefetchToolForArgs = (args: Record<string, unknown>) => string | null;
 

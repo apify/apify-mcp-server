@@ -1,0 +1,64 @@
+[
+  {
+    "id": "pr/fetch-actor-details/console-url-output-fields",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Which fields does each result of this Actor contain? https://console.apify.com/actors/nwua9Gu5YrADL7ZDj/input",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "nwua9Gu5YrADL7ZDj"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-details/hurried-capability-limit",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "https://apify.com/apidojo/tweet-scraper only gives me reply counts, can it get teh actual replies??",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apidojo/tweet-scraper"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-details/instagram-scraper-pricing",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "How much does it cost to run https://apify.com/apify/instagram-scraper?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/instagram-scraper"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-details/server-actor-endpoints",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Which HTTP endpoints does https://apify.com/apify/rag-web-browser expose, and which query parameters do they take?",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-details/store-url-input-schema",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Give me the full input schema, with defaults, for https://apify.com/compass/crawler-google-places",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  }
+]

@@ -200,7 +200,7 @@ A typical task follows four steps:
 
 1. `search-actors` finds candidate Actors in Apify Store for the task.
 2. `fetch-actor-details` returns the Actor's input schema, README, and pricing, plus its output schema on request.
-3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status and storage IDs**; the scraped items stay in the run's dataset.
+3. `call-actor` starts the run and waits for it to finish, 30 seconds by default and up to 45. It returns the **run status, storage IDs and any `output` links**; the scraped items stay in the run's dataset.
 4. `get-dataset-items` reads the results from the run's dataset, with `limit` and `offset` for pagination.
 
 The server adds `get-dataset-items`, `get-key-value-store-record`, `get-actor-run`, and `abort-actor-run` whenever `call-actor` or an Actor tool is loaded, so the agent can always read results and check on long runs that outlast the wait.
@@ -223,7 +223,7 @@ For an Actor with [multiple datasets](https://docs.apify.com/platform/storage/da
 
 ## 🛠️ Tools, resources, and prompts
 
-Any [Actor](https://apify.com/store) can be a tool, and agents discover new ones as they work. By default, the server loads the `actors` and `docs` categories, two Actor tools ([Web Search](https://apify.com/apify/web-search) and [Web Fetch](https://apify.com/apify/web-fetch)), and `report-problem`. Everything else is opt-in by category or by tool name.
+Any [Actor](https://apify.com/store) can be a tool, and agents discover new ones as they work. By default, the server loads the `actors` and `docs` categories, two Actor tools ([Web Search](https://apify.com/apify/web-search) and [Web Fetch](https://apify.com/apify/web-fetch)), and `send-feedback`. Everything else is opt-in by category or by tool name.
 
 ### Helper tools
 
@@ -242,25 +242,25 @@ Legend for the **Enabled by default** column:
 
 - ✅ In the default tool set.
 - ⚡ Added automatically when `call-actor`, `call-actor-task`, an Actor tool, or `get-actor-run` is loaded, which is true in the default configuration.
-- ✅¹ Served by default only when telemetry is on and the client name doesn't contain `claude`, `anthropic`, or `local-agent-mode`. Select it explicitly with `tools=report-problem` or `tools=dev` to serve it to any client; telemetry still has to be on.
+- ✅¹ Served by default only when telemetry is on and the client name doesn't contain `claude`, `anthropic`, or `local-agent-mode`. Select it explicitly with `tools=send-feedback` or `tools=dev` to serve it to any client; telemetry still has to be on.
 
 | Tool name | Category | Description | Enabled by default |
 | :--- | :--- | :--- | :---: |
 | `search-actors` | actors | Search for Actors in Apify Store. | ✅ |
-| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. | ✅ |
-| `call-actor` | actors | Run an Actor and return its run status and storage IDs. Use `fetch-actor-details` first to get the input schema. | ✅ |
+| `fetch-actor-details` | actors | Get an Actor's input schema, README (summary when available, full otherwise), pricing, and a Server Actor's HTTP operations. The [output schema](#actor-output-schemas) is opt-in. When `output` sets any flag, `structuredContent.actorInfo` leaves out the sections not set to `true`. | ✅ |
+| `call-actor` | actors | Run an Actor and return its run status, storage IDs and any `output` links. Use `fetch-actor-details` first to get the input schema. | ✅ |
 | `fetch-actor-mcp-tool-list` | actors | List the tools of an Actor that runs an MCP server, with their schemas, annotations, and metadata. | ✅ |
 | `call-actor-mcp-tool` | actors | Call one tool on an Actor's MCP server and return its result. | ✅ |
 | `send-server-actor-request` | actors | Send one HTTP request to a Server Actor's API, as documented by its API schema, and return the response. | ✅ |
 | `get-actor-run` | runs | Get details about an Actor run. | ⚡ |
-| `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. | ⚡ |
-| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. | ⚡ |
+| `get-dataset-items` | storage | Read items from a dataset, with filtering and pagination. Takes a dataset ID or name, or a `runId` to read that run's default dataset. | ⚡ |
+| `get-key-value-store-record` | storage | Get the value stored under a key in a key-value store. Takes a store ID or name, or a `runId` to read from that run's default store. A missing key in an existing store returns a normal result with `value: null`. | ⚡ |
 | `abort-actor-run` | runs | Abort a running Actor run, optionally gracefully. | ⚡ |
 | `search-apify-docs` | docs | Search the Apify and Crawlee documentation for relevant pages. | ✅ |
 | `fetch-apify-docs` | docs | Fetch the full content of a documentation page by its URL. | ✅ |
 | [`apify--web-search`](https://apify.com/apify/web-search) | Actor (see [Choose which tools load](#choose-which-tools-load)) | Search the web and return one page of results: titles, URLs, and snippets. | ✅ |
 | [`apify--web-fetch`](https://apify.com/apify/web-fetch) | Actor (see [Choose which tools load](#choose-which-tools-load)) | Fetch a URL and return its content as Markdown, text, HTML, or other formats. | ✅ |
-| `report-problem` | dev | Report a problem with an Apify tool or Actor to the Apify team. | ✅¹ |
+| `send-feedback` | dev | Send feedback about the Apify MCP server and its tools to the Apify team. | ✅¹ |
 | [`apify--rag-web-browser`](https://apify.com/apify/rag-web-browser) | Actor (see [Choose which tools load](#choose-which-tools-load)) | Search the web and return the content of the top results. | |
 | `get-actor-list` | none (select by name: `tools=get-actor-list`) | List the Actors you own and those shared with you, including private ones. | |
 | `delete-actor` | none (select by name: `tools=delete-actor`) | Delete an Actor from your account permanently. Public Actors must be unpublished first. | |
@@ -338,6 +338,7 @@ https://mcp.apify.com?tools=apify/instagram-scraper
 - `enableAddingActors`, `enable-adding-actors`, and `enableActorAutoLoading` were removed and are ignored. Dynamic Actor calls come from `call-actor`, which the default `actors` category includes.
 - The selectors `add-actor`, `experimental`, and `preview` are retired and load nothing. Use `call-actor` or the `actors` category.
 - `get-actor-log` was renamed to `get-actor-run-log`, and the `source` category to `versions`. The old names load nothing.
+- `report-problem` was renamed to `send-feedback`, which also takes an optional `source`. The old name still works as a selector and in `tools/call`, but the tool is listed as `send-feedback`.
 - `call-actor` no longer calls tools on MCP server Actors: the `actorName:toolName` form is rejected. Use `call-actor-mcp-tool` with `actor`, `tool`, and `arguments`. `call-actor` still starts a run of an MCP server Actor that has an input schema; one without is refused. A selection that names `call-actor` alone needs `call-actor-mcp-tool` added.
 - `fetch-actor-details` no longer lists an MCP server Actor's tools, and `output.mcpTools` is ignored. Use `fetch-actor-mcp-tool-list`, which returns the definitions in `structuredContent.tools`. A selection that names `fetch-actor-details` alone needs `fetch-actor-mcp-tool-list` added.
 - A selected Actor with an API schema (a Server Actor) gets a tool that sends one HTTP request to its API, with `method`, `path`, and `query` arguments, instead of a tool that starts a run. If the Actor is also an MCP server, the selection no longer loads its MCP tools: use `call-actor-mcp-tool`. `call-actor` still starts runs of the Actor when it has an input schema. A selected `apify/rag-web-browser` is served this way too, with `GET /search`.
@@ -427,12 +428,15 @@ TELEMETRY_ENABLED=false npx @apify/actors-mcp-server
 
 The server adapts Actor input schemas so that more clients and models can use them:
 
+- Every keyword the Actor declares reaches the agent, including limits such as `minimum`, `maximum`, `maxItems` and `pattern`, except Console-only ones (`editor`, section and group captions, placeholders, `patternKey`/`patternValue`, `resourcePermissions` and `mcpServers`), field-level `$ref`/`$id`, which the server cannot resolve, `additionalProperties: false` inside a field, so the platform reports an unknown key there instead of the server dropping it, and `prefill`, whose value is copied as described below.
+- Top-level fields with the `hidden` editor are not shown to the agent unless they are required and have no default.
 - Descriptions longer than 500 characters are cut at the last complete sentence and marked `[Description truncated]`.
-- Enums are kept in full up to 2,000 combined characters. Larger enums are replaced by a short note with example values.
-- Required fields get a `REQUIRED` prefix in their descriptions for frameworks that ignore the JSON Schema `required` list.
+- Enums and suggested values are kept in full up to 2,000 combined characters. Larger enums are replaced by a short note with example values, and larger suggested values are dropped. Enum titles go with the list they label, and are dropped when they exceed 2,000 characters themselves.
+- Required fields get a `REQUIRED` prefix in their descriptions for frameworks that ignore the JSON Schema `required` list. A required array without a default gets `minItems: 1`, as the platform requires at least one item.
 - Nested properties are built for special inputs such as proxy configuration and request lists.
 - Missing array item types are inferred from the item type, the prefill, the default value, or the editor type, in that order.
-- Prefill and default values are copied into descriptions as examples, for clients that ignore JSON Schema `examples`.
+- Prefill and default values are copied into descriptions as examples, for clients that ignore JSON Schema `examples`, and into `examples` when the Actor declares none. An `example` with the same value is dropped.
+- In a tool for a specific Actor, field names some clients reject are renamed like tool names: dots become `-dot-`, other characters become `_`, and a name that had other characters, is over 64 characters or would clash with another field's name gets a short hash. The server maps them back before running the Actor. `fetch-actor-details` and `call-actor` use the Actor's own field names.
 
 </details>
 

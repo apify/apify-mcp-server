@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/unpublish-actor-task/take-down",
+    "category": "unpublish-actor-task",
+    "kind": "tool-call",
+    "query": "Take the public page for my task dentists-berlin down for now, we'll bring it back after the rework.",
+    "expectedTools": [
+      "unpublish-actor-task",
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "dentists-berlin"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]
