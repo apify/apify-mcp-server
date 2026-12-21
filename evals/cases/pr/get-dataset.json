@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pr/get-dataset/fields-list",
+    "category": "get-dataset",
+    "kind": "tool-call",
+    "query": "What fields does my dataset shopify-leads have, and how many items are in it?",
+    "expectedTools": [
+      "get-dataset"
+    ],
+    "expectedArgs": {
+      "datasetId": "shopify-leads"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset/item-count",
+    "category": "get-dataset",
+    "kind": "tool-call",
+    "query": "How big is this dataset? I want to know if I can pull it all at once: https://console.apify.com/storage/datasets/Rk5Vn2XcBt8JmQ4Hs",
+    "expectedTools": [
+      "get-dataset"
+    ],
+    "expectedArgs": {
+      "datasetId": "Rk5Vn2XcBt8JmQ4Hs"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]

@@ -24,6 +24,7 @@ import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
+import { isRecord } from '../api/apify_api_spec.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
 import { fetchRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
 
@@ -145,6 +146,8 @@ export type RunResponse = {
         memMaxBytes?: number;
     };
     storages: RunStorages;
+    /** The run's `output` object, unchanged; see {@link getRunOutput}. */
+    output?: Record<string, unknown>;
     /** Advisory guidance an Actor wrote under the reserved {@link TIP_KVS_KEY}, if any. */
     tip?: { message: string; level?: 'info' | 'warning'; recommendedActorId?: string; caveat?: string };
     summary: string;
@@ -274,6 +277,23 @@ async function buildStorageEntriesFromIds<T>(
         Object.entries(ids).map(async ([alias, id]) => [alias, await buildEntry(id)] as const),
     );
     return buildStorageEntries(Object.fromEntries(pairs));
+}
+
+/**
+ * Links to the run's results, keyed by the names in the Actor definition's `output` (not the dataset `fields`).
+ * Not on the apify-client `ActorRun` type. The platform returns `{}` when no output template resolves to an
+ * http(s) URL.
+ */
+function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
+    const { output } = run as ActorRun & { output?: unknown };
+    return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
+}
+
+/** Count only: the links and their names are in `output`. */
+function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
+    if (!output) return '';
+    const outputLinkCount = Object.keys(output).length;
+    return ` ${outputLinkCount} output ${outputLinkCount === 1 ? 'link' : 'links'}.`;
 }
 
 function errMessage(error: unknown): string {
@@ -850,6 +870,7 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
     });
+    const output = getRunOutput(actorRun);
 
     return {
         runId: actorRun.id,
@@ -861,7 +882,8 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
-        summary,
+        ...(output && { output }),
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 }
@@ -1004,6 +1026,7 @@ export async function fetchActorRunData(params: {
         isTerminal && defaultKv && actorName === RAG_WEB_BROWSER
             ? await fetchRunTip(client, defaultKv, mcpSessionId)
             : undefined;
+    const output = getRunOutput(run);
 
     const structuredContent: RunResponse = {
         runId: run.id,
@@ -1019,8 +1042,9 @@ export async function fetchActorRunData(params: {
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
+        ...(output && { output }),
         tip,
-        summary,
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 

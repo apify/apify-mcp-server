@@ -1,5 +1,5 @@
 # Stage 1: Build the project
-FROM node:24-alpine AS builder
+FROM node:24.24.0-alpine AS builder
 
 # corepack uses package.json#packageManager to pin the exact pnpm version,
 # so the image always matches what we install locally / in CI.
@@ -34,7 +34,7 @@ RUN pnpm exec tsc -b src && pnpm run build:web && pnpm run postbuild
 RUN pnpm deploy --legacy --filter "@apify/actors-mcp-server" --prod --node-linker=hoisted /app
 
 # Stage 2: Runtime image
-FROM node:24-alpine
+FROM node:24.24.0-alpine
 
 WORKDIR /app
 

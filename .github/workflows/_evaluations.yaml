@@ -7,6 +7,16 @@ on:
                 description: 'Which eval tier to run'
                 required: true
                 type: string # 'pr' | 'merge'
+        outputs:
+            trial_result:
+                description: 'Passed and requested trial counts for the PR tier'
+                value: ${{ jobs.evaluations.outputs.trial_result }}
+            langfuse_path:
+                description: 'Path of the Langfuse experiment, without the host'
+                value: ${{ jobs.evaluations.outputs.langfuse_path }}
+            job_id:
+                description: 'Id of the eval job, for a direct link to its log'
+                value: ${{ jobs.evaluations.outputs.job_id }}
         secrets:
             ANTHROPIC_API_KEY:
                 required: true
@@ -28,6 +38,13 @@ jobs:
         runs-on: ubuntu-latest
         # Provisional; tighten after the first CI runs.
         timeout-minutes: ${{ inputs.tier == 'pr' && 30 || 90 }}
+        # This job runs PR code with the eval secrets, so its token cannot write.
+        permissions:
+            contents: read
+        outputs:
+            trial_result: ${{ steps.pr_eval.outputs.trial_result }}
+            langfuse_path: ${{ steps.pr_eval.outputs.langfuse_path }}
+            job_id: ${{ job.check_run_id }}
         # Secrets stay per-step, so the checkout, setup and install steps never see them.
         steps:
             -   name: Validate tier input
@@ -48,7 +65,7 @@ jobs:
                     node-version-file: '.nvmrc'
 
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
 
             -   name: Seed fixtures (merge tier only)
                 if: inputs.tier == 'merge'
@@ -56,14 +73,17 @@ jobs:
                 env:
                     APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
-            # Floor of three local runs was 0.93; a hosted runner measured 0.97 (111/115).
+            # Without the server instructions, so the tool descriptions alone must carry the first call.
+            # One local run of three iterations on Haiku 5.5 at low effort measured 0.98 (372/381).
             # `--claude-judge` avoids the OpenRouter requirement; tool-call items are not judged.
             -   name: Run pr-tier evals
+                id: pr_eval
                 if: inputs.tier == 'pr'
                 run: >
-                    pnpm run evals:mcp-agent -- --dataset mcp-server-evals-pr
+                    pnpm run evals:mcp-agent -- --cases evals/cases/pr
                     --pass-threshold 0.9
-                    --agent-model claude-haiku-4-5 --claude-judge
+                    --agent-model claude-haiku-5-5 --agent-effort low
+                    --server-instructions=false --claude-judge
                 env:
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
                     LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
@@ -77,9 +97,9 @@ jobs:
             -   name: Run merge-tier evals
                 if: inputs.tier == 'merge'
                 run: >
-                    pnpm run evals:mcp-agent -- --dataset mcp-server-evals-merge
+                    pnpm run evals:mcp-agent -- --cases evals/cases/merge
                     --pass-threshold 0.6
-                    --agent-model claude-haiku-4-5
+                    --agent-model claude-haiku-5-5 --agent-effort low
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}
                 env:
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

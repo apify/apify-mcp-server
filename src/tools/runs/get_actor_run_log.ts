@@ -1,17 +1,19 @@
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { logLinesSchema, readLogTail, sliceLogTail } from '../../utils/log_tail.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { getActorRunLogToolOutputSchema } from '../structured_output_schemas.js';
 
 const GetRunLogArgs = z.object({
-    runId: z.string().describe('The ID of the Actor run.'),
+    runId: z.string().max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run.'),
     lines: logLinesSchema,
 });
+
+const { inputSchema, ajvValidate } = buildZodToolInput(GetRunLogArgs);
 
 /**
  * https://docs.apify.com/api/v2/actor-run-log-get
@@ -22,7 +24,7 @@ export const getActorRunLog: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.ACTOR_RUNS_LOG,
     title: 'Get Actor run log',
     description: `Retrieve recent log lines for a specific Actor run.
-The results will include the last N lines of the run's log output (plain text).
+The results will include the last N lines of the run's log output as plain text in the \`log\` field.
 
 USAGE:
 - Use when you need to inspect recent logs to debug or monitor a run.
@@ -30,9 +32,9 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Show last 20 lines of logs for run y2h7sK3Wc
 - user_input: Get logs for run y2h7sK3Wc`,
-    inputSchema: z.toJSONSchema(GetRunLogArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorRunLogToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(GetRunLogArgs)),
     annotations: {
         title: 'Get Actor run log',
         readOnlyHint: true,
@@ -51,6 +53,7 @@ USAGE EXAMPLES:
             return respondUserError(`Run with ID '${parsed.runId}' not found.`);
         }
         const { text, note } = sliceLogTail(tail, parsed.lines);
-        return respondOk(note ? [text, note] : text, { structuredContent: { log: text } });
+        const structuredContent = { log: text };
+        return respondOk([JSON.stringify(structuredContent), ...(note ? [note] : [])], { structuredContent });
     },
 } as const);

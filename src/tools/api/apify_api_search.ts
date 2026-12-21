@@ -2,12 +2,18 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk } from '../../utils/mcp.js';
 import { apifyApiSearchOutputSchema } from '../structured_output_schemas.js';
 import { fetchApiOperationIndex, searchApiOperations } from './apify_api_spec.js';
+
+/**
+ * Keyword queries are a few words, and this still fits a long phrase. The search scans every operation for each word,
+ * so searching only this much of a longer query bounds one call's time.
+ */
+const QUERY_MAX_LENGTH = 300;
 
 const apifyApiSearchArgs = z.object({
     query: z
@@ -51,6 +57,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(apifyApiSearchArgs);
+
 /**
  * Searches the operations of the published Apify API spec, https://docs.apify.com/api/v2.
  */
@@ -60,9 +68,9 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
     title: 'Search Apify API',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(apifyApiSearchArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: apifyApiSearchOutputSchema,
-    ajvValidate: compileSchema(fixZodSchemaRequired(z.toJSONSchema(apifyApiSearchArgs))),
     annotations: {
         title: 'Search Apify API',
         readOnlyHint: true,
@@ -72,8 +80,12 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
     },
     call: async (toolArgs: InternalToolArgs) => {
         const parsed = apifyApiSearchArgs.parse(toolArgs.args);
+        const isCut = parsed.query.length > QUERY_MAX_LENGTH;
+        // Cut at a whole character: the query is repeated in the summary.
+        const query = isCut ? parsed.query.slice(0, QUERY_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/, '') : parsed.query;
+        const cutNote = isCut ? ` Searched only the first ${QUERY_MAX_LENGTH} characters of the query.` : '';
         const index = await fetchApiOperationIndex();
-        const operations = searchApiOperations(index, parsed.query, parsed.limit).map((operation) => ({
+        const operations = searchApiOperations(index, query, parsed.limit).map((operation) => ({
             method: operation.method,
             path: operation.path,
             summary: operation.summary,
@@ -82,8 +94,8 @@ export const apifyApiSearch: ToolEntry = Object.freeze({
         const result = { operations };
         const summary =
             operations.length > 0
-                ? `Found ${operations.length} API operations for "${parsed.query}".`
-                : `No API operation matches "${parsed.query}". Try other keywords.`;
+                ? `Found ${operations.length} API operations for "${query}".${cutNote}`
+                : `No API operation matches "${query}".${cutNote} Try other keywords.`;
         return respondOk([JSON.stringify(result), summary], { structuredContent: result });
     },
 } as const);
