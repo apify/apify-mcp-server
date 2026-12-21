@@ -1,6 +1,6 @@
 import type { TaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/interfaces.js';
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { ProgressNotification, TaskStatusNotification } from '@modelcontextprotocol/sdk/types.js';
+import type { TaskStatusNotification } from '@modelcontextprotocol/sdk/types.js';
 
 import log from '@apify/log';
 
@@ -31,12 +31,6 @@ import {
     isTaskNotFoundError,
     storeTaskResultOrSkipIfExpired,
 } from './utils.js';
-
-/** Sends notifications/progress via the session transport (like emitTaskStatusNotification below) —
- *  the creating request's stream is already closed by the time task execution runs. */
-function createTaskProgressSender(server: Server): (notification: ProgressNotification) => Promise<void> {
-    return async (notification) => server.notification(notification);
-}
 
 /** Send notifications/tasks/status for taskId. Routes via session transport (no relatedRequestId).
  *  Swallows errors — notifications are advisory. */
@@ -248,13 +242,16 @@ export async function executeToolAndUpdateTask(params: {
             await emitTaskStatusNotification(taskId, mcpSessionId, taskStore, server);
         };
 
-        // ACTOR_MCP never reads the tracker (matching the sync path, which passes null for it);
-        // INTERNAL/ACTOR get one built from taskId + onStatusMessage, which dispatch consumes
-        // and stops.
+        // The creating request has ended, so task progress must go through the session.
         const progressTracker =
             tool.type === TOOL_TYPE.ACTOR_MCP
                 ? null
-                : createProgressTracker(progressToken, createTaskProgressSender(server), taskId, onStatusMessage);
+                : createProgressTracker(
+                      progressToken,
+                      async (notification) => server.notification(notification),
+                      taskId,
+                      onStatusMessage,
+                  );
         const usageCheck = prepareUsageCheck({
             options: usageNotice,
             tool,
