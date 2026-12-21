@@ -46,7 +46,13 @@ import { getUsageNoticeOptions } from '../utils/usage_notice.js';
 import { buildMcpClientContext } from './client_context.js';
 import type { McpClientContext } from './client_context.js';
 import { InternalError, InvalidParamsError } from './errors.js';
-import { classifyToolCallError, executeSyncToolCall, prepareToolCall, resolveToolEntry } from './tool_call_engine.js';
+import {
+    classifyToolCallError,
+    executeSyncToolCall,
+    PREPARATION_KIND,
+    prepareToolCall,
+    resolveToolEntry,
+} from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
 
 /**
@@ -229,31 +235,32 @@ class StatelessMcpServer {
                     signal,
                 });
 
-                if ('result' in prepared) {
-                    // The engine already classified this post-resolution failure.
-                    resolvedToolName = prepared.resolvedToolName;
-                    args = prepared.decodedArgs;
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                    toolResult = prepared.result;
-                    return this.projectResult(prepared.result, outputSchema);
-                }
-
-                if ('message' in prepared) {
-                    resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
-                    if (prepared.decodedArgs) args = prepared.decodedArgs;
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                    log.softFail(prepared.message, {
-                        failureCategory: prepared.callDiagnostics.failure_category,
-                        actorName: prepared.callDiagnostics.actor_name,
-                        validationKeyword: prepared.callDiagnostics.validation_keyword,
-                        validationPath: prepared.callDiagnostics.validation_path,
-                        validationMissingProperty: prepared.callDiagnostics.validation_missing_property,
-                        validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
-                        ...prepared.logFields,
-                    });
-                    if (prepared.isToolExecutionError) {
+                // Failures before decoding still report the original arguments.
+                args = prepared.decodedArgs ?? args;
+                switch (prepared.kind) {
+                    case PREPARATION_KIND.ERROR:
+                        // The engine already classified this post-resolution failure.
+                        resolvedToolName = prepared.resolvedToolName;
+                        toolStatus = prepared.toolStatus;
+                        callDiagnostics = prepared.callDiagnostics;
+                        toolResult = prepared.result;
+                        return this.projectResult(prepared.result, outputSchema);
+                    case PREPARATION_KIND.INVALID: {
+                        resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
+                        toolStatus = prepared.toolStatus;
+                        callDiagnostics = prepared.callDiagnostics;
+                        log.softFail(prepared.message, {
+                            failureCategory: prepared.callDiagnostics.failure_category,
+                            actorName: prepared.callDiagnostics.actor_name,
+                            validationKeyword: prepared.callDiagnostics.validation_keyword,
+                            validationPath: prepared.callDiagnostics.validation_path,
+                            validationMissingProperty: prepared.callDiagnostics.validation_missing_property,
+                            validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
+                            ...prepared.logFields,
+                        });
+                        if (!prepared.isToolExecutionError) {
+                            throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
+                        }
                         const result = withSendFeedbackNudge({
                             result: { content: [{ type: 'text', text: prepared.message }], isError: true },
                             tools: snapshot.tools,
@@ -263,15 +270,12 @@ class StatelessMcpServer {
                         toolResult = result;
                         return this.projectResult(result, outputSchema);
                     }
-                    throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
+                    case PREPARATION_KIND.PREPARED:
+                        actorName = prepared.actorName;
+                        actorId = prepared.actorId;
+                        resolvedToolName = getToolFullName(prepared.tool);
+                        break;
                 }
-
-                const { tool } = prepared;
-                actorName = prepared.actorName;
-                actorId = prepared.actorId;
-                resolvedToolName = getToolFullName(tool);
-                // Telemetry uses the decoded arguments.
-                args = prepared.decodedArgs;
 
                 const outcome = await executeSyncToolCall(prepared, {
                     apifyToken,
