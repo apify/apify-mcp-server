@@ -64,6 +64,7 @@ import {
     buildPreflightFailureOutcome,
     classifyToolCallError,
     executeSyncToolCall,
+    PREPARATION_KIND,
     prepareToolCall,
 } from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
@@ -452,7 +453,7 @@ export class LegacyMcpServer {
                     signal,
                 });
 
-                if ('message' in prepared) {
+                if (prepared.kind === PREPARATION_KIND.INVALID) {
                     // Preserve telemetry fields, then throw the protocol error or continue with an isError result.
                     resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
                     if (prepared.decodedArgs) args = prepared.decodedArgs;
@@ -476,6 +477,7 @@ export class LegacyMcpServer {
                         );
                     }
                     prepared = {
+                        kind: PREPARATION_KIND.ERROR,
                         result: withSendFeedbackNudge({
                             result: { content: [{ type: 'text' as const, text: prepared.message }], isError: true },
                             tools: this.host.tools,
@@ -489,7 +491,7 @@ export class LegacyMcpServer {
                     };
                 }
 
-                if ('tool' in prepared && request.params.task && prepared.standbyRejection) {
+                if (prepared.kind === PREPARATION_KIND.PREPARED && request.params.task && prepared.standbyRejection) {
                     const outcome = buildPreflightFailureOutcome(
                         prepared.standbyRejection,
                         prepared.actorName,
@@ -497,6 +499,7 @@ export class LegacyMcpServer {
                     );
                     const toolName = getToolFullName(prepared.tool);
                     prepared = {
+                        kind: PREPARATION_KIND.ERROR,
                         ...outcome,
                         result: withSendFeedbackNudge({
                             result: outcome.result,
@@ -509,14 +512,18 @@ export class LegacyMcpServer {
                     };
                 }
 
-                resolvedToolName = 'result' in prepared ? prepared.resolvedToolName : getToolFullName(prepared.tool);
                 args = prepared.decodedArgs;
-                if ('result' in prepared) {
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                } else {
-                    actorName = prepared.actorName;
-                    actorId = prepared.actorId;
+                switch (prepared.kind) {
+                    case PREPARATION_KIND.ERROR:
+                        resolvedToolName = prepared.resolvedToolName;
+                        toolStatus = prepared.toolStatus;
+                        callDiagnostics = prepared.callDiagnostics;
+                        break;
+                    case PREPARATION_KIND.PREPARED:
+                        resolvedToolName = getToolFullName(prepared.tool);
+                        actorName = prepared.actorName;
+                        actorId = prepared.actorId;
+                        break;
                 }
 
                 if (request.params.task) {
@@ -526,7 +533,7 @@ export class LegacyMcpServer {
                         request,
                         mcpSessionId,
                     );
-                    if ('result' in prepared) {
+                    if (prepared.kind === PREPARATION_KIND.ERROR) {
                         // The in-memory store mutates the task object when it writes the result.
                         const initialTask = { ...task };
                         preflightTaskId = task.taskId;
@@ -589,7 +596,6 @@ export class LegacyMcpServer {
                             telemetryData,
                             userId,
                             telemetryEnv: this.host.telemetryEnv,
-                            sendNotification,
                             usageNotice: getUsageNoticeOptions(this.host, clientContext),
                         }).catch((error) =>
                             // Benign task-expiry is handled in-method (see the catch block and
@@ -603,7 +609,7 @@ export class LegacyMcpServer {
                     return { task };
                 }
 
-                if ('result' in prepared) {
+                if (prepared.kind === PREPARATION_KIND.ERROR) {
                     toolResult = prepared.result;
                     return prepared.result;
                 }

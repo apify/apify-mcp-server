@@ -181,11 +181,18 @@ function buildReplacedToolText(name: string, tools: Map<string, ToolEntry>): str
     return `\nTool "${name}" was replaced: ${replacements.map(([toolName, use]) => `${toolName} ${use}`).join(' and ')}.`;
 }
 
+export const PREPARATION_KIND = {
+    PREPARED: 'PREPARED',
+    INVALID: 'INVALID',
+    ERROR: 'ERROR',
+} as const;
+
 /**
  * A pre-dispatch failure. With `isToolExecutionError` the shell answers `message` as an `isError` tool result (in a
  * failed task for a task call); otherwise as a MethodNotFound (`isTaskUnsupported`) or InvalidParams protocol error.
  */
 export type InvalidToolCall = {
+    kind: typeof PREPARATION_KIND.INVALID;
     message: string;
     /**
      * Both served MCP revisions classify input-validation errors as tool execution errors (SEP-1303).
@@ -203,6 +210,7 @@ export type InvalidToolCall = {
 
 /** Successful preparation output for the task and synchronous paths. */
 export type PreparedCall = {
+    kind: typeof PREPARATION_KIND.PREPARED;
     tool: ToolEntry;
     toolArgs: Record<string, unknown>;
     logSafeArgs: unknown;
@@ -225,6 +233,7 @@ export type ToolCallOutcome = {
 
 /** Classified non-protocol failure after resolution, retaining v1 actor telemetry context. */
 export type PreparedCallError = ToolCallOutcome & {
+    kind: typeof PREPARATION_KIND.ERROR;
     resolvedToolName: string;
     decodedArgs: Record<string, unknown>;
 };
@@ -303,6 +312,7 @@ export async function prepareToolCall(params: {
 
     if (!apifyToken && !allowUnauthMode) {
         return {
+            kind: PREPARATION_KIND.INVALID,
             message: dedent`
                 Apify API token is required but was not provided.
                 Please set the APIFY_TOKEN environment variable or pass it as a parameter in the request header as Authorization Bearer <token>.
@@ -334,12 +344,13 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName: name, decodedArgs: args };
+        return { kind: PREPARATION_KIND.ERROR, ...outcome, resolvedToolName: name, decodedArgs: args };
     }
 
     if (!toolEntry) {
         const availableTools = Array.from(tools.keys());
         return {
+            kind: PREPARATION_KIND.INVALID,
             message:
                 dedent`
                 Tool "${name}" was not found.
@@ -381,6 +392,7 @@ export async function prepareToolCall(params: {
         const taskSupport = tool.execution?.taskSupport as (typeof ALLOWED_TASK_TOOL_EXECUTION_MODES)[number];
         if (isTaskRequest && !ALLOWED_TASK_TOOL_EXECUTION_MODES.includes(taskSupport)) {
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: dedent`
                     Tool "${tool.name}" does not support long running task calls.
                     Please remove the "task" parameter from the tool call request or use a different tool that supports long running tasks.
@@ -420,6 +432,7 @@ export async function prepareToolCall(params: {
             tool.type === TOOL_TYPE.ACTOR ? getDeniedDirectActorInputs(tool.actorFullName, toolArgs) : [];
         if (tool.type === TOOL_TYPE.ACTOR && deniedInputs.length) {
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.actorFullName, deniedInputs)}`,
                 isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
@@ -452,6 +465,7 @@ export async function prepareToolCall(params: {
                     : undefined;
             const ajvErrorDetails = extractAjvErrorDetails(errors);
             return {
+                kind: PREPARATION_KIND.INVALID,
                 message: [
                     `Invalid arguments for tool "${tool.name}".`,
                     buildAjvFailureText(errors, toolArgs, tool.inputSchema),
@@ -491,6 +505,7 @@ export async function prepareToolCall(params: {
         const standbyRejection = buildLegacyMcpSyntaxRejection(tool.name, toolArgs.actor, Array.from(tools.keys()));
 
         return {
+            kind: PREPARATION_KIND.PREPARED,
             tool,
             toolArgs,
             logSafeArgs,
@@ -513,7 +528,7 @@ export async function prepareToolCall(params: {
             isAborted: Boolean(params.signal?.aborted),
             mcpSessionId: params.mcpSessionId,
         });
-        return { ...outcome, resolvedToolName, decodedArgs };
+        return { kind: PREPARATION_KIND.ERROR, ...outcome, resolvedToolName, decodedArgs };
     }
 }
 
@@ -582,11 +597,10 @@ export async function executeSyncToolCall(
             apifyToken,
             apifyClient,
             mcpSessionId,
-            progressToken,
             progressTracker,
-            shouldForwardNotifications: true,
+            actorMcpNotifications:
+                progressToken !== undefined && progressToken !== null ? { progressToken, sendNotification } : undefined,
             signal,
-            sendNotification,
             emitLog,
             actorStore,
             tools,
