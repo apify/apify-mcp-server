@@ -34,7 +34,7 @@ const getKeyValueStoreKeysArgs = z.object({
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return dedent`
-        List the keys in a key-value store — key names and basic info (e.g., size), not their values.
+        List the records in a key-value store — the key and size of each, not their values.
         ${hasTool(HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET) ? `Use ${HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET} to read one.\n` : ''}Use exclusiveStartKey and limit to paginate.
 
         USAGE:
