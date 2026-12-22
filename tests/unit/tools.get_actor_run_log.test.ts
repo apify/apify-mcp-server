@@ -213,12 +213,54 @@ describe('secrets in a run log are redacted', () => {
         ['a password in a printed Python dict', "Proxy: {'password': 'SECRETPW123', 'port': 8000}", 'SECRETPW123'],
         ['a printed password that holds a single quote', `{ password: "it's-SECRETPW123" }`, 'SECRETPW123'],
         ['a printed password that holds both quote types', '{ password: `it\'s "SECRETPW123"` }', 'SECRETPW123'],
+        ['a password in JSON inside a string', String.raw`{"body":"{\"password\":\"SECRETPW123\"}"}`, 'SECRETPW123'],
+        [
+            'an escaped password that holds an escaped quote',
+            String.raw`"{\"password\":\"a\\\"SECRETPW123\",\"port\":1}"`,
+            'SECRETPW123',
+        ],
+        [
+            'the proxy password in JSON inside a string',
+            String.raw`"{\"APIFY_PROXY_PASSWORD\":\"SECRETPW123\"}"`,
+            'SECRETPW123',
+        ],
+        ['a password in a Python keyword argument', "ProxyInfo(password='SECRETPW123')", 'SECRETPW123'],
+        ['a camel-case key that ends in password', "{ proxyPassword: 'SECRETPW123' }", 'SECRETPW123'],
+        ['a snake-case key that ends in password', 'proxy_password="SECRETPW123"', 'SECRETPW123'],
+        ['an upper-case password key', "PASSWORD='SECRETPW123'", 'SECRETPW123'],
+        ['a password cut off at the end of the line', '{"password":"SECRETPW123', 'SECRETPW123'],
+        ['a bearer token', 'Authorization: Bearer SECRET123', 'SECRET123'],
+        ['a bearer token in printed headers', "{ authorization: 'Bearer SECRET123' }", 'SECRET123'],
+        ['a bearer token without its header name', "[ 'Bearer SECRET123.SECRET123-SECRET123' ]", 'SECRET123'],
+        [
+            'a colored proxy password in a printed env object',
+            "{ APIFY_PROXY_PASSWORD: \u001b[32m'SECRETPW123'\u001b[39m }",
+            'SECRETPW123',
+        ],
+        ['a colored password in a printed object', "{ password: \u001b[32m'SECRETPW123'\u001b[39m }", 'SECRETPW123'],
+        [
+            'a password in colored JSON',
+            '\u001b[1;34m"password"\u001b[0m: \u001b[0;32m"SECRETPW123"\u001b[0m',
+            'SECRETPW123',
+        ],
+        [
+            'both secrets of a line with one in its text and one in a terminal hyperlink',
+            'APIFY_PROXY_PASSWORD=SECRET1 \u001b]8;;https://api.apify.com/v2/x?token=SECRET2\u0007link\u001b]8;;\u0007',
+            'SECRET',
+        ],
     ])('hides %s', (_name, line, secret) => {
         const redacted = redactLogSecrets(line, 's3ss10nT0ken');
 
         expect(redacted).not.toContain(secret);
         // A masked token of another type keeps its prefix, as in `apify_ui_***`.
         expect(redacted).toMatch(/\[REDACTED\]|\*\*\*/);
+    });
+
+    it.each([
+        ['a token', 'https://api.apify.com/v2/x?token=SECRET123'],
+        ['a proxy password', 'http://auto:SECRETPW123@proxy.apify.com:8000'],
+    ])('drops the URL of a terminal hyperlink that holds %s and keeps the link text', (_name, url) => {
+        expect(redactLogSecrets(`\u001b]8;;${url}\u0007link\u001b]8;;\u0007`, undefined)).toBe('link');
     });
 
     it.each([
@@ -230,8 +272,21 @@ describe('secrets in a run log are redacted', () => {
         expect(redactLogSecrets(text, undefined).split('\n')[1]).toBe(nextLine);
     });
 
-    it('leaves a password prompt in prose unchanged', () => {
-        expect(redactLogSecrets('Enter password: hunter2', undefined)).toBe('Enter password: hunter2');
+    it.each([
+        ['a password prompt', 'Enter password: hunter2'],
+        ['prose about a password', "The password is wrong, so the user can't log in. Bearer token missing."],
+        ['a URL with a port', 'Listening on http://localhost:3000/items, proxy http://proxy.apify.com:8000'],
+        ['a stack trace line', '    at checkPassword (file:///usr/src/app/password.js:12:34)'],
+        ['colors', '\u001b[32mINFO\u001b[39m Crawler started'],
+        ['a terminal hyperlink', '\u001b]8;;https://apify.com\u0007link\u001b]8;;\u0007'],
+    ])('leaves %s unchanged', (_name, line) => {
+        expect(redactLogSecrets(line, undefined)).toBe(line);
+    });
+
+    it('keeps the text after a password in JSON inside a string', () => {
+        const redacted = redactLogSecrets(String.raw`"{\"password\":\"SECRETPW123\",\"port\":8000}"`, undefined);
+
+        expect(redacted).toBe(String.raw`"{\"password\":\"${REDACTION_PLACEHOLDER}\",\"port\":8000}"`);
     });
 
     it('leaves the text unchanged when the session token is empty', () => {
