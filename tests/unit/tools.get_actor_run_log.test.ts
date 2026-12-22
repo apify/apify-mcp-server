@@ -183,7 +183,17 @@ describe('get-actor-run-log', () => {
 describe('secrets in a run log are redacted', () => {
     it.each([
         ['the session token', 'Using token s3ss10nT0ken for the request', 's3ss10nT0ken'],
-        ['an Apify API token', 'APIFY_TOKEN=apify_api_AbC123xYz789 loaded', 'apify_api_AbC123xYz789'],
+        [
+            'an Apify API token',
+            'APIFY_TOKEN=apify_api_AbC123xYz789AbC123xYz789AbC123xYz789 loaded',
+            'AbC123xYz789AbC123xYz789AbC123xYz789',
+        ],
+        [
+            'an Apify token of another type',
+            'Using apify_ui_AbC123xYz789AbC123xYz789AbC123xYz789',
+            'AbC123xYz789AbC123xYz789AbC123xYz789',
+        ],
+        ['a token in a URL query', 'GET https://api.example.com/items?token=s3cr3tValue&limit=1', 's3cr3tValue'],
         [
             'an Apify Proxy password',
             'Proxy: http://groups-RESIDENTIAL:apify_proxy_Xk29fLq@proxy.apify.com:8000',
@@ -200,13 +210,15 @@ describe('secrets in a run log are redacted', () => {
             "ProxyConfiguration { groups: [], password: 'SECRETPW123', hostname: 'proxy.apify.com' }",
             'SECRETPW123',
         ],
+        ['a password in a printed Python dict', "Proxy: {'password': 'SECRETPW123', 'port': 8000}", 'SECRETPW123'],
         ['a printed password that holds a single quote', `{ password: "it's-SECRETPW123" }`, 'SECRETPW123'],
         ['a printed password that holds both quote types', '{ password: `it\'s "SECRETPW123"` }', 'SECRETPW123'],
     ])('hides %s', (_name, line, secret) => {
         const redacted = redactLogSecrets(line, 's3ss10nT0ken');
 
         expect(redacted).not.toContain(secret);
-        expect(redacted).toContain(REDACTION_PLACEHOLDER);
+        // A masked token of another type keeps its prefix, as in `apify_ui_***`.
+        expect(redacted).toMatch(/\[REDACTED\]|\*\*\*/);
     });
 
     it.each([
