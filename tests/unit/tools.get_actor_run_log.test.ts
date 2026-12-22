@@ -273,6 +273,47 @@ describe('secrets in a run log are redacted', () => {
     });
 
     it.each([
+        [
+            'a URL with a port',
+            '{"url":"http://proxy.apify.com:8000","password":"HEADfake@TAILfake"}',
+            '{"url":"http://proxy.apify.com:8000","password":"[REDACTED]"}',
+        ],
+        [
+            'a URL with a port, in JSON inside a string',
+            String.raw`"{\"url\":\"http://proxy.apify.com:8000\",\"password\":\"HEADfake@TAILfake\"}"`,
+            String.raw`"{\"url\":\"http://proxy.apify.com:8000\",\"password\":\"[REDACTED]\"}"`,
+        ],
+        [
+            'a URL with a password',
+            '{"url":"http://auto:URLfake@proxy.apify.com:8000","password":"HEADfake@TAILfake"}',
+            '{"url":"http://auto:[REDACTED]@proxy.apify.com:8000","password":"[REDACTED]"}',
+        ],
+        [
+            'a URL with a port, in an unquoted env value',
+            'http://host:8000,APIFY_PROXY_PASSWORD=HEADfake@TAILfake',
+            'http://host:8000,APIFY_PROXY_PASSWORD=[REDACTED]',
+        ],
+    ])('hides the whole password that holds an @ after %s', (_name, line, expected) => {
+        expect(redactLogSecrets(line, undefined)).toBe(expected);
+    });
+
+    it('hides a proxy password env value that is a URL with credentials', () => {
+        const line = 'APIFY_PROXY_PASSWORD=http://auto:HEADfake@TAILfake@proxy.apify.com:8000 loaded';
+
+        expect(redactLogSecrets(line, undefined)).toBe('APIFY_PROXY_PASSWORD=[REDACTED] loaded');
+    });
+
+    it.each([
+        ['is a URL with credentials', "{ proxyPassword: 'http://auto:HEADfake@TAILfake@proxy.apify.com:8000' }"],
+        [
+            'contains a URL with credentials',
+            "{ proxyPassword: 'use http://auto:HEADfake@proxy.apify.com or TAILfake' }",
+        ],
+    ])('hides a quoted password that %s', (_name, line) => {
+        expect(redactLogSecrets(line, undefined)).toBe("{ proxyPassword: '[REDACTED]' }");
+    });
+
+    it.each([
         ['a password prompt', 'Enter password: hunter2'],
         ['prose about a password', "The password is wrong, so the user can't log in. Bearer token missing."],
         ['a URL with a port', 'Listening on http://localhost:3000/items, proxy http://proxy.apify.com:8000'],

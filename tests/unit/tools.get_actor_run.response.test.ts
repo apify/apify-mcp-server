@@ -1121,7 +1121,7 @@ describe('a FAILED run with no status message carries the end of its log', () =>
         const result = await callGetActorRun(stubClient({ run: failedRun(), logId }));
 
         expect(result.structuredContent.logTail).toBeUndefined();
-        expect(result.structuredContent.nextStep).toContain('The run log has the error details');
+        expect(result.structuredContent.nextStep).toContain('The run log may have the error details');
     });
 
     it('omits the log tail when the log read does not finish in time', async () => {
@@ -1132,7 +1132,7 @@ describe('a FAILED run with no status message carries the end of its log', () =>
             const result = await callPromise;
 
             expect(result.structuredContent.logTail).toBeUndefined();
-            expect(result.structuredContent.nextStep).toContain('The run log has the error details');
+            expect(result.structuredContent.nextStep).toContain('The run log may have the error details');
         } finally {
             vi.useRealTimers();
         }
@@ -1159,7 +1159,7 @@ describe('a FAILED run with no status message carries the end of its log', () =>
         const result = await callGetActorRun(stubClient({ run: failedRun(), logId }));
 
         expect(result.structuredContent.logTail).toBeUndefined();
-        expect(result.structuredContent.nextStep).toContain('The run log has the error details');
+        expect(result.structuredContent.nextStep).toContain('The run log may have the error details');
     });
 
     it('does not wait for the log when the call is cancelled', async () => {

@@ -646,7 +646,7 @@ function buildFailedNextStep(params: {
         : 'The run wrote no status message.';
     const logSource = hasLogTail
         ? ' The logTail field has the last lines of the run log'
-        : ' The run log has the error details';
+        : ' The run log may have the error details';
     const logTool = loadedToolNames.includes(HELPER_TOOLS.ACTOR_RUNS_LOG)
         ? `; ${HELPER_TOOLS.ACTOR_RUNS_LOG} with runId ${runId} returns its last lines (lines takes up to ${LOG_LINES_MAX})`
         : '';
