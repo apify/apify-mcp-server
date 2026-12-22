@@ -15,6 +15,7 @@ import {
     type RunResponse,
 } from '../../src/tools/actors/actor_run_response.js';
 import { getActorRun } from '../../src/tools/runs/get_actor_run.js';
+import { RUN_LOG_TAIL_LINES } from '../../src/tools/runs/get_actor_run_log.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
@@ -190,7 +191,7 @@ describe('get-actor-run default response', () => {
         const result = await (getActorRun as HelperTool).call(
             stubToolCallContext(
                 { runId: 'run-1', waitSecs: 0 },
-                stubClient({ run, dataset: mockDataset({ itemCount: 0 }) }),
+                stubClient({ logId: logServer.serveLog('Error: boom'), run, dataset: mockDataset({ itemCount: 0 }) }),
                 { loadedToolNames: [HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_RUNS_LOG] },
             ),
         );
@@ -1104,6 +1105,8 @@ describe('a FAILED run with no status message carries the end of its log', () =>
         expect(nextStep).toContain('logTail');
         expect(nextStep).toContain(`${HELPER_TOOLS.ACTOR_RUNS_LOG} with runId run-1`);
         expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+        // The schema allows undeclared fields, so conformance alone does not notice a renamed one.
+        expect(actorRunOutputSchema.properties).toHaveProperty('logTail');
     });
 
     it('omits the log tail and keeps the run log nextStep when the log read fails', async () => {
@@ -1139,8 +1142,19 @@ describe('a FAILED run with no status message carries the end of its log', () =>
         ['missing', undefined],
         ['empty', ''],
         ['blank', ' \n  \n'],
-    ])('omits the log tail when the log is %s', async (_name, body) => {
+    ])('omits the log tail and does not point at the log when it is %s', async (_name, body) => {
         const logId = body === undefined ? undefined : logServer.serveLog(body);
+
+        const result = await callGetActorRun(stubClient({ run: failedRun(), logId }));
+
+        expect(result.structuredContent.logTail).toBeUndefined();
+        expect(result.structuredContent.nextStep).not.toContain('error details');
+        expect(result.structuredContent.nextStep).not.toContain(HELPER_TOOLS.ACTOR_RUNS_LOG);
+        expect(result.structuredContent.nextStep).toContain('the user wants');
+    });
+
+    it('keeps the run log nextStep when only the last lines of the log are blank', async () => {
+        const logId = logServer.serveLog(`${runLog}${'\n'.repeat(RUN_LOG_TAIL_LINES + 1)}`);
 
         const result = await callGetActorRun(stubClient({ run: failedRun(), logId }));
 
@@ -1473,6 +1487,11 @@ describe('buildStatusTemplate', () => {
         expect(t.nextStep).toContain('logTail');
         expect(t.nextStep).toContain('the user wants');
         expect(Object.values(HELPER_TOOLS).filter((name) => t.nextStep.includes(name))).toEqual([]);
+    });
+
+    it('FAILED nextStep reads a whitespace-only status message as none', () => {
+        const t = buildStatusSummaryNextStep({ run: makeRun('FAILED', ' \n '), loadedToolNames: [] });
+        expect(t.nextStep).toContain('no status message');
     });
 
     it('FAILED nextStep points at the Actor status when the run wrote one', () => {
