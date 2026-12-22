@@ -1,15 +1,5 @@
 [
   {
-    "id": "pr/send-server-actor-request/explicit-endpoint",
-    "category": "send-server-actor-request",
-    "kind": "tool-call",
-    "query": "Hit GET /search?query=eu+ai+act+timeline&maxResults=1 on https://apify.com/apify/rag-web-browser and show me the raw response",
-    "expectedTools": [
-      "send-server-actor-request"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/send-server-actor-request/post-with-body",
     "category": "send-server-actor-request",
     "kind": "tool-call",

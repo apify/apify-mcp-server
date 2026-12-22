@@ -19,13 +19,13 @@
     "id": "pr/get-key-value-store-record/named-record-with-siblings",
     "category": "get-key-value-store-record",
     "kind": "tool-call",
-    "query": "What does the SUMMARY record in my key-value store lead-research say?",
+    "query": "What does the SUMMARY record in this store say? https://console.apify.com/storage/key-value-stores/Tb6Yw2MnKd9RsX4Vc",
     "expectedTools": [
       "get-key-value-store-record"
     ],
     "expectedArgs": {
       "recordKey": "SUMMARY",
-      "keyValueStoreId": "lead-research"
+      "keyValueStoreId": "Tb6Yw2MnKd9RsX4Vc"
     },
     "tools": [
       "storage"

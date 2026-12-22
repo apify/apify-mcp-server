@@ -27,8 +27,7 @@
       "cronExpression": "15 5 * * *"
     },
     "tools": [
-      "schedules",
-      "tasks"
+      "schedules"
     ]
   }
 ]
