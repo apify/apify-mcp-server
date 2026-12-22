@@ -31,7 +31,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         Returns store details and usage stats, not its records${hasTool(HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET) ? ` — use ${HELPER_TOOLS.KEY_VALUE_STORE_KEYS_GET} to list what it holds` : ''}.
 
         USAGE:
-        - Use when you need to inspect a store to locate records or understand its properties.
+        - Use when you need to inspect a store to understand its properties.
 
         USAGE EXAMPLES:
         - user_input: Show info for key-value store username~my-store
