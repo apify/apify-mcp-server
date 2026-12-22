@@ -7,6 +7,7 @@ import { deleteActorVersionToolOutputSchema } from '../../src/tools/structured_o
 import { deleteActorVersion } from '../../src/tools/versions/delete_actor_version.js';
 import { getActorVersion } from '../../src/tools/versions/get_actor_version.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
@@ -92,7 +93,7 @@ describe('delete-actor-version', () => {
         versionDeleteMock.mockResolvedValue(undefined);
     });
 
-    it('is a destructive, idempotent, closed-world tool without payment', () => {
+    it('is a destructive, idempotent, closed-world tool', () => {
         expect(deleteActorVersion.name).toBe(HELPER_TOOLS.ACTOR_VERSION_DELETE);
         expect(deleteActorVersion.annotations).toEqual({
             title: 'Delete Actor version',
@@ -101,7 +102,6 @@ describe('delete-actor-version', () => {
             idempotentHint: true,
             openWorldHint: false,
         });
-        expect((deleteActorVersion as HelperTool).paymentRequired).toBeUndefined();
     });
 
     it('says in its description that a deleted version cannot be restored, and to delete only on request', () => {
@@ -372,7 +372,7 @@ describe('delete-actor-version', () => {
 
         const result = await callTool({}, controller.signal);
 
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         expect(versionDeleteMock).not.toHaveBeenCalled();
         expectNoOtherWrite();
     });

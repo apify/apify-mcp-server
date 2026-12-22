@@ -29,6 +29,7 @@ import { TOOL_STATUS } from '../const.js';
 import type { createPromptService } from '../prompts/prompt_service.js';
 import type { createResourceService } from '../resources/resource_service.js';
 import { getServerInfo } from '../server_card.js';
+import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
 import type {
     ActorsMcpServerOptions,
     ActorStore,
@@ -41,10 +42,17 @@ import type {
 } from '../types.js';
 import { isMcpError } from '../utils/tool_status.js';
 import { getToolFullName, getToolPublicFieldOnly } from '../utils/tools.js';
+import { getUsageNoticeOptions } from '../utils/usage_notice.js';
 import { buildMcpClientContext } from './client_context.js';
 import type { McpClientContext } from './client_context.js';
 import { InternalError, InvalidParamsError } from './errors.js';
-import { classifyToolCallError, executeSyncToolCall, prepareToolCall, resolveToolEntry } from './tool_call_engine.js';
+import {
+    classifyToolCallError,
+    executeSyncToolCall,
+    PREPARATION_KIND,
+    prepareToolCall,
+    resolveToolEntry,
+} from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
 
 /**
@@ -124,9 +132,11 @@ class StatelessMcpServer {
      * Built lazily by whichever handler runs first — there is no `initialize` to hook.
      */
     private snapshot: Promise<StatelessRequestSnapshot> | undefined;
+    private readonly requestId: string | undefined;
 
-    constructor(host: StatelessMcpServerHost, requestUrl?: string) {
+    constructor(host: StatelessMcpServerHost, requestUrl?: string, requestId?: string) {
         this.host = host;
+        this.requestId = requestId;
         this.server = new Server(getServerInfo(), {
             capabilities: {
                 // Deliberately no `tasks` (tasks/* → method-not-found), no `logging` (deprecated by SEP-2577), no
@@ -138,7 +148,7 @@ class StatelessMcpServer {
                 resources: {},
                 prompts: {},
             },
-            instructions: this.host.getStatelessServerInstructions(requestUrl),
+            instructions: this.host.getStatelessServerInstructions(requestUrl) || undefined,
         });
         this.setupToolHandlers();
         this.setupResourceHandlers();
@@ -197,7 +207,7 @@ class StatelessMcpServer {
             // which no tool emits.
             const outputSchema = resolveToolEntry(name, snapshot.tools)?.outputSchema;
             const { clientContext } = snapshot;
-            const { paymentProvider, allowUnauthMode } = this.host.options;
+            const { allowUnauthMode } = this.host.options;
             const { signal } = ctx.mcpReq;
 
             // Start with the raw name so early failures still have telemetry.
@@ -207,7 +217,6 @@ class StatelessMcpServer {
                 apifyToken,
                 clientContext,
                 clientParam: this.host.options.clientParam,
-                paymentProvider,
                 telemetryEnabled: this.host.telemetryEnabled,
                 transportType: this.host.options.transportType,
             });
@@ -218,63 +227,70 @@ class StatelessMcpServer {
                     name,
                     args,
                     meta,
-                    requestHeaders: Object.fromEntries(ctx.http?.req?.headers ?? []),
                     // The 2026-07-28 revision has no task requests; this path is always synchronous.
                     isTaskRequest: false,
                     mcpSessionId,
                     telemetryData,
                     clientContext,
                     tools: snapshot.tools,
-                    paymentProvider,
                     allowUnauthMode,
                     signal,
                 });
 
-                if ('result' in prepared) {
-                    // The engine already classified this post-resolution failure.
-                    resolvedToolName = prepared.resolvedToolName;
-                    args = prepared.decodedArgs;
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                    toolResult = prepared.result;
-                    return this.projectResult(prepared.result, outputSchema);
+                // Failures before decoding still report the original arguments.
+                args = prepared.decodedArgs ?? args;
+                switch (prepared.kind) {
+                    case PREPARATION_KIND.ERROR:
+                        // The engine already classified this post-resolution failure.
+                        resolvedToolName = prepared.resolvedToolName;
+                        toolStatus = prepared.toolStatus;
+                        callDiagnostics = prepared.callDiagnostics;
+                        toolResult = prepared.result;
+                        return this.projectResult(prepared.result, outputSchema);
+                    case PREPARATION_KIND.INVALID: {
+                        resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
+                        toolStatus = prepared.toolStatus;
+                        callDiagnostics = prepared.callDiagnostics;
+                        log.softFail(prepared.message, {
+                            failureCategory: prepared.callDiagnostics.failure_category,
+                            actorName: prepared.callDiagnostics.actor_name,
+                            validationKeyword: prepared.callDiagnostics.validation_keyword,
+                            validationPath: prepared.callDiagnostics.validation_path,
+                            validationMissingProperty: prepared.callDiagnostics.validation_missing_property,
+                            validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
+                            ...prepared.logFields,
+                        });
+                        if (!prepared.isToolExecutionError) {
+                            throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
+                        }
+                        const result = withSendFeedbackNudge({
+                            result: { content: [{ type: 'text', text: prepared.message }], isError: true },
+                            tools: snapshot.tools,
+                            failingToolName: resolvedToolName,
+                            failureCategory: callDiagnostics.failure_category,
+                        });
+                        toolResult = result;
+                        return this.projectResult(result, outputSchema);
+                    }
+                    case PREPARATION_KIND.PREPARED:
+                        actorName = prepared.actorName;
+                        actorId = prepared.actorId;
+                        resolvedToolName = getToolFullName(prepared.tool);
+                        break;
                 }
-
-                if ('message' in prepared) {
-                    resolvedToolName = prepared.resolvedToolName ?? resolvedToolName;
-                    if (prepared.decodedArgs) args = prepared.decodedArgs;
-                    toolStatus = prepared.toolStatus;
-                    callDiagnostics = prepared.callDiagnostics;
-                    log.softFail(prepared.message, {
-                        failureCategory: prepared.callDiagnostics.failure_category,
-                        actorName: prepared.callDiagnostics.actor_name,
-                        validationKeyword: prepared.callDiagnostics.validation_keyword,
-                        validationPath: prepared.callDiagnostics.validation_path,
-                        validationMissingProperty: prepared.callDiagnostics.validation_missing_property,
-                        validationAdditionalProperty: prepared.callDiagnostics.validation_additional_property,
-                        ...prepared.logFields,
-                    });
-                    throw new ProtocolError(ProtocolErrorCode.InvalidParams, prepared.message);
-                }
-
-                const { tool } = prepared;
-                actorName = prepared.actorName;
-                actorId = prepared.actorId;
-                resolvedToolName = getToolFullName(tool);
-                // Telemetry uses the decoded arguments.
-                args = prepared.decodedArgs;
 
                 const outcome = await executeSyncToolCall(prepared, {
                     apifyToken,
                     toolName: name,
                     mcpSessionId,
+                    requestId: this.requestId,
                     progressToken,
                     tools: snapshot.tools,
                     actorStore: this.host.actorStore,
-                    paymentProvider,
                     signal,
                     sendNotification: this.buildNotificationForwarder(ctx),
                     emitLog: emitLogServerSide,
+                    usageNotice: getUsageNoticeOptions(this.host, clientContext),
                 });
                 toolStatus = outcome.toolStatus;
                 callDiagnostics = outcome.callDiagnostics;
@@ -299,6 +315,7 @@ class StatelessMcpServer {
                 logToolCallAndTelemetry({
                     toolName: resolvedToolName,
                     mcpSessionId,
+                    requestId: this.requestId,
                     toolStatus,
                     startTime,
                     telemetryData,
@@ -397,7 +414,10 @@ async function emitLogServerSide(msg: { level: string; data?: unknown }): Promis
  *
  * `requestUrl` sharpens the served instructions' cross-tool mentions (`call-actor`, Actor tools);
  * omit it for the same, tool-blind fallback.
+ *
+ * `requestId` is the host's own ID for this request. The tool call log lines carry it, because
+ * they have no session ID on this path: with it, a call can be matched to the host's request log.
  */
-export function createStatelessServer(host: StatelessMcpServerHost, requestUrl?: string): Server {
-    return new StatelessMcpServer(host, requestUrl).server;
+export function createStatelessServer(host: StatelessMcpServerHost, requestUrl?: string, requestId?: string): Server {
+    return new StatelessMcpServer(host, requestUrl, requestId).server;
 }

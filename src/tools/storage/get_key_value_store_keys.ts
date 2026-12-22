@@ -1,10 +1,10 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import { HELPER_TOOLS, KEY_VALUE_STORE_KEY_MAX_LENGTH, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondUserError } from '../../utils/mcp.js';
@@ -19,9 +19,14 @@ import {
 } from './storage_helpers.js';
 
 const getKeyValueStoreKeysArgs = z.object({
-    keyValueStoreId: z.string().min(1).describe(storageIdArgDescription('keyValueStore')),
+    keyValueStoreId: z
+        .string()
+        .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
+        .describe(storageIdArgDescription('keyValueStore')),
     exclusiveStartKey: z
         .string()
+        .max(KEY_VALUE_STORE_KEY_MAX_LENGTH)
         .optional()
         .describe('All keys up to this one (including) are skipped from the result.'),
     limit: z.number().max(10).optional().describe('Number of keys to be returned. Maximum is 10.'),
@@ -40,6 +45,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Continue listing keys in store a123 from key data.json`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreKeysArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-keys-get
  */
@@ -49,10 +56,9 @@ export const getKeyValueStoreKeys: ToolEntry = Object.freeze({
     title: 'Get key-value store keys',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getKeyValueStoreKeysArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreKeysOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreKeysArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get key-value store keys',
         readOnlyHint: true,

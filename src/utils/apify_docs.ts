@@ -10,8 +10,9 @@ import { algoliasearch } from 'algoliasearch';
 import log from '@apify/log';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS, DOCS_SOURCES } from '../const.js';
-import { searchApifyDocsCache } from '../state.js';
+import { docsVersionCache } from '../state.js';
 import type { ApifyDocsSearchResult } from '../types.js';
+import { sanitizeMezmoMessage } from './logging.js';
 
 /**
  * Pool of Algolia search clients, keyed by app ID to handle multiple Algolia accounts.
@@ -43,18 +44,60 @@ type AlgoliaResultHit = {
  */
 type AlgoliaResult = {
     hits?: AlgoliaResultHit[];
+    facets?: Record<string, Record<string, number>>;
 };
+
+/**
+ * The highest numeric version in the index's `version` facet. `current` is the unreleased next version.
+ * Cached per source for an hour; a failed lookup is not cached, so the next search retries.
+ */
+async function resolveLatestDocsVersion(
+    client: ReturnType<typeof algoliasearch>,
+    indexConfig: Pick<(typeof DOCS_SOURCES)[number], 'id' | 'indexName'>,
+): Promise<string | undefined> {
+    const cachedVersion = docsVersionCache.get(indexConfig.id);
+    if (cachedVersion) return cachedVersion;
+    try {
+        const response = await client.search({
+            requests: [
+                {
+                    indexName: indexConfig.indexName,
+                    query: '',
+                    facets: ['version'],
+                    hitsPerPage: 0,
+                    maxValuesPerFacet: 100,
+                },
+            ],
+        });
+        const [result] = response.results as unknown as AlgoliaResult[];
+        const releases = Object.keys(result?.facets?.version ?? {}).filter((version) => /^\d+(\.\d+)*$/.test(version));
+        // Numeric collation sorts `3.18` after `3.9`.
+        const latestVersion = releases.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
+        if (latestVersion) {
+            docsVersionCache.set(indexConfig.id, latestVersion);
+            return latestVersion;
+        }
+        log.warning(`[Algolia] No released version found for "${indexConfig.id}"; searching all versions`);
+    } catch (error) {
+        log.warning(`[Algolia] Version lookup failed for "${indexConfig.id}"; searching all versions`, {
+            errMessage: sanitizeMezmoMessage(error instanceof Error ? error.message : String(error)),
+        });
+    }
+    return undefined;
+}
 
 /**
  * Builds an Algolia search request with conditional filters based on documentation source configuration.
  *
  * @param {object} indexConfig - The documentation source configuration from DOCS_SOURCES
  * @param {string} query - The search query string
+ * @param {string} version - The release a versioned source is searched at
  * @returns {object} Algolia search request object with index name, query, and conditional filters
  */
 function prepareAlgoliaRequest(
     indexConfig: (typeof DOCS_SOURCES)[number],
     query: string,
+    version: string | undefined,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): any {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,7 +122,10 @@ function prepareAlgoliaRequest(
     }
 
     if ('facetFilters' in indexConfig && indexConfig.facetFilters) {
-        searchRequest.facetFilters = indexConfig.facetFilters;
+        const unversionedTags = 'unversionedTag' in indexConfig ? [indexConfig.unversionedTag] : [];
+        searchRequest.facetFilters = version
+            ? [...indexConfig.facetFilters, [...unversionedTags, `docusaurus_tag:docs-default-${version}`]]
+            : indexConfig.facetFilters;
     }
 
     // Return a bounded, match-centered snippet of `content` rather than the full indexed attribute
@@ -149,7 +195,8 @@ export async function searchDocsBySource(docSource: string, query: string): Prom
 
     const client = getAlgoliaClient(indexConfig.appId, indexConfig.apiKey);
 
-    const searchRequest = prepareAlgoliaRequest(indexConfig, query);
+    const version = 'isVersioned' in indexConfig ? await resolveLatestDocsVersion(client, indexConfig) : undefined;
+    const searchRequest = prepareAlgoliaRequest(indexConfig, query, version);
     const response = await client.search({
         requests: [searchRequest],
     });
@@ -159,25 +206,4 @@ export async function searchDocsBySource(docSource: string, query: string): Prom
 
     log.info(`[Algolia] Search completed successfully. Found ${searchResults.length} results for "${docSource}"`);
     return searchResults;
-}
-
-/**
- * Searches a documentation source with caching.
- *
- * @param {string} docSource - The documentation source ID ('apify', 'crawlee-js', or 'crawlee-py').
- * @param {string} query - The search query string.
- * @returns {Promise<ApifyDocsSearchResult[]>} Array of search results with URL (may include anchor) and optional content.
- */
-export async function searchDocsBySourceCached(docSource: string, query: string): Promise<ApifyDocsSearchResult[]> {
-    const cacheKey = `${docSource}::${query.trim().toLowerCase()}`;
-    const cachedResults = searchApifyDocsCache.get(cacheKey);
-    if (cachedResults) {
-        log.debug(`[Algolia] Cache hit for key: "${cacheKey}". Returning ${cachedResults.length} cached results`);
-        return cachedResults;
-    }
-
-    log.debug(`[Algolia] Cache miss for key: "${cacheKey}". Executing search...`);
-    const results = await searchDocsBySource(docSource, query);
-    searchApifyDocsCache.set(cacheKey, results);
-    return results;
 }

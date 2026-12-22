@@ -15,6 +15,17 @@ export class UserInputError extends Error {
 }
 
 /**
+ * Thrown by `ApifyClient` (`apify_client.ts`) instead of sending a request with an invalid identifier, record key or
+ * request path. The 400 status makes callers handle it as they handle the API's own rejection of bad input.
+ */
+export class InvalidRequestPathError extends UserInputError {
+    readonly statusCode = 400;
+}
+
+/** Recorded in telemetry and logs for an `InvalidRequestPathError`: its message quotes the caller's value. */
+export const INVALID_REQUEST_PATH_DETAIL = 'Invalid identifier, record key or request path';
+
+/**
  * Thrown by `compileUntrustedSchema` when an untrusted Actor / proxied-MCP input schema exceeds the byte
  * cap that bounds AJV's synchronous codegen. It's a property of the schema, not a server fault, so
  * `logHttpError` logs it as a soft fail and the caller drops just that one tool.
@@ -28,14 +39,14 @@ export class SchemaTooLargeError extends Error {
 }
 
 /**
- * The responses of one connection to an Actor's MCP server passed `MAX_ACTOR_MCP_RESPONSE_BYTES`. It is the
- * remote Actor's response, not a server fault, so it logs as a soft fail and records a soft-fail status.
+ * One HTTP response of an Actor's MCP server is over `MAX_ACTOR_MCP_RESPONSE_BYTES`. It is a property of the Actor, not
+ * a server fault. The SDK client replaces an abort reason that is not an `McpError` with a timeout error.
  */
 export class McpResponseTooLargeError extends McpError {
     constructor() {
         super(
             ErrorCode.InternalError,
-            `The response of the Actor's MCP server is over the ${MAX_ACTOR_MCP_RESPONSE_BYTES}-byte limit, so it was not read`,
+            `A response of the Actor's MCP server is over the ${MAX_ACTOR_MCP_RESPONSE_BYTES}-byte limit`,
         );
     }
 }
@@ -43,8 +54,8 @@ export class McpResponseTooLargeError extends McpError {
 export const ACTOR_LOAD_ERROR_KIND = {
     NOT_FOUND: 'not-found',
     LOAD_FAILED: 'load-failed',
-    STANDBY_PAYMENT_NOT_SUPPORTED: 'standby-payment-not-supported',
     SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED: 'server-actor-without-mcp-not-supported',
+    INVALID_INPUT_SCHEMA: 'invalid-input-schema',
 } as const;
 export type ActorLoadErrorKind = (typeof ACTOR_LOAD_ERROR_KIND)[keyof typeof ACTOR_LOAD_ERROR_KIND];
 
@@ -59,8 +70,7 @@ export type ActorLoadErrorKind = (typeof ACTOR_LOAD_ERROR_KIND)[keyof typeof ACT
  * surfaced as `ActorLoadError` of kind `LOAD_FAILED` with a generic masked
  * message — never with the original error's text.
  *
- * Use the static factories so canonical messages stay in one place — the
- * call-time standby guard and the list-time filter both reuse them.
+ * Use the static factories so canonical messages stay in one place.
  */
 export class ActorLoadError extends Error {
     override readonly name = 'ActorLoadError';
@@ -97,12 +107,11 @@ export class ActorLoadError extends Error {
         );
     }
 
-    static standbyPaymentNotSupported(actorName: string): ActorLoadError {
+    static invalidInputSchema(actorName: string): ActorLoadError {
         return new ActorLoadError(
-            ACTOR_LOAD_ERROR_KIND.STANDBY_PAYMENT_NOT_SUPPORTED,
+            ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA,
             actorName,
-            `Actor "${actorName}" is a standby Actor, which is not supported in agentic payment mode.` +
-                ' Please use OAuth or direct Apify token authentication in order to use standby Actors.',
+            `Actor "${actorName}" cannot be loaded: its input schema is invalid or too large; retrying will not help.`,
         );
     }
 }

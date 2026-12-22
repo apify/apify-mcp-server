@@ -37,7 +37,7 @@ export function getDefaultToolNames(): string[] {
     return getExpectedToolNamesByCategories(toolCategoriesEnabledByDefault);
 }
 
-// report-problem is telemetry-gated (dev category); unit tests cover serve/hide/ack.
+// send-feedback is telemetry-gated (dev category); unit tests cover serve/hide/ack.
 export function servedDefaultTools(): ToolEntry[] {
     return getDefaultTools('default');
 }
@@ -85,7 +85,7 @@ export function skipOnStatefulEra(ctx: CaseCtx): boolean {
     return !skipUnlessStatefulEra(ctx);
 }
 
-/** Skip on a local Apify platform, for a case whose Actor needs Apify Proxy groups it lacks. */
+/** Skip on a local Apify platform, for a case whose Actor needs Apify Proxy groups it lacks or is not provisioned there. */
 export function skipOnLocalPlatform(ctx: CaseCtx): boolean {
     return ctx.isLocalPlatform === true;
 }

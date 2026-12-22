@@ -1,4 +1,3 @@
-import Ajv from 'ajv';
 import type { AxiosResponse } from 'axios';
 import dedent from 'dedent';
 import { z } from 'zod';
@@ -12,11 +11,12 @@ import {
     HTTP_UNAUTHORIZED,
     MAX_INLINE_BYTES,
     RAG_WEB_BROWSER,
+    RESOURCE_ID_OR_NAME_MAX_LENGTH,
     WEB_SEARCH,
 } from '../../const.js';
 import { getActorMCPServerPath, resolveOnStandbyOrigin } from '../../mcp/actors.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
-import { isTextualMimeType, maskSessionToken, parseCharset, REDACTED } from '../../resources/api_resources.js';
+import { isTextualMimeType, maskSessionToken, parseCharset } from '../../resources/api_resources.js';
 import type {
     Actor,
     ActorDefinitionPruned,
@@ -26,11 +26,11 @@ import type {
     ServerActorToolInfo,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixZodSchemaRequired } from '../../utils/ajv.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
+import { stripTrailingChars } from '../../utils/generic.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondOk, respondServerError, respondUserError } from '../../utils/mcp.js';
@@ -39,8 +39,7 @@ import { redactApiCallArgs } from '../api/apify_api_request.js';
 import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js';
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE, fixActorNameInputAndLog } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
 /** Scalars and arrays: an Actor Server can document an array parameter. One flat union, so a bad value gets one error per shape. */
@@ -52,6 +51,7 @@ const sendServerActorRequestArgs = z.object({
     actor: z
         .string()
         .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
         .describe('The Actor: its ID, or its name in the "username/name" form, such as "apify/web-fetch".'),
     method: z
         .enum(API_METHODS)
@@ -94,13 +94,8 @@ export function buildServerActorToolSchemas({
         query: sendServerActorRequestArgs.shape.query,
         ...(hasRequestBody && { body: sendServerActorRequestArgs.shape.body }),
     });
-    return {
-        inputSchema: z.toJSONSchema(args) as ToolInputSchema,
-        // `useDefaults` fills a defaulted method before the request is built from the arguments.
-        ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true, useDefaults: true }).compile(
-            fixZodSchemaRequired(z.toJSONSchema(args)),
-        ),
-    };
+    // `useDefaults` fills a defaulted method before the request is built from the arguments.
+    return buildZodToolInput(args, { coerceTypes: false, useDefaults: true });
 }
 
 /** The Actor and the request as sent: the fields every response about a sent request starts with. */
@@ -254,11 +249,19 @@ async function sendRequest({
  * `TextDecoder` does not support the charset. In a JSON body whose escapes hide the token, only the string
  * literals holding it are rewritten, so numbers and formatting stay as sent. A body cut at the limit no longer
  * parses whole, so its literals are checked one by one, the unterminated last one included.
+ *
+ * Masking covers a response that contains the token, for example a debug endpoint that returns the request it
+ * received. It keeps the token out of the model's context. It is not what keeps the token from the Actor: the
+ * Apify platform removes the token from the request before the Actor's server sees it, so a response can contain
+ * it only when the caller put it in the request path, query or body. A token returned as sent is always masked.
+ * A server that encodes the token on purpose (another encoding, or a string that is not valid JSON, see
+ * `maskJsonStringLiterals`) is not covered: it already holds the token, and returning it to the caller gains it
+ * nothing.
  */
 function decodeBody(body: Buffer, charset: string, token: string, isTruncated: boolean): string | undefined {
     let text: string;
     try {
-        text = new TextDecoder(charset).decode(maskSessionToken(body, token)).replaceAll(token, REDACTED);
+        text = new TextDecoder(charset).decode(maskSessionToken(body, token)).replaceAll(token, REDACTION_PLACEHOLDER);
     } catch {
         return undefined;
     }
@@ -283,23 +286,51 @@ function parseStringLiteral(literal: string): string | undefined {
 /** `literal` without an escape the cut split (`\\`, `\\u12`), which no closing quote could complete. */
 function dropCutEscape(literal: string): string {
     const withoutUnicode = literal.replace(/\\u[0-9a-fA-F]{0,3}$/, '');
-    const trailingBackslashes = /\\*$/.exec(withoutUnicode)?.[0].length ?? 0;
+    const trailingBackslashes = withoutUnicode.length - stripTrailingChars(withoutUnicode, '\\').length;
     return trailingBackslashes % 2 === 1 ? withoutUnicode.slice(0, -1) : withoutUnicode;
 }
 
-/** Masks the token in each JSON string literal of `text`, complete or cut off at its end. */
+/** A backslash before one of these escapes nothing, so it ends no string literal. */
+const LINE_TERMINATORS = new Set(['\n', '\r', '\u2028', '\u2029']);
+
+/** `literal` with the token masked in its value; as is when it holds no token or is not a string literal. */
+function maskStringLiteral(literal: string, token: string, isComplete: boolean): string {
+    if (isComplete) {
+        const value = parseStringLiteral(literal);
+        return value?.includes(token) ? JSON.stringify(value.replaceAll(token, REDACTION_PLACEHOLDER)) : literal;
+    }
+    const value = parseStringLiteral(`${dropCutEscape(literal)}"`);
+    return value?.includes(token)
+        ? JSON.stringify(value.replaceAll(token, REDACTION_PLACEHOLDER)).slice(0, -1)
+        : literal;
+}
+
+/**
+ * Masks the token in each JSON string literal of `text`, complete or cut off at its end, in one pass. A literal runs
+ * from a quote to the next quote no backslash escapes; one that reaches the end of `text` is cut off. A backslash
+ * before a line terminator ends no literal: the text up to it is kept as is, and the scan goes on after it.
+ */
 function maskJsonStringLiterals(text: string, token: string): string {
-    return text.replace(
-        /("(?:[^"\\]|\\.)*")|("(?:[^"\\]|\\.)*\\?$)/g,
-        (match: string, complete: string | undefined, unterminated: string | undefined) => {
-            if (complete !== undefined) {
-                const value = parseStringLiteral(complete);
-                return value?.includes(token) ? JSON.stringify(value.replaceAll(token, REDACTED)) : match;
-            }
-            const value = parseStringLiteral(`${dropCutEscape(unterminated ?? '')}"`);
-            return value?.includes(token) ? JSON.stringify(value.replaceAll(token, REDACTED)).slice(0, -1) : match;
-        },
-    );
+    let result = '';
+    let copiedUpTo = 0;
+    let start = text.indexOf('"');
+    while (start !== -1) {
+        let end = start + 1;
+        while (end < text.length && text[end] !== '"') {
+            if (text[end] === '\\' && end + 1 < text.length && LINE_TERMINATORS.has(text[end + 1])) break;
+            end += text[end] === '\\' ? 2 : 1;
+        }
+        if (end < text.length && text[end] === '\\') {
+            start = text.indexOf('"', end + 2);
+            continue;
+        }
+        const isComplete = end < text.length;
+        const literalEnd = isComplete ? end + 1 : text.length;
+        result += text.slice(copiedUpTo, start) + maskStringLiteral(text.slice(start, literalEnd), token, isComplete);
+        copiedUpTo = literalEnd;
+        start = text.indexOf('"', literalEnd);
+    }
+    return result + text.slice(copiedUpTo);
 }
 
 /** The `nextStep` of a response whose body was cut at `MAX_INLINE_BYTES`. Reading stops at the chunk that crosses the limit, so `bytes` is a little under it. */
@@ -375,8 +406,8 @@ function buildResponse(
     }: Pick<InternalToolArgs, 'apifyToken' | 'loadedToolNames'> & { operations?: readonly string[] },
 ): ToolResponse {
     const { status } = response;
-    const contentType = response.contentType?.replaceAll(token, REDACTED);
-    const location = response.location?.replaceAll(token, REDACTED);
+    const contentType = response.contentType?.replaceAll(token, REDACTION_PLACEHOLDER);
+    const location = response.location?.replaceAll(token, REDACTION_PLACEHOLDER);
     const outcome = `${request.method} ${request.path} on ${request.actorName} returned HTTP ${status}`;
     // A 5xx is a failure, as an Apify API 5xx is in the API tools; any other refusal is the caller's.
     const respondError = (texts: string[], structuredContent?: Record<string, unknown>) =>
@@ -445,7 +476,7 @@ function buildResponse(
         ...(errorMessage && { errorMessage }),
         ...(nextStep && { nextStep }),
     };
-    const texts = [JSON.stringify(data), summary];
+    const texts = [JSON.stringify(structuredContent), summary];
     if (errorMessage) texts.push(`Actor Server error: ${errorMessage}`);
     if (nextStep) texts.push(nextStep);
     if (status < 400) return respondOk(texts, { structuredContent });
@@ -473,7 +504,7 @@ export async function executeSendServerActorRequest(
     toolArgs: InternalToolArgs,
     { timeoutMillis = EXTERNAL_TOOL_CALL_TIMEOUT_MSEC }: { timeoutMillis?: number } = {},
 ): Promise<ToolResponse> {
-    const { apifyToken, apifyClient, mcpSessionId, loadedToolNames, signal } = toolArgs;
+    const { apifyToken, apifyClient, loadedToolNames, signal } = toolArgs;
     const args = sendServerActorRequestArgs.parse(toolArgs.args);
     if (!apifyToken) {
         return respondUserError('An Apify API token is required to send requests to an Actor Server.', {
@@ -486,11 +517,9 @@ export async function executeSendServerActorRequest(
         return respondUserError('A GET request cannot have a body. Send the data in query instead.');
     }
 
-    const actorName = fixActorNameInputAndLog(args.actor, { mcpSessionId, route: HELPER_TOOLS.ACTOR_SERVER_REQUEST });
-    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
-    const cached = await getActorDefinitionCached(actorName, apifyClient);
-    if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
-    const { definition, info } = cached;
+    const resolvedActor = await resolveActorForServerTool(toolArgs, args);
+    if ('error' in resolvedActor) return resolvedActor.error;
+    const { definition, info } = resolvedActor;
     const tenancy = resolveActorTenancy(info);
     // Every response from here on names the Actor, and the status once one arrived, in telemetry.
     const withActorTelemetry = (response: ToolResponse, httpStatus?: number): ToolResponse => ({
@@ -529,7 +558,7 @@ export async function executeSendServerActorRequest(
         interface: 'server',
         tenancy,
         method: args.method,
-        path: `${url.pathname}${url.search}`.replaceAll(apifyToken, REDACTED),
+        path: `${url.pathname}${url.search}`.replaceAll(apifyToken, REDACTION_PLACEHOLDER),
     };
     try {
         const response = await sendRequest({
@@ -561,7 +590,9 @@ export function redactServerActorRequestArgs({ actor, query, ...rest }: Record<s
         actor,
         ...redactApiCallArgs(rest),
         ...(query !== undefined && {
-            query: isRecord(query) ? Object.fromEntries(Object.keys(query).map((name) => [name, REDACTED])) : REDACTED,
+            query: isRecord(query)
+                ? Object.fromEntries(Object.keys(query).map((name) => [name, REDACTION_PLACEHOLDER]))
+                : REDACTION_PLACEHOLDER,
         }),
     };
 }
@@ -597,7 +628,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         : '';
     const example = EXAMPLE_ACTORS.find(({ actor }) => !hasTool(actorNameToToolName(actor))) ?? PLACEHOLDER_EXAMPLE;
     return dedent`
-        Send one HTTP request to an Actor Server: the HTTP API of a Server Actor, documented in its API schema (OpenAPI) and README.${details}
+        Send one HTTP request to an Actor Server, the live HTTP API of a Server Actor.
+        The Actor's API schema (OpenAPI) and README describe its endpoints.${details}
         Give the method, the path, and optionally query parameters and a JSON body; the Actor Server's host and your Apify API token are added for you.
         Only an Actor with an Actor Server and an API schema takes requests here; the Actor accepts or rejects the method and path.
         A request to a single-tenant Actor Server can start a run of the Actor in your account, kept until its idle timeout; a multi-tenant Actor Server charges per event.
@@ -614,6 +646,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
+const { inputSchema, ajvValidate } = buildZodToolInput(sendServerActorRequestArgs, { coerceTypes: false });
+
 /** Sends one HTTP request to a Server Actor's API, the server interface its `webServerSchema` documents. */
 export const sendServerActorRequest: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -621,14 +656,9 @@ export const sendServerActorRequest: ToolEntry = Object.freeze({
     title: 'Send Server Actor request',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(sendServerActorRequestArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: serverActorRequestOutputSchema,
-    // The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
-    ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
-        fixZodSchemaRequired(z.toJSONSchema(sendServerActorRequestArgs)),
-    ),
-    // A third-party payment provider cannot pay for an Actor Server run, so such a session is rejected before the call.
-    hasPaymentProviderStandbyCheck: true,
     actorInterface: 'server',
     annotations: {
         title: 'Send Server Actor request',

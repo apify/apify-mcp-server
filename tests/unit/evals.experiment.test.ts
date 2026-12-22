@@ -6,6 +6,7 @@ import {
     createExperimentTask,
     EVALUATORS,
     expandIterations,
+    formatGateBreakdown,
     formatRunSummary,
     formatTeardownHint,
     isTransientAgentError,
@@ -220,6 +221,8 @@ describe('createExperimentTask()', () => {
             llmClient: {} as JudgeClient,
             apifyToken: 'token',
             agentModel: 'agent',
+            agentEffort: 'low',
+            hasServerInstructions: true,
             judgeModel: 'judge',
             toolTimeout: 1,
             mcpToolsOnly: false,
@@ -349,6 +352,29 @@ describe('createExperimentTask()', () => {
         expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ isToolCallMode: true }));
     });
 
+    it('carries the per-item ui mode into the tool-call run', async () => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const item = makeToolCallItem({
+            metadata: {
+                category: 'search',
+                kind: 'tool-call',
+                expectedTools: ['search-actors-widget'],
+                ui: 'apps',
+            },
+        });
+
+        await makeMcpAgentTask()(item);
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ ui: 'apps' }));
+    });
+
+    it('carries the per-item ui mode into the agent run', async () => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const item = makeItem({ metadata: { category: 'search', kind: 'agent', ui: 'apps' } });
+
+        await makeMcpAgentTask()(item);
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ ui: 'apps' }));
+    });
+
     it('carries the run-wide mcpToolsOnly OR the per-item mcpToolsOnly into the tool-call run', async () => {
         mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
         const item = makeToolCallItem({
@@ -370,6 +396,8 @@ describe('createExperimentTask()', () => {
             llmClient: {} as JudgeClient,
             apifyToken: 'token',
             agentModel: 'agent',
+            agentEffort: 'low',
+            hasServerInstructions: true,
             judgeModel: 'judge',
             toolTimeout: 1,
             mcpToolsOnly: true,
@@ -379,6 +407,30 @@ describe('createExperimentTask()', () => {
 
         await task(makeToolCallItem());
         expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ mcpToolsOnly: true }));
+    });
+
+    it.each([
+        ['an agent item', makeItem],
+        ['a tool-call item', makeToolCallItem],
+    ])('runs %s at the run-wide effort, without the server instructions when they are off', async (_kind, make) => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const task = createExperimentTask({
+            llmClient: {} as JudgeClient,
+            apifyToken: 'token',
+            agentModel: 'agent',
+            agentEffort: 'high',
+            hasServerInstructions: false,
+            judgeModel: 'judge',
+            toolTimeout: 1,
+            mcpToolsOnly: false,
+            totalTrials: 1,
+            runId: 'r3k9f2qa7c',
+        });
+
+        await task(make());
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(
+            expect.objectContaining({ effort: 'high', hasServerInstructions: false }),
+        );
     });
 
     it('carries a runner-injected iteration through to the output', async () => {
@@ -703,6 +755,27 @@ describe('formatRunSummary()', () => {
         expect(texts).toContain('❌ a (iteration 2): missed X');
         expect(texts).toContain('📊 1/2 trials passed (pass_rate 0.50, threshold 0.80)');
         expect(texts).toContain('📈 pass@2 1/1 items · pass^2 0/1 items');
+    });
+});
+
+describe('formatGateBreakdown()', () => {
+    const summary = buildRunSummary(
+        ['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail', 'pr/call-actor/tracked-pass'],
+        [
+            makeScoredToolCallItem('pr/call-actor/blocking-pass', 1),
+            makeScoredToolCallItem('pr/call-actor/blocking-fail', 0),
+            makeScoredToolCallItem('pr/call-actor/tracked-pass', 1),
+        ],
+        1,
+    );
+
+    it('counts the trials of blocking cases apart from all other cases', () => {
+        const blockingIds = new Set(['pr/call-actor/blocking-pass', 'pr/call-actor/blocking-fail']);
+        expect(formatGateBreakdown(summary, blockingIds)).toBe('blocking 1/2 (0.50), tracked 1/1 (1.00)');
+    });
+
+    it('prints no rate for a gate without cases', () => {
+        expect(formatGateBreakdown(summary, new Set())).toBe('blocking 0/0, tracked 2/3 (0.67)');
     });
 });
 

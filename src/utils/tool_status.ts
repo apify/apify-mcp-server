@@ -2,8 +2,15 @@ import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { ErrorObject } from 'ajv';
 import type { ZodError } from 'zod';
 
-import { FAILURE_CATEGORY, HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_UNAUTHORIZED, TOOL_STATUS } from '../const.js';
-import { McpResponseTooLargeError } from '../errors.js';
+import {
+    FAILURE_CATEGORY,
+    HTTP_FORBIDDEN,
+    HTTP_NOT_FOUND,
+    HTTP_UNAUTHORIZED,
+    RESOURCE_ID_OR_NAME_MAX_LENGTH,
+    TOOL_STATUS,
+} from '../const.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, McpResponseTooLargeError } from '../errors.js';
 import type { RunResponse } from '../tools/actors/actor_run_response.js';
 import type {
     AjvErrorDetails,
@@ -13,7 +20,7 @@ import type {
     ToolStatus,
     ToolTelemetryContext,
 } from '../types.js';
-import { isActorRunLimitError } from './apify_errors.js';
+import { isActorRunLimitError, isUsageLimitError } from './apify_errors.js';
 import { stripQuoteWrappers } from './generic.js';
 import { getHttpStatusCode } from './logging.js';
 import { buildActorFields } from './tools.js';
@@ -23,9 +30,13 @@ type ResourceIds = Pick<
     'run_id' | 'run_status' | 'dataset_id' | 'key_value_store_id' | 'tip_recommended_actor_id'
 >;
 
+function readIdArg(value: unknown): string | undefined {
+    return typeof value === 'string' && value.length <= RESOURCE_ID_OR_NAME_MAX_LENGTH ? value : undefined;
+}
+
 /**
  * The resource ids for the "MCP Tool Call" Segment event, read from data the telemetry sink already
- * holds — the validated tool args and the tool's public structured output. No tool threads anything.
+ * holds — the tool args and the tool's public structured output. No tool threads anything.
  *
  * - `run_id` / `run_status` come from the spec'd RunResponse `structuredContent` (call-actor,
  *   get-actor-run, direct Actors, widgets). `run_status` is the run's own outcome (RUNNING/SUCCEEDED/
@@ -34,6 +45,9 @@ type ResourceIds = Pick<
  *   (abort-actor-run, get-actor-run-log) and for not-found.
  * - `dataset_id` / `key_value_store_id` come from `args`, quote-stripped to match the storage tools.
  * - `tip_recommended_actor_id` comes from `structuredContent.tip`, when the run's Actor named one.
+ *
+ * The args arrive here even when validation rejected them, so an arg longer than
+ * `RESOURCE_ID_OR_NAME_MAX_LENGTH` is skipped, not normalized.
  */
 export function deriveResourceIds(args: Record<string, unknown> | undefined, result: unknown): ResourceIds {
     const argObj = (args ?? {}) as { datasetId?: unknown; keyValueStoreId?: unknown; runId?: unknown };
@@ -44,14 +58,14 @@ export function deriveResourceIds(args: Record<string, unknown> | undefined, res
     const scRunId: string | undefined = run?.runId;
     const scStatus: string | undefined = run?.status;
     const scRecommendedActorId: string | undefined = run?.tip?.recommendedActorId;
-    const runId = scRunId ?? (typeof argObj.runId === 'string' ? argObj.runId : undefined);
+    const runId = scRunId ?? readIdArg(argObj.runId);
+    const datasetId = readIdArg(argObj.datasetId);
+    const keyValueStoreId = readIdArg(argObj.keyValueStoreId);
     return {
         ...(typeof runId === 'string' && { run_id: runId }),
         ...(typeof scStatus === 'string' && { run_status: scStatus }),
-        ...(typeof argObj.datasetId === 'string' && { dataset_id: stripQuoteWrappers(argObj.datasetId) }),
-        ...(typeof argObj.keyValueStoreId === 'string' && {
-            key_value_store_id: stripQuoteWrappers(argObj.keyValueStoreId),
-        }),
+        ...(datasetId !== undefined && { dataset_id: stripQuoteWrappers(datasetId) }),
+        ...(keyValueStoreId !== undefined && { key_value_store_id: stripQuoteWrappers(keyValueStoreId) }),
         ...(typeof scRecommendedActorId === 'string' && { tip_recommended_actor_id: scRecommendedActorId }),
     };
 }
@@ -76,8 +90,8 @@ export function getToolStatusFromError(error: unknown, isAborted: boolean): Tool
         return TOOL_STATUS.ABORTED;
     }
 
-    // Account run-limit is a user billing condition even when it arrives wrapped as a 5xx.
-    if (isActorRunLimitError(error)) {
+    // Account run and usage limits are billing conditions even when wrapped as a 5xx.
+    if (isActorRunLimitError(error) || isUsageLimitError(error)) {
         return TOOL_STATUS.SOFT_FAIL;
     }
 
@@ -93,7 +107,7 @@ export function getToolStatusFromError(error: unknown, isAborted: boolean): Tool
         return TOOL_STATUS.SOFT_FAIL;
     }
 
-    // Recorded like a proxied Actor MCP tool's own error: a soft fail with the internal-error category.
+    // The Actor's fault, like an error its MCP tool returns.
     if (error instanceof McpResponseTooLargeError) {
         return TOOL_STATUS.SOFT_FAIL;
     }
@@ -105,6 +119,11 @@ export function getToolStatusFromError(error: unknown, isAborted: boolean): Tool
 export function classifyFailureCategory(error: unknown): FailureCategory {
     if (error instanceof McpError && error.code === ErrorCode.InvalidParams) {
         return FAILURE_CATEGORY.INVALID_INPUT;
+    }
+
+    // Before the 403 → AUTH check.
+    if (isUsageLimitError(error)) {
+        return FAILURE_CATEGORY.USAGE_LIMIT;
     }
 
     // Account run-limit is a user billing condition even when it arrives wrapped as a 5xx.
@@ -142,7 +161,10 @@ export function buildExecutionDiagnostics(params: ExecutionDiagnosticsParams): {
 } {
     const { error, isAborted, actorName, actorId } = params;
     const httpStatus = getHttpStatusCode(error);
-    const failureDetail = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
+    const failureDetail =
+        error instanceof InvalidRequestPathError
+            ? INVALID_REQUEST_PATH_DETAIL
+            : (error instanceof Error ? error.message : String(error)).slice(0, 200);
     return {
         toolStatus: getToolStatusFromError(error, isAborted),
         callDiagnostics: {

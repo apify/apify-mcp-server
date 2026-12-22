@@ -8,7 +8,14 @@ import { z } from 'zod';
 import type { ApifyClient } from '../../apify_client.js';
 import { isMaxContentLengthAbort, sendApifyApiRequest } from '../../apify_client.js';
 import { APIFY_ERROR_TYPE_PAGE_NOT_FOUND, HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
-import { isApifyApiUri, maskSessionToken, REDACTED, redactJsonSecrets } from '../../resources/api_resources.js';
+import { InvalidRequestPathError } from '../../errors.js';
+import {
+    isApifyApiUri,
+    maskSessionToken,
+    redactJsonSecrets,
+    redactQueryString,
+} from '../../resources/api_resources.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { getHttpErrorHint, respondAborted, respondOk, respondUserError } from '../../utils/mcp.js';
@@ -43,7 +50,7 @@ export const apiCallArgsShape = {
 };
 
 /** The shared description lines of the read and write tools. */
-export const API_CALL_DESCRIPTION = `A proxy to the Apify API, like apify api in the Apify CLI; the server adds the host and the API token.
+export const API_CALL_DESCRIPTION = `This tool works like apify api in the Apify CLI; the server adds the host and the API token.
 Write the path as actors, v2/actors, or /v2/actors, with its values in it.
 A name is written username~name, or ~name for one you own, as in /v2/actors/~my-actor.
 waitForFinish above ${WAIT_SECS_MAX} seconds outlasts the usual 60-second tool-call timeout.`;
@@ -60,19 +67,22 @@ export function redactApiCallArgs({ path, method, query, body }: Record<string, 
     let loggedQuery: unknown;
     if (isRecord(query)) {
         loggedQuery = Object.fromEntries(
-            Object.entries(query).map(([name, value]) => [name, SECRET_QUERY_PARAMS.includes(name) ? REDACTED : value]),
+            Object.entries(query).map(([name, value]) => [
+                name,
+                SECRET_QUERY_PARAMS.includes(name) ? REDACTION_PLACEHOLDER : value,
+            ]),
         );
     } else if (query !== undefined) {
-        loggedQuery = REDACTED;
+        loggedQuery = REDACTION_PLACEHOLDER;
     }
     let loggedPath: unknown;
-    if (typeof path === 'string') loggedPath = path.replace(/[?#][\s\S]*$/, `?${REDACTED}`);
-    else if (path !== undefined) loggedPath = REDACTED;
+    if (typeof path === 'string') loggedPath = redactQueryString(path);
+    else if (path !== undefined) loggedPath = REDACTION_PLACEHOLDER;
     return {
         path: loggedPath,
         method,
         query: loggedQuery,
-        ...(body !== undefined && { body: REDACTED }),
+        ...(body !== undefined && { body: REDACTION_PLACEHOLDER }),
     };
 }
 
@@ -243,7 +253,7 @@ function maskToken(data: unknown, token: string | undefined): unknown {
     const text = JSON.stringify(data);
     // The token as it appears inside a JSON string.
     const escapedToken = JSON.stringify(token).slice(1, -1);
-    return text.includes(escapedToken) ? JSON.parse(text.replaceAll(escapedToken, REDACTED)) : data;
+    return text.includes(escapedToken) ? JSON.parse(text.replaceAll(escapedToken, REDACTION_PLACEHOLDER)) : data;
 }
 
 /**
@@ -307,6 +317,8 @@ export async function callApi(params: {
     } catch (error) {
         // A cancelled call is not a tool error.
         if (params.signal?.aborted) return respondAborted();
+        // The client refused the path before sending it.
+        if (error instanceof InvalidRequestPathError) return respondUserError(error.message, { httpStatus: 400 });
         if (!isMaxContentLengthAbort(error)) throw toPlainError(error);
         const statusCode = method === 'GET' ? undefined : readAbortedResponseStatus(error);
         if (statusCode === undefined) {

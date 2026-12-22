@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/abort-actor-run/stuck-run",
+    "category": "abort-actor-run",
+    "kind": "tool-call",
+    "query": "stop run Ks2Vh7PdQy9CmX4Tb now pls, i gave it the wrong input and its burning credits",
+    "expectedTools": [
+      "abort-actor-run"
+    ],
+    "expectedArgs": {
+      "runId": "Ks2Vh7PdQy9CmX4Tb"
+    },
+    "gate": "blocking"
+  }
+]

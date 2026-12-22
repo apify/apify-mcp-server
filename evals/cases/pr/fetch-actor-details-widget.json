@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/fetch-actor-details-widget/store-link",
+    "category": "fetch-actor-details-widget",
+    "kind": "tool-call",
+    "query": "https://apify.com/compass/crawler-google-places what is this actor? can I see it",
+    "expectedTools": [
+      "fetch-actor-details-widget"
+    ],
+    "expectedArgs": {
+      "actor": "compass/crawler-google-places"
+    },
+    "tools": [
+      "actors"
+    ],
+    "ui": "apps"
+  }
+]

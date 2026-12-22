@@ -1,0 +1,13 @@
+[
+  {
+    "id": "pr/call-actor-mcp-tool/call-named-tool",
+    "category": "call-actor-mcp-tool",
+    "kind": "tool-call",
+    "query": "Use the add tool of the MCP server Actor https://apify.com/apify/example-mcp-server to add 17 and 25.",
+    "expectedTools": [
+      "call-actor-mcp-tool",
+      "fetch-actor-mcp-tool-list"
+    ],
+    "gate": "blocking"
+  }
+]

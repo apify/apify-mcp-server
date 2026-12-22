@@ -5,13 +5,14 @@ import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
-import { prepareToolCallContext } from '../../src/payments/helpers.js';
+import { prepareToolCallContext } from '../../src/mcp/tool_call_context.js';
 import { createActorToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import { createActor } from '../../src/tools/versions/create_actor.js';
 import { getActorVersion } from '../../src/tools/versions/get_actor_version.js';
 import { buildFilesRevision } from '../../src/tools/versions/source_files.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -194,8 +195,7 @@ describe('create-actor', () => {
     describe('logged arguments', () => {
         const SECRET = 'synthetic-secret-4f2a';
         const getLoggedArgs = (args: Record<string, unknown>) =>
-            prepareToolCallContext({ provider: undefined, tool: createActor, args, apifyToken: 'test-token' })
-                .toolArgsRedacted;
+            prepareToolCallContext({ tool: createActor, args, apifyToken: 'test-token' }).toolArgsRedacted;
 
         it('keep the paths and other metadata, and replace file content with a marker', () => {
             const args = {
@@ -247,7 +247,7 @@ describe('create-actor', () => {
         });
     });
 
-    it('is a non-destructive, non-idempotent, open-world tool without payment, since autoBuild starts a build', () => {
+    it('is a non-destructive, non-idempotent, open-world tool, since autoBuild starts a build', () => {
         expect(createActor.name).toBe(HELPER_TOOLS.ACTOR_CREATE);
         expect(createActor.annotations).toEqual({
             title: 'Create Actor',
@@ -256,7 +256,6 @@ describe('create-actor', () => {
             idempotentHint: false,
             openWorldHint: true,
         });
-        expect((createActor as HelperTool).paymentRequired).toBeUndefined();
     });
 
     it('creates the Actor and version 0.0 in one POST, with no env vars and no build tag', async () => {
@@ -656,7 +655,7 @@ describe('create-actor', () => {
         const result = await callTool({ files: [ACTOR_JSON] }, controller.signal);
 
         expect(actorsCreateMock).not.toHaveBeenCalled();
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
     });
 
     it('keeps the Actor and starts no build when the request is cancelled during the POST', async () => {
@@ -669,7 +668,7 @@ describe('create-actor', () => {
 
         const result = await callTool({ autoBuild: true, files: [ACTOR_JSON] }, controller.signal);
 
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(actorMock).not.toHaveBeenCalled();
         expect(buildMock).not.toHaveBeenCalled();
@@ -688,7 +687,7 @@ describe('create-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         expect(getUserInfoCached).toHaveBeenCalledTimes(1);
         expect(actorsCreateMock).toHaveBeenCalledTimes(1);
         expect(buildMock).not.toHaveBeenCalled();

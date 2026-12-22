@@ -3,20 +3,21 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { extractActorId } from '../../utils/tools.js';
 import { buildStartRunWidgetResponse } from '../actors/actor_run_response.js';
 import {
     buildCallActorErrorResponse,
     callActorPreExecute,
     callOptionsSchema,
+    redactCallActorArgs,
     resolveAndValidateActor,
 } from '../actors/call_actor.js';
-import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { actorCallOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 
 /**
  * Widget-only input: `actor` + `input` + optional `callOptions`.
@@ -30,6 +31,7 @@ const callActorWidgetArgsSchema = z
     .object({
         actor: z
             .string()
+            .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
             .describe('The name of the Actor to call. Format: "username/name" (e.g., "apify/rag-web-browser").'),
         input: anyJsonObjectSchema.describe('The input JSON to pass to the Actor. Required.'),
         callOptions: callOptionsSchema
@@ -57,7 +59,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
             : []),
     ].join('\n');
     return dedent`
-        Render an interactive UI element (widget) that displays live Actor run progress for the user.
+        Run an Actor and render a widget with its live run progress for the user.
 
         Use this tool ONLY when the user explicitly wants to see run progress visually
         (e.g., "run apify/rag-web-browser and show progress", "start this Actor with a progress view").
@@ -70,19 +72,21 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorWidgetArgsSchema);
+
 export const callActorWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_CALL_WIDGET,
     title: 'Call Actor (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(callActorWidgetArgsSchema) as ToolInputSchema,
-    outputSchema: actorRunOutputSchema,
-    // Allow arbitrary keys inside `input` (dynamic Actor input) while keeping the outer shape strict.
-    ajvValidate: compileSchema(z.toJSONSchema(callActorWidgetArgsSchema)),
-    paymentRequired: true,
-    hasPaymentProviderStandbyCheck: true,
+    inputSchema,
+    ajvValidate,
+    outputSchema: actorCallOutputSchema,
     actorInterface: 'input',
+    redactArgs: (args: Record<string, unknown>) =>
+        redactCallActorArgs(args, Object.keys(callActorWidgetArgsSchema.shape)),
     _meta: getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
     annotations: {
         title: 'Call Actor (widget)',

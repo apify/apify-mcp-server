@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../src/const.js';
+import { HELPER_TOOLS } from '../../src/const.js';
 import {
     buildDatasetItemsSummaryNextStep,
-    buildBinaryRecordDisposition,
     buildKvsKeysSummaryNextStep,
+    buildStorageResponse,
     fetchStorageByIdOrName,
     normalizeRecordKey,
     resolveStorageId,
 } from '../../src/tools/storage/storage_helpers.js';
+import type { TextToolResult } from './helpers/tool_context.js';
 
 // `buildStorageNotFound` was deleted in #937 — its six call sites call `respondUserError(text)`
 // directly. The SOFT_FAIL + INVALID_INPUT contract it guarded is now covered by the `respondUserError`
@@ -89,6 +90,37 @@ describe('buildKvsKeysSummaryNextStep()', () => {
     });
 });
 
+describe('storage response content', () => {
+    it('mirrors the whole structuredContent as the first text block, before the narrative and Console link', () => {
+        const result = buildStorageResponse({
+            structuredContent: { datasetId: 'ds-1', itemCount: 3 },
+            summary: 'Dataset has 3 items.',
+            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
+            apifyConsoleUrl: 'https://console.apify.com/storage/datasets/ds-1',
+        }) as TextToolResult;
+
+        expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+        expect(result.structuredContent).toMatchObject({
+            summary: 'Dataset has 3 items.',
+            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
+        });
+        expect(result.content[1].text).toBe(
+            `Dataset has 3 items.\nUse ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=ds-1.`,
+        );
+        expect(result.content[2].text).toContain('https://console.apify.com/storage/datasets/ds-1');
+    });
+
+    it('mirrors a terminal response that has no nextStep', () => {
+        const result = buildStorageResponse({
+            structuredContent: { keyValueStoreId: 'kv-1', key: 'INPUT', value: {} },
+            summary: 'Record INPUT read.',
+        }) as TextToolResult;
+
+        expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+        expect(result.structuredContent).not.toHaveProperty('nextStep');
+    });
+});
+
 describe('normalizeRecordKey()', () => {
     it('strips backticks and double / smart quotes', () => {
         expect(normalizeRecordKey('`INPUT`')).toBe('INPUT');
@@ -104,45 +136,14 @@ describe('normalizeRecordKey()', () => {
     it('trims surrounding whitespace', () => {
         expect(normalizeRecordKey('  INPUT  ')).toBe('INPUT');
     });
-});
 
-describe('buildBinaryRecordDisposition()', () => {
-    it('inlines a value at or below the size limit as base64', () => {
-        const value = Buffer.from('binary-data');
+    // Linear time takes well under a millisecond here; the bound only catches time that grows faster than the length.
+    it('normalizes a 100,000-character key with a quote run inside it within a second', () => {
+        const key = `a${'"'.repeat(100_000)}a`;
 
-        const result = buildBinaryRecordDisposition('image/png', value);
-
-        expect(result).toEqual({ kind: 'inline', mimeType: 'image/png', base64: value.toString('base64') });
-    });
-
-    it('links out a value above the size limit, reporting its byte length', () => {
-        const value = Buffer.alloc(MAX_INLINE_BYTES + 1);
-
-        const result = buildBinaryRecordDisposition('application/octet-stream', value);
-
-        expect(result).toEqual({
-            kind: 'linkOut',
-            mimeType: 'application/octet-stream',
-            bytes: MAX_INLINE_BYTES + 1,
-        });
-    });
-
-    it('inlines a value of exactly MAX_INLINE_BYTES (strict > threshold)', () => {
-        const result = buildBinaryRecordDisposition('application/octet-stream', Buffer.alloc(MAX_INLINE_BYTES));
-
-        expect(result.kind).toBe('inline');
-    });
-
-    it('strips Content-Type parameters and lowercases the MIME type', () => {
-        const result = buildBinaryRecordDisposition('Image/PNG; charset=utf-8', Buffer.from('x'));
-
-        expect(result.mimeType).toBe('image/png');
-    });
-
-    it('omits mimeType when no Content-Type is declared', () => {
-        const result = buildBinaryRecordDisposition(undefined, Buffer.from('x'));
-
-        expect(result).not.toHaveProperty('mimeType');
+        const startedAt = performance.now();
+        expect(normalizeRecordKey(key)).toBe(key);
+        expect(performance.now() - startedAt).toBeLessThan(1000);
     });
 });
 

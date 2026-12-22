@@ -1,19 +1,18 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import Ajv from 'ajv';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
 import type * as ApifyClientModule from '../../src/apify_client.js';
 import { REQUEST_ORIGIN } from '../../src/apify_client.js';
-import { APIFY_AI_CLIENT_NAME, HELPER_TOOLS } from '../../src/const.js';
+import { APIFY_AI_CLIENT_NAME, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import * as mcpClient from '../../src/mcp/client.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import { X402PaymentProvider } from '../../src/payments/x402.js';
 import * as telemetry from '../../src/telemetry.js';
 import { getOwnServerRemedy } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
+import { SEND_FEEDBACK_INVALID_INPUT_NUDGE } from '../../src/tools/dev/send_feedback.js';
 import type { ActorsMcpServerOptions, Input, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
@@ -24,12 +23,10 @@ import {
     getRequestHandler,
     makeActorTool,
     makeArgsRecorderTool,
-    makePaymentRequiredError,
     makeThrowingTool,
     STATELESS_PROTOCOL_VERSION,
     withServer,
     withStatelessServer,
-    X402_PAYMENT_DATA,
 } from './helpers/mcp_server.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
@@ -69,21 +66,16 @@ function makeActorMcpTool(): ToolEntry {
     } as ToolEntry;
 }
 
-/**
- * A paid `call-actor` whose declared success shape the payment provider widens with the x402
- * PaymentRequired branch — the schema a strict client validates `structuredContent` against.
- */
-function makePaidCallActorTool(): ToolEntry {
+/** An internal tool whose input schema requires `x`. */
+function makeStrictSchemaTool(): ToolEntry {
+    const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
     return {
         type: TOOL_TYPE.INTERNAL,
-        name: HELPER_TOOLS.ACTOR_CALL,
-        description: 'calls an Actor',
-        inputSchema: { type: 'object', properties: { actor: { type: 'string' } } } as ToolInputSchema,
-        ajvValidate: compileSchema({ type: 'object', properties: { actor: { type: 'string' } } }),
-        paymentRequired: true,
-        hasPaymentProviderStandbyCheck: true,
-        outputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] },
-        call: async () => respondRaw({ content: [{ type: 'text', text: 'dispatch is never reached' }] }),
+        name: 'strict-schema-tool',
+        description: 'requires x',
+        inputSchema: schema as ToolInputSchema,
+        ajvValidate: compileSchema(schema),
+        call: async () => respondRaw({ content: [] }),
     } as ToolEntry;
 }
 
@@ -411,34 +403,97 @@ describe('createStatelessServer() tools/call', () => {
         });
     });
 
-    it('projects a payment-classified pre-dispatch failure against the tool it named', async () => {
-        // The standby check runs inside `prepareToolCall`, before dispatch; a 402 from it is
-        // classified there and comes back as an already-built result, so the handler returns through
-        // its `'result' in prepared` branch — the one return path that skipped the tool's schema.
-        // The payload rides `structuredContent`, which is exactly what a paid tool's widened
-        // outputSchema exists to keep valid for strict clients (#917).
-        vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockRejectedValue(
-            makePaymentRequiredError(X402_PAYMENT_DATA),
-        );
-        const args = { actor: 'apify/rag-web-browser' };
-        const options = { paymentProvider: new X402PaymentProvider() };
-        const legacy = await callViaLegacy(() => [makePaidCallActorTool()], HELPER_TOOLS.ACTOR_CALL, options, args);
+    it('returns a failure classified after name resolution as the projected tool result', async () => {
+        // A non-protocol throw while preparing a resolved tool is classified by the engine, so the handler
+        // returns through its `'result' in prepared` branch instead of dispatching.
+        vi.spyOn(log, 'exception').mockImplementation(() => log);
+        vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection').mockImplementation(() => {
+            throw Object.assign(new Error('server error'), { statusCode: 500 });
+        });
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const options = { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } };
+        const legacy = await callViaLegacy(() => [makeArgsRecorderTool().tool], 'recorder-tool', options);
+        trackSpy.mockClear();
 
         await withStatelessServer(async ({ server, call }) => {
-            await loadSource(server, [makePaidCallActorTool()]);
+            await loadSource(server, [makeArgsRecorderTool().tool]);
 
-            const response = await call('tools/call', { name: HELPER_TOOLS.ACTOR_CALL, arguments: args });
+            const response = await call('tools/call', { name: 'recorder-tool', arguments: {} });
 
             expect(response.result?.isError).toBe(true);
-            expect(response.result?.structuredContent).toEqual(X402_PAYMENT_DATA);
-            // The projected payload validates against the schema this request advertised for the
-            // tool — the widened `anyOf`, read back off the served tool set.
-            const outputSchema = server.tools.get(HELPER_TOOLS.ACTOR_CALL)?.outputSchema as object;
-            const validate = new Ajv({ strict: false, allErrors: true }).compile(outputSchema);
-            expect(validate(response.result?.structuredContent)).toBe(true);
-            // Byte-for-byte what the stateful path returns for the same failure.
             expect(response.result).toMatchObject(asWire(legacy) as Record<string, unknown>);
         }, options);
+        expect(trackSpy.mock.calls).toHaveLength(1);
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({
+            tool_name: 'recorder-tool',
+            tool_status: TOOL_STATUS.FAILED,
+        });
+    });
+
+    it('appends the input-error send-feedback sentence to arguments failing the input schema', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const tool = makeStrictSchemaTool();
+
+        // send-feedback is served only with telemetry on; no token skips the telemetry user lookup.
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [tool], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: tool.name, arguments: {} });
+
+                const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
+                expect(texts).toEqual([expect.stringContaining(tool.name), SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+    });
+
+    it('runs send-feedback when a client calls it by the old report-problem name', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: 'report-problem', arguments: { message } });
+
+                expect(response.result?.structuredContent).toEqual({ reported: true });
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({ tool_name: HELPER_TOOLS.FEEDBACK_SEND });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
+
+    it('executes a tool with no required fields when arguments are omitted', async () => {
+        const { tool } = makeArgsRecorderTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const response = await call('tools/call', { name: tool.name });
+
+            expect(response.result).toBeDefined();
+            expect(response.result?.isError).not.toBe(true);
+        });
+    });
+
+    it('validates omitted arguments the same way as an empty object', async () => {
+        const tool = makeStrictSchemaTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const explicit = await call('tools/call', { name: tool.name, arguments: {} });
+            const omitted = await call('tools/call', { name: tool.name });
+
+            expect(explicit.result?.isError).toBe(true);
+            expect(omitted.result).toEqual(explicit.result);
+        });
     });
 
     it('answers an unknown tool name with an invalid-params protocol error', async () => {
@@ -505,6 +560,41 @@ describe('createStatelessServer() tools/call', () => {
                 const dropped = softFailsStartingWith(softFails, 'Dropped an outbound notification');
                 expect(dropped).toHaveLength(1);
                 expect(dropped[0][1]).toMatchObject({ method: 'notifications/message' });
+            });
+        });
+
+        it('hands the remote Actor MCP server a numeric zero progress token', async () => {
+            // Zero is a valid progress token; a truthiness check would drop it.
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call(
+                    'tools/call',
+                    { name: 'test-actor-mcp-tool', arguments: {} },
+                    { meta: { progressToken: 0 } },
+                );
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).toMatchObject({ _meta: { progressToken: 0 } });
+            });
+        });
+
+        it('hands the remote Actor MCP server no progress token when the request has none', async () => {
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call('tools/call', { name: 'test-actor-mcp-tool', arguments: {} });
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).not.toHaveProperty('_meta');
             });
         });
 

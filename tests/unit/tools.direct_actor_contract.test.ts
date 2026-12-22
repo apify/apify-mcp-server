@@ -103,8 +103,9 @@ describe.each([
         expect(result.isError).toBe(true);
         expect(start).not.toHaveBeenCalled();
         const text = JSON.stringify(result.content);
-        expect(text).toContain('pageFunction');
+        // `initialCookies` is denied to the direct tool; `pageFunction` is hidden in the Console, so no agent sees it.
         expect(text).toContain('initialCookies');
+        expect(text).not.toContain('pageFunction');
     });
 });
 
@@ -112,7 +113,7 @@ describe('direct tool call', () => {
     async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
         const info = structuredClone(actorInfo);
         if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = await getNormalActorsAsTools([info]);
+        const [tool] = (await getNormalActorsAsTools([info])).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],
@@ -122,7 +123,6 @@ describe('direct tool call', () => {
             name: tool.name,
             args,
             meta: undefined,
-            requestHeaders: undefined,
             isTaskRequest: false,
             mcpSessionId: 'test-session',
             telemetryData: null,
@@ -152,5 +152,66 @@ describe('direct tool call', () => {
         if (!('message' in result)) throw new Error('Invalid input passed validation');
         expect(result.message).toContain('in tools/list');
         expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+    });
+
+    // `start.url` becomes `start-dot-url`; `a/b` and `Proxy config` get a hash.
+    async function buildRenamedFieldsTool() {
+        const info = structuredClone(actorInfo);
+        const { input } = info.definition;
+        if (!input) throw new Error('The fixture has an input schema');
+        input.required = ['url', 'start.url', 'a/b'];
+        Object.assign(input.properties, {
+            'start.url': { type: 'string', title: 'Start', description: 'Start' },
+            'Proxy config': { type: 'string', title: 'Proxy', description: 'Proxy' },
+            'a/b': { type: 'string', title: 'Slash', description: 'Slash field' },
+        });
+        const [tool] = (await getNormalActorsAsTools([info])).tools;
+        const servedNames = Object.keys(tool.inputSchema.properties ?? {});
+        const call = async (args: Record<string, unknown>) =>
+            prepareToolCall({
+                tools: new Map([[tool.name, tool]]),
+                apifyToken: 'test-token',
+                name: tool.name,
+                args: { url: 'https://example.com', ...args },
+                meta: undefined,
+                isTaskRequest: false,
+                mcpSessionId: 'test-session',
+                telemetryData: null,
+                clientContext: undefined,
+            });
+        const getMessage = async (args: Record<string, unknown>) => {
+            const result = await call(args);
+            if (!('message' in result)) throw new Error('Invalid input passed validation');
+            return result.message;
+        };
+        const [proxy] = servedNames.filter((name) => name.startsWith('Proxy_config-'));
+        const [slash] = servedNames.filter((name) => name.startsWith('a_b-'));
+        return { proxy, slash, call, getMessage };
+    }
+
+    // Regression: renamed fields were decoded with a global '-dot-' replace and validated against the served names.
+    it('passes renamed fields to the Actor under its own names', async () => {
+        const { proxy, slash, call } = await buildRenamedFieldsTool();
+
+        const result = await call({ 'start-dot-url': 'https://a.com', [proxy]: 'auto', [slash]: 'x' });
+
+        if (!('toolArgs' in result)) throw new Error('Valid input was rejected');
+        expect(result.toolArgs).toMatchObject({ 'start.url': 'https://a.com', 'Proxy config': 'auto', 'a/b': 'x' });
+    });
+
+    it('names renamed fields in validation errors as the tool serves them', async () => {
+        const { proxy, slash, getMessage } = await buildRenamedFieldsTool();
+
+        const dotError = await getMessage({ [slash]: 'x' });
+        expect(dotError).toContain('start-dot-url');
+        expect(dotError).not.toContain('start.url');
+        const slashError = await getMessage({ 'start-dot-url': 'a' });
+        expect(slashError).toContain(slash);
+        // The field's description is found under the served name.
+        expect(slashError).toContain('Slash field');
+        expect(slashError).not.toContain('a/b');
+        const typeError = await getMessage({ 'start-dot-url': 'a', [slash]: 'x', [proxy]: {} });
+        expect(typeError).toContain(proxy);
+        expect(typeError).not.toContain('Proxy config');
     });
 });

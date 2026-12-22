@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pr/call-actor-task/not-call-actor",
+    "category": "call-actor-task",
+    "kind": "tool-call",
+    "query": "Start this one again, with maxItems set to 50 just for this run: https://console.apify.com/actors/tasks/Qf3LmZ8xRt6VbN2Kp",
+    "expectedTools": [
+      "call-actor-task",
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "Qf3LmZ8xRt6VbN2Kp"
+    },
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "pr/call-actor-task/run-by-name",
+    "category": "call-actor-task",
+    "kind": "tool-call",
+    "query": "run linkedin-jobs-daily again pls, need fresh numbers before my 3pm call",
+    "expectedTools": [
+      "call-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "linkedin-jobs-daily"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]

@@ -4,11 +4,6 @@ export const ACTOR_README_MAX_LENGTH = 5_000;
 export const ACTOR_ENUM_MAX_LENGTH = 2000;
 export const ACTOR_MAX_DESCRIPTION_LENGTH = 500;
 
-// Actor run const
-// Actors needing more memory than this are rejected: a free-tier user's quota can't fit both
-// the MCP server and the requested Actor running at once (e.g. an 8 GB Actor leaves no room).
-export const ACTOR_MAX_MEMORY_MBYTES = 4_096;
-
 // apify/code-runtime's README documents an exact API contract (method names/shapes) that the
 // auto-generated summary can omit — always return its full README. Hardcoded by Actor name
 // (not an actor.json flag) so no other Actor can opt itself out of the summary. Actor name
@@ -47,7 +42,7 @@ export const SERVER_MODE_AUTO_DETECTION_ENABLED = true;
 export const MAX_REQUEST_BODY_BYTES = 9 * 1024 * 1024;
 
 export const SERVER_NAME = 'apify-mcp-server';
-export const SERVER_TITLE = 'Apify MCP Server';
+export const SERVER_TITLE = 'Apify';
 export const HELPER_TOOLS = {
     ACTOR_BUILD: 'build-actor',
     ACTOR_BUILD_GET: 'get-actor-build',
@@ -68,6 +63,7 @@ export const HELPER_TOOLS = {
     ACTOR_RUNS_GET_WIDGET: 'get-actor-run-widget',
     ACTOR_RUNS_LOG: 'get-actor-run-log',
     ACTOR_RUN_LIST_GET: 'get-actor-run-list',
+    ACTOR_TASK_CALL: 'call-actor-task',
     ACTOR_TASK_GET: 'get-actor-task',
     ACTOR_TASK_CREATE: 'create-actor-task',
     ACTOR_TASK_UPDATE: 'update-actor-task',
@@ -97,7 +93,7 @@ export const HELPER_TOOLS = {
     API_DETAILS: 'apify-api-details',
     API_READ: 'apify-api-read',
     API_WRITE: 'apify-api-write',
-    PROBLEM_REPORT: 'report-problem',
+    FEEDBACK_SEND: 'send-feedback',
 } as const;
 export type HelperToolName = (typeof HELPER_TOOLS)[keyof typeof HELPER_TOOLS];
 
@@ -117,7 +113,17 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Anthropic client-name substrings (lowercased): not offered `report-problem` or the search tools' `useCase` input.
+ * Old tool names mapped to the tool's current name. `report-problem` became `send-feedback`, but
+ * `?tools=` URLs (including the listed Claude connector URL) and session tool lists restored through
+ * `toolNamesToInput` still carry the old name. Unmapped, it would be read as an Actor name and fetched.
+ * Clients with a cached tool list also keep sending `tools/call` with the old name.
+ */
+export const RENAMED_TOOL_NAMES: ReadonlyMap<string, string> = new Map([
+    ['report-problem', HELPER_TOOLS.FEEDBACK_SEND],
+]);
+
+/**
+ * Anthropic client-name substrings (lowercased): not offered `send-feedback` or the search tools' `useCase` input.
  * `local-agent-mode` is Claude Desktop's local agent mode, named `local-agent-mode-<server name>`. A request with no name matches none.
  */
 export const ANTHROPIC_CLIENT_NAMES: string[] = ['claude', 'anthropic', 'local-agent-mode'];
@@ -141,6 +147,16 @@ export const MAX_LIMIT_WITH_INPUT_SCHEMA = 10;
 export const STORE_USE_CASE_MAX_LENGTH = 1024;
 /** Max `_traceId` length (UTF-16 code units) the API accepts. */
 export const STORE_TRACE_ID_MAX_LENGTH = 256;
+/**
+ * Max length of an Actor or storage ID-or-name argument. The longest valid value is a full name: a username (at most
+ * 30 characters), a separator and a name (at most 63). The rest leaves room for quotes and spaces that are stripped
+ * before the lookup, and for the removed `actorName:toolName` form, which gets its own error.
+ */
+export const RESOURCE_ID_OR_NAME_MAX_LENGTH = 256;
+/** Length of an Actor run ID. */
+export const APIFY_RUN_ID_LENGTH = 17;
+/** Max length of a key-value store record key, the platform's limit (`KEY_VALUE_STORE_KEY_REGEX` in `@apify/consts`). */
+export const KEY_VALUE_STORE_KEY_MAX_LENGTH = 256;
 /** Max input fields shown inline in text and structured Actor cards. */
 export const MAX_INPUT_FIELDS_IN_ACTOR_CARD = 20;
 
@@ -173,10 +189,12 @@ export const DOCS_SOURCES = [
         apiKey: '267679200b833c2ca1255ab276731869',
         indexName: 'crawlee',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.15']],
+        facetFilters: ['language:en'],
+        isVersioned: true,
+        // Blog posts and other unversioned pages carry this tag instead of a version tag.
+        unversionedTag: 'docusaurus_tag:default',
         description:
-            'Crawlee is a web scraping library for JavaScript. ' +
-            'It handles blocking, crawling, proxies, and browsers for you.',
+            'Crawlee is a web scraping library for JavaScript. It manages crawling, browsers, and request queues.',
     },
     {
         id: 'crawlee-py',
@@ -185,10 +203,9 @@ export const DOCS_SOURCES = [
         apiKey: '878493fcd7001e3c179b6db6796a999b',
         indexName: 'crawlee_python',
         typeFilter: 'lvl1', // Filter to page-level results only (Docusaurus lvl1)
-        facetFilters: ['language:en', ['docusaurus_tag:docs-default-current']],
-        description:
-            'Crawlee is a web scraping library for Python. ' +
-            'It handles blocking, crawling, proxies, and browsers for you.',
+        facetFilters: ['language:en'],
+        isVersioned: true,
+        description: 'Crawlee is a web scraping library for Python. It manages crawling, browsers, and request queues.',
     },
 ] as const;
 
@@ -252,7 +269,6 @@ export const API_PUBLIC_BASE_URL = 'https://api.apify.com';
 export const API_PUBLIC_BASE_URL_STAGING = 'https://api-securitybyobscurity.apify.com';
 /** Staging MCP host; `getApifyAPIPublicBaseUrl` and `getConsoleBaseUrl` pick the staging origins when running on it. */
 export const STAGING_MCP_HOSTNAME = 'mcp-securitybyobscurity.apify.com';
-export const APIFY_FAVICON_URL = `${APIFY_STORE_URL}/favicon.ico`;
 export const APIFY_MCP_URL = 'https://mcp.apify.com';
 export const APIFY_DOCS_MCP_URL = 'https://docs.apify.com/integrations/mcp';
 
@@ -277,10 +293,15 @@ export const TOOL_STATUS = {
     SOFT_FAIL: 'SOFT_FAIL',
 } as const;
 
+/**
+ * `USAGE_LIMIT` also counts unpaid invoices and missing plan features when the API error keeps its type.
+ * Through Actor Standby only the monthly limit is detected.
+ */
 export const FAILURE_CATEGORY = {
     INVALID_INPUT: 'INVALID_INPUT',
     AUTH: 'AUTH',
     PERMISSION_APPROVAL_REQUIRED: 'PERMISSION_APPROVAL_REQUIRED',
+    USAGE_LIMIT: 'USAGE_LIMIT',
     INTERNAL_ERROR: 'INTERNAL_ERROR',
 } as const;
 
@@ -291,6 +312,8 @@ export const APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS = 'cannot-start-actor-runs
 export const APIFY_ERROR_TYPE_CONCURRENT_RUNS_LIMIT_EXCEEDED = 'concurrent-runs-limit-exceeded';
 export const APIFY_ERROR_TYPE_CANNOT_PUBLISH_ACTOR_TASK = 'cannot-publish-actor-task';
 export const APIFY_ERROR_TYPE_INVALID_INPUT = 'invalid-input';
+export const APIFY_ERROR_TYPE_PLATFORM_FEATURE_DISABLED = 'platform-feature-disabled';
+export const APIFY_ERROR_TYPE_ACTOR_DISABLED = 'actor-disabled';
 export const APIFY_ERROR_TYPE_ACTOR_NAME_NOT_UNIQUE = 'actor-name-not-unique';
 export const APIFY_ERROR_TYPE_VERSION_ALREADY_EXISTS = 'version-already-exists';
 export const APIFY_ERROR_TYPE_TOO_FEW_VERSIONS = 'too-few-versions';

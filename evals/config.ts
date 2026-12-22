@@ -1,8 +1,8 @@
 /**
  * Configuration shared across the eval harness's responsibilities.
  *
- * The agent's system prompt and tools come from the SDK's `claude_code` presets, so
- * nothing here defines them. The judge runs on OpenRouter (temperature 0.15, see
+ * The agent's system prompt comes from the SDK's `claude_code` preset and its tools from the
+ * Apify MCP server, so nothing here defines them. The judge runs on OpenRouter (temperature 0.15, see
  * judge/openrouter_client.ts) by default, or on the Claude Agent SDK with
  * `--claude-judge` (see judge/claude_client.ts).
  */
@@ -26,16 +26,23 @@ export function stripToolPrefix(name: string): string {
  * Default model configuration for agent and judge
  * These can be overridden via CLI arguments:
  *   --agent-model <model>
+ *   --agent-effort <level>
  *   --judge-model <model>
  */
 export const MODELS = {
     // Agent model - an Anthropic model ID for the Claude Agent SDK. A weaker model on
     // purpose: it is a more sensitive probe of tool descriptions.
-    agent: 'claude-haiku-4-5',
+    agent: 'claude-haiku-5-5',
+
+    // Agent reasoning effort. The lowest level, for the same reason as the weaker model.
+    agentEffort: 'low',
 
     // Judge model - evaluates conversation quality
     judge: 'deepseek/deepseek-v4-flash',
 
     // Judge model when the judge runs on the Claude Agent SDK (--claude-judge).
     claudeJudge: 'claude-sonnet-5',
-};
+} as const;
+
+/** Reasoning effort levels the Claude Agent SDK accepts. */
+export const AGENT_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
