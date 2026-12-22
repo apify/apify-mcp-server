@@ -22,6 +22,7 @@ import {
 } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT } from '../../src/types.js';
+import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
 import { respondAborted } from '../../src/utils/mcp.js';
 import { API_SPEC_FIXTURE } from './helpers/apify_api_spec_fixture.js';
 import {
@@ -586,6 +587,22 @@ describe('apify-api-read', () => {
         expect(result.structuredContent).toMatchObject({ data: 'Authorization: Bearer [REDACTED]' });
         expect(JSON.stringify(result)).not.toContain('test-token');
     });
+
+    it.each(['acts/apify~hello-world/runs/last/log', 'actor-runs/run-1/lo%67?raw=1'])(
+        'redacts the secrets an Actor printed in the log at %s',
+        async (path) => {
+            requestMock.mockResolvedValue(
+                mockResponse(200, 'APIFY_TOKEN=apify_api_AbC123xYz789\nAPIFY_PROXY_PASSWORD=SECRETPW123', 'text/plain'),
+            );
+
+            const result = await callTool(apifyApiRead, { path });
+
+            expect(result.structuredContent).toMatchObject({
+                data: `APIFY_TOKEN=${REDACTION_PLACEHOLDER}\nAPIFY_PROXY_PASSWORD=${REDACTION_PLACEHOLDER}`,
+            });
+            expect(result.content[0].text).toBe(JSON.stringify(result.structuredContent));
+        },
+    );
 
     it.each([
         ['JSON', { error: { type: 'invalid-input', message: 'Bearer test-token rejected' } }, 'application/json'],

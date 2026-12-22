@@ -15,7 +15,7 @@ import {
 } from '../apify_client.js';
 import { MAX_INLINE_BYTES } from '../const.js';
 import { InternalError, InvalidParamsError } from '../mcp/errors.js';
-import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
+import { splitRoutePath, validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
@@ -304,13 +304,28 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
     return maskAccessKeyTokens(masked);
 }
 
+/** Top-level API resources with a run or build log under them. */
+const LOG_PARENT_RESOURCES: readonly string[] = ['actors', 'actor-tasks', 'actor-runs', 'actor-builds'];
+
+/**
+ * True when a URL path can read a run or build log: `/v2/logs/{id}`, or a `log` segment anywhere below an Actor,
+ * task, run or build. It is matched fail-closed, because the API also serves a log on longer paths than the
+ * documented ones. A record with the key `log` is not a log.
+ */
+export function isApiLogPath(pathname: string): boolean {
+    const segments = splitRoutePath(pathname);
+    if (segments[0] === 'logs') return true;
+    if (!LOG_PARENT_RESOURCES.includes(segments[0])) return false;
+    return segments.some((segment, i) => i > 1 && segment === 'log' && segments[i - 1] !== 'records');
+}
+
 /**
  * Use the real Apify API URL as the resource ID so clients can pass a platform URL to `resources/read`
  * as-is. The MCP spec recommends `https://` for direct fetches, but these reads need the session token.
  * Links intended for direct downloads use a signed URL where available.
  *
  * Keep successful bodies unparsed to preserve formatting and large integers while redacting the
- * session token and secret JSON values.
+ * session token, secret JSON values, and the secrets `redactLogSecrets` finds in a log.
  *
  * Genuine failures (no token, bad origin, a request the API tools refuse, a missing resource, a bad token,
  * a 5xx, a network error) throw a domain error (`InvalidParamsError`/`InternalError`) that the protocol adapters
@@ -406,9 +421,12 @@ export async function readApiResource(uri: string, apifyClient?: ApifyClient): P
     // base64 beats text in a wrong encoding), the same rule as apify-client's body_parser. The full
     // Content-Type — charset included — rides along on the text result.
     if (isTextualMimeType(baseMimeType) && Buffer.isEncoding(charset)) {
-        const text = body.toString(charset);
+        let text = body.toString(charset);
         // apify-client parses only `application/json`, so both proxies redact the same bodies.
-        return buildTextResult(uri, baseMimeType === 'application/json' ? redactJsonSecrets(text) : text, contentType);
+        if (baseMimeType === 'application/json') text = redactJsonSecrets(text);
+        // A log is text/plain, and the Actor or build can print secrets into it.
+        else if (isApiLogPath(pathname)) text = redactLogSecrets(text, apifyClient.token);
+        return buildTextResult(uri, text, contentType);
     }
     // Binary or undecodable text: base MIME type only (parameters are meaningless for a blob).
     return {
