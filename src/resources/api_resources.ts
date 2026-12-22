@@ -296,9 +296,10 @@ function redactColoredLogLine(line: string, sessionToken: string | undefined): s
 function redactLogLine(line: string, sessionToken: string | undefined): string {
     const masked = (sessionToken ? line.replaceAll(sessionToken, REDACTION_PLACEHOLDER) : line)
         .replace(APIFY_API_TOKEN_RE, REDACTION_PLACEHOLDER)
-        .replace(URL_PASSWORD_RE, `$1${REDACTION_PLACEHOLDER}@`)
+        // Both run before the URL pattern, which runs to the last `@` and would take in the start of a later password.
         .replace(QUOTED_SECRET_RE, `$1$2$3${REDACTION_PLACEHOLDER}$2$3`)
         .replace(PROXY_PASSWORD_ENV_RE, `$1${REDACTION_PLACEHOLDER}`)
+        .replace(URL_PASSWORD_RE, `$1${REDACTION_PLACEHOLDER}@`)
         .replace(BEARER_TOKEN_RE, `$1${REDACTION_PLACEHOLDER}`);
     return maskAccessKeyTokens(masked);
 }
