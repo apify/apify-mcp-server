@@ -249,12 +249,17 @@ export function buildServerInterfaceDetails({
 
     const facts = buildServerInterfaceFacts(actor, tenancy, operations.length, hasSendTool);
     const notice = formatTenancyBilling(facts);
+    // The same rule as in the server instructions, which not every client shows the model.
+    const choice =
+        hasSendTool && loadedToolNames.includes(HELPER_TOOLS.ACTOR_CALL)
+            ? `The server interface fits a single lookup, one page, or one object; if the Actor has an input, ${HELPER_TOOLS.ACTOR_CALL} fits many items, crawling, or a dataset.\n`
+            : '';
     const context: SectionContext = {
         actorFullName,
         schema,
         facts,
         formatHeader: (title, lead, operation) =>
-            `${title}\n${notice}\n${hasSendTool ? formatSendExample(actorFullName, lead, operation) : ''}`,
+            `${title}\n${notice}\n${choice}${hasSendTool ? formatSendExample(actorFullName, lead, operation) : ''}`,
     };
     if (serverInterface === true) return buildOperationsSection(context, operations);
     const operation = findServerOperation(operations, serverInterface);
