@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 
 - **evals:** Run on Haiku 5.5 at low effort, pr tier without instructions ([#2036](https://github.com/apify/apify-mcp-server/pull/2036)) ([424df4c](https://github.com/apify/apify-mcp-server/commit/424df4ce703b6adcc8398c6af3e3eb69dee02a14)) by [@jirispilka](https://github.com/jirispilka)
 - Say when to use the docs tools in their descriptions ([#2041](https://github.com/apify/apify-mcp-server/pull/2041)) ([f33b18d](https://github.com/apify/apify-mcp-server/commit/f33b18d295cb6acca9687ea539f7599e49840648)) by [@jirispilka](https://github.com/jirispilka)
+- Write the host&#x27;s request ID on stateless tool call log lines ([#2088](https://github.com/apify/apify-mcp-server/pull/2088)) ([0294335](https://github.com/apify/apify-mcp-server/commit/0294335f51e1f82d714adfbc174d63abad373b41)) by [@jirispilka](https://github.com/jirispilka)
 
 ### 🐛 Bug Fixes
 
