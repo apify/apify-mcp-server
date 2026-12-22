@@ -39,7 +39,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
 
         USAGE:
         - Use when the user asks what is in a store or what a run saved there.
-        - Takes the store ID or name as given; the store's metadata is not needed first.
+        - Takes the store ID or name as given; no other call is needed first.
 
         USAGE EXAMPLES:
         - user_input: What did my run save in store username~my-store?
