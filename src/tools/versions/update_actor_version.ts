@@ -279,7 +279,9 @@ function applyWrite(
 /** Applies `edits` to the file at `target.path` in `files`; throws `UserInputError` when they cannot apply. */
 function applyEdit(files: Map<string, SourceFile>, target: OperationTarget, edits: OperationArgs['edits']): void {
     const { path, expectedHash, label } = target;
-    if (edits === undefined) throw new UserInputError(`${label} needs edits.`);
+    if (edits === undefined) {
+        throw new UserInputError(`${label} needs edits: [{ oldText, newText }]; put oldText and newText inside edits.`);
+    }
     const existing = findFile(files, path, label);
     if (expectedHash !== undefined) validateHash(existing, expectedHash, label);
     // The same rule get-actor-version returns text by, so a file it returned as utf8 can be edited.
