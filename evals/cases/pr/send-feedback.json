@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/send-feedback/user-report",
+    "category": "send-feedback",
+    "kind": "tool-call",
+    "query": "Pass this on to the Apify team: paging through search-actors results gave me the same three Actors on every page. Looks like a bug in the MCP server.",
+    "expectedTools": [
+      "send-feedback"
+    ],
+    "tools": [
+      "actors",
+      "dev"
+    ]
+  }
+]

@@ -137,6 +137,11 @@ describe('runAgentConversation()', () => {
         expect(serverArgsOf(capturedOptions)).toContain('--instructions=false');
     });
 
+    it('starts the MCP server in apps mode for a case that asks for it', async () => {
+        await runAgentConversation(baseOptions({ ui: 'apps' }));
+        expect(serverArgsOf(capturedOptions)).toContain('--ui=apps');
+    });
+
     it('starts the MCP server with its instructions by default', async () => {
         await runAgentConversation(baseOptions());
         expect(serverArgsOf(capturedOptions)).not.toContain('--instructions=false');
