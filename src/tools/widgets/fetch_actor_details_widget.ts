@@ -2,7 +2,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
-import { getWidgetConfig, getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildActorDetailsForWidget, buildCardOptions, fetchActorDetails } from '../../utils/actor_details.js';
@@ -18,8 +18,6 @@ import {
     buildActorNotRunnableGuidance,
 } from '../actors/fetch_actor_details.js';
 import { actorDetailsWidgetOutputSchema } from '../structured_output_schemas.js';
-
-const widgetConfig = getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS);
 
 /**
  * Widget-only input: `actor` only. `additionalProperties: false` + AJV's
@@ -118,7 +116,7 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
             structuredContent,
             // Response-level meta; only returned in apps mode (this handler is apps-only).
             meta: {
-                ...widgetConfig?.meta,
+                ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
                 'openai/toolInvocation/invoking': 'Fetching Actor details...',
                 'openai/toolInvocation/invoked': 'Actor details loaded',
                 'openai/widgetDescription': `Actor details for ${actorName} from Apify Store`,

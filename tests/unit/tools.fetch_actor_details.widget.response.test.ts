@@ -76,7 +76,7 @@ describe('fetch-actor-details-widget response', () => {
             } & Record<string, unknown>;
             content: { type: string; text: string }[];
             _meta?: {
-                ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown };
+                ui?: { resourceUri?: string; visibility?: readonly string[] };
                 'openai/widgetDescription'?: string;
             };
         };
@@ -95,9 +95,7 @@ describe('fetch-actor-details-widget response', () => {
         expect(content[0].text).toContain('An interactive widget has been rendered');
 
         // Response-level widget _meta.
-        expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
-        expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
-        expect(_meta?.ui?.csp).toBeDefined();
+        expect(_meta?.ui).toEqual({ resourceUri: WIDGET_URIS.SEARCH_ACTORS, visibility: ['model', 'app'] });
         expect(_meta?.['openai/widgetDescription']).toContain('apify/web-scraper');
     });
 
