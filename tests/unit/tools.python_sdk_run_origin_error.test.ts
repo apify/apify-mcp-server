@@ -74,7 +74,12 @@ describe('fetchActorRunData', () => {
         vi.spyOn(runClient, 'get').mockResolvedValue(run);
         vi.spyOn(client, 'run').mockReturnValue(runClient);
 
-        const fetched = await fetchActorRunData({ runId: run.id, actorName: 'jdtpnjtp/amazon-reviews', client });
+        const fetched = await fetchActorRunData({
+            runId: run.id,
+            actorName: 'jdtpnjtp/amazon-reviews',
+            client,
+            loadedToolNames: [],
+        });
 
         if (!('result' in fetched)) throw new Error('The run was not fetched');
         expect(fetched.result.structuredContent.nextStep).toContain('Apify SDK for Python 4');

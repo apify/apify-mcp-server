@@ -2,7 +2,11 @@ import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 
-import { APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS, APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED } from '../../src/const.js';
+import {
+    APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+    APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+    HELPER_TOOLS,
+} from '../../src/const.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import { callActorTask } from '../../src/tools/tasks/call_actor_task.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
@@ -165,6 +169,13 @@ describe('call-actor-task returns the run', () => {
             status: 'FAILED',
             actorName: 'apify/hello-world',
         });
+    });
+
+    it("names the run log tool in a FAILED run's nextStep when the session has it", async () => {
+        const { apifyClient } = mockTaskApiClient(mockTask(), mockTaskRun({ status: 'FAILED' }));
+        const result = await callTool({ taskId: 'task-1', waitSecs: 0 }, apifyClient);
+
+        expect(result.structuredContent?.nextStep).toContain(HELPER_TOOLS.ACTOR_RUNS_LOG);
     });
 
     it('waits for the run in task mode even when waitSecs is 0', async () => {

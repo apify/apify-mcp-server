@@ -125,7 +125,12 @@ export const callActorTask: ToolEntry = Object.freeze({
 
         // The task carries only the Actor ID; the wait path below looks up the Actor's full name.
         if (waitSecs === 0) {
-            const response = buildStartRunResponse({ actorName: task.actId, actorRun, linkContext });
+            const response = buildStartRunResponse({
+                actorName: task.actId,
+                actorRun,
+                loadedToolNames: toolArgs.loadedToolNames,
+                linkContext,
+            });
             return { ...response, toolTelemetry: { actorId: task.actId } };
         }
 
@@ -133,6 +138,7 @@ export const callActorTask: ToolEntry = Object.freeze({
             runId: actorRun.id,
             waitSecs,
             client,
+            loadedToolNames: toolArgs.loadedToolNames,
             progressTracker: toolArgs.progressTracker,
             abortSignal,
             mcpSessionId: toolArgs.mcpSessionId,
