@@ -75,6 +75,8 @@ Assign one of these categories:
 | **Stale** | We asked for info, no reply for 2+ weeks | Close with helpful pointer |
 | **Actionable bug** | Real server-side bug we need to fix | Acknowledge, investigate further |
 
+To check what the hosted server logged, use the Apify Mezmo connector (`mcp__claude_ai_Apify_Mezmo__*`) with `app:apify-mcp-server tag:production`. Client and upstream failures are logged at `level:SOFT_FAIL`, server errors at `level:ERROR`. If the connector isn't available, say the logs were not checked rather than claiming the server works.
+
 ### Common root causes (from past triage)
 
 These patterns recur. Check for them first:
@@ -119,7 +121,7 @@ Present each issue to the user with:
 4. **Proposed response** — the draft comment in a blockquote
 5. **Proposed action** — comment only / comment + close / close as duplicate of #X / skip
 
-**MANDATORY: Wait for explicit user approval before posting anything.** Never post, close, or modify an issue without the user saying yes.
+Post, close or edit an issue only after the user approves that issue's draft and action.
 
 ## Step 5: Post
 

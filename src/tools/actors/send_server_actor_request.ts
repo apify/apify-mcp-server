@@ -1,4 +1,3 @@
-import Ajv from 'ajv';
 import type { AxiosResponse } from 'axios';
 import dedent from 'dedent';
 import { z } from 'zod';
@@ -17,12 +16,7 @@ import {
 } from '../../const.js';
 import { getActorMCPServerPath, resolveOnStandbyOrigin } from '../../mcp/actors.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
-import {
-    isTextualMimeType,
-    maskSessionToken,
-    parseCharset,
-    REDACTION_PLACEHOLDER,
-} from '../../resources/api_resources.js';
+import { isTextualMimeType, maskSessionToken, parseCharset } from '../../resources/api_resources.js';
 import type {
     Actor,
     ActorDefinitionPruned,
@@ -32,12 +26,10 @@ import type {
     ServerActorToolInfo,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
-import { fixZodSchemaRequired } from '../../utils/ajv.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
@@ -47,8 +39,7 @@ import { redactApiCallArgs } from '../api/apify_api_request.js';
 import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js';
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
 /** Scalars and arrays: an Actor Server can document an array parameter. One flat union, so a bad value gets one error per shape. */
@@ -103,13 +94,8 @@ export function buildServerActorToolSchemas({
         query: sendServerActorRequestArgs.shape.query,
         ...(hasRequestBody && { body: sendServerActorRequestArgs.shape.body }),
     });
-    return {
-        inputSchema: z.toJSONSchema(args) as ToolInputSchema,
-        // `useDefaults` fills a defaulted method before the request is built from the arguments.
-        ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true, useDefaults: true }).compile(
-            fixZodSchemaRequired(z.toJSONSchema(args)),
-        ),
-    };
+    // `useDefaults` fills a defaulted method before the request is built from the arguments.
+    return buildZodToolInput(args, { coerceTypes: false, useDefaults: true });
 }
 
 /** The Actor and the request as sent: the fields every response about a sent request starts with. */
@@ -490,7 +476,7 @@ function buildResponse(
         ...(errorMessage && { errorMessage }),
         ...(nextStep && { nextStep }),
     };
-    const texts = [JSON.stringify(data), summary];
+    const texts = [JSON.stringify(structuredContent), summary];
     if (errorMessage) texts.push(`Actor Server error: ${errorMessage}`);
     if (nextStep) texts.push(nextStep);
     if (status < 400) return respondOk(texts, { structuredContent });
@@ -531,11 +517,9 @@ export async function executeSendServerActorRequest(
         return respondUserError('A GET request cannot have a body. Send the data in query instead.');
     }
 
-    const actorName = fixActorNameInput(args.actor);
-    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
-    const cached = await getActorDefinitionCached(actorName, apifyClient);
-    if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
-    const { definition, info } = cached;
+    const resolvedActor = await resolveActorForServerTool(toolArgs, args);
+    if ('error' in resolvedActor) return resolvedActor.error;
+    const { definition, info } = resolvedActor;
     const tenancy = resolveActorTenancy(info);
     // Every response from here on names the Actor, and the status once one arrived, in telemetry.
     const withActorTelemetry = (response: ToolResponse, httpStatus?: number): ToolResponse => ({
@@ -662,6 +646,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
+const { inputSchema, ajvValidate } = buildZodToolInput(sendServerActorRequestArgs, { coerceTypes: false });
+
 /** Sends one HTTP request to a Server Actor's API, the server interface its `webServerSchema` documents. */
 export const sendServerActorRequest: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -669,12 +656,9 @@ export const sendServerActorRequest: ToolEntry = Object.freeze({
     title: 'Send Server Actor request',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(sendServerActorRequestArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: serverActorRequestOutputSchema,
-    // The shared validator coerces null and singleton arrays into scalar query values, and a string body into an array.
-    ajvValidate: new Ajv({ coerceTypes: false, strict: false, removeAdditional: true }).compile(
-        fixZodSchemaRequired(z.toJSONSchema(sendServerActorRequestArgs)),
-    ),
     actorInterface: 'server',
     annotations: {
         title: 'Send Server Actor request',

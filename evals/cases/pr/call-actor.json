@@ -1,0 +1,35 @@
+[
+  {
+    "id": "pr/call-actor/batch-for-actor-with-dedicated-tool",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Start a run of https://apify.com/apify/web-search for 'heat pump subsidy' and keep the results in a dataset I can export later.",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/call-actor/google-search-restaurants",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "Run https://apify.com/apify/google-search-scraper for 'best ramen in London' and give me the top 10 results",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/call-actor/hurried-run-with-budget",
+    "category": "call-actor",
+    "kind": "tool-call",
+    "query": "run https://apify.com/clockworks/tiktok-scraper on @nasa last 10 vids, max $1",
+    "expectedTools": [
+      "call-actor",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  }
+]

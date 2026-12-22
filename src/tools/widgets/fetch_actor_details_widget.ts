@@ -3,11 +3,11 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { getWidgetConfig, getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildActorDetailsForWidget, buildCardOptions, fetchActorDetails } from '../../utils/actor_details.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunAnyActor } from '../actor_tool_naming.js';
@@ -52,15 +52,17 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorDetailsWidgetArgsSchema);
+
 export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
     title: 'Fetch Actor details (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(fetchActorDetailsWidgetArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorDetailsWidgetOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsWidgetArgsSchema)),
     _meta: {
         ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
         'openai/toolInvocation/invoking': 'Fetching Actor details...',
@@ -81,7 +83,11 @@ export const fetchActorDetailsWidget: ToolEntry = Object.freeze({
 
         const { userPlanTier } = await getUserInfoCached(apifyToken, apifyClient);
         const cardOptions = { ...buildCardOptions(actorDetailsOutputDefaults), userTier: userPlanTier };
-        const details = await fetchActorDetails(apifyClient, actorName, { cardOptions, actorStore });
+        const details = await fetchActorDetails(apifyClient, actorName, {
+            cardOptions,
+            actorStore,
+            shouldRequireServerInterface: false,
+        });
         if (!details) {
             return buildActorNotFoundResponse(actorName, loadedToolNames);
         }

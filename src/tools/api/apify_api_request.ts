@@ -12,10 +12,10 @@ import { InvalidRequestPathError } from '../../errors.js';
 import {
     isApifyApiUri,
     maskSessionToken,
-    REDACTION_PLACEHOLDER,
     redactJsonSecrets,
     redactQueryString,
 } from '../../resources/api_resources.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { toPlainError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { getHttpErrorHint, respondAborted, respondOk, respondUserError } from '../../utils/mcp.js';
@@ -50,7 +50,7 @@ export const apiCallArgsShape = {
 };
 
 /** The shared description lines of the read and write tools. */
-export const API_CALL_DESCRIPTION = `A proxy to the Apify API, like apify api in the Apify CLI; the server adds the host and the API token.
+export const API_CALL_DESCRIPTION = `This tool works like apify api in the Apify CLI; the server adds the host and the API token.
 Write the path as actors, v2/actors, or /v2/actors, with its values in it.
 A name is written username~name, or ~name for one you own, as in /v2/actors/~my-actor.
 waitForFinish above ${WAIT_SECS_MAX} seconds outlasts the usual 60-second tool-call timeout.`;

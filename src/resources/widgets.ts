@@ -1,8 +1,6 @@
 /**
- * Widget registry for MCP server UI widgets
- *
- * This module manages widget configuration and validates that widget files exist
- * at runtime.
+ * The server loads widgets as built assets from the separate `src/web` package. Keep server and
+ * widget code independent so each can build on its own.
  */
 
 import { existsSync } from 'node:fs';
@@ -150,12 +148,6 @@ export type AvailableWidget = WidgetConfig & {
     exists: boolean;
 };
 
-/**
- * Resolves available widgets by checking if their files exist on the filesystem.
- *
- * @param baseDir - Base directory where the server code is located
- * @returns Map of widget URIs to their resolved state
- */
 export async function resolveAvailableWidgets(baseDir: string): Promise<Map<string, AvailableWidget>> {
     const resolvedWidgets = new Map<string, AvailableWidget>();
     const webDistPath = resolve(baseDir, '../web/dist');

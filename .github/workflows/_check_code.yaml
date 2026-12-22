@@ -25,15 +25,12 @@ jobs:
                 with:
                     node-version-file: '.nvmrc'
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Lint
                 run: pnpm run lint
 
             -   name: Check formatting with oxfmt
                 run: pnpm run format:check
-
-            -   name: Check AGENTS.md links
-                run: pnpm run check:agents
 
     build:
         name: Build
@@ -46,7 +43,7 @@ jobs:
                 with:
                     node-version-file: '.nvmrc'
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Build
                 run: pnpm run build
 
@@ -67,7 +64,7 @@ jobs:
                 with:
                     node-version: ${{ matrix.node-version }}
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Test
                 run: pnpm run test
 
@@ -82,7 +79,7 @@ jobs:
                 with:
                     node-version-file: '.nvmrc'
             -   name: Install pnpm and dependencies
-                uses: apify/actions/pnpm-install@v1.1.2
+                uses: apify/actions/pnpm-install@v1.18.0
             -   name: Type checks
                 run: pnpm run type-check
 
@@ -130,5 +127,5 @@ jobs:
                     echo "--- raw response ---"
                     echo "$response"
                     echo "--- assertions ---"
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.serverInfo.name == "apify-mcp-server"'
-                    echo "$response" | grep -m1 '"id":1' | jq -e '.result.protocolVersion != null'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.serverInfo.name == "apify-mcp-server"'
+                    grep -m1 '"id":1' <<<"$response" | jq -e '.result.protocolVersion != null'

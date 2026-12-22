@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { scheduleOutputSchema } from '../structured_output_schemas.js';
 import { buildScheduleResult, formatScheduleState, getScheduleByIdOrName } from './schedule_helpers.js';
@@ -36,6 +36,8 @@ USAGE EXAMPLES:
 - user_input: When does schedule E2jjCZBezvAZnX8Rb run next?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getScheduleArgs);
+
 /**
  * https://docs.apify.com/api/v2/schedule-get
  */
@@ -45,9 +47,9 @@ export const getSchedule: ToolEntry = Object.freeze({
     title: 'Get schedule',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getScheduleArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: scheduleOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getScheduleArgs)),
     annotations: {
         title: 'Get schedule',
         readOnlyHint: true,
