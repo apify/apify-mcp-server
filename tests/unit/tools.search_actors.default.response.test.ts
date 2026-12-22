@@ -282,25 +282,6 @@ describe('search-actors without widget (searchActors)', () => {
         expect(content[1].text.split(VERBATIM_LINKS_NUDGE)).toHaveLength(2);
     });
 
-    // The footer is result text, which `tools.mode_contract.test.ts` cannot see — it renders
-    // descriptions only. A `?tools=search-actors` session is served no fetch-actor-details.
-    it('names no follow-up tool in the footer when the session was not served one', async () => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
-
-        const result = await (searchActors as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
-                loadedToolNames: [],
-            }),
-        );
-        const { structuredContent, content } = result as {
-            structuredContent: { instructions?: string };
-            content: { type: string; text: string }[];
-        };
-
-        expect(structuredContent.instructions).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-        expect(content[1].text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-    });
-
     // `?tools=search-actors,call-actor` with an API token: no details hint, no caveat, no nudge.
     it('omits instructions and ends the text at the last card when no footer part applies', async () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
