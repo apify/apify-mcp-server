@@ -54,7 +54,10 @@ import { parseInputParamsFromUrl } from './utils.js';
 /** An actor-tool fetch retained with the exact input it was fetched for, so it can be re-composed. */
 type ToolSource = { input: Input; actorTools: ToolEntry[] };
 
-// Reusing a listed tool name for another Actor would send the next call to the wrong Actor.
+/**
+ * Stores `tool` under its name and returns true. Returns false when another Actor already has that name:
+ * replacing its tool would send the client's next call to the wrong Actor.
+ */
 function upsertTool(toolsByName: Map<string, ToolEntry>, tool: ToolEntry): boolean {
     const existingTool = toolsByName.get(tool.name);
     if (existingTool && 'actorId' in existingTool && 'actorId' in tool && existingTool.actorId !== tool.actorId) {
@@ -471,33 +474,41 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      */
     private registerFetchedActorTools(input: Input, actorTools: ToolEntry[]): void {
         const key = toolSourceKey(input);
-        // Reloading an input preserves its position in the map, even if the first fetch returned no tools.
-        // Resolve collisions at load time so snapshots keep the first Actor that loaded successfully.
-        const actorToolsByName = new Map<string, ToolEntry>();
-        for (const source of this.toolSources.values()) {
-            for (const tool of source.actorTools) actorToolsByName.set(tool.name, tool);
-        }
-        const previousSource = this.toolSources.get(key);
-        const acceptedActorTools: ToolEntry[] = [];
-        for (const tool of actorTools) {
-            if (upsertTool(actorToolsByName, tool)) {
-                acceptedActorTools.push(tool);
-                continue;
-            }
-            // A reload replaces the entire source, so keep its previous tool if the Actor ID changed.
-            const previousTool = previousSource?.actorTools.find((entry) => entry.name === tool.name);
-            if (previousTool) acceptedActorTools.push(previousTool);
-        }
-        const source: ToolSource = { input, actorTools: acceptedActorTools };
+        const source: ToolSource = { input, actorTools: this.keepFirstActorPerToolName(key, actorTools) };
         this.toolSources.set(key, source);
         if (!this.serverModeResolved) {
             this.pendingToolsUntilClientKnown.set(key, source);
-            if (acceptedActorTools.length > 0) this.upsertTools(acceptedActorTools);
+            if (source.actorTools.length > 0) this.upsertTools(source.actorTools);
             return;
         }
         const tools = this.composeToolsForClient(source, this.servingContext);
         if (tools.length > 0) this.upsertTools(tools);
         if (!this.clientKnown) this.pendingToolsUntilClientKnown.set(key, source);
+    }
+
+    /**
+     * The tools to retain for the source `sourceKey`: `fetchedTools` without those whose name another Actor
+     * already has. Decided at load time, because a snapshot reads the sources in map order, and a source
+     * reloaded after a failed fetch keeps its early place in the map.
+     */
+    private keepFirstActorPerToolName(sourceKey: string, fetchedTools: ToolEntry[]): ToolEntry[] {
+        const retainedToolsByName = new Map<string, ToolEntry>();
+        for (const source of this.toolSources.values()) {
+            for (const tool of source.actorTools) retainedToolsByName.set(tool.name, tool);
+        }
+
+        const previousTools = this.toolSources.get(sourceKey)?.actorTools ?? [];
+        const keptTools: ToolEntry[] = [];
+        for (const fetchedTool of fetchedTools) {
+            if (upsertTool(retainedToolsByName, fetchedTool)) {
+                keptTools.push(fetchedTool);
+                continue;
+            }
+            // The new source replaces the previous one, so carry over the tool that already has this name.
+            const previousTool = previousTools.find((tool) => tool.name === fetchedTool.name);
+            if (previousTool) keptTools.push(previousTool);
+        }
+        return keptTools;
     }
 
     /**
