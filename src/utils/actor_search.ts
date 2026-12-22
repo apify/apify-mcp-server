@@ -1,8 +1,10 @@
 /**
- * Shared utility for searching Actors via `GET /v2/store`.
+ * Store search. The `search-actors` tools (plain and widget) search through `GET /unstable/store`
+ * ({@link searchAgentSafeActors}). The Actor details picture lookup still reads `GET /v2/store`
+ * ({@link searchActorsByKeywords}).
  *
- * `GET /v2/store` returns only `[FREE, PAY_PER_EVENT]` Actors by default
- * (apify-core's `AGENT_SAFE_PRICING_MODELS`) and additionally drops Actors
+ * Both endpoints return only `[FREE, PAY_PER_EVENT]` Actors by default
+ * (apify-core's `AGENT_SAFE_PRICING_MODELS`) and additionally drop Actors
  * that fail safety checks (KYC, full-permission low-usage, etc.) — so no
  * MCP-side rental over-fetch / filter is needed.
  */
@@ -10,6 +12,7 @@
 import type { ApifyClient } from '../apify_client.js';
 import type { ActorStoreList } from '../types.js';
 import { sanitizeUseCase } from './mcp_clients.js';
+import { searchActorsViaUnstableEndpoint } from './store_unstable.js';
 
 export type SearchActorsByKeywordsOptions = {
     search: string;
@@ -17,8 +20,6 @@ export type SearchActorsByKeywordsOptions = {
     apifyClient: ApifyClient;
     limit: number;
     offset?: number;
-    /** API rejects values above `MAX_LIMIT_WITH_INPUT_SCHEMA` (apify-core cap). */
-    includeInputSchema?: boolean;
     /** Sent as `_traceId` and `_useCase`. */
     tracking?: ApifyClient['storeSearchTracking'];
 };
@@ -26,17 +27,14 @@ export type SearchActorsByKeywordsOptions = {
 export type SearchAgentSafeActorsOptions = {
     keywords: string;
     apifyClient: ApifyClient;
-    limit: number;
-    offset: number;
     /** Why the user is searching, as the model wrote it; sent as `_useCase` after {@link sanitizeUseCase}. */
     useCase?: string;
 };
 
 export async function searchActorsByKeywords(options: SearchActorsByKeywordsOptions): Promise<ActorStoreList[]> {
-    const { search, apifyClient, limit, offset, includeInputSchema, tracking } = options;
+    const { search, apifyClient, limit, offset, tracking } = options;
     const storeClient = apifyClient.store();
     storeClient.params = { ...storeClient.params, _useNewStoreBackend: true };
-    if (includeInputSchema !== undefined) storeClient.params = { ...storeClient.params, includeInputSchema };
     const { traceId, useCase } = tracking ?? {};
     if (traceId) storeClient.params = { ...storeClient.params, _traceId: traceId };
     if (useCase) storeClient.params = { ...storeClient.params, _useCase: useCase };
@@ -46,20 +44,15 @@ export async function searchActorsByKeywords(options: SearchActorsByKeywordsOpti
 }
 
 /**
- * Store search used by the `search-actors` tools (plain and widget).
- * Always requests input schemas, so `limit` must stay within `MAX_LIMIT_WITH_INPUT_SCHEMA` (the tool's arg schema enforces it).
+ * Store search used by the `search-actors` tools (plain and widget). `/unstable/store` returns one page
+ * and decides how many Actors are on it, so there is no `limit` or `offset`.
  */
 export async function searchAgentSafeActors(options: SearchAgentSafeActorsOptions): Promise<ActorStoreList[]> {
-    const { keywords, apifyClient, limit, offset, useCase } = options;
+    const { keywords, apifyClient, useCase } = options;
+    // The Store returns no Actors for keywords without letters or digits (" ", "%", "..."),
+    // so send them as empty keywords.
+    const search = /[\p{L}\p{N}]/u.test(keywords) ? keywords : '';
+    const tracking = { ...apifyClient.storeSearchTracking, useCase: sanitizeUseCase(useCase) };
 
-    return searchActorsByKeywords({
-        // The Store returns no Actors for keywords without letters or digits (" ", "%", "..."),
-        // so send them as empty keywords.
-        search: /[\p{L}\p{N}]/u.test(keywords) ? keywords : '',
-        apifyClient,
-        limit,
-        offset,
-        tracking: { ...apifyClient.storeSearchTracking, useCase: sanitizeUseCase(useCase) },
-        includeInputSchema: true,
-    });
+    return searchActorsViaUnstableEndpoint({ search, apifyClient, tracking });
 }

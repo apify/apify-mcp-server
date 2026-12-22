@@ -40,8 +40,6 @@ describe('search-actors-widget response', () => {
             stubToolCallContext(
                 {
                     keywords: SEARCH_KEYWORDS,
-                    limit: 5,
-                    offset: 0,
                 },
                 mockApifyClient(),
                 { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL] },
@@ -89,8 +87,6 @@ describe('search-actors-widget response', () => {
             stubToolCallContext(
                 {
                     keywords: SEARCH_KEYWORDS,
-                    limit: 5,
-                    offset: 0,
                 },
                 mockApifyClient(),
                 { loadedToolNames: [] },
@@ -116,32 +112,11 @@ describe('search-actors-widget response', () => {
         expect(_meta).toBeUndefined();
     });
 
-    it('describes an empty page at a later offset without saying the results ended', async () => {
-        vi.mocked(searchAgentSafeActors).mockResolvedValue([]);
-
-        const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 1 }, mockApifyClient(), {
-                loadedToolNames: [],
-            }),
-        );
-
-        const { structuredContent, content, _meta } = result as {
-            structuredContent: Record<string, unknown>;
-            content: { type: string; text: string }[];
-            _meta?: unknown;
-        };
-        expect(structuredContent).toEqual({ actors: [], query: SEARCH_KEYWORDS, count: 0, widgetActors: [] });
-        expect(content).toEqual([
-            { type: 'text', text: `No Actors returned at offset 1 for the search query "${SEARCH_KEYWORDS}".` },
-        ]);
-        expect(_meta).toBeUndefined();
-    });
-
     it('appends the not-runnable caveat when call-actor is absent', async () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
             }),
         );
@@ -154,7 +129,7 @@ describe('search-actors-widget response', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [HELPER_TOOLS.ACTOR_CALL],
             }),
         );
@@ -167,7 +142,7 @@ describe('search-actors-widget response', () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
 
         const result = await (searchActorsWidget as HelperTool).call(
-            stubToolCallContext({ keywords: SEARCH_KEYWORDS, limit: 5, offset: 0 }, mockApifyClient(), {
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS }, mockApifyClient(), {
                 loadedToolNames: [],
                 loadedActorIds: [MOCK_STORE_ACTOR.id],
             }),
@@ -191,7 +166,7 @@ describe('search-actors-widget response', () => {
         // Schema-level: strict shape (no extra properties allowed).
         const schema = tool.inputSchema as { additionalProperties?: boolean; properties?: Record<string, unknown> };
         expect(schema.additionalProperties).toBe(false);
-        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['keywords', 'limit', 'offset', 'useCase']);
+        expect(Object.keys(schema.properties ?? {}).sort()).toEqual(['keywords', 'useCase']);
 
         // Runtime: AJV is configured with `removeAdditional: true`, so stray keys are silently
         // stripped from the input object in place — the widget contract can't be overridden.

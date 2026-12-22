@@ -141,8 +141,6 @@ export const defaults = {
     actors: [WEB_SEARCH, WEB_FETCH],
 };
 
-/** API rejects `includeInputSchema=true` above this; mirrors apify-core `MAX_LIMIT_WITH_INPUT_SCHEMA`. */
-export const MAX_LIMIT_WITH_INPUT_SCHEMA = 10;
 /** Max `_useCase` length (UTF-16 code units) the API accepts. */
 export const STORE_USE_CASE_MAX_LENGTH = 1024;
 /** Max `_traceId` length (UTF-16 code units) the API accepts. */
@@ -159,6 +157,8 @@ export const APIFY_RUN_ID_LENGTH = 17;
 export const KEY_VALUE_STORE_KEY_MAX_LENGTH = 256;
 /** Max input fields shown inline in text and structured Actor cards. */
 export const MAX_INPUT_FIELDS_IN_ACTOR_CARD = 20;
+/** Max length of one Store field the text Actor card shows as it comes (`extraFields`). */
+export const MAX_EXTRA_FIELD_VALUE_LENGTH = 300;
 
 export const ACTOR_PRICING_MODEL = {
     /** Rental Actors */

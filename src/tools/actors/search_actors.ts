@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS, MAX_LIMIT_WITH_INPUT_SCHEMA, STORE_USE_CASE_MAX_LENGTH } from '../../const.js';
+import { HELPER_TOOLS, STORE_USE_CASE_MAX_LENGTH } from '../../const.js';
 import type {
     ActorStoreList,
     ConsoleLinkContext,
@@ -26,6 +26,7 @@ import { actorSearchOutputSchema } from '../structured_output_schemas.js';
 /**
  * Shared schema for search-actors arguments. Used by both the default and
  * widget variants — the widget variant calls `.strict()` on it.
+ * There is no `limit` or `offset`: `/unstable/store` returns one page and decides how many Actors are on it.
  */
 export const searchActorsBaseArgsSchema = z.object({
     keywords: z.string().default('').describe(dedent`
@@ -54,21 +55,6 @@ export const searchActorsBaseArgsSchema = z.object({
             ❌ "top popular actors", "best scrapers", "trending" — ranking words aren't Actor keywords; pass "" instead
             ❌ "scraper", "extractor", "web crawler" — bare task words aren't Actor keywords; pass "" instead
         `),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_LIMIT_WITH_INPUT_SCHEMA)
-        .default(5)
-        .describe(`The maximum number of Actors to return (max = ${MAX_LIMIT_WITH_INPUT_SCHEMA}, default = 5).`),
-    offset: z
-        .number()
-        .int()
-        .min(0)
-        .default(0)
-        .describe(
-            'The number of elements to skip from the start (default = 0). Has no effect when keywords are set: every offset returns the first results.',
-        ),
     // Withheld from Anthropic clients: `withoutUseCaseField` in utils/tools_loader.ts.
     useCase: z.string().optional().describe(dedent`
             Optional. One plain sentence on what the user wants to achieve with the Actor, for example "compare competitor prices" (max ${STORE_USE_CASE_MAX_LENGTH} characters).
@@ -112,6 +98,7 @@ Returns list of Actor cards with the following info:
 - **Developed by:** Username linked to profile, marked (Apify) or (community)
 - **Categories:** Formatted or "Uncategorized"
 - **Last modified:** Date (if available)
+- **Other Store data:** Further lines as \`**Label:** value\`, when available
 - **Input fields:** Inline list of input field names and types (e.g. \`url: string, maxResults?: number\`); \`?\` marks optional fields, \`... (+N more)\` marks a truncated list`;
 }
 
@@ -132,14 +119,8 @@ export function buildSearchActorsResult(
     };
 }
 
-/**
- * Builds the empty-results guidance message for when no Actors are found.
- * Past offset 0 the query may have matched, so keyword guidance does not apply (see apify/apify-mcp-server#1276).
- * The text does not say the results ended: the Store filters results after paging, so an empty page can come
- * before non-empty ones (see apify/apify-mcp-server#1593).
- */
-export function buildNoActorsFoundInstructions(keywords: string, offset: number): string {
-    if (offset > 0) return `No Actors returned at offset ${offset} for the search query "${keywords}".`;
+/** Builds the empty-results guidance message for when no Actors are found. */
+export function buildNoActorsFoundInstructions(keywords: string): string {
     return dedent`
         No Actors were found for the search query "${keywords}".
         Keywords can include the named platform and/or data type (e.g. "TikTok posts").
@@ -214,15 +195,13 @@ export const searchActors: ToolEntry = Object.freeze({
             searchAgentSafeActors({
                 keywords: parsed.keywords,
                 apifyClient,
-                limit: parsed.limit,
-                offset: parsed.offset,
                 useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
         ]);
 
         if (actors.length === 0) {
-            const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
+            const instructions = buildNoActorsFoundInstructions(parsed.keywords);
             const structuredContent = { actors: [], query: parsed.keywords, count: 0, instructions };
             return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
         }

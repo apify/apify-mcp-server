@@ -126,6 +126,10 @@ Editing `src/web/src/widgets/*.tsx` triggers a hot-reload — the next widget re
 
 The MCP server listens on port `3001`. The HTTP server implementation is in `src/dev_server.ts`. The hosted production server behind [mcp.apify.com](https://mcp.apify.com) is located in the internal Apify repository.
 
+### Store search through `/unstable/store`
+
+`search-actors` and `search-actors-widget` search through apify-core's `GET /unstable/store`, which ranks with Recombee. The tools take no `limit` or `offset`: they return the one page the endpoint sizes and do not page. The mapping to the Actor card lives in `src/utils/store_unstable.ts`. The Actor details picture lookup (`src/utils/actor_details.ts`) still reads `GET /v2/store`.
+
 ### Configuring APIFY_TOKEN for Claude Code
 
 Create or edit `.claude/settings.local.json`:
@@ -239,7 +243,7 @@ Arguments use `key:=value` syntax (auto-parses as JSON):
 
 ```bash
 mcpc @stdio tools-list
-mcpc @stdio tools-call search-actors keywords:="web scraper" limit:=5
+mcpc @stdio tools-call search-actors keywords:="web scraper"
 mcpc --json @stdio tools-call search-actors keywords:="scraper" | jq ‘.content[0].text’
 ```
 
