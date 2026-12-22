@@ -524,6 +524,8 @@ export async function executeSyncToolCall(
         apifyToken: string;
         toolName: string;
         mcpSessionId: string | undefined;
+        /** The host's ID for the request, for the "Calling …" log line. */
+        requestId?: string;
         progressToken: string | number | undefined;
         tools: Map<string, ToolEntry>;
         actorStore?: ActorStore;
@@ -537,6 +539,7 @@ export async function executeSyncToolCall(
         apifyToken,
         toolName,
         mcpSessionId,
+        requestId,
         progressToken,
         tools,
         actorStore,
@@ -592,6 +595,7 @@ export async function executeSyncToolCall(
             actorName,
             actorId,
             taskMode: false,
+            logContext: { fields: { requestId } },
         });
         const result = nudge(
             addCompatibilityNote(dispatchResult.result, prepared.compatibilityNote),
