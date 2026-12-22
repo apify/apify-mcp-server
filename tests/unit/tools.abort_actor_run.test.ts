@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { HELPER_TOOLS } from '../../src/const.js';
 import { abortActorRun } from '../../src/tools/runs/abort_actor_run.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool } from '../../src/types.js';
@@ -126,6 +127,13 @@ describe('abort-actor-run', () => {
         expect(structuredContent.summary).toMatch(new RegExp(`^${status} after `));
         expect(content[1].text).not.toContain('Nothing was aborted');
         expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
+    it("names the run log tool in a FAILED run's nextStep when the session has it", async () => {
+        const { context } = abortContext({ runId: 'run-1' }, mockRun({ status: 'FAILED' }));
+        const result = await (abortActorRun as HelperTool).call(context);
+
+        expect((result as TextToolResult).content[1].text).toContain(HELPER_TOOLS.ACTOR_RUNS_LOG);
     });
 
     it('returns a not-found error for an unknown run and sends no abort', async () => {
