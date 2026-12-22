@@ -15,6 +15,7 @@ import type { ALLOWED_TASK_TOOL_EXECUTION_MODES } from '../../../src/const.js';
 import { APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED } from '../../../src/const.js';
 import { ActorsMcpServer } from '../../../src/mcp/server.js';
 import { createStatelessServer } from '../../../src/mcp/stateless_server.js';
+import { createStatelessServerHighLevel } from '../../../src/mcp/stateless_server_highlevel.js';
 import { RESOURCE_MIME_TYPE } from '../../../src/resources/widgets.js';
 import type { ActorsMcpServerOptions, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../../src/types.js';
 import { TOOL_TYPE } from '../../../src/types.js';
@@ -127,6 +128,9 @@ export type StatelessProbe = {
 
 let nextStatelessRequestId = 0;
 
+/** SPIKE: the factory cannot read the body of the request the SDK hands it, so the probe passes `_meta` beside it. */
+const spikeRequestMeta = new WeakMap<Request, unknown>();
+
 /**
  * Reads the JSON-RPC payload of a stateless response. The entry answers with a single JSON body,
  * or upgrades to SSE when the handler emitted a notification before its result — in which case the
@@ -180,10 +184,9 @@ async function callStatelessMethod(
     const target = params.name ?? params.uri ?? params.taskId;
     if (typeof target === 'string') headers['mcp-name'] = target;
 
-    const response = await handler.fetch(
-        new Request('http://localhost/mcp', { method: 'POST', headers, body: JSON.stringify(body) }),
-        options.authInfo ? { authInfo: options.authInfo } : undefined,
-    );
+    const request = new Request('http://localhost/mcp', { method: 'POST', headers, body: JSON.stringify(body) });
+    spikeRequestMeta.set(request, body.params._meta);
+    const response = await handler.fetch(request, options.authInfo ? { authInfo: options.authInfo } : undefined);
     return { status: response.status, ...readJsonRpcPayload(await response.text()) };
 }
 
@@ -197,7 +200,14 @@ export async function withStatelessServer<T>(
     options?: Partial<ActorsMcpServerOptions>,
 ): Promise<T> {
     return await withServer(async (server) => {
-        const handler = createMcpHandler(() => createStatelessServer(server), { legacy: 'reject' });
+        // SPIKE: MCP_SPIKE_HIGH_LEVEL=1 serves the same probes from the `McpServer`-based adapter.
+        const handler = createMcpHandler(
+            async ({ requestInfo }) =>
+                process.env.MCP_SPIKE_HIGH_LEVEL
+                    ? await createStatelessServerHighLevel(server, requestInfo && spikeRequestMeta.get(requestInfo))
+                    : createStatelessServer(server),
+            { legacy: 'reject' },
+        );
         try {
             return await run({
                 server,

@@ -36,6 +36,7 @@ import { MAX_REQUEST_BODY_BYTES } from './const.js';
 import { buildMcpClientContext } from './mcp/client_context.js';
 import { ActorsMcpServer } from './mcp/server.js';
 import { createStatelessServer } from './mcp/stateless_server.js';
+import { createStatelessServerHighLevel } from './mcp/stateless_server_highlevel.js';
 import { maskAccessKeyTokensInLogs } from './utils/access_key_token_mask.js';
 import { sanitizeMezmoMessage, toPlainError } from './utils/logging.js';
 import { injectMcpSessionId } from './utils/mcp.js';
@@ -190,6 +191,10 @@ async function serveStatelessRequest(req: Request, res: Response, taskStore: InM
             // No initialize handshake, so this fetch carries no request-origin tag.
             if (!isDiscoverProbe) {
                 await mcpServer.loadToolsFromUrl(req.url, new ApifyClient({ token: apifyToken }));
+            }
+            // SPIKE: MCP_SPIKE_HIGH_LEVEL=1 serves this era from the `McpServer`-based adapter.
+            if (process.env.MCP_SPIKE_HIGH_LEVEL) {
+                return await createStatelessServerHighLevel(mcpServer, req.body?.params?._meta, req.url);
             }
             return createStatelessServer(mcpServer, req.url);
         },
