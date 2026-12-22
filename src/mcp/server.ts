@@ -41,7 +41,6 @@ import {
     getToolsForServerMode,
     isSendFeedbackExplicitlySelected,
     resolveToolNamesFromInput,
-    storeTool,
     toolNamesToInput,
     withoutUseCaseField,
 } from '../utils/tools_loader.js';
@@ -54,6 +53,22 @@ import { parseInputParamsFromUrl } from './utils.js';
 
 /** An actor-tool fetch retained with the exact input it was fetched for, so it can be re-composed. */
 type ToolSource = { input: Input; actorTools: ToolEntry[] };
+
+// Reusing a listed tool name for another Actor would send the next call to the wrong Actor.
+function upsertTool(toolsByName: Map<string, ToolEntry>, tool: ToolEntry): boolean {
+    const existingTool = toolsByName.get(tool.name);
+    if (existingTool && 'actorId' in existingTool && 'actorId' in tool && existingTool.actorId !== tool.actorId) {
+        log.warning('Skipping tool because another Actor already uses this tool name', {
+            toolName: tool.name,
+            actorFullName: tool.actorFullName,
+            loadedActorFullName: existingTool.actorFullName,
+        });
+        return false;
+    }
+
+    toolsByName.set(tool.name, tool);
+    return true;
+}
 
 /**
  * Stable identity of a fetch input, so reloading the same input replaces its retained source rather
@@ -335,7 +350,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         const tools = new Map<string, ToolEntry>();
         for (const source of this.toolSources.values()) {
             for (const tool of this.composeToolsForClient(source, view)) {
-                storeTool(tools, tool);
+                tools.set(tool.name, tool);
             }
         }
 
@@ -455,12 +470,29 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * the flush adds the client-gated tools.
      */
     private registerFetchedActorTools(input: Input, actorTools: ToolEntry[]): void {
-        const source: ToolSource = { input, actorTools };
         const key = toolSourceKey(input);
+        // Reloading an input preserves its position in the map, even if the first fetch returned no tools.
+        // Resolve collisions at load time so snapshots keep the first Actor that loaded successfully.
+        const actorToolsByName = new Map<string, ToolEntry>();
+        for (const source of this.toolSources.values()) {
+            for (const tool of source.actorTools) actorToolsByName.set(tool.name, tool);
+        }
+        const previousSource = this.toolSources.get(key);
+        const acceptedActorTools: ToolEntry[] = [];
+        for (const tool of actorTools) {
+            if (upsertTool(actorToolsByName, tool)) {
+                acceptedActorTools.push(tool);
+                continue;
+            }
+            // A reload replaces the entire source, so keep its previous tool if the Actor ID changed.
+            const previousTool = previousSource?.actorTools.find((entry) => entry.name === tool.name);
+            if (previousTool) acceptedActorTools.push(previousTool);
+        }
+        const source: ToolSource = { input, actorTools: acceptedActorTools };
         this.toolSources.set(key, source);
         if (!this.serverModeResolved) {
             this.pendingToolsUntilClientKnown.set(key, source);
-            if (actorTools.length > 0) this.upsertTools(actorTools);
+            if (acceptedActorTools.length > 0) this.upsertTools(acceptedActorTools);
             return;
         }
         const tools = this.composeToolsForClient(source, this.servingContext);
@@ -511,7 +543,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         // Client gating happens earlier, in composeToolsForClient. Do not filter here: this is a
         // low-level commit point reached before the client is known too.
         for (const tool of tools) {
-            storeTool(this.tools, tool);
+            upsertTool(this.tools, tool);
         }
         return tools;
     }

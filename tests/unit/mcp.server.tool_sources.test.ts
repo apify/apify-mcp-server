@@ -97,34 +97,52 @@ describe('registerFetchedActorTools()', () => {
     });
 });
 
-describe('two Actors that map to one tool name', () => {
+describe('Actor tool name collisions', () => {
     // A dot in a username becomes `-dot-`, so both of these Actors get the tool name `my-dot-org--my-actor`.
-    const first = { actorFullName: 'my.org/my-actor', actorId: 'first-actor-id' };
-    const second = { actorFullName: 'my-dot-org/my-actor', actorId: 'second-actor-id' };
-    const name = actorNameToToolName(first.actorFullName);
-    const loadBoth = async (server: ActorsMcpServer) => {
-        vi.mocked(getActors)
-            .mockResolvedValueOnce([makeActorTool({ name, ...first })])
-            .mockResolvedValueOnce([makeActorTool({ name: actorNameToToolName(second.actorFullName), ...second })]);
-        await load(server, { actors: [first.actorFullName] });
-        await load(server, { actors: [second.actorFullName] });
-    };
+    const firstActor = { actorFullName: 'my.org/my-actor', actorId: 'first-actor-id' };
+    const secondActor = { actorFullName: 'my-dot-org/my-actor', actorId: 'second-actor-id' };
+    const firstToolName = actorNameToToolName(firstActor.actorFullName);
+    const secondToolName = actorNameToToolName(secondActor.actorFullName);
 
-    it('keeps the tool of the Actor loaded first', async () => {
+    it('keeps the first Actor when tools are registered directly', () => {
         const server = makeServer();
 
-        await loadBoth(server);
+        server.upsertTools([makeActorTool({ name: firstToolName, ...firstActor })]);
+        server.upsertTools([makeActorTool({ name: secondToolName, ...secondActor })]);
 
-        expect(server.tools.get(name)).toMatchObject(first);
+        expect(server.tools.get(firstToolName)).toMatchObject(firstActor);
     });
 
-    it('keeps the tool of the Actor loaded first in a stateless request snapshot', async () => {
+    it('keeps the existing tool when another Actor loads on retry', async () => {
         const server = makeServer();
+        vi.mocked(getActors)
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([makeActorTool({ name: firstToolName, ...firstActor })])
+            .mockResolvedValueOnce([makeActorTool({ name: secondToolName, ...secondActor })]);
 
-        await loadBoth(server);
+        await load(server, { actors: [secondActor.actorFullName] });
+        await load(server, { actors: [firstActor.actorFullName] });
+        await load(server, { actors: [secondActor.actorFullName] });
 
         const snapshot = await server.createRequestSnapshot(undefined);
-        expect(snapshot.tools.get(name)).toMatchObject(first);
+        expect(server.tools.get(firstToolName)).toMatchObject(firstActor);
+        expect(snapshot.tools.get(firstToolName)).toMatchObject(firstActor);
+    });
+
+    it('keeps the original tool when the same Actor name resolves to a different ID', async () => {
+        const server = makeServer();
+        const input = { actors: [firstActor.actorFullName] };
+        vi.mocked(getActors)
+            .mockResolvedValueOnce([makeActorTool({ name: firstToolName, ...firstActor })])
+            .mockResolvedValueOnce([
+                makeActorTool({ name: firstToolName, ...firstActor, actorId: secondActor.actorId }),
+            ]);
+
+        await load(server, input);
+        await load(server, input);
+
+        const snapshot = await server.createRequestSnapshot(undefined);
+        expect(snapshot.tools.get(firstToolName)).toMatchObject(firstActor);
     });
 });
 
