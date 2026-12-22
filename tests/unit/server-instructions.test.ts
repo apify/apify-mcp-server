@@ -30,15 +30,20 @@ describe('getServerInstructions()', () => {
                 HELPER_TOOLS.ACTOR_CALL_WIDGET,
                 HELPER_TOOLS.API_WRITE,
             ];
-            const contexts = [
-                ALL_TOOLS_PRESENT,
-                ...toolNames.map((toolName) => only(toolName)),
+            const toolSets = {
+                'every tool': ALL_TOOLS_PRESENT,
                 // Adds the run limitation, in its longest wording, to everything else.
-                { ...only(...toolNames.filter((toolName) => !runnerNames.includes(toolName))), clientParam: 'claude' },
-            ];
+                'every tool that runs no Actor': {
+                    ...only(...toolNames.filter((toolName) => !runnerNames.includes(toolName))),
+                    clientParam: 'claude',
+                },
+                ...Object.fromEntries(toolNames.map((toolName) => [`${toolName} alone`, only(toolName)])),
+            };
 
-            const longest = Math.max(...contexts.map((context) => getServerInstructions(mode, context).length));
-            expect(longest).toBeLessThanOrEqual(CLIENT_DESCRIPTION_MAX_LENGTH);
+            const tooLong = Object.entries(toolSets)
+                .map(([name, context]) => ({ name, length: getServerInstructions(mode, context).length }))
+                .filter(({ length }) => length > CLIENT_DESCRIPTION_MAX_LENGTH);
+            expect(tooLong).toEqual([]);
         },
     );
 
@@ -51,12 +56,6 @@ describe('getServerInstructions()', () => {
         // No hard directive — the directory review rejects MUST-style solicitation.
         expect(instructions).not.toContain('MUST');
         expect(instructions).not.toContain('Reporting problems and feedback');
-    });
-
-    it('describes a capped wait as returning the current run status', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain('returns its current status, storage IDs and any `output` links');
-        expect(instructions).not.toContain('returns its final status');
     });
 
     it('prefers dedicated Actor tools without naming a web tool', () => {
@@ -114,6 +113,13 @@ describe('getServerInstructions()', () => {
     it('omits the apps-mode data-vs-widget section when neither search-actors nor fetch-actor-details is loaded', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.DOCS_SEARCH));
         expect(instructions).not.toContain('Widget tools (');
+    });
+
+    it("names seeing an Actor's details as a widget use only when its widget is loaded", () => {
+        const use = "asks to see an Actor's details";
+        const detailsPair = only(HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
+        expect(getServerInstructions(SERVER_MODE.APPS, detailsPair)).toContain(use);
+        expect(getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_CALL_WIDGET))).not.toContain(use);
     });
 
     it('omits the data-vs-widget section for get-actor-run alone — its widget is not auto-paired', () => {
@@ -307,16 +313,6 @@ describe('getServerInstructions()', () => {
             // Only run/storage helpers, no widgets: nothing under the heading renders, so it must not be emitted either.
             const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_RUNS_GET));
             expect(instructions).not.toContain(HEADING);
-        });
-
-        it('names get-dataset-items for the output rows only when the session has it', () => {
-            const callOnly = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
-            const callAndItems = getServerInstructions(
-                SERVER_MODE.DEFAULT,
-                only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.DATASET_GET_ITEMS),
-            );
-            expect(callOnly).not.toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
-            expect(callAndItems).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
         });
     });
 

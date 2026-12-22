@@ -95,8 +95,7 @@ export function getServerInstructions(
             ? `- \`${HELPER_TOOLS.ACTOR_GET_DETAILS}\` returns one Actor's details, README, and input schema${hasCall ? `, which \`${HELPER_TOOLS.ACTOR_CALL}\` needs` : ''}.\n`
             : '',
         hasCall
-            ? `- Prefer dedicated tools when available; \`${HELPER_TOOLS.ACTOR_CALL}\` runs an Actor that has no dedicated tool, and batch work whose results belong in a dataset.
-- \`${HELPER_TOOLS.ACTOR_CALL}\` waits for the run up to \`waitSecs\` (default 30, max 45; 0 returns at once), then returns its current status, storage IDs and any \`output\` links, never the output rows${hasTool(HELPER_TOOLS.DATASET_GET_ITEMS) ? `; \`${HELPER_TOOLS.DATASET_GET_ITEMS}\` returns those` : ''}.\n`
+            ? `- Prefer dedicated tools when available; \`${HELPER_TOOLS.ACTOR_CALL}\` runs an Actor that has no dedicated tool, and batch work whose results belong in a dataset.\n`
             : '',
     ].join('');
 
@@ -106,15 +105,23 @@ export function getServerInstructions(
     const hasSearchPair = hasSearch && hasTool(HELPER_TOOLS.STORE_SEARCH_WIDGET);
     const hasDetailsPair = hasDetails && hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
     const widgets: string[] = [];
-    if (hasSearchPair) widgets.push(HELPER_TOOLS.STORE_SEARCH_WIDGET);
-    if (hasDetailsPair) widgets.push(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
+    const widgetUses: string[] = [];
+    if (hasSearchPair) {
+        widgets.push(HELPER_TOOLS.STORE_SEARCH_WIDGET);
+        widgetUses.push('browse Actors');
+    }
+    if (hasDetailsPair) {
+        widgets.push(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
+        widgetUses.push("see an Actor's details");
+    }
     if (hasCallWidget) widgets.push(HELPER_TOOLS.ACTOR_CALL_WIDGET);
     if (hasRunsGetWidget) widgets.push(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
+    if (hasCallWidget || hasRunsGetWidget) widgetUses.push('see run progress');
     const hasBaseTool =
         hasSearchPair || hasDetailsPair || (hasCallWidget && hasCall) || (hasRunsGetWidget && hasRunsGet);
     const widgetBullet =
         isApps && widgets.length > 0
-            ? `- Widget tools (${widgets.map((name) => `\`${name}\``).join(', ')}) show the user an interactive UI, when the client supports widgets. Use one only when the user explicitly asks to browse Actors or see run progress${hasBaseTool ? '; a tool without `-widget` in its name shows no UI' : ''}.\n`
+            ? `- Widget tools (${widgets.map((name) => `\`${name}\``).join(', ')}) show the user an interactive UI, when the client supports widgets. Use one only when the user explicitly asks to ${widgetUses.join(' or ')}${hasBaseTool ? '; a tool without `-widget` in its name shows no UI' : ''}.\n`
             : '';
 
     const toolChoiceSection =
@@ -169,6 +176,7 @@ ${actorTasksSection}${schedulesSection}
 - \`resources/read\` returns any Apify API GET endpoint, given its full \`${apiBaseUrl}/v2/...\` URL. The server adds the session's Apify token; without a token the read fails.
 - Pass a run's \`output\` links as given; those to its default storages open without a token. A URL built from a storage ID, such as \`${apiBaseUrl}/v2/datasets/{datasetId}/items\`, needs a token outside \`resources/read\` when the storage is restricted.
 - A response over ~256 KB is returned as a download URL; \`limit\` and \`offset\` page large lists.
+- Key-value store records are at \`/v2/key-value-stores/{storeId}/records/{recordKey}\`; \`resources/templates/list\` lists more URL shapes.
 ${apiReadLine}${
         hasTool(HELPER_TOOLS.FEEDBACK_SEND)
             ? `
