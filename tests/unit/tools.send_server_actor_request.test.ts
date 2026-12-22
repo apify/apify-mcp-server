@@ -33,6 +33,7 @@ import type {
     ToolTelemetryContext,
 } from '../../src/types.js';
 import { ACTOR_TENANCY } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { mockActor } from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import {
@@ -976,7 +977,7 @@ describe('reporting an incomplete response', () => {
         await vi.waitFor(() => expect(received).toHaveLength(1));
         controller.abort();
 
-        await expect(pending).resolves.toEqual({});
+        await expect(pending).resolves.toEqual(respondAborted());
     });
 });
 
