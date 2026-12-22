@@ -55,6 +55,41 @@ ${dupWarning}${pollOkLine}`;
 }
 
 /**
+ * Which of an Actor's interfaces fits a task, over the interfaces this session has a tool for. Empty with fewer than
+ * two, when there is no choice to make.
+ */
+function buildInterfaceChoice(hasTool: ToolDescriptionContext['hasTool']): string {
+    const interfaces: { how: string; when: string }[] = [];
+    if (hasTool(HELPER_TOOLS.ACTOR_CALL)) {
+        interfaces.push({
+            how: `input (\`${HELPER_TOOLS.ACTOR_CALL}\` starts a run)`,
+            when: 'Prefer the input interface, a run, for many items, crawling, or anything that produces a dataset.',
+        });
+    }
+    if (hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST)) {
+        interfaces.push({
+            how: `server (\`${HELPER_TOOLS.ACTOR_SERVER_REQUEST}\` sends one HTTP request)`,
+            when: 'Prefer the server interface for a single lookup, one page, or one object.',
+        });
+    }
+    if (hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL)) {
+        const list = hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
+            ? `; \`${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST}\` lists them`
+            : '';
+        interfaces.push({
+            how: `MCP tools (\`${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL}\` calls one${list})`,
+            when: 'If the Server Actor exposes MCP tools, use those for what they cover.',
+        });
+    }
+    if (interfaces.length < 2) return '';
+
+    return `- An Actor can have several interfaces: ${interfaces.map(({ how }) => how).join(', ')}.
+- ${interfaces.map(({ when }) => when).join(' ')}
+- A server or MCP call can start a billed run, although it returns no run ID.
+`;
+}
+
+/**
  * Every cross-tool mention gates on `ctx.hasTool(...)`, so a session missing a tool is never told to call it.
  *
  * Claude Code keeps the first `CLIENT_DESCRIPTION_MAX_LENGTH` characters, and only 2,048 before v2.1.296, so tool
@@ -98,6 +133,7 @@ export function getServerInstructions(
             ? `- Prefer dedicated tools when available; \`${HELPER_TOOLS.ACTOR_CALL}\` runs an Actor that has no dedicated tool, and batch work whose results belong in a dataset.
 - \`${HELPER_TOOLS.ACTOR_CALL}\` waits for the run up to \`waitSecs\` (default 30, max 45; 0 returns at once), then returns its current status, storage IDs and any \`output\` links, never the output rows${hasTool(HELPER_TOOLS.DATASET_GET_ITEMS) ? `; \`${HELPER_TOOLS.DATASET_GET_ITEMS}\` returns those` : ''}.\n`
             : '',
+        buildInterfaceChoice(hasTool),
     ].join('');
 
     // search-actors/fetch-actor-details auto-pair with their widget, so require both before

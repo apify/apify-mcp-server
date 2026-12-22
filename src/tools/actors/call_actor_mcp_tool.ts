@@ -53,6 +53,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
 
         USAGE:
         - Use when the user asks to call a tool on an Actor's MCP server.
+        - Fits a task that one of the Actor's MCP tools covers.
 
         USAGE EXAMPLES:
         - user_input: Use the search tool of username/name to look up apify
