@@ -44,6 +44,11 @@ const McpAgentMetadataValidator = z.strictObject({
     maxTurns: z.number().int().positive().optional(),
     /** Tools to enable, e.g. ["actors", "docs", "apify/rag-web-browser"] */
     tools: z.array(z.string()).optional(),
+    /**
+     * `apps` starts the MCP server in apps mode. A `*-widget` tool is served only there, and
+     * `search-actors` and `fetch-actor-details` then bring their widgets with them.
+     */
+    ui: z.literal('apps').optional(),
     /** Tools the harness refuses via a PreToolUse deny with a failure message. See denyToolsHook() in agent/claude_agent.ts. */
     failTools: z.array(z.string()).optional(),
     /**
@@ -192,6 +197,7 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         ...(metadata.expectedErrors !== undefined && { expectedErrors: metadata.expectedErrors }),
         ...(metadata.maxTurns !== undefined && { maxTurns: metadata.maxTurns }),
         ...(metadata.tools !== undefined && { tools: metadata.tools }),
+        ...(metadata.ui !== undefined && { ui: metadata.ui }),
         ...(metadata.failTools !== undefined && { failTools: metadata.failTools }),
         ...(metadata.apiFaults !== undefined && { apiFaults: metadata.apiFaults }),
         ...(metadata.mcpToolsOnly !== undefined && { mcpToolsOnly: metadata.mcpToolsOnly }),

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/apify-api-read/account-plan",
+    "category": "apify-api-read",
+    "kind": "tool-call",
+    "query": "Which plan is my account on, and whats my user name?",
+    "expectedTools": [
+      "apify-api-read"
+    ],
+    "tools": [
+      "apify-api-read",
+      "apify-api-write"
+    ]
+  }
+]
