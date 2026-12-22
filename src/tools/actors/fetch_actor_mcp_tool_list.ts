@@ -5,9 +5,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondOk, respondServerError } from '../../utils/mcp.js';
 import { actorMcpToolListOutputSchema } from '../structured_output_schemas.js';
@@ -46,7 +46,8 @@ function buildToolListResponse(tools: Tool[]): ToolResponse {
         (tool) =>
             `${tool.name}: ${tool.description || 'No description.'}\nInput schema: ${JSON.stringify(tool.inputSchema)}`,
     );
-    return respondOk([count, ...texts], { structuredContent: { tools } });
+    const structuredContent = { tools };
+    return respondOk([JSON.stringify(structuredContent), count, ...texts], { structuredContent });
 }
 
 export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): Promise<ToolResponse> {
@@ -54,7 +55,6 @@ export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): 
     return runOnActorMcpServer(toolArgs, {
         actor,
         operation: 'list the MCP tools',
-        // Not `client.listTools`: it compiles every remote output schema, so one that does not compile would fail it.
         run: async (client) => {
             const tools: Tool[] = [];
             let cursor: string | undefined;
@@ -78,6 +78,8 @@ export async function executeFetchActorMcpToolList(toolArgs: InternalToolArgs): 
     });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorMcpToolListArgs);
+
 /** Lists an MCP server Actor's tools with `tools/list`, uncached; discovery may wake the Actor. */
 export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -85,11 +87,9 @@ export const fetchActorMcpToolList: ToolEntry = Object.freeze({
     title: 'Fetch Actor MCP tool list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(fetchActorMcpToolListArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorMcpToolListOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(fetchActorMcpToolListArgs)),
-    // A third-party payment provider cannot pay for a Server Actor run, so such a session is rejected before the call.
-    hasPaymentProviderStandbyCheck: true,
     actorInterface: 'mcp',
     annotations: {
         title: 'Fetch Actor MCP tool list',

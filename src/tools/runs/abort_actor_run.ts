@@ -1,21 +1,23 @@
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { buildStats, buildStatusSummaryNextStep, type RunResponse, toIsoString } from '../actors/actor_run_response.js';
 import { actorRunOutputSchema } from '../structured_output_schemas.js';
 
 const abortRunArgs = z.object({
-    runId: z.string().min(1).describe('The ID of the Actor run to abort.'),
+    runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run to abort.'),
     gracefully: z
         .boolean()
         .optional()
         .describe('If true, the Actor run will abort gracefully with a 30-second timeout.'),
 });
+
+const { inputSchema, ajvValidate } = buildZodToolInput(abortRunArgs);
 
 /**
  * https://docs.apify.com/api/v2/actor-run-abort-post
@@ -34,10 +36,9 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Abort run y2h7sK3Wc
 - user_input: Gracefully abort run y2h7sK3Wc`,
-    inputSchema: z.toJSONSchema(abortRunArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(abortRunArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Abort Actor run',
         readOnlyHint: false,

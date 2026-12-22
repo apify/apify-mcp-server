@@ -1,9 +1,13 @@
 import log from '@apify/log';
 
 import { ApifyClient } from '../apify_client.js';
-import { HELPER_TOOLS, TOOL_STATUS } from '../const.js';
-import type { PaymentProvider } from '../payments/types.js';
-import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../telemetry.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../const.js';
+import {
+    buildReportedProblemProperties,
+    trackReportedProblem,
+    trackToolCall,
+    trackUsageLimitHit,
+} from '../telemetry.js';
 import type {
     CallDiagnostics,
     TelemetryEnv,
@@ -27,8 +31,6 @@ type PrepareTelemetryDataParams = {
     clientContext: McpClientContext | undefined;
     /** Raw `?client=` URL query-param value for this connection/request, if any. */
     clientParam?: string;
-    /** Payment provider the connection was opened with, if any. */
-    paymentProvider?: PaymentProvider;
 };
 
 /**
@@ -37,16 +39,7 @@ type PrepareTelemetryDataParams = {
 export async function prepareTelemetryData(
     params: PrepareTelemetryDataParams,
 ): Promise<{ telemetryData: ToolCallTelemetryProperties | null; userId: string | null }> {
-    const {
-        toolName,
-        mcpSessionId,
-        apifyToken,
-        telemetryEnabled,
-        transportType,
-        clientContext,
-        clientParam,
-        paymentProvider,
-    } = params;
+    const { toolName, mcpSessionId, apifyToken, telemetryEnabled, transportType, clientContext, clientParam } = params;
     if (!telemetryEnabled) {
         return { telemetryData: null, userId: null };
     }
@@ -69,7 +62,6 @@ export async function prepareTelemetryData(
         mcp_session_id: mcpSessionId ? hashSessionId(mcpSessionId) : '',
         transport_type: transportType || '',
         mcp_url_client: clientParam || '',
-        ...(paymentProvider && { payment_provider: paymentProvider.id }),
         tool_name: toolName,
         tool_status: TOOL_STATUS.SUCCEEDED, // Will be updated in finally
         tool_exec_time_ms: 0, // Will be calculated in finally
@@ -87,6 +79,8 @@ export async function prepareTelemetryData(
 type LogToolCallAndTelemetryParams = {
     toolName: string;
     mcpSessionId: string | undefined;
+    /** The host's ID for the request; set on the stateless path, which has no session ID. */
+    requestId?: string;
     toolStatus: ToolStatus;
     startTime: number;
     taskId?: string;
@@ -107,6 +101,7 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
     log.info('Tool call completed', {
         toolName: params.toolName,
         mcpSessionId: params.mcpSessionId,
+        requestId: params.requestId,
         toolStatus: params.toolStatus,
         durationMs,
         ...(responseBytes !== undefined && {
@@ -135,10 +130,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
         };
         trackToolCall(params.userId, params.telemetryEnv, finalizedTelemetryData);
 
-        // A successful report-problem call also emits a dedicated feedback event carrying the
+        // A successful send-feedback call also emits a dedicated feedback event carrying the
         // submission. A downstream Segment destination fans it out to Slack/GitHub.
         if (
-            params.toolName === HELPER_TOOLS.PROBLEM_REPORT &&
+            params.toolName === HELPER_TOOLS.FEEDBACK_SEND &&
             params.toolStatus === TOOL_STATUS.SUCCEEDED &&
             params.args
         ) {
@@ -147,6 +142,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
                 params.telemetryEnv,
                 buildReportedProblemProperties(finalizedTelemetryData, params.args),
             );
+        }
+
+        if (finalizedTelemetryData.failure_category === FAILURE_CATEGORY.USAGE_LIMIT) {
+            trackUsageLimitHit(params.userId, params.telemetryEnv, finalizedTelemetryData);
         }
     }
 }

@@ -82,16 +82,6 @@ export function resolveActorTenancy(actor: Pick<Actor, 'actorStandby'>): ActorTe
     return actor.actorStandby?.tenancy === 'MULTI_TENANT' ? ACTOR_TENANCY.MULTI_TENANT : ACTOR_TENANCY.SINGLE_TENANT;
 }
 
-/**
- * Whether this Actor must be excluded from tool surfaces and rejected on
- * `call-actor` when the session uses a third-party payment provider (x402, Skyfire).
- * List-time filtering in `getActorsAsTools` and the call-time guard in
- * `checkPaymentProviderStandbyConflict` must use this — not MCP URL presence alone.
- */
-export function isActorBlockedUnderPaymentProvider(actor: Pick<ActorInfo['actor'], 'actorStandby'>): boolean {
-    return actor.actorStandby?.isEnabled === true;
-}
-
 /** Splits an Actor full name; a missing slash yields a null username. */
 export function parseActorFullName(actorFullName: string): { escapedUsername: string | null; actorName: string } {
     const slashIndex = actorFullName.indexOf('/');
@@ -106,18 +96,17 @@ export function parseActorFullName(actorFullName: string): { escapedUsername: st
     };
 }
 
+/** The hash of `hashSource` keeps two names apart that are cut or escaped alike. */
+export function buildCappedName(name: string, hashSource: string): string {
+    const hash = createHash('sha256').update(hashSource).digest('hex').slice(0, TOOL_NAME_HASH_LENGTH);
+    return `${name.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
+}
+
 export function actorNameToToolName(actorFullName: string): string {
     const normalizedActorFullName = actorFullName.replace(/^([^~]+)~/, '$1/');
     const { escapedUsername, actorName } = parseActorFullName(normalizedActorFullName);
     const fullName = escapedUsername === null ? actorName : `${escapedUsername}--${actorName}`;
-
-    if (fullName.length <= MAX_TOOL_NAME_LENGTH) {
-        return fullName;
-    }
-
-    // Truncate and add hash for uniqueness
-    const hash = createHash('sha256').update(normalizedActorFullName).digest('hex').slice(0, TOOL_NAME_HASH_LENGTH);
-    return `${fullName.slice(0, MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1)}-${hash}`;
+    return fullName.length <= MAX_TOOL_NAME_LENGTH ? fullName : buildCappedName(fullName, normalizedActorFullName);
 }
 
 /**
@@ -133,9 +122,12 @@ export function getToolSchemaID(actorName: string): string {
     return `https://apify.com/mcp/${actorNameToToolName(actorName)}/schema.json`;
 }
 
-/** `?client=claude` is the Claude connector URL; the only client whose add-a-server flow has a name. */
+/**
+ * `?client=claude` is the Claude connector URL; the only client whose add-a-server flow has a name.
+ * Matches any tag containing `claude` (e.g. `apify-web-hero-claude`), except `claude-code`, which has no connector.
+ */
 export function isClaudeClient(clientParam?: string): boolean {
-    return clientParam === 'claude';
+    return !!clientParam?.includes('claude') && !clientParam.includes('claude-code');
 }
 
 /** How to get an Actor this session cannot run. Tool results use the neutral wording; descriptions and instructions see `clientParam`. */

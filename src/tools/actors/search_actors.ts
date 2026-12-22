@@ -10,15 +10,15 @@ import type {
     StructuredActorCard,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { DEFAULT_CARD_OPTIONS, formatActorToActorCard, formatActorToStructuredCard } from '../../utils/actor_card.js';
 import { searchAgentSafeActors } from '../../utils/actor_search.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
 import { respondOk } from '../../utils/mcp.js';
 import type { PricingTier } from '../../utils/pricing_info.js';
+import { getStorePriceBaseline } from '../../utils/store_price_baseline.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
 import { canRunActor, canRunAnyActor, getActorCallabilityCaveat } from '../actor_tool_naming.js';
 import { actorSearchOutputSchema } from '../structured_output_schemas.js';
@@ -99,7 +99,7 @@ Usage:
 - Use 1-3 simple terms from the platform and/or data type the user named (e.g. "Instagram posts", "Twitter", "Amazon products"). With neither named, empty keywords return the Store's default ordering. A platform-only query is an option if more specific results do not fit.
 
 Important limitations: This tool does not return full Actor documentation or detailed usage instructions - only summary information.
-Each result lists the Actor's input fields with their types (e.g. \`url: string, maxResults?: number\`) so you can ${canRunAnyActor(hasTool) ? 'construct an Actor call directly without another tool call' : 'see what input an Actor needs'}.
+A truncated input list may omit required fields. When the list is complete, it shows the Actor's input types (e.g. \`url: string, maxResults?: number\`) so you can ${canRunAnyActor(hasTool) ? 'construct an Actor call directly without another tool call' : 'see what input an Actor needs'}.
 ${runLimitationLine}${hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS) ? `For complete Actor details (per-field descriptions, defaults, README), use the ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool.\n` : ''}The search is limited to publicly available Actors and excludes rental and restricted Actors.
 
 Returns list of Actor cards with the following info:
@@ -183,6 +183,8 @@ export function buildSearchActorsFooter(
     return [detailsHint, verbatimLinksNudge, callabilityCaveat].filter(Boolean).join('\n');
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(searchActorsBaseArgsSchema);
+
 /**
  * Default mode search-actors tool.
  * Returns text-based Actor cards without widget metadata.
@@ -193,9 +195,9 @@ export const searchActors: ToolEntry = Object.freeze({
     title: 'Search Actors',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(searchActorsBaseArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorSearchOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(searchActorsBaseArgsSchema)),
     annotations: {
         title: 'Search Actors',
         readOnlyHint: true,
@@ -204,7 +206,7 @@ export const searchActors: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyToken, apifyClient, paymentProvider, loadedToolNames, loadedActorIds } = toolArgs;
+        const { args, apifyToken, apifyClient, loadedToolNames, loadedActorIds } = toolArgs;
         const parsed = searchActorsBaseArgsSchema.parse(args);
         // Actor search and user-info fetch are independent; run in parallel to avoid a
         // sequential round-trip on cache miss.
@@ -214,7 +216,6 @@ export const searchActors: ToolEntry = Object.freeze({
                 apifyClient,
                 limit: parsed.limit,
                 offset: parsed.offset,
-                paymentProvider,
                 useCase: parsed.useCase,
             }),
             getUserInfoCached(apifyToken, apifyClient),
@@ -222,9 +223,8 @@ export const searchActors: ToolEntry = Object.freeze({
 
         if (actors.length === 0) {
             const instructions = buildNoActorsFoundInstructions(parsed.keywords, parsed.offset);
-            return respondOk(instructions, {
-                structuredContent: { actors: [], query: parsed.keywords, count: 0, instructions },
-            });
+            const structuredContent = { actors: [], query: parsed.keywords, count: 0, instructions };
+            return respondOk([JSON.stringify(structuredContent), instructions], { structuredContent });
         }
 
         // Cache hit — the Promise.all above already resolved users/me for this token.
@@ -238,6 +238,7 @@ export const searchActors: ToolEntry = Object.freeze({
             query: parsed.keywords,
             count: actors.length,
             userTier: userPlanTier,
+            storePriceBaseline: getStorePriceBaseline(userPlanTier),
             ...(footer && { instructions: footer }),
         };
 
@@ -251,6 +252,9 @@ export const searchActors: ToolEntry = Object.freeze({
 
             # Actors:
         `;
-        return respondOk([header, actorCardText, footer].filter(Boolean).join('\n\n'), { structuredContent });
+        return respondOk(
+            [JSON.stringify(structuredContent), [header, actorCardText, footer].filter(Boolean).join('\n\n')],
+            { structuredContent },
+        );
     },
 } as const satisfies HelperTool);

@@ -12,8 +12,9 @@ import {
     HELPER_TOOLS,
 } from '../../const.js';
 import { UserInputError } from '../../errors.js';
-import { REDACTED } from '../../resources/api_resources.js';
+import { maskLoggedValues, pickLoggedValues } from '../../resources/api_resources.js';
 import type { ConsoleLinkContext, InternalToolArgs } from '../../types.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { getResourceByIdOrName } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { stripTrailingChars } from '../../utils/generic.js';
@@ -36,33 +37,17 @@ export const sourceFileArgs = z.object({
         ),
 });
 
-/** `keys` of `record` that are set: a string, number, or boolean as is, any other value as `REDACTED`. */
-function pickLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-    return Object.fromEntries(
-        keys.flatMap((key) => {
-            const value = record[key];
-            if (value === undefined) return [];
-            return [[key, ['string', 'number', 'boolean'].includes(typeof value) ? value : REDACTED]];
-        }),
-    );
-}
-
-/** `keys` of `record` that are set, each as `REDACTED`. */
-function maskLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-    return Object.fromEntries(keys.filter((key) => record[key] !== undefined).map((key) => [key, REDACTED]));
-}
-
-/** The logged copy of an entry's edits, each with its oldText and newText as `REDACTED`. */
+/** The logged copy of an entry's edits, each with its oldText and newText as `REDACTION_PLACEHOLDER`. */
 function redactEdits(edits: unknown): unknown {
-    if (!Array.isArray(edits)) return REDACTED;
+    if (!Array.isArray(edits)) return REDACTION_PLACEHOLDER;
     return edits.map((textEdit) =>
-        isRecord(textEdit) ? maskLoggedValues(textEdit, ['oldText', 'newText']) : REDACTED,
+        isRecord(textEdit) ? maskLoggedValues(textEdit, ['oldText', 'newText']) : REDACTION_PLACEHOLDER,
     );
 }
 
 /**
  * The logged copy of a source tool's arguments (`redactArgs`), built as an allowlist: `keys`, and each entry of the
- * list under `listKey` with its `entryKeys`, and with its content and its edits' oldText and newText as `REDACTED`.
+ * list under `listKey` with its `entryKeys`, and with its content and its edits' oldText and newText as `REDACTION_PLACEHOLDER`.
  * File content can hold secrets, such as an API key written into the code.
  */
 export function redactSourceToolArgs(
@@ -71,7 +56,7 @@ export function redactSourceToolArgs(
 ): Record<string, unknown> {
     const { keys, listKey, entryKeys } = fields;
     const redactEntry = (entry: unknown) => {
-        if (!isRecord(entry)) return REDACTED;
+        if (!isRecord(entry)) return REDACTION_PLACEHOLDER;
         const { edits } = entry;
         return {
             ...pickLoggedValues(entry, entryKeys),
@@ -82,7 +67,7 @@ export function redactSourceToolArgs(
     const list = args[listKey];
     return {
         ...pickLoggedValues(args, keys),
-        ...(list !== undefined && { [listKey]: Array.isArray(list) ? list.map(redactEntry) : REDACTED }),
+        ...(list !== undefined && { [listKey]: Array.isArray(list) ? list.map(redactEntry) : REDACTION_PLACEHOLDER }),
     };
 }
 
@@ -155,6 +140,11 @@ function formatUrlWithoutSecrets(url: string): string {
     return url.slice(0, queryIndex) + (hashIndex === -1 ? '' : url.slice(hashIndex));
 }
 
+/** The API leaves the URL out for accounts that cannot modify the Actor, so there is nothing to point to. */
+function formatHiddenUrlRemedy(source: 'repository' | 'gist'): string {
+    return `the API hides the ${source} URL from accounts that cannot modify the Actor. Ask the Actor's owner for the source.`;
+}
+
 /**
  * Why a version not stored as files is refused, and what to use instead. A version keeps the URL fields of a source
  * type it used before, so only the URL of its current type is named.
@@ -162,11 +152,13 @@ function formatUrlWithoutSecrets(url: string): string {
 function formatSourceTypeRefusal(version: ActorVersion, versionLabel: string): string {
     if (version.sourceType === ActorSourceType.GitRepo) {
         const url = version.gitRepoUrl ? ` ${formatUrlWithoutSecrets(version.gitRepoUrl)}` : '';
-        return `${versionLabel} has its files in the Git repository${url}, not stored on Apify, so this tool cannot work on them; use the repository.`;
+        const remedy = url ? 'use the repository.' : formatHiddenUrlRemedy('repository');
+        return `${versionLabel} has its files in the Git repository${url}, not stored on Apify, so this tool cannot work on them; ${remedy}`;
     }
     if (version.sourceType === ActorSourceType.GitHubGist) {
         const url = version.gitHubGistUrl ? ` ${formatUrlWithoutSecrets(version.gitHubGistUrl)}` : '';
-        return `${versionLabel} has its files in the GitHub gist${url}, not stored on Apify, so this tool cannot work on them; use the gist.`;
+        const remedy = url ? 'use the gist.' : formatHiddenUrlRemedy('gist');
+        return `${versionLabel} has its files in the GitHub gist${url}, not stored on Apify, so this tool cannot work on them; ${remedy}`;
     }
     // TODO(#1452): Read and write zip-stored (TARBALL) versions with adm-zip 0.6.1 or later, within the download and
     // unpacking limits the issue lists.

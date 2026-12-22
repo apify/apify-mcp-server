@@ -11,6 +11,7 @@ import {
     computeToolResponseBytes,
     getHttpErrorHint,
     getToolCallErrorUserText,
+    hashSessionId,
     injectMcpSessionId,
     respondAborted,
     respondErrorNoTelemetry,
@@ -21,7 +22,15 @@ import {
     respondUserError,
     type ToolResponse,
 } from '../../src/utils/mcp.js';
+import { extractToolTelemetry } from '../../src/utils/tool_status.js';
 import { textOf } from './helpers/tool_context.js';
+
+describe('session reference in telemetry', () => {
+    it('is the first 12 hex chars of the sha256 of the session ID, as the hosted server logs it', () => {
+        // `printf %s <id> | sha256sum | cut -c1-12`; apify-mcp-server-internal logs the same value.
+        expect(hashSessionId('2eb04213-1ac4-4f9f-885a-fb26eccde798')).toBe('878cc3a272d6');
+    });
+});
 
 describe('injectMcpSessionId()', () => {
     it('returns a new params object with _meta.mcpSessionId when params is undefined', () => {
@@ -107,11 +116,18 @@ describe('respondErrorNoTelemetry()', () => {
         expect('toolTelemetry' in result).toBe(false);
     });
 
-    it('carries structuredContent when provided, still no telemetry', () => {
-        const result = respondErrorNoTelemetry(['{"x":1}', 'note'], { structuredContent: { x: 1 } });
-        expect(result.isError).toBe(true);
-        expect(result.structuredContent).toEqual({ x: 1 });
-        expect('toolTelemetry' in result).toBe(false);
+    it('masks a token in remote error text', () => {
+        const result = respondErrorNoTelemetry(`failed for apify_api_${'a1B2'.repeat(9)}`);
+        expect(result.content).toEqual([{ type: 'text', text: 'failed for apify_api_***' }]);
+    });
+});
+
+describe('error responses', () => {
+    it('mask a token echoed in the error text and its structured copy', () => {
+        const text = `Run not found for token apify_api_${'a1B2'.repeat(9)}`;
+        const result = respondUserError(text, { structuredContent: { error: text } });
+        expect(result.content).toEqual([{ type: 'text', text: 'Run not found for token apify_api_***' }]);
+        expect(result.structuredContent).toEqual({ error: 'Run not found for token apify_api_***' });
     });
 });
 
@@ -269,6 +285,22 @@ describe('getToolCallErrorUserText()', () => {
         const error = Object.assign(new Error('Cannot start new Actor runs.'), { type: 'cannot-start-actor-runs' });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
         expect(text).toContain(ACTOR_RUN_LIMIT_MESSAGE);
+    });
+
+    it('passes a usage-limit block through without the 403 hint', () => {
+        const message =
+            "You've reached your monthly usage limit of $49.00, so Actor runs and other Apify services are blocked until your monthly usage cycle resets.";
+        const error = new ApifyApiError(
+            { data: { error: { type: 'platform-feature-disabled', message } }, status: 403 } as never,
+            1,
+        );
+        const accessHint = getHttpErrorHint(403);
+        expect(accessHint).toBeDefined();
+
+        const text = getToolCallErrorUserText('apify/instagram-scraper', error);
+
+        expect(text).toContain(message);
+        expect(text).not.toContain(accessHint);
     });
 
     it('sources the 401 hint from getHttpErrorHint', () => {
@@ -444,10 +476,11 @@ describe('respondRaw()', () => {
 });
 
 describe('respondAborted()', () => {
-    it('returns an empty object with nothing on the wire', () => {
+    it('records cancellation and leaves an empty result after telemetry extraction', () => {
         const result = respondAborted();
+        const { toolStatus } = extractToolTelemetry(result, undefined, undefined);
+        expect(toolStatus).toBe(TOOL_STATUS.ABORTED);
         expect(result).toEqual({});
-        expect(JSON.stringify(result)).toBe('{}');
     });
 });
 

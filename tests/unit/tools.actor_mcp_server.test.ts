@@ -32,9 +32,10 @@ import {
     MAX_TOOL_LIST_PAGES,
 } from '../../src/tools/actors/fetch_actor_mcp_tool_list.js';
 import type { Actor, ActorDefinitionPruned, HelperTool, ToolEntry, ToolTelemetryContext } from '../../src/types.js';
-import { ALL_TOOLS_PRESENT, SERVER_MODE } from '../../src/types.js';
+import { ALL_TOOLS_PRESENT } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { mockActor } from './helpers/actor_build_client.js';
-import { getRequestHandler, makePaymentProvider, withServer } from './helpers/mcp_server.js';
+import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import { expectSoftFailInvalidInput, mockApifyClient, only, stubToolCallContext } from './helpers/tool_context.js';
 
 const TOKEN = 'test-token';
@@ -100,13 +101,15 @@ function waitForAbort(signal: AbortSignal): Promise<{ content: []; tools: [] }> 
 /**
  * The Actor's MCP server, by path: `/mcp` serves `REMOTE_RESULTS` and `REMOTE_TOOL_PAGES` (an unknown tool or
  * cursor is a JSON-RPC error), `/mcp-broken-pages` fails the second page, `/mcp-endless` never runs out of
- * cursors, and `/mcp-slow` answers only once the request is cancelled.
+ * cursors, `/mcp-slow` answers only once the request is cancelled, and `/mcp-unknown-tool` rejects every tool
+ * name with an internal error.
  */
 function createRemoteServer(path: string | undefined): Server {
     const server = new Server({ name: 'example-mcp-server', version: '1.0.0' }, { capabilities: { tools: {} } });
     server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {
         remoteCalls.push({ name: params.name, arguments: params.arguments });
         if (path === '/mcp-slow') return waitForAbort(extra.signal);
+        if (path === '/mcp-unknown-tool') throw new McpError(ErrorCode.InternalError, `Unknown tool: ${params.name}`);
         const result = REMOTE_RESULTS[params.name];
         if (!result) throw new McpError(ErrorCode.InvalidParams, `Tool ${params.name} not found`);
         return result;
@@ -181,10 +184,24 @@ async function dispatch(
     }, serverOptions);
 }
 
+/** What Actor Standby answers on `/mcp-usage-blocked`: no run is up, and the account cannot start one. */
+const STANDBY_USAGE_BLOCK_BODY = JSON.stringify({
+    error: {
+        type: 'cannot-start-actor-runs',
+        message:
+            "Cannot start new Actor runs. Underlying error: You've reached your monthly usage limit of $49.00, " +
+            'so Actor runs and other Apify services are blocked until your monthly usage cycle resets.',
+    },
+});
+
 beforeAll(async () => {
     httpServer = createServer((req, res) => {
         const path = req.url?.split('?')[0];
         requestHeaders.push(req.headers);
+        if (path === '/mcp-usage-blocked') {
+            res.writeHead(500, { 'content-type': 'application/json' }).end(STANDBY_USAGE_BLOCK_BODY);
+            return;
+        }
         const remote = createRemoteServer(path);
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
         res.on('close', () => void remote.close());
@@ -202,9 +219,13 @@ afterAll(async () => {
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
 });
 
 beforeEach(() => {
+    // A loopback Server Actor URL is accepted only with a local API, as in local development.
+    vi.stubEnv('APIFY_API_BASE_URL', 'http://localhost:3333');
+    vi.stubEnv('APIFY_IS_AT_HOME', '');
     requestHeaders = [];
     remoteCalls = [];
     listCursors = [];
@@ -358,6 +379,33 @@ describe('call-actor-mcp-tool', () => {
 
         expect(result.isError).toBe(true);
         expect(JSON.stringify(result.content)).toContain('Failed to connect to MCP server');
+        expect(result.toolTelemetry).toMatchObject({ actorId: 'unreachable-mcp-server-id' });
+    });
+
+    it('passes through a usage-limit block that Actor Standby answers before the server starts', async () => {
+        seedActor('apify/blocked-mcp-server', { definition: { webServerMcpPath: '/mcp-usage-blocked' } });
+
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/blocked-mcp-server' });
+
+        expect(result.isError).toBe(true);
+        const text = JSON.stringify(result.content);
+        expect(text).toContain('monthly usage limit');
+        expect(text).not.toContain('Failed to connect');
+        expect(result.toolTelemetry).toMatchObject({
+            toolStatus: TOOL_STATUS.SOFT_FAIL,
+            failureCategory: FAILURE_CATEGORY.USAGE_LIMIT,
+        });
+    });
+
+    it('connects to nothing when the Server Actor URL is outside the Server Actor domain', async () => {
+        // With the platform API, the local server's loopback URL is outside the Server Actor domain.
+        vi.stubEnv('APIFY_API_BASE_URL', 'https://api.apify.com');
+
+        const result = await execute(executeCallActorMcpTool, { tool: 'add' });
+
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toContain('has no valid standby URL');
+        expect(requestHeaders).toHaveLength(0);
     });
 
     it('reports a JSON-RPC error from the remote server as a failed call of that tool', async () => {
@@ -370,8 +418,51 @@ describe('call-actor-mcp-tool', () => {
         expect(result.toolTelemetry).toMatchObject({
             toolStatus: TOOL_STATUS.SOFT_FAIL,
             failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+            actorId: 'example-mcp-server-id',
         });
     });
+
+    it.each([true, false])('suggests listing remote tools only when served (loaded=%s)', async (isToolListLoaded) => {
+        vi.spyOn(Client.prototype, 'callTool').mockRejectedValueOnce(
+            new McpError(ErrorCode.InternalError, 'Unknown tool: fetch-actor-details'),
+        );
+        const context = stubToolCallContext(
+            { actor: MCP_ACTOR, tool: 'fetch-actor-details' },
+            new ApifyClient({ token: TOKEN }),
+            { loadedToolNames: isToolListLoaded ? [HELPER_TOOLS.ACTOR_MCP_TOOL_LIST] : [] },
+        );
+
+        const result = await executeCallActorMcpTool(context);
+
+        expectSoftFailInvalidInput(result);
+        const text = JSON.stringify(result.content);
+        expect(text.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)).toBe(isToolListLoaded);
+    });
+
+    it('returns a user error when the remote server throws the unknown tool rejection as an McpError', async () => {
+        // The SDK client prefixes the message of a thrown McpError a second time.
+        seedActor('apify/strict-mcp-server', { definition: { webServerMcpPath: '/mcp-unknown-tool' } });
+
+        const result = await execute(executeCallActorMcpTool, { tool: 'add', actor: 'apify/strict-mcp-server' });
+
+        expectSoftFailInvalidInput(result);
+    });
+
+    it.each(['Backend failed with unknown tool: add', 'Unknown tool: backend-search'])(
+        'preserves a remote failure that does not reject the requested tool: %s',
+        async (message) => {
+            vi.spyOn(Client.prototype, 'callTool').mockRejectedValueOnce(
+                new McpError(ErrorCode.InternalError, message),
+            );
+
+            const result = await execute(executeCallActorMcpTool, { tool: 'add' });
+
+            expect(result.toolTelemetry).toMatchObject({
+                toolStatus: TOOL_STATUS.FAILED,
+                failureCategory: FAILURE_CATEGORY.INTERNAL_ERROR,
+            });
+        },
+    );
 
     it('rejects a tool name longer than the MCP limit without connecting', async () => {
         await expect(
@@ -386,7 +477,9 @@ describe('call-actor-mcp-tool', () => {
         const controller = new AbortController();
         controller.abort();
 
-        expect(await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal })).toEqual({});
+        expect(await execute(executeCallActorMcpTool, { tool: 'add' }, { signal: controller.signal })).toEqual(
+            respondAborted(),
+        );
         expect(requestHeaders).toHaveLength(0);
     });
 
@@ -409,6 +502,7 @@ describe('fetch-actor-mcp-tool-list', () => {
         expect(listCursors).toEqual([undefined, 'page-2']);
         const texts = (result.content as { text: string }[]).map(({ text }) => text);
         expect(texts).toEqual([
+            JSON.stringify({ tools: REMOTE_TOOL_PAGES.flat() }),
             "The Actor's MCP server has 2 tools.",
             `add: Adds two numbers.\nInput schema: ${JSON.stringify(REMOTE_TOOL_PAGES[0][0].inputSchema)}`,
             `subtract: No description.\nInput schema: ${JSON.stringify(REMOTE_TOOL_PAGES[1][0].inputSchema)}`,
@@ -469,7 +563,7 @@ describe('fetch-actor-mcp-tool-list', () => {
 describe.each([
     { tool: callActorMcpTool, run: executeCallActorMcpTool, args: { tool: 'add' } },
     { tool: fetchActorMcpToolList, run: executeFetchActorMcpToolList, args: {} },
-])('$tool.name before and during the connection', ({ tool, run, args }) => {
+])('$tool.name before and during the connection', ({ run, args }) => {
     it('returns the empty aborted response when the client cancels mid-request', async () => {
         seedActor('apify/slow-mcp-server', { definition: { webServerMcpPath: '/mcp-slow' } });
         const controller = new AbortController();
@@ -478,7 +572,7 @@ describe.each([
         await vi.waitFor(() => expect(remoteCalls.length + listCursors.length).toBe(1));
         controller.abort();
 
-        expect(await pending).toEqual({});
+        expect(await pending).toEqual(respondAborted());
     });
 
     it('tells the remote server that a request which timed out is cancelled', async () => {
@@ -495,35 +589,6 @@ describe.each([
         await vi.waitFor(() =>
             expect(remoteCancellations).toContainEqual(expect.stringContaining('Request timed out')),
         );
-    });
-
-    it.each([
-        ['with a token', { token: TOKEN }],
-        ['without a token', { token: undefined }],
-    ])('is rejected before connecting in a payment-provider session %s', async (_label, tokenOptions) => {
-        const result = await dispatch(
-            tool,
-            { actor: MCP_ACTOR, ...args },
-            { ...tokenOptions, paymentProvider: makePaymentProvider() },
-        );
-
-        expect(result.isError).toBe(true);
-        expect(JSON.stringify(result.content)).toContain('is not supported in agentic payment mode');
-        expect(requestHeaders).toHaveLength(0);
-    });
-
-    it('is not listed in a payment-provider session', async () => {
-        const listActorsTools = async (options: Parameters<typeof withServer>[1]) =>
-            withServer(
-                async (server) => {
-                    await server.loadToolsFromInput({ tools: ['actors'] }, mockApifyClient());
-                    return server.listToolNames();
-                },
-                { serverMode: SERVER_MODE.DEFAULT, ...options },
-            );
-
-        expect(await listActorsTools({})).toContain(tool.name);
-        expect(await listActorsTools({ paymentProvider: makePaymentProvider() })).not.toContain(tool.name);
     });
 });
 
@@ -547,5 +612,48 @@ describe('MCP connection headers', () => {
         for (const { headers } of seen) {
             expect(headers).toMatchObject({ authorization: `Bearer ${TOKEN}`, 'x-apify-request-origin': 'APIFY_AI' });
         }
+    });
+});
+
+describe('MCP connection output schemas', () => {
+    it('lists a tool whose output schema does not compile', async () => {
+        const client = await connectMCPClient(`${standbyUrl}/mcp`, { token: TOKEN });
+
+        // `subtract`, on the second page, has an output schema with a `$ref` that does not resolve.
+        const page = await client?.listTools({ cursor: 'page-2' });
+        await client?.close();
+
+        expect(page?.tools.map(({ name }) => name)).toEqual(['subtract']);
+    });
+});
+
+describe('MCP connection redirects', () => {
+    it('does not follow a redirect that leaves the MCP server origin, on either transport', async () => {
+        const listen = async (server: HttpServer) => {
+            await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+            return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        };
+        const otherOriginMethods: (string | undefined)[] = [];
+        const otherOrigin = createServer((req, res) => {
+            otherOriginMethods.push(req.method);
+            res.writeHead(200).end();
+        });
+        const otherOriginUrl = await listen(otherOrigin);
+        const redirectedMethods: (string | undefined)[] = [];
+        const redirecting = createServer((req, res) => {
+            redirectedMethods.push(req.method);
+            // 307 keeps the method, so a client that follows it would repeat both the POST and the GET.
+            res.writeHead(307, { location: `${otherOriginUrl}/mcp` }).end();
+        });
+
+        const client = await connectMCPClient(`${await listen(redirecting)}/mcp`, { token: TOKEN });
+        for (const server of [redirecting, otherOrigin]) {
+            await new Promise<void>((resolve) => server.close(() => resolve()));
+        }
+
+        expect(client).toBeNull();
+        // The streamable transport and the SSE fallback each stopped at the redirect.
+        expect(redirectedMethods).toEqual(['POST', 'GET']);
+        expect(otherOriginMethods).toEqual([]);
     });
 });

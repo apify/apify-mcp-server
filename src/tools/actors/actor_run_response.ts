@@ -25,7 +25,9 @@ import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
 import { formatInlineActorText } from '../actor_input_schema.js';
+import { isRecord } from '../api/apify_api_spec.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
+import { fetchRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -98,12 +100,6 @@ export type RunDataset = {
     inflatedBytes?: number;
     /** Dot-notation paths that work as a `fields` selection; a field holding an array appears by its top-level name. */
     fields?: string[];
-    /**
-     * JSON Schema fragment for each dataset row. Populated only by direct actor tools (where
-     * the target Actor is known at tools/list time, so historical row shape can be looked up
-     * via `actorStore`). Absent for `call-actor` / `get-actor-run` (dynamic target).
-     */
-    itemsSchema?: { type: 'object'; properties: Record<string, unknown> };
 };
 
 export type RunKeyValueStore = {
@@ -151,6 +147,8 @@ export type RunResponse = {
         memMaxBytes?: number;
     };
     storages: RunStorages;
+    /** The run's `output` object, unchanged; see {@link getRunOutput}. */
+    output?: Record<string, unknown>;
     /** Advisory guidance an Actor wrote under the reserved {@link TIP_KVS_KEY}, if any. */
     tip?: { message: string; level?: 'info' | 'warning'; recommendedActorId?: string; caveat?: string };
     summary: string;
@@ -282,6 +280,23 @@ async function buildStorageEntriesFromIds<T>(
     return buildStorageEntries(Object.fromEntries(pairs));
 }
 
+/**
+ * Links to the run's results, keyed by the names in the Actor definition's `output` (not the dataset `fields`).
+ * Not on the apify-client `ActorRun` type. The platform returns `{}` when no output template resolves to an
+ * http(s) URL.
+ */
+function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
+    const { output } = run as ActorRun & { output?: unknown };
+    return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
+}
+
+/** Count only: the links and their names are in `output`. */
+function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
+    if (!output) return '';
+    const outputLinkCount = Object.keys(output).length;
+    return ` ${outputLinkCount} output ${outputLinkCount === 1 ? 'link' : 'links'}.`;
+}
+
 function errMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
@@ -358,6 +373,7 @@ async function fetchActorTip(
     mcpSessionId?: string,
 ): Promise<RunResponse['tip']> {
     try {
+        // TODO: read through `fetchRecordUnderCap`; `getRecord()` buffers a record of any size whole.
         const record = await client.keyValueStore(keyValueStoreId).getRecord(TIP_KVS_KEY);
         return parseActorTip(record?.value);
     } catch (error) {
@@ -654,8 +670,17 @@ export function buildStatusSummaryNextStep(params: {
     datasetMetadataFetched?: boolean;
     /** Raw metadata `fields`: the hint needs the array indices that `dataset.fields` drops. */
     datasetFields?: string[];
+    /** Where the run was started, when the Actor's SDK rejected its origin (`fetchRejectedRunOriginLabel`). */
+    rejectedRunOriginLabel?: string;
 }): { summary: string; nextStep: string } {
-    const { run, dataset, keyValueStore, datasetMetadataFetched = true, datasetFields } = params;
+    const {
+        run,
+        dataset,
+        keyValueStore,
+        datasetMetadataFetched = true,
+        datasetFields,
+        rejectedRunOriginLabel,
+    } = params;
     const { id: runId, status, statusMessage } = run;
     // The platform usually populates stats.runTimeSecs on terminal runs, but not always (e.g.
     // ABORTED before stats flushed). Fall back to `elapsedSecs(run)` so summaries don't render
@@ -693,6 +718,14 @@ export function buildStatusSummaryNextStep(params: {
                 datasetFields,
             );
         case 'FAILED':
+            if (rejectedRunOriginLabel) {
+                return {
+                    summary: `FAILED after ${runTimeSecs}s. The Actor uses an old Apify SDK for Python that fails on runs started from ${rejectedRunOriginLabel}.`,
+                    nextStep:
+                        `This Actor cannot run from ${rejectedRunOriginLabel} until its developer updates it to Apify SDK for Python 4 or later. ` +
+                        'A similar Actor from Apify Store may do the job instead.',
+                };
+            }
             return {
                 summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
                 nextStep:
@@ -839,6 +872,7 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
     });
+    const output = getRunOutput(actorRun);
 
     return {
         runId: actorRun.id,
@@ -850,7 +884,8 @@ function buildStartRunSharedContent(actorName: string, actorRun: ActorRun): RunR
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
-        summary,
+        ...(output && { output }),
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 }
@@ -962,7 +997,8 @@ export async function fetchActorRunData(params: {
     const kvIds = buildStorageAliasIds(run.storageIds?.keyValueStores, run.defaultKeyValueStoreId ?? undefined);
 
     let defaultDatasetFields: string[] | undefined;
-    const [datasets, keyValueStores] = await Promise.all([
+    const [rejectedRunOriginLabel, datasets, keyValueStores] = await Promise.all([
+        fetchRejectedRunOriginLabel({ client, run, abortSignal }),
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;
@@ -984,6 +1020,7 @@ export async function fetchActorRunData(params: {
         dataset: datasets?.default,
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
+        rejectedRunOriginLabel,
     });
 
     const defaultKv = keyValueStores?.default;
@@ -991,6 +1028,7 @@ export async function fetchActorRunData(params: {
         isTerminal && defaultKv && actorName === RAG_WEB_BROWSER
             ? await fetchRunTip(client, defaultKv, mcpSessionId)
             : undefined;
+    const output = getRunOutput(run);
 
     const structuredContent: RunResponse = {
         runId: run.id,
@@ -1006,8 +1044,9 @@ export async function fetchActorRunData(params: {
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
+        ...(output && { output }),
         tip,
-        summary,
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 

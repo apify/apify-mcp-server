@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { HELPER_TOOLS } from '../../src/const.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../src/const.js';
 import { getActorBuild } from '../../src/tools/builds/get_actor_build.js';
 import { getActorBuildToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -212,7 +213,7 @@ describe('get-actor-build', () => {
             });
 
             // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
         });
     });
 
@@ -246,7 +247,7 @@ describe('get-actor-build', () => {
                 const { content } = await callTool({ buildId: 'build-1' }, [HELPER_TOOLS.ACTOR_BUILD_LOG]);
 
                 expect(content[1].text).toBe(
-                    `Build 0.1.12 of Actor actor-1 is ${status}.\nRead the build log with ${HELPER_TOOLS.ACTOR_BUILD_LOG} using buildId build-1; pass lines 0 for the whole log.`,
+                    `Build 0.1.12 of Actor actor-1 is ${status}.\nRead the build log with ${HELPER_TOOLS.ACTOR_BUILD_LOG} using buildId build-1; pass lines 0 for the whole log, up to its last ${MAX_INLINE_BYTES} bytes.`,
                 );
             },
         );

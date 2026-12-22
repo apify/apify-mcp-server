@@ -1,9 +1,8 @@
 /**
- * The server-interface section of `fetch-actor-details`, built as the `structuredContent` object first and the
- * text from it (a header plus the object as fenced JSON), so the two cannot drift. Also the operations of a
- * selected Server Actor's own tool description (`buildServerActorToolInfo`).
+ * Builds the server-interface section of `fetch-actor-details` and the selected Server Actor's tool description.
  */
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
+import { resolveOnStandbyOrigin } from '../../mcp/actors.js';
 import type { Actor, ActorTenancy, ServerActorToolInfo } from '../../types.js';
 import { ACTOR_TENANCY } from '../../types.js';
 import { wrapJsonText } from '../../utils/encode_text.js';
@@ -115,12 +114,15 @@ function fitOperationIndex(
     return render(low);
 }
 
-/** An `undefined` section ran out of its rendering budget, so it would not fit either. */
+/**
+ * Keep the pre-mirror byte limit, which includes the header and the JSON fence.
+ */
 function checkSize(
-    section: ServerInterfaceSection | undefined,
+    section: ServerInterfaceSection,
+    json: string | undefined,
     actorFullName: string,
 ): ServerInterfaceSection | { error: string } {
-    if (section?.text !== undefined && Buffer.byteLength(section.text) <= MAX_INLINE_BYTES) return section;
+    if (json !== undefined && Buffer.byteLength(`${section.text}${json}`) <= MAX_INLINE_BYTES) return section;
     return {
         error: `Actor '${actorFullName}' server-interface output exceeds the ${MAX_INLINE_BYTES}-byte limit and was not returned. A smaller operation may fit.`,
     };
@@ -134,10 +136,12 @@ function buildServerInterfaceFacts(
     canSend: boolean,
 ): ServerInterfaceDetails {
     const idleTimeoutSecs = actor.actorStandby?.idleTimeoutSecs;
+    // Shown only when it is a URL requests would be sent to, the same check as the tools that send.
+    const baseUrl = canSend ? undefined : resolveOnStandbyOrigin(actor, '/')?.standbyOrigin;
     return {
         tenancy,
         ...(tenancy === ACTOR_TENANCY.SINGLE_TENANT && idleTimeoutSecs !== undefined && { idleTimeoutSecs }),
-        ...(!canSend && actor.standbyUrl && { baseUrl: actor.standbyUrl }),
+        ...(baseUrl && { baseUrl }),
         operationCount,
     };
 }
@@ -155,12 +159,6 @@ export function formatTenancyBilling({
     }
     const idleTimeout = idleTimeoutSecs === undefined ? 'its idle timeout' : `its idle timeout of ${idleTimeoutSecs} s`;
     return `${tenancy}: the first request starts a run in your account, kept for ${idleTimeout}.`;
-}
-
-/** What a request costs, from the facts. */
-function formatCostNotice(facts: ServerInterfaceDetails, hasPaymentProvider: boolean): string {
-    if (hasPaymentProvider) return 'Requests to a server interface are not supported in agentic payment mode.';
-    return formatTenancyBilling(facts);
 }
 
 function formatSendExample(actorFullName: string, lead: string, { method, path }: ServerOperation): string {
@@ -186,9 +184,8 @@ function buildOperationsSection(
         ...facts,
         operations: operations.map((operation) => buildServerOperationDetails(operation, context)),
     }));
-    if (full) {
-        const text = `${header}${full.json}`;
-        if (Buffer.byteLength(text) <= MAX_INLINE_BYTES) return { serverInterface: full.value, text };
+    if (full && Buffer.byteLength(`${header}${full.json}`) <= MAX_INLINE_BYTES) {
+        return { serverInterface: full.value, text: header };
     }
     const next = `The operations in full exceed the ${MAX_INLINE_BYTES}-byte limit. ${formatDetailsCall(actorFullName, formatOperationName(operations[0]))} returns one operation in full.\n`;
     const index = fitOperationIndex(
@@ -196,7 +193,7 @@ function buildOperationsSection(
         buildServerOperationIndex(operations, schema),
         MAX_INLINE_BYTES - Buffer.byteLength(`${header}${next}`),
     );
-    return checkSize({ serverInterface: index.value, text: `${header}${next}${index.json}` }, actorFullName);
+    return checkSize({ serverInterface: index.value, text: `${header}${next}` }, index.json, actorFullName);
 }
 
 function buildOperationSection(
@@ -212,7 +209,7 @@ function buildOperationSection(
         ...facts,
         operations: [buildServerOperationDetails(operation, context)],
     }));
-    return checkSize(one && { serverInterface: one.value, text: `${header}${one.json}` }, actorFullName);
+    return checkSize({ serverInterface: one?.value, text: header }, one?.json, actorFullName);
 }
 
 /** The section by `output.serverInterface`: a summary line, every operation or the index, or one operation. */
@@ -222,15 +219,12 @@ export function buildServerInterfaceDetails({
     schema,
     serverInterface,
     loadedToolNames,
-    hasPaymentProvider,
 }: {
     actor: Pick<Actor, 'actorStandby' | 'standbyUrl'>;
     actorFullName: string;
     schema: unknown;
     serverInterface: boolean | string;
     loadedToolNames: readonly string[];
-    /** An agentic payment provider (x402, Skyfire) cannot pay for a server-interface request. */
-    hasPaymentProvider: boolean;
 }): ServerInterfaceSection | { error: string } {
     const hasSendTool = loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
     // The summary helps choose between call-actor and the send tool, so it follows the send tool.
@@ -254,15 +248,14 @@ export function buildServerInterfaceDetails({
         };
     }
 
-    const canSend = !hasPaymentProvider && hasSendTool;
-    const facts = buildServerInterfaceFacts(actor, tenancy, operations.length, canSend);
-    const notice = formatCostNotice(facts, hasPaymentProvider);
+    const facts = buildServerInterfaceFacts(actor, tenancy, operations.length, hasSendTool);
+    const notice = formatTenancyBilling(facts);
     const context: SectionContext = {
         actorFullName,
         schema,
         facts,
         formatHeader: (title, lead, operation) =>
-            `${title}\n${notice}\n${canSend ? formatSendExample(actorFullName, lead, operation) : ''}`,
+            `${title}\n${notice}\n${hasSendTool ? formatSendExample(actorFullName, lead, operation) : ''}`,
     };
     if (serverInterface === true) return buildOperationsSection(context, operations);
     const operation = findServerOperation(operations, serverInterface);

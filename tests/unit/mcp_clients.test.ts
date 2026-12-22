@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { McpClientContext } from '../../src/mcp/client_context.js';
 import {
     getRequestOriginForClient,
-    isReportProblemBlockedForClient,
+    isSendFeedbackBlockedForClient,
     isStoreUseCaseServable,
     resolveStoreSearchTracking,
     sanitizeUseCase,
@@ -18,7 +18,7 @@ function clientContext(clientName?: string): McpClientContext | undefined {
     };
 }
 
-describe('isReportProblemBlockedForClient', () => {
+describe('isSendFeedbackBlockedForClient', () => {
     it.each([
         'claude-ai',
         'claude-code',
@@ -27,19 +27,19 @@ describe('isReportProblemBlockedForClient', () => {
         'anthropic-sdk',
         'local-agent-mode-apify',
         'local-agent-mode-espn-sports',
-    ])('blocks report-problem for the Anthropic client "%s"', (clientName) => {
-        expect(isReportProblemBlockedForClient(clientContext(clientName))).toBe(true);
+    ])('blocks send-feedback for the Anthropic client "%s"', (clientName) => {
+        expect(isSendFeedbackBlockedForClient(clientContext(clientName))).toBe(true);
     });
 
     it.each(['cursor', 'test-client', 'vscode', ''])(
-        'serves report-problem to the non-Anthropic client "%s"',
+        'serves send-feedback to the non-Anthropic client "%s"',
         (clientName) => {
-            expect(isReportProblemBlockedForClient(clientContext(clientName))).toBe(false);
+            expect(isSendFeedbackBlockedForClient(clientContext(clientName))).toBe(false);
         },
     );
 
     it('does not block when there is no initialize request data', () => {
-        expect(isReportProblemBlockedForClient(undefined)).toBe(false);
+        expect(isSendFeedbackBlockedForClient(undefined)).toBe(false);
     });
 });
 
@@ -70,8 +70,8 @@ describe('getRequestOriginForClient()', () => {
 
 describe('resolveStoreSearchTracking()', () => {
     const meta = { 'com.apify/traceId': 'thread-1', 'com.apify/useCase': 'find a scraper' };
-    // SHA-256 of 'session-1': the session ID is a credential, so only its hash is sent.
-    const SESSION_ID_HASH = '84097828fc31a8c8d29210df48901a85de7fd013f686b17be77d1be29cb7a98b';
+    // First 12 hex chars of SHA-256 of 'session-1': the session ID is a credential, so only its hash is sent.
+    const SESSION_ID_HASH = '84097828fc31';
 
     it('takes the trace id from _meta for Apify AI, falling back to the hashed session id', () => {
         expect(resolveStoreSearchTracking('APIFY_AI', meta, 'session-1')).toEqual({ traceId: 'thread-1' });
@@ -112,7 +112,7 @@ describe('sanitizeUseCase()', () => {
         expect(sanitizeUseCase('a'.repeat(2000))).toBe('a'.repeat(1024));
     });
 
-    it('redacts Apify API tokens before cutting', () => {
+    it('masks access tokens before cutting', () => {
         expect(sanitizeUseCase(`${'a'.repeat(1011)} apify_api_${'x'.repeat(36)}`)).toBe(
             `${'a'.repeat(1011)} apify_api_**`,
         );

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { HELPER_TOOLS } from '../../src/const.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../src/const.js';
 import { WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
 import { buildActor } from '../../src/tools/builds/build_actor.js';
 import { BUILD_WAIT_SECS_DEFAULT } from '../../src/tools/builds/build_helpers.js';
 import { buildActorToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -281,7 +282,7 @@ describe('build-actor', () => {
         });
 
         // Per MCP spec a cancelled request gets no response body, even though the build resolved.
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         // The build was started by then, so it is aborted rather than left running for nobody.
         expect(buildClientMock).toHaveBeenCalledWith('build-1');
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
@@ -302,7 +303,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         expect(buildAbortMock).toHaveBeenCalledTimes(1);
     });
 
@@ -316,7 +317,7 @@ describe('build-actor', () => {
             signal: controller.signal,
         });
 
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
     });
 
     it('reports progress while waiting, like call-actor', async () => {
@@ -389,7 +390,7 @@ describe('build-actor', () => {
                 const { content } = await callTool({ actor: 'actor-1' }, [HELPER_TOOLS.ACTOR_BUILD_LOG]);
 
                 expect(content[1].text).toBe(
-                    `${summary} ${status}.\nRead the build log with ${HELPER_TOOLS.ACTOR_BUILD_LOG} using buildId build-1; pass lines 0 for the whole log.`,
+                    `${summary} ${status}.\nRead the build log with ${HELPER_TOOLS.ACTOR_BUILD_LOG} using buildId build-1; pass lines 0 for the whole log, up to its last ${MAX_INLINE_BYTES} bytes.`,
                 );
             },
         );
