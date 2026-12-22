@@ -101,7 +101,7 @@ const pricingEventsSchema = {
             isOneTimeEvent: {
                 type: 'boolean',
                 description:
-                    'Whether the event is charged at run start (for example Actor start) rather than per result',
+                    'Whether this is a one-time run charge (for example Actor start) rather than a per-result one',
             },
         },
     },

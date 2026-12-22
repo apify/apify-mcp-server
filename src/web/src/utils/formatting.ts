@@ -58,7 +58,6 @@ function formatBadgePrice(price: number): string {
 /**
  * Appends the Store page's "from" price as an upgrade hint. The server sets the paid-plan price
  * only when a paid plan is cheaper than what this user pays, so presence alone decides.
- * See apify/apify-mcp-server#905.
  */
 function formatWithPaidPlanHint(badge: string, paidPlanPrice: number | undefined, scale: number): string {
     if (paidPlanPrice === undefined) return badge;

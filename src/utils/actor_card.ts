@@ -349,7 +349,6 @@ export type WidgetActor = {
  * Uses simplified pricing: the server resolves the user's tier and adds the Store page's "from"
  * price (`paidPlanPriceUsd` / `paidPlanPricePerUnit`) when a paid plan is cheaper, so the widget
  * badge only renders — the pricing rule lives in one place (src/utils/pricing_info.ts).
- * See apify/apify-mcp-server#905.
  */
 export function formatActorForWidget(actor: Actor | ActorStoreList, userTier: PricingTier): WidgetActor {
     const fullName = `${actor.username}/${actor.name}`;

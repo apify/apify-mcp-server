@@ -8,7 +8,7 @@ import type { StructuredPricingInfo } from '../../src/web/src/types.js';
 import { formatPricing } from '../../src/web/src/utils/formatting.js';
 
 /**
- * Mirrors xtdata/twitter-x-scraper live PAY_PER_EVENT pricing (apify/apify-mcp-server#905).
+ * Mirrors xtdata/twitter-x-scraper live PAY_PER_EVENT pricing.
  * Store badge: "from $0.25 / 1,000 each tweet. cheaper for higher plans" (GOLD = Business plan).
  */
 const twitterXScraperPricing = {
@@ -57,7 +57,7 @@ const twitterXScraperStoreActor = {
 } as unknown as ActorStoreList;
 
 describe('widget pricing badge', () => {
-    it('renders the primary event through the server pricing: own price plus the Store price (#905)', () => {
+    it('renders the primary event through the server pricing: own price plus the Store price', () => {
         // FREE user pays $0.005 per tweet; the Store advertises the GOLD price, $0.25 / 1,000.
         expect(formatPricing(formatActorForWidget(twitterXScraperStoreActor, 'FREE').currentPricingInfo)).toBe(
             '$5.00 / 1,000 each tweet. cheaper for higher plans · from $0.25 on paid plans',

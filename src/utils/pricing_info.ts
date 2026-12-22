@@ -79,7 +79,7 @@ export type ActorChargeEvent = {
     eventPriceUsd?: number;
     eventTieredPricingUsd?: Partial<Record<PricingTier, TieredEventPrice>>;
     isPrimaryEvent?: boolean;
-    /** Charged at run start (e.g. "Actor start"), so the widget quotes it per event instead of per 1,000. */
+    /** A one-time run charge (e.g. "Actor start"), so the widget quotes it per event instead of per 1,000. */
     isOneTimeEvent?: boolean;
 };
 
@@ -197,7 +197,6 @@ const UPGRADABLE_TIER_SET: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE',
  * Price the public Store page advertises as "from": GOLD (Business, the best plan on
  * apify.com/pricing), else the cheapest priced Starter/Scale tier. PLATINUM/DIAMOND are
  * enterprise-only and never advertised; with no public paid tier there is no "from" price.
- * See apify/apify-mcp-server#905.
  */
 function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>): number | undefined {
     if (pricesUsdByTier.GOLD > 0) return pricesUsdByTier.GOLD;

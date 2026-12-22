@@ -576,8 +576,22 @@ describe('paid-plan price in simplified structured pricing', () => {
         expect([out.pricePerUnit, out.paidPlanPricePerUnit]).toEqual([0.005, 0.002]);
     });
 
+    it('carries the Business price for Starter and Scale users too', () => {
+        const info = datasetItem({ FREE: 0.005, BRONZE: 0.004, SILVER: 0.003, GOLD: 0.002 });
+        expect(pricingInfoToSimplifiedStructured(info, 'BRONZE').paidPlanPricePerUnit).toBe(0.002);
+        expect(pricingInfoToSimplifiedStructured(info, 'SILVER').paidPlanPricePerUnit).toBe(0.002);
+    });
+
+    it('carries no paid-plan price when the paid plan costs the same', () => {
+        const out = pricingInfoToSimplifiedStructured(datasetItem({ FREE: 0.004, GOLD: 0.004 }), 'FREE');
+        expect(out.paidPlanPricePerUnit).toBeUndefined();
+    });
+
     it('excludes a $0 paid tier from the advertised price', () => {
-        const out = pricingInfoToSimplifiedStructured(datasetItem({ FREE: 0.005, BRONZE: 0.004, GOLD: 0 }), 'FREE');
+        const out = pricingInfoToSimplifiedStructured(
+            datasetItem({ FREE: 0.005, BRONZE: 0.004, SILVER: 0, GOLD: 0 }),
+            'FREE',
+        );
         expect(out.paidPlanPricePerUnit).toBe(0.004);
     });
 
