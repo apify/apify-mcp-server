@@ -143,8 +143,7 @@ export const pricingSchema = {
         },
         eventDescriptionsNote: {
             type: 'string',
-            description:
-                'Note explaining that event descriptions were omitted and full details are available via fetch-actor-details',
+            description: 'Note explaining that event descriptions were omitted',
         },
     },
     // `userTier` is optional: `search-actors` returns it once at the response top level

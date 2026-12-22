@@ -180,18 +180,14 @@ export async function fetchActorDetails(
  * Build the widget actor-details payload for the apps variant.
  * Returns the Actor URL and the structured `actorDetails` object.
  */
-export function buildActorDetailsForWidget(
-    details: ActorDetailsResult,
-    userTier: PricingTier,
-    canFetchActorDetails: boolean,
-) {
+export function buildActorDetailsForWidget(details: ActorDetailsResult, userTier: PricingTier) {
     const actorUrl = `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
     const readme = details.readme ?? resolveActorReadme(details) ?? NO_DEFAULT_BUILD_TEXT;
     const formattedReadme = readme.replace(/^# /, `# [README](${actorUrl}/readme): `);
     return {
         actorUrl,
         actorDetails: {
-            actorInfo: formatActorForWidget(details.actorInfo, userTier, canFetchActorDetails),
+            actorInfo: formatActorForWidget(details.actorInfo, userTier),
             actorCard: details.actorCard,
             readme: formattedReadme,
             inputSchema: details.inputSchema,
