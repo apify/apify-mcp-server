@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
+    ActorInterfaces,
     ConsoleLinkContext,
     DatasetItemsSchema,
     HelperTool,
@@ -24,7 +25,13 @@ import { buildConsoleActorUrl, getConsoleLinkContext, VERBATIM_LINKS_NUDGE } fro
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
-import { canRunActor, getOwnServerRemedy, hasMcpInterface } from '../actor_tool_naming.js';
+import {
+    actorNameToToolName,
+    canRunActor,
+    findServerTool,
+    getOwnServerRemedy,
+    hasMcpInterface,
+} from '../actor_tool_naming.js';
 import { actorDetailsOutputSchema } from '../structured_output_schemas.js';
 import { MAX_DATASET_ITEMS_SCHEMA_BYTES, reduceToFieldNamesAndTypes } from './actor_definition.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
@@ -207,6 +214,29 @@ function buildMcpServerNextStep(
 }
 
 /**
+ * One line with the interfaces an Actor has and the tool this session calls each with, and why an Actor without an
+ * input shows an empty input schema. An interface the session has no tool for is listed without one.
+ */
+function formatInterfaces(
+    actorFullName: string,
+    { input, mcp, server }: ActorInterfaces,
+    loadedToolNames: readonly string[],
+): string {
+    const findTool = (...names: string[]) => names.find((name) => loadedToolNames.includes(name));
+    const formatInterface = (label: string, tool: string | undefined) => (tool ? `${label} (${tool})` : label);
+    const interfaces: string[] = [];
+    if (input) {
+        // The Actor's own tool starts runs only when it has no other interface (`resolveActorToolMode`).
+        const ownRunTools = mcp || server ? [] : [actorNameToToolName(actorFullName)];
+        interfaces.push(formatInterface('input', findTool(...ownRunTools, HELPER_TOOLS.ACTOR_CALL)));
+    }
+    if (mcp) interfaces.push(formatInterface('MCP tools', findTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL)));
+    if (server) interfaces.push(formatInterface('HTTP API', findServerTool(actorFullName, loadedToolNames)));
+    const line = `Interfaces: ${interfaces.join(', ') || 'none documented'}.`;
+    return input ? line : `${line} The input schema is empty, so a run is not available.`;
+}
+
+/**
  * An Actor creator can declare a schema large enough to fill the caller's context.
  */
 function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
@@ -228,6 +258,7 @@ function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
 export function buildActorDetailsTextResponse(options: {
     details: ActorDetailsResult;
     output: ResolvedOutputOptions;
+    interfacesText?: string;
     serverInterface?: ServerInterfaceSection;
     linkContext?: ConsoleLinkContext;
     nextStep?: string;
@@ -235,7 +266,7 @@ export function buildActorDetailsTextResponse(options: {
     texts: string[];
     structuredContent: Record<string, unknown>;
 } {
-    const { details, output, serverInterface, linkContext, nextStep } = options;
+    const { details, output, interfacesText, serverInterface, linkContext, nextStep } = options;
 
     const texts: string[] = [];
 
@@ -270,6 +301,7 @@ export function buildActorDetailsTextResponse(options: {
         output.outputSchema && hasBuildDefinition ? resolveOutputSchema(details.outputSchema) : undefined;
     if (outputSchema?.note) texts.push(outputSchema.note);
 
+    if (interfacesText) texts.push(interfacesText);
     if (serverInterface?.text) texts.push(serverInterface.text);
 
     if (linkContext && (needsCard || inputSchema)) {
@@ -317,9 +349,10 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
         return buildActorNotFoundResponse(actorName, loadedToolNames);
     }
 
+    const actorFullName = `${details.actorInfo.username}/${details.actorInfo.name}`;
     const serverInterface = buildServerInterfaceDetails({
         actor: details.actorInfo,
-        actorFullName: `${details.actorInfo.username}/${details.actorInfo.name}`,
+        actorFullName,
         schema: details.webServerSchema,
         serverInterface: resolvedOutput.serverInterface,
         loadedToolNames,
@@ -331,6 +364,10 @@ export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): 
     const { texts, structuredContent } = buildActorDetailsTextResponse({
         details,
         output: resolvedOutput,
+        interfacesText:
+            resolvedOutput.inputSchema && details.interfaces
+                ? formatInterfaces(actorFullName, details.interfaces, loadedToolNames)
+                : undefined,
         serverInterface,
         linkContext,
         nextStep,

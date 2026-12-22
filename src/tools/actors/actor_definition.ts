@@ -172,7 +172,7 @@ async function resolveStandbyBuildId(
 }
 
 // Publisher schemas are unvalidated. Only object-valued operations count.
-function hasWebServerSchemaOperations(schema: unknown): boolean {
+export function hasWebServerSchemaOperations(schema: unknown): boolean {
     if (!isRecord(schema) || !isRecord(schema.paths)) return false;
     return Object.values(schema.paths).some(
         (pathItem) => isRecord(pathItem) && API_METHODS.some((method) => isRecord(pathItem[method.toLowerCase()])),

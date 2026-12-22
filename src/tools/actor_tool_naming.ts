@@ -4,7 +4,14 @@ import log from '@apify/log';
 
 import { APIFY_MCP_URL, HELPER_TOOLS } from '../const.js';
 import { MAX_TOOL_NAME_LENGTH, TOOL_NAME_HASH_LENGTH } from '../mcp/const.js';
-import type { Actor, ActorInfo, ActorInterfaces, ActorTenancy, ToolDescriptionContext } from '../types.js';
+import type {
+    Actor,
+    ActorDefinitionPruned,
+    ActorInfo,
+    ActorInterfaces,
+    ActorTenancy,
+    ToolDescriptionContext,
+} from '../types.js';
 import { ACTOR_TENANCY, ACTOR_TOOL_MODE } from '../types.js';
 
 /**
@@ -32,7 +39,15 @@ import { ACTOR_TENANCY, ACTOR_TOOL_MODE } from '../types.js';
  * or `input.properties` has zero keys. Nothing else counts — a non-empty `required` with no properties
  * still reads as empty.
  */
-export function resolveActorInterfaces({ actor, definition, webServerMcpPath }: ActorInfo): ActorInterfaces {
+export function resolveActorInterfaces({
+    actor,
+    definition,
+    webServerMcpPath,
+}: {
+    actor: Pick<Actor, 'actorStandby'>;
+    definition: Pick<ActorDefinitionPruned, 'input' | 'hasWebServerSchema'>;
+    webServerMcpPath: string | null;
+}): ActorInterfaces {
     if (actor.actorStandby?.isEnabled !== true) return { input: true, mcp: false, server: false };
 
     const hasInputProperties = Object.keys(definition.input?.properties ?? {}).length > 0;

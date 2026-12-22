@@ -4,11 +4,18 @@ import type { ApifyClient } from '../apify_client.js';
 import { CODE_RUNTIME_ACTOR_NAME } from '../const.js';
 import { getActorMCPServerPath } from '../mcp/actors.js';
 import { buildActorInputSchema, omitHiddenProperties } from '../tools/actor_input_schema.js';
-import { getDeclaredDatasetItemsSchema, resolveServerInterfaceDefinition } from '../tools/actors/actor_definition.js';
+import { resolveActorInterfaces } from '../tools/actor_tool_naming.js';
+import {
+    getDeclaredDatasetItemsSchema,
+    hasWebServerSchemaOperations,
+    resolveServerInterfaceDefinition,
+} from '../tools/actors/actor_definition.js';
 import type {
     Actor,
     ActorCardOptions,
+    ActorDefinitionPruned,
     ActorInputSchema,
+    ActorInterfaces,
     ActorStore,
     ActorStoreList,
     DatasetItemsSchema,
@@ -59,6 +66,8 @@ export type ActorDetailsResult = {
     webServerSchema?: unknown;
     /** MCP path of the same build; absent when the Actor declares none or the build is unresolved. */
     webServerMcpPath?: string;
+    /** Absent without a default build, or when the Standby build is unresolved and its interfaces are unknown. */
+    interfaces?: ActorInterfaces;
 };
 
 type FetchActorDetailsOptions = {
@@ -147,6 +156,7 @@ export async function fetchActorDetails(
         const inputSchema =
             actorDefinition &&
             omitHiddenProperties(buildActorInputSchema(actorDefinition.input as ActorInputSchema | undefined));
+        const webServerMcpPath = serverDefinition ? getActorMCPServerPath(serverDefinition) : null;
         const defaultRunMemoryMbytes = actorDefinition && getDefaultRunMemoryMbytes(actorInfo, actorDefinition);
         const actorCard = formatActorToActorCard(actorInfoWithPicture, cardOptions, defaultRunMemoryMbytes);
         const actorCardStructured = formatActorToStructuredCard(
@@ -163,7 +173,19 @@ export async function fetchActorDetails(
             readme: actorDefinition && (actorDefinition.readme || 'No README provided.'),
             readmeSummary: actorInfo.readmeSummary,
             webServerSchema: serverDefinition?.webServerSchema,
-            webServerMcpPath: (serverDefinition && getActorMCPServerPath(serverDefinition)) ?? undefined,
+            webServerMcpPath: webServerMcpPath ?? undefined,
+            // From the input the build declares: `inputSchema` above lacks hidden fields, which still make a run input.
+            interfaces:
+                actorDefinition && serverDefinition
+                    ? resolveActorInterfaces({
+                          actor: actorInfo,
+                          definition: {
+                              input: actorDefinition.input as ActorDefinitionPruned['input'],
+                              hasWebServerSchema: hasWebServerSchemaOperations(serverDefinition.webServerSchema),
+                          },
+                          webServerMcpPath,
+                      })
+                    : undefined,
         };
     } catch (error) {
         // 404/400: the Actor does not exist. 401, 403 and 5xx propagate.
