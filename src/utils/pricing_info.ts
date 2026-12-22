@@ -143,7 +143,7 @@ export const FREE_ACTOR_TEXT = 'Runs are charged for Apify platform usage.';
 const UNKNOWN_PRICING_TEXT = 'Pricing information is not available.';
 const EVENTS_UNAVAILABLE_TEXT = 'Pricing information for events is not available.';
 const EVENT_DESCRIPTION_LIMIT = 5;
-const EVENT_DESCRIPTIONS_OMITTED_NOTE = 'Event descriptions were omitted because this actor has many pricing events.';
+const EVENT_DESCRIPTIONS_OMITTED_NOTE = 'Event descriptions were omitted because this Actor has many pricing events.';
 
 function resolveTier<T>(map: Record<string, T>, userTier: PricingTier): { tier: string; value: T } {
     if (map[userTier]) return { tier: userTier, value: map[userTier] };
