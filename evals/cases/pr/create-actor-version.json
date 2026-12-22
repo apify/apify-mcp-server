@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/create-actor-version/copy",
+    "category": "create-actor-version",
+    "kind": "tool-call",
+    "query": "I want to try a risky change on my Actor invoice-parser. Start version 2.1 from the current 2.0.",
+    "expectedTools": [
+      "create-actor-version"
+    ],
+    "expectedArgs": {
+      "versionNumber": "2.1",
+      "copyFromVersion": "2.0"
+    },
+    "tools": [
+      "versions"
+    ]
+  }
+]

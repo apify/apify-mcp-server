@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pr/apify-api-details/params-for-path",
+    "category": "apify-api-details",
+    "kind": "tool-call",
+    "query": "Can I filter GET /v2/actor-runs by status?",
+    "expectedTools": [
+      "apify-api-details"
+    ],
+    "tools": [
+      "api"
+    ]
+  }
+]

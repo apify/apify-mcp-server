@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/create-actor/from-files",
+    "category": "create-actor",
+    "kind": "tool-call",
+    "query": "Put this project on Apify as a new Actor named rss-digest.\n\nDockerfile:\nFROM apify/actor-node:22\nCOPY . ./\nRUN npm install --omit=dev\nCMD [\"node\", \"main.js\"]\n\npackage.json:\n{\"name\": \"rss-digest\", \"version\": \"0.0.1\", \"type\": \"module\", \"dependencies\": {\"apify\": \"^3.0.0\"}}\n\nmain.js:\nimport { Actor } from 'apify';\nawait Actor.init();\nawait Actor.pushData({ ok: true });\nawait Actor.exit();",
+    "expectedTools": [
+      "create-actor"
+    ],
+    "expectedArgs": {
+      "name": "rss-digest"
+    },
+    "tools": [
+      "versions"
+    ]
+  }
+]
