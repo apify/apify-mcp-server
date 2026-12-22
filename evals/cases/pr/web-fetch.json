@@ -80,10 +80,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/web-fetch/bot-protected-named-fetch",
+    "id": "pr/web-fetch/bot-protected-hiker-reviews",
     "category": "web-fetch",
     "kind": "tool-call",
-    "query": "Use web fetch to read https://www.alltrails.com/trail/us/california/half-dome-trail and summarize what hikers say about it.",
+    "query": "Read https://www.alltrails.com/trail/us/california/half-dome-trail and summarize what hikers say about it.",
     "expectedTools": [
       "apify--web-fetch"
     ]
