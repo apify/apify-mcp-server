@@ -37,6 +37,7 @@ type CliArgs = {
     telemetryEnabled: boolean;
     telemetryEnv: TelemetryEnv;
     ui: ServerModeOption;
+    instructions: boolean;
 };
 
 /** Reads the token saved by `apify login`. */
@@ -101,6 +102,13 @@ Only used when --telemetry-enabled is true`,
 --ui default | --ui false | --ui off : force standard tool set
 --ui auto (default)               : resolve from client capabilities`,
     })
+    .option('instructions', {
+        type: 'boolean',
+        default: true,
+        hidden: true,
+        describe:
+            'Serve the server instructions. The evals pass --instructions=false to test the tool descriptions alone.',
+    })
     .help('help')
     .alias('h', 'help')
     .version(packageVersion)
@@ -155,6 +163,7 @@ async function main() {
         },
         token: apifyToken,
         serverMode: argv.ui,
+        shouldServeInstructions: argv.instructions,
         allowUnauthMode: !requiresAuthentication,
     });
 

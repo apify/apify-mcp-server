@@ -17,12 +17,11 @@ import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
+import { REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { getHttpStatusCode, logHttpError } from '../utils/logging.js';
 import { getHttpErrorHint } from '../utils/mcp.js';
 
 const TEXT_MIME_TYPE = 'text/plain';
-
-export const REDACTION_PLACEHOLDER = '[REDACTED]';
 
 /** `value` with its query string and fragment cut to `?[REDACTED]`, for logging. */
 export function redactQueryString(value: string): string {
@@ -280,13 +279,12 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
 }
 
 /**
- * Read any Apify API GET endpoint as an MCP resource.
+ * Use the real Apify API URL as the resource ID so clients can pass a platform URL to `resources/read`
+ * as-is. The MCP spec recommends `https://` for direct fetches, but these reads need the session token.
+ * Links intended for direct downloads use a signed URL where available.
  *
- * A thin streaming proxy: the apify-client injects the session token (and the MCP-origin header),
- * the body streams in and is returned by its declared Content-Type — textual types
- * (text/*, JSON, XML) as `text`, anything else as a base64 `blob`. The body is never parsed, so
- * JSON primitives, formatting, and bytes round-trip exactly, except that the session token and
- * `urlSigningSecretKey` and `password` values in JSON become `[REDACTED]`.
+ * Keep successful bodies unparsed to preserve formatting and large integers while redacting the
+ * session token and secret JSON values.
  *
  * Genuine failures (no token, bad origin, a request the API tools refuse, a missing resource, a bad token,
  * a 5xx, a network error) throw a domain error (`InvalidParamsError`/`InternalError`) that the protocol adapters

@@ -26,16 +26,23 @@ export function stripToolPrefix(name: string): string {
  * Default model configuration for agent and judge
  * These can be overridden via CLI arguments:
  *   --agent-model <model>
+ *   --agent-effort <level>
  *   --judge-model <model>
  */
 export const MODELS = {
     // Agent model - an Anthropic model ID for the Claude Agent SDK. A weaker model on
     // purpose: it is a more sensitive probe of tool descriptions.
-    agent: 'claude-haiku-4-5',
+    agent: 'claude-haiku-5-5',
+
+    // Agent reasoning effort. The lowest level, for the same reason as the weaker model.
+    agentEffort: 'low',
 
     // Judge model - evaluates conversation quality
     judge: 'deepseek/deepseek-v4-flash',
 
     // Judge model when the judge runs on the Claude Agent SDK (--claude-judge).
     claudeJudge: 'claude-sonnet-5',
-};
+} as const;
+
+/** Reasoning effort levels the Claude Agent SDK accepts. */
+export const AGENT_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;

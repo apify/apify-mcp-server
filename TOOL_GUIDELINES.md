@@ -28,8 +28,8 @@ sentence can block a listing. Every configuration of this server must pass them.
 ## Name only what the session has
 
 - Never name a tool the session was not served. Descriptions gate with `ctx.hasTool`, result text
-  with `loadedToolNames`. Conditional prose ("when available") is not a gate. Mechanics:
-  [src/tools/AGENTS.md](./src/tools/AGENTS.md).
+  with `loadedToolNames`. Conditional prose ("when available") is not a gate.
+  See [tool list rendering](./src/utils/tools.ts) and [result context](./src/types.ts).
 - Gate in place: a session that holds every tool gets byte-identical text.
 - When no general Actor-running tool is loaded, discovery responses say the Actor cannot be run in
   this configuration. The only remedy to offer is "create your own Apify MCP server configuration at

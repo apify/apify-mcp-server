@@ -1,0 +1,32 @@
+[
+  {
+    "id": "pr/get-schedule/add-action-reads-first",
+    "category": "get-schedule",
+    "kind": "tool-call",
+    "query": "Make my schedule nightly-price-check also run my task competitor-prices, on top of what it already runs.",
+    "expectedTools": [
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "nightly-price-check"
+    },
+    "tools": [
+      "schedules"
+    ]
+  },
+  {
+    "id": "pr/get-schedule/still-active",
+    "category": "get-schedule",
+    "kind": "tool-call",
+    "query": "is my schedule nightly-price-check still on? nothing ran last night",
+    "expectedTools": [
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "nightly-price-check"
+    },
+    "tools": [
+      "schedules"
+    ]
+  }
+]

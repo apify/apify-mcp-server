@@ -25,8 +25,10 @@ import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
+import { isRecord } from '../api/apify_api_spec.js';
 import { buildLogTail } from '../runs/get_actor_run_log.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
+import { getRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
 
 /** Reserved key-value store key some Actors use to advertise advisory guidance about the run. */
 const TIP_KVS_KEY = 'TIP';
@@ -151,6 +153,8 @@ export type RunResponse = {
         memMaxBytes?: number;
     };
     storages: RunStorages;
+    /** The run's `output` object, unchanged; see {@link getRunOutput}. */
+    output?: Record<string, unknown>;
     /** Advisory guidance an Actor wrote under the reserved {@link TIP_KVS_KEY}, if any. */
     tip?: { message: string; level?: 'info' | 'warning'; recommendedActorId?: string; caveat?: string };
     summary: string;
@@ -280,6 +284,23 @@ async function buildStorageEntriesFromIds<T>(
         Object.entries(ids).map(async ([alias, id]) => [alias, await buildEntry(id)] as const),
     );
     return buildStorageEntries(Object.fromEntries(pairs));
+}
+
+/**
+ * Links to the run's results, keyed by the names in the Actor definition's `output` (not the dataset `fields`).
+ * Not on the apify-client `ActorRun` type. The platform returns `{}` when no output template resolves to an
+ * http(s) URL.
+ */
+function getRunOutput(run: ActorRun): Record<string, unknown> | undefined {
+    const { output } = run as ActorRun & { output?: unknown };
+    return isRecord(output) && Object.keys(output).length > 0 ? output : undefined;
+}
+
+/** Count only: the links and their names are in `output`. */
+function summarizeRunOutput(output: Record<string, unknown> | undefined): string {
+    if (!output) return '';
+    const outputLinkCount = Object.keys(output).length;
+    return ` ${outputLinkCount} output ${outputLinkCount === 1 ? 'link' : 'links'}.`;
 }
 
 function errMessage(error: unknown): string {
@@ -464,25 +485,28 @@ async function actorNameForActorId(
 }
 
 /**
- * Fetch the end of the run log (`readLogTail`). The read stops after {@link RUN_LOG_TAIL_TIMEOUT_MS} or when the
- * tool call is cancelled. A timeout, a cancelled call, a failure, or a missing or blank log yields undefined, so
- * the response omits `logTail`. The timer is the global `setTimeout`, not `AbortSignal.timeout`, so fake timers
- * in tests can drive it.
+ * Read the end of a failed run's log once (`readLogTail`) for both the redacted `logTail` and the check for a
+ * rejected run origin. The read stops after {@link RUN_LOG_TAIL_TIMEOUT_MS} or when the tool call is cancelled.
+ * A timeout, a cancelled call, a failure, or a missing or blank log yields undefined, so the response omits
+ * `logTail`. The timer is the global `setTimeout`, not `AbortSignal.timeout`, so fake timers in tests can drive it.
  */
-async function fetchRunLogTail(params: {
+async function fetchFailedRunLog(params: {
     client: ApifyClient;
-    runId: string;
+    run: ActorRun;
     abortSignal?: AbortSignal;
     mcpSessionId?: string;
-}): Promise<string | undefined> {
-    const { client, runId, abortSignal, mcpSessionId } = params;
+}): Promise<{ logTail: string; rejectedRunOriginLabel?: string } | undefined> {
+    const { client, run, abortSignal, mcpSessionId } = params;
+    const { id: runId } = run;
     const timeoutController = new AbortController();
     const timer = setTimeout(() => timeoutController.abort(), RUN_LOG_TAIL_TIMEOUT_MS);
     const signal = abortSignal ? AbortSignal.any([abortSignal, timeoutController.signal]) : timeoutController.signal;
     try {
         const tail = await readLogTail(client, client.run(runId).log().url, signal);
         const logTail = tail ? buildLogTail(tail, client.token) : '';
-        if (logTail.trim()) return logTail;
+        if (tail && logTail.trim()) {
+            return { logTail, rejectedRunOriginLabel: getRejectedRunOriginLabel(run, tail.text) };
+        }
         log.warning('Run log is missing or blank', { runId, mcpSessionId });
     } catch (error) {
         if (abortSignal?.aborted) return undefined;
@@ -718,6 +742,8 @@ export function buildStatusSummaryNextStep(params: {
     datasetFields?: string[];
     /** True when the response carries `logTail`; only `fetchActorRunData` sets both. */
     hasLogTail?: boolean;
+    /** Where the run was started, when the Actor's SDK rejected its origin (`getRejectedRunOriginLabel`). */
+    rejectedRunOriginLabel?: string;
 }): { summary: string; nextStep: string } {
     const {
         run,
@@ -727,6 +753,7 @@ export function buildStatusSummaryNextStep(params: {
         datasetMetadataFetched = true,
         datasetFields,
         hasLogTail = false,
+        rejectedRunOriginLabel,
     } = params;
     const { id: runId, status, statusMessage } = run;
     // The platform usually populates stats.runTimeSecs on terminal runs, but not always (e.g.
@@ -765,6 +792,14 @@ export function buildStatusSummaryNextStep(params: {
                 datasetFields,
             );
         case 'FAILED':
+            if (rejectedRunOriginLabel) {
+                return {
+                    summary: `FAILED after ${runTimeSecs}s. The Actor uses an old Apify SDK for Python that fails on runs started from ${rejectedRunOriginLabel}.`,
+                    nextStep:
+                        `This Actor cannot run from ${rejectedRunOriginLabel} until its developer updates it to Apify SDK for Python 4 or later. ` +
+                        'A similar Actor from Apify Store may do the job instead.',
+                };
+            }
             return {
                 summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
                 nextStep: buildFailedNextStep({ runId, statusMessage, loadedToolNames, hasLogTail }),
@@ -914,6 +949,7 @@ function buildStartRunSharedContent(
         keyValueStore: keyValueStores?.default,
         loadedToolNames,
     });
+    const output = getRunOutput(actorRun);
 
     return {
         runId: actorRun.id,
@@ -925,7 +961,8 @@ function buildStartRunSharedContent(
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
-        summary,
+        ...(output && { output }),
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 }
@@ -1043,10 +1080,11 @@ export async function fetchActorRunData(params: {
     const kvIds = buildStorageAliasIds(run.storageIds?.keyValueStores, run.defaultKeyValueStoreId ?? undefined);
 
     // A run that fails before it writes a statusMessage has its cause only in the run log (#1698).
-    const shouldFetchLogTail = run.status === 'FAILED' && !statusMessageLine(run.statusMessage);
+    const shouldFetchLog = run.status === 'FAILED' && !statusMessageLine(run.statusMessage);
 
     let defaultDatasetFields: string[] | undefined;
-    const [datasets, keyValueStores, logTail] = await Promise.all([
+    const [failedRunLog, datasets, keyValueStores] = await Promise.all([
+        shouldFetchLog ? fetchFailedRunLog({ client, run, abortSignal, mcpSessionId }) : undefined,
         buildStorageEntriesFromIds(datasetIds, async (id) => {
             const meta = await fetchDatasetMeta(client, id, mcpSessionId);
             if (id === datasetIds.default) defaultDatasetFields = meta?.fields;
@@ -1060,7 +1098,6 @@ export async function fetchActorRunData(params: {
             const keys = isTerminal ? await fetchKvKeys(client, id, mcpSessionId) : null;
             return buildRunKeyValueStore(id, keys);
         }),
-        shouldFetchLogTail ? fetchRunLogTail({ client, runId: run.id, abortSignal, mcpSessionId }) : undefined,
     ]);
 
     // Narrative summarizes the default storages only; aliases are surfaced in structured output.
@@ -1070,7 +1107,8 @@ export async function fetchActorRunData(params: {
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
         loadedToolNames,
-        hasLogTail: logTail !== undefined,
+        hasLogTail: failedRunLog !== undefined,
+        rejectedRunOriginLabel: failedRunLog?.rejectedRunOriginLabel,
     });
 
     const defaultKv = keyValueStores?.default;
@@ -1078,6 +1116,7 @@ export async function fetchActorRunData(params: {
         isTerminal && defaultKv && actorName === RAG_WEB_BROWSER
             ? await fetchRunTip(client, defaultKv, mcpSessionId)
             : undefined;
+    const output = getRunOutput(run);
 
     const structuredContent: RunResponse = {
         runId: run.id,
@@ -1086,7 +1125,7 @@ export async function fetchActorRunData(params: {
         status: run.status,
         statusMessage: run.statusMessage ?? undefined,
         exitCode: run.exitCode ?? undefined,
-        logTail,
+        logTail: failedRunLog?.logTail,
         startedAt: toIsoString(run.startedAt),
         finishedAt: toIsoString(run.finishedAt),
         stats: buildStats(run),
@@ -1094,8 +1133,9 @@ export async function fetchActorRunData(params: {
             ...(datasets && { datasets }),
             ...(keyValueStores && { keyValueStores }),
         },
+        ...(output && { output }),
         tip,
-        summary,
+        summary: `${summary}${summarizeRunOutput(output)}`,
         nextStep,
     };
 

@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
 import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { toSafeResourceId } from '../../utils/apify_resource_id.js';
 import { respondOk } from '../../utils/mcp.js';
 import { actorTaskOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
@@ -40,7 +40,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return `Create a saved Actor task: a reusable configuration of a single Actor, adapted for a specific
 use case. A task stores the Actor input and run options such as the build, memory, and timeout, and can be
 run repeatedly from Apify Console, Schedules, or the API, so the user does not have to configure the Actor
-again for every run.
+again for every run.${hasTool(HELPER_TOOLS.ACTOR_TASK_CALL) ? ` Use ${HELPER_TOOLS.ACTOR_TASK_CALL} to run a saved task.` : ''}
 
 Creating a task does not make it public. The public display configuration (\`publicConfig\`) can be set \
 here${hasTool(HELPER_TOOLS.ACTOR_TASK_UPDATE) ? ` or later with ${HELPER_TOOLS.ACTOR_TASK_UPDATE}` : ''}; either \
@@ -62,6 +62,8 @@ USAGE EXAMPLES:
 - user_input: Save this instagram-scraper config as a task called daily-posts`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(createActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-tasks-post
  */
@@ -71,9 +73,9 @@ export const createActorTask: ToolEntry = Object.freeze({
     title: 'Create Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(createActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(createActorTaskArgs)),
     // Task input can hold credentials, so only its key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({
         ...pickLoggedValues(args, Object.keys(createActorTaskArgs.shape)),

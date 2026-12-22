@@ -4,6 +4,10 @@
 import { getUiCapability, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import type { ClientCapabilities, Implementation, InitializeRequestParams } from '@modelcontextprotocol/sdk/types.js';
 
+/**
+ * Internal snapshot for client gating and attribution. The host saves client details from initialize params
+ * and reconstructs those params when it restores a session.
+ */
 export type McpClientContext = {
     readonly protocolVersion?: string;
     readonly clientInfo?: Readonly<Implementation>;

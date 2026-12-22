@@ -33,6 +33,7 @@ import type {
     ToolTelemetryContext,
 } from '../../src/types.js';
 import { ACTOR_TENANCY } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { mockActor } from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import {
@@ -421,8 +422,8 @@ describe('returning the response', () => {
             bytes: Buffer.byteLength(body),
             summary: expect.stringContaining('returned HTTP 200'),
         });
-        const { summary, ...data } = result.structuredContent as Record<string, unknown>;
-        expect(JSON.parse(result.content[0].text)).toEqual(data);
+        const { summary } = result.structuredContent as Record<string, unknown>;
+        expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
         expect(result.content[1].text).toBe(summary);
         expect(result.toolTelemetry).toEqual({
             actorId: 'server-actor-test-id',
@@ -593,7 +594,7 @@ describe('returning an Actor Server error', () => {
         });
     });
 
-    it('mirrors response data first and returns error guidance separately', async () => {
+    it('mirrors structuredContent first and returns error guidance separately', async () => {
         const received = recordRequests();
         const result = await callTool({ path: '/fetch' });
         const message = 'There is nothing at route GET /fetch. A "url" query parameter is required.';
@@ -604,8 +605,8 @@ describe('returning an Actor Server error', () => {
             errorMessage: message,
             summary: expect.stringContaining('returned HTTP 404'),
         });
-        const { summary, errorMessage, nextStep, ...data } = result.structuredContent as Record<string, unknown>;
-        expect(JSON.parse(result.content[0].text)).toEqual(data);
+        const { summary, errorMessage, nextStep } = result.structuredContent as Record<string, unknown>;
+        expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
         expect(result.content.slice(1).map(({ text }) => text)).toEqual([
             summary,
             `Actor Server error: ${errorMessage}`,
@@ -976,7 +977,7 @@ describe('reporting an incomplete response', () => {
         await vi.waitFor(() => expect(received).toHaveLength(1));
         controller.abort();
 
-        await expect(pending).resolves.toEqual({});
+        await expect(pending).resolves.toEqual(respondAborted());
     });
 });
 

@@ -13,23 +13,26 @@ import {
     RESOURCE_ID_OR_NAME_MAX_LENGTH,
 } from '../../const.js';
 import { ACTOR_LOAD_ERROR_KIND, ActorLoadError } from '../../errors.js';
-import { maskLoggedInputs, pickLoggedValues, REDACTION_PLACEHOLDER } from '../../resources/api_resources.js';
+import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
 import { ACTOR_TOOL_MODE, ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
+import { REDACTION_PLACEHOLDER } from '../../utils/access_key_token_mask.js';
 import { getActorToolResolutionCached } from '../../utils/actor.js';
 import {
     fixActorNameInput,
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
+    buildMemoryLimitText,
     getApifyErrorType,
     isActorInputValidationError,
     isActorRunLimitError,
     isMemoryQuotaError,
     isPermissionApprovalError,
+    isUsageLimitError,
 } from '../../utils/apify_errors.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
@@ -48,7 +51,7 @@ import { extractActorId } from '../../utils/tools.js';
 import { findServerTool, getOwnServerRemedy } from '../actor_tool_naming.js';
 import { isRecord } from '../api/apify_api_spec.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
-import { actorRunOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
+import { actorCallOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
 import {
     abortRunOnSignal,
     buildStartRunResponse,
@@ -144,13 +147,13 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
             : []),
     ].join('\n');
     const sections: string[] = [
-        'Call any Actor from the Apify Store.',
+        "Start a batch run of an Actor with an input. Results go to the run's dataset.",
         workflowSection,
         `An MCP server Actor with no input schema is not run here${hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL) ? `; ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} calls its MCP tools` : ''}.`,
         ...(hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST) ? [buildCallActorServerActorSection(ctx)] : []),
         dedent`
             IMPORTANT:
-            - Waits up to waitSecs (default 30s) for completion; returns run status and storage IDs, and with waitSecs > 0 also reports dataset field metadata
+            - Waits up to waitSecs (default 30s) for completion; returns run status, storage IDs and any output links, and with waitSecs > 0 also reports dataset field metadata
             - Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with the datasetId to fetch results; non-terminal runs include a nextStep with polling instructions
         `,
         buildCallActorUsageSection(),
@@ -165,18 +168,11 @@ export function buildCallActorDescription(ctx: ToolDescriptionContext = ALL_TOOL
     return sections.join('\n\n');
 }
 
-/**
- * Rejection for an Actor whose standby configuration `call-actor` cannot serve. softFail, not
- * logHttpError: the caller asked for an Actor we cannot expose, so this is a client fault and
- * must not raise an error-level alert.
- */
-function respondStandbyRejection(
-    error: ActorLoadError,
-    opts: { mcpSessionId?: string; actorId?: string },
-): ToolResponse {
-    log.softFail('Rejecting a tool call for an unsupported standby Actor', {
+/** softFail, not logHttpError: the caller asked for an Actor we cannot expose, which is not our fault. */
+function respondActorRejection(error: ActorLoadError, opts: { mcpSessionId?: string; actorId?: string }): ToolResponse {
+    log.softFail('Rejecting a tool call for an Actor that cannot be served', {
         // The error's canonical Actor name, not the caller's identifier, which may be an Actor ID.
-        // `actorLoadErrorKind` distinguishes which cell rejected it.
+        // `actorLoadErrorKind` says why the Actor was rejected.
         actorName: error.actorName,
         mcpSessionId: opts.mcpSessionId,
         actorLoadErrorKind: error.kind,
@@ -223,13 +219,13 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         });
     }
 
-    // A server Actor without MCP is a sanitized, user-facing reason: forward it verbatim instead of wrapping it in the
-    // generic server-error text. LOAD_FAILED masks a backend fault and stays below.
+    // These reasons are safe to show, so they go out verbatim. LOAD_FAILED hides a backend fault and stays below.
     if (
         error instanceof ActorLoadError &&
-        error.kind === ACTOR_LOAD_ERROR_KIND.SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED
+        (error.kind === ACTOR_LOAD_ERROR_KIND.SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED ||
+            error.kind === ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA)
     ) {
-        return respondStandbyRejection(error, { mcpSessionId, actorId });
+        return respondActorRejection(error, { mcpSessionId, actorId });
     }
 
     const errMsg = error instanceof Error ? error.message : String(error);
@@ -239,13 +235,19 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         failureCategory: classifyFailureCategory(error),
     });
 
+    if (isUsageLimitError(error)) {
+        return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
+            error,
+            detail: getApifyErrorType(error) ?? APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+            actorId,
+        });
+    }
+
     if (isMemoryQuotaError(error)) {
-        // Deliberately do NOT mention actor-runs-abort as a recovery path — nudging the LLM
-        // toward "free capacity" risks aborting unrelated in-flight runs the user cares about.
         return respondServerError(
             [
                 `Failed to call Actor '${actorName}': ${errMsg}`,
-                `This run would exceed the account memory limit. A smaller callOptions.memory may fit the remaining quota. Memory frees up when runs and builds finish.`,
+                buildMemoryLimitText('A smaller callOptions.memory may fit the remaining quota.'),
             ],
             { error, detail: APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, actorId },
         );
@@ -400,9 +402,7 @@ export async function resolveAndValidateActor(params: {
         isDirectTool: false,
     });
 
-    // NOT_FOUND falls through to the structured "Actor not found" response below.
-    // Any other error (LOAD_FAILED / SERVER_ACTOR_WITHOUT_MCP_NOT_SUPPORTED) is rethrown so the outer call-actor
-    // handler reports it.
+    // NOT_FOUND gets the structured "Actor not found" response below; the outer handler reports other errors.
     if (errors[0] && errors[0].kind !== ACTOR_LOAD_ERROR_KIND.NOT_FOUND) {
         throw errors[0];
     }
@@ -432,6 +432,7 @@ export async function resolveAndValidateActor(params: {
         };
     }
 
+    const inputSnapshot = snapshotInput(input);
     if (!actor.ajvValidate(input)) {
         const { errors } = actor.ajvValidate;
         const ajvDetails = extractAjvErrorDetails(errors ?? null);
@@ -460,6 +461,14 @@ export async function resolveAndValidateActor(params: {
                 ajvErrorDetails: ajvDetails,
             }),
         };
+    }
+    const coercedFields = formatCoercedFields(inputSnapshot, input);
+    if (coercedFields) {
+        log.info('Actor input coerced by validation', {
+            actorName,
+            coercedFields,
+            mcpSessionId: toolArgs.mcpSessionId,
+        });
     }
 
     return { actor };
@@ -494,7 +503,7 @@ export async function callActorPreExecute(
             : undefined;
         if (serverTool) error.message += ` Its HTTP API is available through ${serverTool}.`;
         return {
-            earlyResponse: respondStandbyRejection(error, { mcpSessionId }),
+            earlyResponse: respondActorRejection(error, { mcpSessionId }),
         };
     }
     if (resolution?.toolMode === ACTOR_TOOL_MODE.MCP) {
@@ -604,7 +613,7 @@ export const callActor: ToolEntry = Object.freeze({
     description: buildCallActorDescription(ALL_TOOLS_PRESENT),
     buildDescription: buildCallActorDescription,
     inputSchema: callActorInputSchema,
-    outputSchema: actorRunOutputSchema,
+    outputSchema: actorCallOutputSchema,
     ajvValidate: callActorAjvValidate,
     actorInterface: 'input',
     redactArgs: (args: Record<string, unknown>) => redactCallActorArgs(args, Object.keys(callActorArgs.shape)),

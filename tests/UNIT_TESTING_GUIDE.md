@@ -32,7 +32,7 @@ When you fake anyway, follow these rules:
 
 ## Assert contracts, not incidental output
 
-- **Log wording is not a contract.** Substring assertions on log messages break on any copy edit while proving little. Asserting *that* a warning happened is legitimate when the warning is the observable behavior (a warn-and-skip path where the log line is the only outcome); pinning its phrasing, or substring-scanning a whole joined log stream for a summary table's contents, is testing presentation. Formatting belongs to the formatter's own unit, not to every caller. Text served to MCP clients is different: tool result text, descriptions, and errors are a contract (see [TOOL_GUIDELINES.md](../TOOL_GUIDELINES.md)). Assert the parts that carry it — a tool name, an ID, the instruction given — not whole sentences or paragraphs.
+- **Logs are not a contract.** Do not assert a log line's wording or its fields, not even when the log line is the whole change (telemetry). Logs change with what we want to measure, and a test that pins them only gets in the way. On a warn-and-skip path, assert the skip (the item is missing from the result), not the warning. Prove a new log line with a real run in the PR description instead. Text served to MCP clients is different: tool result text, descriptions, and errors are a contract (see [TOOL_GUIDELINES.md](../TOOL_GUIDELINES.md)). Assert the parts that carry it — a tool name, an ID, the instruction given — not whole sentences or paragraphs.
 - **Control time; do not bracket it.** Capturing `Date.now()` before and after the call and absorbing the slack with `toBeCloseTo` hides off-by-one bugs and eventually flakes. Use `vi.useFakeTimers()` / `vi.setSystemTime()` and assert exact values.
 
 ## Coverage: branches before variations
@@ -64,4 +64,4 @@ When you fake anyway, follow these rules:
 3. No two tests have inputs that take the same code path.
 4. Test count roughly tracks the unit's branch count, not the input space's combination count.
 5. Code the unit touches is real unless it is external (the Apify API, the network); every remaining fake matches the real contract's shape, and no mocked module re-declares real constants.
-6. No test asserts on log or message wording unless that output is the behavior; no test mutates shared module-level mock state; time is controlled with fake timers, not bracketed.
+6. No test asserts on log lines; no test mutates shared module-level mock state; time is controlled with fake timers, not bracketed.

@@ -1,8 +1,13 @@
 import log from '@apify/log';
 
 import { ApifyClient } from '../apify_client.js';
-import { HELPER_TOOLS, TOOL_STATUS } from '../const.js';
-import { buildReportedProblemProperties, trackReportedProblem, trackToolCall } from '../telemetry.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../const.js';
+import {
+    buildReportedProblemProperties,
+    trackReportedProblem,
+    trackToolCall,
+    trackUsageLimitHit,
+} from '../telemetry.js';
 import type {
     CallDiagnostics,
     TelemetryEnv,
@@ -74,6 +79,8 @@ export async function prepareTelemetryData(
 type LogToolCallAndTelemetryParams = {
     toolName: string;
     mcpSessionId: string | undefined;
+    /** The host's ID for the request; set on the stateless path, which has no session ID. */
+    requestId?: string;
     toolStatus: ToolStatus;
     startTime: number;
     taskId?: string;
@@ -94,6 +101,7 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
     log.info('Tool call completed', {
         toolName: params.toolName,
         mcpSessionId: params.mcpSessionId,
+        requestId: params.requestId,
         toolStatus: params.toolStatus,
         durationMs,
         ...(responseBytes !== undefined && {
@@ -122,10 +130,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
         };
         trackToolCall(params.userId, params.telemetryEnv, finalizedTelemetryData);
 
-        // A successful report-problem call also emits a dedicated feedback event carrying the
+        // A successful send-feedback call also emits a dedicated feedback event carrying the
         // submission. A downstream Segment destination fans it out to Slack/GitHub.
         if (
-            params.toolName === HELPER_TOOLS.PROBLEM_REPORT &&
+            params.toolName === HELPER_TOOLS.FEEDBACK_SEND &&
             params.toolStatus === TOOL_STATUS.SUCCEEDED &&
             params.args
         ) {
@@ -134,6 +142,10 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
                 params.telemetryEnv,
                 buildReportedProblemProperties(finalizedTelemetryData, params.args),
             );
+        }
+
+        if (finalizedTelemetryData.failure_category === FAILURE_CATEGORY.USAGE_LIMIT) {
+            trackUsageLimitHit(params.userId, params.telemetryEnv, finalizedTelemetryData);
         }
     }
 }
