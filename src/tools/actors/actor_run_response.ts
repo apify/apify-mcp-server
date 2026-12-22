@@ -641,10 +641,13 @@ function buildTimedOutSummaryNextStep(
     // TIMED-OUT branches on `datasetId` (not `itemCount > 0`) so an empty partial dataset is still
     // surfaced as the primary follow-up — partial output is the diagnostic signal here.
     if (datasetId) {
-        const itemCount = dataset?.itemCount ?? 0;
+        const itemCount = dataset?.itemCount;
+        // Unknown when the metadata was not fetched (abort-actor-run) or the fetch failed; "0 items" would be false.
+        const itemCountNote =
+            itemCount === undefined ? '' : ` (${itemCount} ${itemCount === 1 ? 'item' : 'items'} written)`;
         return {
             summary: `TIMED-OUT after ${runTimeSecs}s.${statusMessageLine(statusMessage)}${kv.summarySuffix}`,
-            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and limit (for example ${DEFAULT_DATASET_ITEMS_LIMIT}) to fetch any partial output (${itemCount} ${itemCount === 1 ? 'item' : 'items'} written).${fieldsProjectionHint(datasetFields)}`,
+            nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and limit (for example ${DEFAULT_DATASET_ITEMS_LIMIT}) to fetch any partial output${itemCountNote}.${fieldsProjectionHint(datasetFields)}`,
         };
     }
 
