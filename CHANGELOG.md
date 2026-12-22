@@ -2,8 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.25.2 - **not yet released**
+## [0.25.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.2) (2026-12-22)
 
 ### 🚀 Features
 
@@ -19,7 +18,6 @@ All notable changes to this project will be documented in this file.
 - Remove anti-bot and proxy wording from served text ([#2058](https://github.com/apify/apify-mcp-server/pull/2058)) ([e6a0628](https://github.com/apify/apify-mcp-server/commit/e6a06285dae205f723dd6d7cf38e11afa733185e)) by [@RobertCrupa](https://github.com/RobertCrupa)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.25.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.1) (2026-12-17)
 
 ### 🐛 Bug Fixes
