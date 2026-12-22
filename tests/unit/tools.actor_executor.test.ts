@@ -145,7 +145,7 @@ describe('actorExecutor', () => {
             expect(spies.startInput).toEqual({ query: 'foo' });
         });
 
-        // A schema that is costly to compile skips AJV, so the executor is the only check of waitSecs.
+        // The executor is the only check of waitSecs.
         it.each([WAIT_SECS_MAX + 1, -5, 1.5, 'soon', '', null])(
             'falls back to the default wait when waitSecs is %j',
             async (waitSecs) => {
@@ -157,7 +157,7 @@ describe('actorExecutor', () => {
             },
         );
 
-        it('reads a numeric string waitSecs as a number, as AJV does on a validated schema', async () => {
+        it('reads a numeric string waitSecs as a number', async () => {
             const { params, spies } = buildParams({ query: 'foo', waitSecs: '10' });
 
             await actorExecutor.executeActorTool(params);

@@ -3,13 +3,7 @@ import { createHash } from 'node:crypto';
 import type { CallToolResult, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
 
 import { FAILURE_CATEGORY, TOOL_STATUS } from '../const.js';
-import type {
-    AjvErrorDetails,
-    ApifyRequestParams,
-    FailureCategory,
-    ToolInputSchema,
-    ToolTelemetryContext,
-} from '../types.js';
+import type { ApifyRequestParams, FailureCategory, ToolInputSchema, ToolTelemetryContext } from '../types.js';
 import { maskAccessKeyTokens, maskAccessKeyTokensDeep } from './access_key_token_mask.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
@@ -176,7 +170,6 @@ export function respondUserError(
         httpStatus?: number;
         detail?: string;
         actorId?: string;
-        ajvErrorDetails?: AjvErrorDetails;
         structuredContent?: unknown;
     },
 ): ToolResponse {
@@ -189,7 +182,6 @@ export function respondUserError(
             ...(opts?.httpStatus !== undefined && { failureHttpStatus: opts.httpStatus }),
             ...(opts?.detail !== undefined && { failureDetail: opts.detail }),
             ...(opts?.actorId !== undefined && { actorId: opts.actorId }),
-            ...(opts?.ajvErrorDetails !== undefined && { ajvErrorDetails: opts.ajvErrorDetails }),
         },
         structuredContent: opts?.structuredContent,
     });

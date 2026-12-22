@@ -1434,8 +1434,8 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(schema.properties?.query).toMatchObject({ examples: ['web browser for RAG pipelines'] });
     });
 
-    // Regression: top-level constraints were stripped, so the agent never saw them and AJV never enforced them.
-    it("keeps the Actor's input constraints in the tool schema and enforces them", () => {
+    // Regression: top-level constraints were stripped, so the agent never saw them.
+    it("keeps the Actor's input constraints in the tool schema", () => {
         // `SchemaProperties` does not list the constraint keywords; the transform passes them through as-is.
         const upstream = {
             type: 'object',
@@ -1468,11 +1468,6 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(inputSchema.properties.firstNumber).toMatchObject({ minimum: 0, maximum: 10 });
         expect(inputSchema.properties.maxItems).toMatchObject({ minimum: 150 });
         expect(inputSchema.properties.tags).toMatchObject({ maxItems: 2 });
-        const { validate } = compileUntrustedSchema(inputSchema);
-        expect(validate({ firstNumber: 100 })).toBe(false);
-        expect(validate({ maxItems: 1 })).toBe(false);
-        expect(validate({ tags: ['a', 'b', 'c'] })).toBe(false);
-        expect(validate({ firstNumber: 5, maxItems: 150, tags: ['a'] })).toBe(true);
     });
 
     it('requires an item in a required array without a default, as the platform does', () => {
@@ -1492,10 +1487,9 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(inputSchema.properties.tags).not.toHaveProperty('minItems');
         expect(inputSchema.properties.ids.minItems).toBe(3);
         expect(upstream.properties.urls).not.toHaveProperty('minItems');
-        expect(compileUntrustedSchema(inputSchema).validate({ urls: [], ids: ['a', 'b', 'c'] })).toBe(false);
     });
 
-    it('drops `$ref` and `$id` from fields so the rest of the input is still validated', () => {
+    it('drops `$ref` and `$id` from fields', () => {
         const upstream = {
             type: 'object',
             properties: {
@@ -1506,7 +1500,6 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
                     description: 'Tags',
                     items: { type: 'string', title: 'Tag', description: 'Tag', $id: 'https://example.com/tag.json' },
                 },
-                limit: { type: 'integer', title: 'Limit', description: 'Limit' },
             },
         } as ActorInputSchema;
 
@@ -1514,7 +1507,6 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
 
         expect(inputSchema.properties.query).not.toHaveProperty('$ref');
         expect(inputSchema.properties.tags.items).not.toHaveProperty('$id');
-        expect(compileUntrustedSchema(inputSchema).validate({ limit: 'many' })).toBe(false);
     });
 
     it('serves a required hidden field and a nested hidden field without the hidden marker', () => {
@@ -1626,7 +1618,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
         expect(inputSchema.properties.own.examples).toEqual(['Rome']);
     });
 
-    // Regression: #1513 — a required property with a default was still required by the Actor tool's validator.
+    // Regression: #1513 — a required property with a default was still required by the Actor tool.
     describe('required properties with a default', () => {
         const upstream: ActorInputSchema = {
             type: 'object',
@@ -1674,7 +1666,7 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             }
         });
 
-        it('keeps the RAG Web Browser query required through the builder, tools/list and validator', () => {
+        it('keeps the RAG Web Browser query required through the builder and tools/list', () => {
             const ragUpstream: ActorInputSchema = {
                 type: 'object',
                 properties: {
@@ -1695,23 +1687,14 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
                 description: '',
                 inputSchema,
             } as ToolBase);
-            const { validate } = compileUntrustedSchema(inputSchema);
 
             expect(inputSchema.required).toEqual(['query']);
             expect((pub.inputSchema as { required?: string[] }).required).toEqual(['query']);
-            expect(validate({})).toBe(false);
-            expect(validate({ query: 'apify' })).toBe(true);
         });
     });
 
-    // An oversized enum is dropped entirely (not partially truncated), one schema for both display and AJV.
-    it('drops an oversized enum from the displayed schema entirely, noting examples, and AJV accepts any value it would have cut', () => {
-        const droppedValue = 'dropped-value-cut-by-truncation';
-        const rawEnum = [
-            'kept-0',
-            ...Array.from({ length: 300 }, (_, i) => `kept-padding-${i}-${'x'.repeat(20)}`),
-            droppedValue,
-        ];
+    it('drops an oversized enum from the schema entirely, noting examples', () => {
+        const rawEnum = ['kept-0', ...Array.from({ length: 300 }, (_, i) => `kept-padding-${i}-${'x'.repeat(20)}`)];
         const upstream: ActorInputSchema = {
             type: 'object',
             properties: {
@@ -1739,9 +1722,5 @@ describe('buildActorInputSchema + getToolPublicFieldOnly pipeline', () => {
             'The complete list of accepted values is too long to include.',
         );
         expect(displayProperties.categoryFilterWords.description).toContain('kept-0');
-
-        // A value that a partial enum would have cut is now accepted; only `type` is enforced.
-        const { validate } = compileUntrustedSchema(inputSchema);
-        expect(validate({ categoryFilterWords: [droppedValue] })).toBe(true);
     });
 });

@@ -23,7 +23,7 @@ import {
     getMcpToolNameSuffixIndex,
     normalizeActorNameInput,
 } from '../../utils/actor_name_normalization.js';
-import { compileSchema, formatCoercedFields, snapshotInput } from '../../utils/ajv.js';
+import { compileSchema } from '../../utils/ajv.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     buildMemoryLimitText,
@@ -46,7 +46,7 @@ import {
     type ToolResponse,
 } from '../../utils/mcp.js';
 import { buildPermissionApprovalTexts } from '../../utils/payment_errors.js';
-import { classifyFailureCategory, extractAjvErrorDetails } from '../../utils/tool_status.js';
+import { classifyFailureCategory } from '../../utils/tool_status.js';
 import { extractActorId } from '../../utils/tools.js';
 import { findServerTool, getOwnServerRemedy } from '../actor_tool_naming.js';
 import { isRecord } from '../api/apify_api_spec.js';
@@ -386,8 +386,8 @@ export function buildLegacyMcpSyntaxRejection(
 }
 
 /**
- * Validates the actor and its input, returning the resolved actor tool or an error response.
- * Shared validation logic used by both default and openai execution paths.
+ * Resolves the Actor and checks that an input was given, returning the Actor tool or an error response.
+ * The platform validates the input when the run starts.
  */
 export async function resolveAndValidateActor(params: {
     actorName: string;
@@ -430,45 +430,6 @@ export async function resolveAndValidateActor(params: {
                 { actorId, detail: 'input is required' },
             ),
         };
-    }
-
-    const inputSnapshot = snapshotInput(input);
-    if (!actor.ajvValidate(input)) {
-        const { errors } = actor.ajvValidate;
-        const ajvDetails = extractAjvErrorDetails(errors ?? null);
-        const validationSummary = errors?.map((e) => (e as { message?: string }).message).join(', ') ?? '';
-
-        log.softFail('Input validation failed for Actor', {
-            actorName,
-            mcpSessionId: toolArgs.mcpSessionId,
-            failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
-            validationKeyword: ajvDetails.validation_keyword,
-            validationPath: ajvDetails.validation_path,
-            validationMissingProperty: ajvDetails.validation_missing_property,
-        });
-
-        const content = [
-            `Input validation failed for Actor '${actorName}'. Please ensure your input matches the Actor's input schema.`,
-            `Input schema:\n${wrapJsonText(actor.inputSchema)}`,
-        ];
-        if (validationSummary) {
-            content.push(`Validation errors: ${validationSummary}`);
-        }
-        return {
-            error: respondUserError(content, {
-                actorId,
-                detail: validationSummary.slice(0, 200) || 'input validation failed',
-                ajvErrorDetails: ajvDetails,
-            }),
-        };
-    }
-    const coercedFields = formatCoercedFields(inputSnapshot, input);
-    if (coercedFields) {
-        log.info('Actor input coerced by validation', {
-            actorName,
-            coercedFields,
-            mcpSessionId: toolArgs.mcpSessionId,
-        });
     }
 
     return { actor };

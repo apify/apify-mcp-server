@@ -559,7 +559,6 @@ export type ToolTelemetryContext = {
     httpStatus?: number;
     actorTenancy?: ActorTenancy;
     actorId?: string;
-    ajvErrorDetails?: AjvErrorDetails;
 };
 
 export type CallDiagnostics = Pick<

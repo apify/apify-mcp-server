@@ -1,3 +1,5 @@
+import { ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
@@ -92,8 +94,36 @@ describe.each([
         expect(start.mock.calls[0]?.[0]).toHaveProperty('initialCookies');
     });
 
-    it('reports the unrestricted input schema for invalid input', async () => {
-        const start = vi.fn();
+    it('sends input unchanged to the requested build', async () => {
+        const start = vi
+            .fn()
+            .mockResolvedValue({ id: 'run-id', actId: 'wcc-id', status: 'RUNNING', startedAt: new Date() });
+        // Valid for the `beta` build only: the default build requires `url` and knows no `urls`.
+        const input = { urls: ['https://example.com'], maxPages: '5' };
+        await (tool as HelperTool).call(
+            stubToolCallContext(
+                { actor: ACTOR_FULL_NAME, input: structuredClone(input), callOptions: { build: 'beta' }, ...options },
+                mockApifyClient({ actor: () => ({ start }) }),
+            ),
+        );
+        expect(start).toHaveBeenCalledWith(input, expect.objectContaining({ build: 'beta' }));
+    });
+
+    it('reports the unrestricted input schema when the platform rejects the input', async () => {
+        const start = vi.fn().mockRejectedValue(
+            new ApifyApiError(
+                {
+                    data: {
+                        error: {
+                            type: 'invalid-input',
+                            message: 'Input is not valid: Field input.url is required',
+                        },
+                    },
+                    status: 400,
+                } as AxiosResponse,
+                1,
+            ),
+        );
         const result = await (tool as HelperTool).call(
             stubToolCallContext(
                 { actor: ACTOR_FULL_NAME, input: {}, ...options },
@@ -101,8 +131,8 @@ describe.each([
             ),
         );
         expect(result.isError).toBe(true);
-        expect(start).not.toHaveBeenCalled();
         const text = JSON.stringify(result.content);
+        expect(text).toContain('Field input.url is required');
         // `initialCookies` is denied to the direct tool; `pageFunction` is hidden in the Console, so no agent sees it.
         expect(text).toContain('initialCookies');
         expect(text).not.toContain('pageFunction');
@@ -110,10 +140,8 @@ describe.each([
 });
 
 describe('direct tool call', () => {
-    async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
-        const info = structuredClone(actorInfo);
-        if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = (await getNormalActorsAsTools([info])).tools;
+    async function prepareDirectToolCall(args: Record<string, unknown>) {
+        const [tool] = (await getNormalActorsAsTools([structuredClone(actorInfo)])).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],
@@ -130,28 +158,21 @@ describe('direct tool call', () => {
         });
     }
 
-    // AJV keeps an undeclared field, or strips it under additionalProperties: false; both must still refuse.
-    it.each([true, false, undefined])(
-        'rejects denied fields before validation with additionalProperties %s',
-        async (additionalProperties) => {
-            for (const field of ['pageFunction', 'initialCookies']) {
-                const result = await prepareDirectToolCall(
-                    { url: 'https://example.com', [field]: 'sensitive-value' },
-                    additionalProperties,
-                );
-                if (!('message' in result)) throw new Error('Denied input passed validation');
-                expect(result.message).toContain(`"${field}" is not accepted by this tool`);
-                expect(result.message).not.toContain('sensitive-value');
-                expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-            }
-        },
-    );
+    it('rejects denied fields', async () => {
+        for (const field of ['pageFunction', 'initialCookies']) {
+            const result = await prepareDirectToolCall({ url: 'https://example.com', [field]: 'sensitive-value' });
+            if (!('message' in result)) throw new Error('Denied input was not rejected');
+            expect(result.message).toContain(`"${field}" is not accepted by this tool`);
+            expect(result.message).not.toContain('sensitive-value');
+            expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        }
+    });
 
-    it('points other validation errors at the tool schema instead of the original Actor schema', async () => {
-        const result = await prepareDirectToolCall({});
-        if (!('message' in result)) throw new Error('Invalid input passed validation');
-        expect(result.message).toContain('in tools/list');
-        expect(result.message).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+    it('sends input that does not match the schema unchanged', async () => {
+        const args = { url: 5, respectRobotsTxtFile: 'yes', unknown: null };
+        const result = await prepareDirectToolCall(structuredClone(args));
+        if (!('toolArgs' in result)) throw new Error('Input was rejected before the platform saw it');
+        expect(result.toolArgs).toEqual(args);
     });
 
     // `start.url` becomes `start-dot-url`; `a/b` and `Proxy config` get a hash.
@@ -179,14 +200,9 @@ describe('direct tool call', () => {
                 telemetryData: null,
                 clientContext: undefined,
             });
-        const getMessage = async (args: Record<string, unknown>) => {
-            const result = await call(args);
-            if (!('message' in result)) throw new Error('Invalid input passed validation');
-            return result.message;
-        };
         const [proxy] = servedNames.filter((name) => name.startsWith('Proxy_config-'));
         const [slash] = servedNames.filter((name) => name.startsWith('a_b-'));
-        return { proxy, slash, call, getMessage };
+        return { proxy, slash, call };
     }
 
     // Regression: renamed fields were decoded with a global '-dot-' replace and validated against the served names.
@@ -197,21 +213,5 @@ describe('direct tool call', () => {
 
         if (!('toolArgs' in result)) throw new Error('Valid input was rejected');
         expect(result.toolArgs).toMatchObject({ 'start.url': 'https://a.com', 'Proxy config': 'auto', 'a/b': 'x' });
-    });
-
-    it('names renamed fields in validation errors as the tool serves them', async () => {
-        const { proxy, slash, getMessage } = await buildRenamedFieldsTool();
-
-        const dotError = await getMessage({ [slash]: 'x' });
-        expect(dotError).toContain('start-dot-url');
-        expect(dotError).not.toContain('start.url');
-        const slashError = await getMessage({ 'start-dot-url': 'a' });
-        expect(slashError).toContain(slash);
-        // The field's description is found under the served name.
-        expect(slashError).toContain('Slash field');
-        expect(slashError).not.toContain('a/b');
-        const typeError = await getMessage({ 'start-dot-url': 'a', [slash]: 'x', [proxy]: {} });
-        expect(typeError).toContain(proxy);
-        expect(typeError).not.toContain('Proxy config');
     });
 });

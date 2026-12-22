@@ -18,7 +18,7 @@ import {
 } from './actor_run_response.js';
 import { buildDirectActorRunInput } from './actor_tool_contract.js';
 
-// AJV coerces a numeric string on a validated schema; a schema that skips AJV gets the same here.
+// Nothing validates a direct Actor tool's arguments before this. Takes a numeric string, as the other tools do.
 const waitSecsSchema = z
     .preprocess(
         (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
@@ -62,8 +62,6 @@ export const actorExecutor: ActorExecutor = {
         const { waitSecs: argsWaitSecs, ...actorInput } = params.input;
         // Task mode waits until terminal; honoring waitSecs would let the task complete
         // before the Actor produced output. Mirrors executeCallActor.
-        // AJV doesn't fill `default` values, and it does not validate a schema that is costly to compile,
-        // so an omitted or invalid waitSecs gets the 30 s default here.
         const waitSecs = taskMode ? undefined : waitSecsSchema.parse(argsWaitSecs);
 
         if (abortSignal?.aborted) {
@@ -81,8 +79,8 @@ export const actorExecutor: ActorExecutor = {
                 .start(buildDirectActorRunInput(actorFullName, actorInput));
         } catch (error) {
             if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
-            // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;
+            // The platform message can quote input values, so it is not logged.
             log.softFail('Actor input failed platform validation', {
                 actorName: actorFullName,
                 mcpSessionId,

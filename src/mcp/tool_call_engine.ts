@@ -26,7 +26,6 @@ import {
     buildDeniedInputsNote,
     getActorToolPolicy,
     getDeniedDirectActorInputs,
-    getDirectActorPolicy,
 } from '../tools/actors/actor_tool_contract.js';
 import { buildLegacyMcpSyntaxRejection } from '../tools/actors/call_actor.js';
 import { withSendFeedbackNudge } from '../tools/dev/send_feedback.js';
@@ -39,7 +38,7 @@ import type {
     ToolTelemetryContext,
 } from '../types.js';
 import { TOOL_TYPE } from '../types.js';
-import { formatCoercedFields, getJsonTypeName, snapshotInput } from '../utils/ajv.js';
+import { getJsonTypeName } from '../utils/ajv.js';
 import { logHttpError, sanitizeMezmoValue } from '../utils/logging.js';
 import { respondOk } from '../utils/mcp.js';
 import { getRequestOriginForClient, resolveStoreSearchTracking } from '../utils/mcp_clients.js';
@@ -358,19 +357,10 @@ export async function prepareToolCall(params: {
 
     const actorName = extractActorName(tool, args);
     const actorId = extractActorId(tool);
-    // A direct Actor tool validates and logs renamed field names as served; `decodedArgs` and the run take the
-    // Actor's own.
+    // A direct Actor tool logs renamed field names as served; `decodedArgs` and the run take the Actor's own.
     const actorPropertyNameByServedName =
         tool.type === TOOL_TYPE.ACTOR ? tool.actorPropertyNameByServedName : undefined;
     const decodedArgs = actorPropertyNameByServedName ? decodePropertyNames(args, actorPropertyNameByServedName) : args;
-    // Actor details describe the Actor's own schema; restricted and renamed direct tools publish theirs in tools/list.
-    const schemaHint =
-        tool.type === TOOL_TYPE.ACTOR &&
-        !getDirectActorPolicy(tool.actorFullName) &&
-        !actorPropertyNameByServedName &&
-        tools.has(HELPER_TOOLS.ACTOR_GET_DETAILS)
-            ? `using ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool`
-            : 'in tools/list';
 
     // v1 captured actor context before these operations; retain it when classifying their failures.
     try {
@@ -439,9 +429,6 @@ export async function prepareToolCall(params: {
         });
         if (runInputRewrite) toolArgs = runInputRewrite.args;
         const compatibilityNote = [replacedToolText.trim(), runInputRewrite?.note].filter(Boolean).join('\n');
-        // `waitSecs` never reaches the platform, so its coercion is not counted.
-        const { waitSecs: _waitSecs, ...actorInput } = toolArgs;
-        const actorInputSnapshot = tool.type === TOOL_TYPE.ACTOR ? snapshotInput(actorInput) : undefined;
         if (!tool.ajvValidate(toolArgs)) {
             const errors = tool.ajvValidate.errors || [];
             const exampleCall =
@@ -454,13 +441,6 @@ export async function prepareToolCall(params: {
                 message: [
                     `Invalid arguments for tool "${tool.name}".`,
                     buildAjvFailureText(errors, toolArgs, tool.inputSchema),
-                    // Only an Actor tool's schema is worth a pointer: it is the Actor's input schema. Another
-                    // tool's schema is already in the client's tools/list.
-                    ...(tool.type === TOOL_TYPE.ACTOR
-                        ? [
-                              `Please check the tool's input schema ${schemaHint} and ensure all required parameters are provided with correct types and values.`,
-                          ]
-                        : []),
                     ...(replacedToolText ? [replacedToolText.trim()] : []),
                     ...(runInputRewrite ? [runInputRewrite.note] : exampleCall ? [`Example call: ${exampleCall}`] : []),
                 ].join('\n'),
@@ -476,14 +456,6 @@ export async function prepareToolCall(params: {
                 decodedArgs,
                 logFields: { argKeys },
             };
-        }
-        const coercedFields = formatCoercedFields(actorInputSnapshot, toolArgs);
-        if (coercedFields) {
-            log.info('Actor input coerced by validation', {
-                actorName,
-                coercedFields,
-                mcpSessionId: params.mcpSessionId,
-            });
         }
         if (actorPropertyNameByServedName) toolArgs = decodePropertyNames(toolArgs, actorPropertyNameByServedName);
 

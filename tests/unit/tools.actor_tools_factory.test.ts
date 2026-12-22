@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import log from '@apify/log';
 
 import { ACTOR_LOAD_ERROR_KIND } from '../../src/errors.js';
+import { MAX_UNTRUSTED_SCHEMA_BYTES } from '../../src/tools/actor_input_schema.js';
 import { getActorsAsTools, getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import type { ActorInfo, SchemaProperties } from '../../src/types.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
@@ -53,14 +54,13 @@ async function getAnnotations(actorInfo: ActorInfo) {
 const LIMITED = { actorPermissionLevel: 'LIMITED_PERMISSIONS' };
 
 describe('getNormalActorsAsTools()', () => {
-    describe('input schema and validator are shared across sessions', () => {
-        it('shares one input schema and validator between builds of the same Actor', async () => {
+    describe('input schema is shared across sessions', () => {
+        it('shares one input schema between builds of the same Actor', async () => {
             // Each session's build starts from its own clone of the definition, as getActorsAsTools hands them out.
             const [first] = (await getNormalActorsAsTools([createMockActorInfo('apify/shared-schema-copies')])).tools;
             const [second] = (await getNormalActorsAsTools([createMockActorInfo('apify/shared-schema-copies')])).tools;
 
             expect(second.inputSchema).toBe(first.inputSchema);
-            expect(second.ajvValidate).toBe(first.ajvValidate);
         });
 
         it('does not share across different input schemas of the same Actor', async () => {
@@ -74,140 +74,60 @@ describe('getNormalActorsAsTools()', () => {
             ).tools;
 
             expect(second.inputSchema).not.toBe(first.inputSchema);
-            expect(second.ajvValidate).not.toBe(first.ajvValidate);
         });
     });
 
-    describe('input validation', () => {
-        const actorInfo = createMockActorInfo('apify/screenshot-url', {
-            inputProperties: {
-                delay: { type: 'integer', default: 0 },
-                waitUntil: { type: 'string', enum: ['load', 'networkidle2'] },
-                mode: { type: 'string', enum: ['a', 'b'], default: 'a' },
-                proxy: { type: 'object', editor: 'proxy', default: { useApifyProxy: true } },
-            },
-            inputRequired: ['url', 'delay', 'waitUntil', 'mode', 'proxy'],
-        });
-
-        it('accepts a call that omits a required property with a default', async () => {
+    describe('input schema and input', () => {
+        it.each<[string, Partial<SchemaProperties>, string[]]>([
+            ['a falsy default is optional', { type: 'integer', default: 0, prefill: 100 }, []],
+            ['a null default is optional', { type: 'string', default: null }, []],
+            ['an undefined default is required', { type: 'string', default: undefined }, ['value']],
+            ['only a prefill is required', { type: 'string', prefill: 'example' }, ['value']],
+        ])('serves a required field: %s', async (_label, property, required) => {
+            const actorInfo = createMockActorInfo('someone/defaults', {
+                inputProperties: { value: { type: 'string', ...property } },
+                inputRequired: ['value'],
+            });
             const upstream = structuredClone(actorInfo);
             const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
-            const args = { url: 'https://example.com', waitUntil: 'load' };
 
-            expect(tool.ajvValidate(args)).toBe(true);
-            expect(args).toEqual({ url: 'https://example.com', waitUntil: 'load' });
+            expect(getToolPublicFieldOnly(tool).inputSchema.required).toEqual(required);
             expect(actorInfo).toEqual(upstream);
-            expect(tool.inputSchema.required).toEqual(['url', 'waitUntil']);
-            expect(getToolPublicFieldOnly(tool).inputSchema.required).toEqual(tool.inputSchema.required);
         });
 
-        it.each<[string, Partial<SchemaProperties>, boolean]>([
-            ['zero', { type: 'integer', default: 0, prefill: 100 }, true],
-            ['false', { type: 'boolean', default: false }, true],
-            ['null', { type: 'string', default: null }, true],
-            ['empty string', { type: 'string', default: '' }, true],
-            ['empty array', { type: 'array', default: [] }, true],
-            ['empty object', { type: 'object', default: {} }, true],
-            ['undefined', { type: 'string', default: undefined }, false],
-            ['prefill only', { type: 'string', prefill: 'example' }, false],
-        ])('validates omission with %s through the compiled Actor tool', async (_label, property, isValid) => {
-            const [tool] = (
-                await getNormalActorsAsTools([
-                    createMockActorInfo('someone/defaults', {
-                        inputProperties: { value: { type: 'string', ...property } },
-                        inputRequired: ['value'],
-                    }),
-                ])
-            ).tools;
-            const args = {};
-
-            expect(tool.ajvValidate(args)).toBe(isValid);
-            expect(args).toEqual({});
-        });
-
-        it('validates supplied nested objects instead of filling their missing fields', async () => {
-            const [tool] = (
-                await getNormalActorsAsTools([
-                    createMockActorInfo('someone/nested-defaults', {
-                        inputProperties: {
-                            settings: {
-                                type: 'object',
-                                default: { mode: 'a' },
-                                properties: buildInputProperties({ mode: { type: 'string', default: 'a' } }),
-                                required: ['mode'],
-                            },
-                        },
-                        inputRequired: ['settings'],
-                    }),
-                ])
-            ).tools;
-
-            expect(tool.ajvValidate({})).toBe(true);
-            expect(tool.ajvValidate({ settings: {} })).toBe(false);
-            expect(tool.ajvValidate({ settings: { mode: 'b' } })).toBe(true);
-        });
-
-        it('rejects a call that omits a required property without a default', async () => {
-            const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
-
-            expect(tool.ajvValidate({ url: 'https://example.com' })).toBe(false);
-            expect(tool.ajvValidate({ waitUntil: 'load' })).toBe(false);
-        });
-
-        it('rejects supplied defaulted properties of the wrong type or outside the enum', async () => {
-            const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
-
-            expect(tool.ajvValidate({ url: 'https://example.com', waitUntil: 'load', delay: 'soon' })).toBe(false);
-            expect(tool.ajvValidate({ url: 'https://example.com', waitUntil: 'load', mode: 'c' })).toBe(false);
-            expect(tool.ajvValidate({ url: 'https://example.com', waitUntil: 'load', proxy: 'not-an-object' })).toBe(
-                false,
-            );
-        });
-
-        it('hides a hidden field from the served schema but validates and keeps a supplied value', async () => {
+        it('hides a hidden field from the served schema', async () => {
             const info = createMockActorInfo('someone/hidden', {
                 inputProperties: { internal: { type: 'string', editor: 'hidden' } },
+            });
+            const [tool] = (await getNormalActorsAsTools([info])).tools;
+
+            expect(tool.inputSchema.properties).not.toHaveProperty('internal');
+        });
+
+        // The platform validates the input, against the build that runs.
+        it('accepts and keeps input that does not match the schema', async () => {
+            const info = createMockActorInfo('someone/strict', {
+                inputProperties: { maxItems: { type: 'integer' }, tags: { type: 'array' } },
+                inputRequired: ['url'],
             });
             Object.assign(info.definition.input!, { additionalProperties: false });
             const [tool] = (await getNormalActorsAsTools([info])).tools;
 
-            expect(tool.inputSchema.properties).not.toHaveProperty('internal');
-            const args = { url: 'https://example.com', internal: 'x' };
+            const args = { maxItems: '5', tags: null, unknown: 1 };
             expect(tool.ajvValidate(args)).toBe(true);
-            expect(args).toEqual({ url: 'https://example.com', internal: 'x' });
-            expect(tool.ajvValidate({ internal: {} })).toBe(false);
+            expect(args).toEqual({ maxItems: '5', tags: null, unknown: 1 });
         });
 
-        // Regression: Ajv's `removeAdditional` dropped an unknown key inside a field without an error.
-        it('keeps an unknown key inside a field for the platform to reject, instead of dropping it', async () => {
-            const depth = { type: 'integer', title: 'Depth', description: 'Depth' };
-            const options = { type: 'object', properties: { depth }, additionalProperties: false };
-            const page = {
-                type: 'object',
-                title: 'Page',
-                description: 'Page',
-                properties: { depth },
-                additionalProperties: false,
-            };
-            const [tool] = (
-                await getNormalActorsAsTools([
-                    createMockActorInfo('someone/closed-fields', {
-                        inputProperties: { options, pages: { type: 'array', items: page } },
-                    }),
-                ])
-            ).tools;
-
-            const args = { options: { depth: 1, maxDepht: 3 }, pages: [{ depth: 1, maxDepht: 3 }] };
-            expect(tool.ajvValidate(args)).toBe(true);
-            expect(args).toEqual({ options: { depth: 1, maxDepht: 3 }, pages: [{ depth: 1, maxDepht: 3 }] });
-        });
-
-        it('loads the other Actors when one input schema cannot be transformed', async () => {
+        it('loads the other Actors when an input schema is invalid or too large', async () => {
             const { tools, errors } = await getNormalActorsAsTools([
                 createMockActorInfo('someone/good'),
                 // Every field must have a description.
                 createMockActorInfo('someone/malformed', {
                     inputProperties: { choice: { type: 'string', description: undefined } },
+                }),
+                createMockActorInfo('someone/invalid-type', { inputProperties: { choice: { type: 'nonsense' } } }),
+                createMockActorInfo('someone/too-large', {
+                    inputProperties: { choice: { type: 'string', default: 'x'.repeat(MAX_UNTRUSTED_SCHEMA_BYTES) } },
                 }),
                 createMockActorInfo('someone/other'),
             ]);
@@ -215,6 +135,8 @@ describe('getNormalActorsAsTools()', () => {
             expect(tools.map((tool) => tool.name)).toEqual(['someone--good', 'someone--other']);
             expect(errors).toMatchObject([
                 { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/malformed' },
+                { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/invalid-type' },
+                { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/too-large' },
             ]);
         });
     });
@@ -304,7 +226,6 @@ describe('getNormalActorsAsTools()', () => {
             const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
             for (const keyword of ['allOf', 'anyOf', 'oneOf', 'not'])
                 expect(tool.inputSchema).not.toHaveProperty(keyword);
-            expect(tool.ajvValidate({ url: 'https://example.com', respectRobotsTxtFile: false })).toBe(true);
         });
 
         it('removes denied fields from required', async () => {
@@ -312,7 +233,6 @@ describe('getNormalActorsAsTools()', () => {
             info.definition.input!.required = ['url', 'initialCookies'];
             const [tool] = (await getNormalActorsAsTools([info])).tools;
             expect(tool.inputSchema.required).toEqual(['url']);
-            expect(tool.ajvValidate({ url: 'https://example.com' })).toBe(true);
         });
 
         it('retains permission checks and other secret inputs', async () => {

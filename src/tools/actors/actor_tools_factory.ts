@@ -25,13 +25,14 @@ import {
 } from '../../types.js';
 import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
+import { createAjv } from '../../utils/ajv.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { logHttpError, sanitizeMezmoMessage } from '../../utils/logging.js';
 import {
     buildActorInputSchema,
-    compileUntrustedSchema,
     encodeSchemaPropertyNames,
     omitHiddenProperties,
+    shareActorInputSchema,
 } from '../actor_input_schema.js';
 import {
     actorNameToToolName,
@@ -90,6 +91,9 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     );
 }
 
+// The platform validates Actor input, against the build that runs. A local check knows only the default build.
+const acceptAnyInput = createAjv().compile({});
+
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
     options?: { mcpSessionId?: string; isDirectTool?: boolean },
@@ -117,7 +121,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             return description;
         };
 
-        let compiled;
+        let servedSchema: ToolInputSchema;
         let actorPropertyNameByServedName: Map<string, string> | undefined;
         try {
             let inputSchema = buildActorInputSchema(contract.input);
@@ -127,14 +131,11 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                 inputSchema = encoded.schema;
                 actorPropertyNameByServedName = encoded.actorPropertyNameByServedName;
             }
-            compiled = compileUntrustedSchema(
-                {
-                    ...inputSchema,
-                    $id: getToolSchemaID(actorFullName),
-                    properties: { ...inputSchema.properties, waitSecs: WAIT_SECS_INPUT_PROPERTY },
-                } as ToolInputSchema,
-                { actorName: actorFullName, mcpSessionId },
-            );
+            servedSchema = shareActorInputSchema({
+                ...inputSchema,
+                $id: getToolSchemaID(actorFullName),
+                properties: { ...inputSchema.properties, waitSecs: WAIT_SECS_INPUT_PROPERTY },
+            } as ToolInputSchema);
         } catch (error) {
             // The fault is the Actor's: skip only this Actor, with a soft fail.
             const loadError = ActorLoadError.invalidInputSchema(definition.actorFullName);
@@ -157,14 +158,13 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             actorFullName: definition.actorFullName,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
-            // Validation uses the full schema, hidden fields included.
-            inputSchema: omitHiddenProperties(compiled.schema),
+            inputSchema: omitHiddenProperties(servedSchema),
             actorPropertyNameByServedName,
             outputSchema:
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorCallOutputSchema,
-            ajvValidate: compiled.validate,
+            ajvValidate: acceptAnyInput,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,

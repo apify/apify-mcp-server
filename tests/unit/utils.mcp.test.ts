@@ -168,7 +168,6 @@ describe('respondUserError()', () => {
         });
         expect('failureDetail' in (result.toolTelemetry ?? {})).toBe(false);
         expect('actorId' in (result.toolTelemetry ?? {})).toBe(false);
-        expect('ajvErrorDetails' in (result.toolTelemetry ?? {})).toBe(false);
     });
 
     it('carries structuredContent when provided', () => {

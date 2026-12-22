@@ -37,8 +37,8 @@ export function isCannotPublishTaskError(error: unknown): error is ApifyApiError
 }
 
 /**
- * True when the platform rejected `actor.start()` because the input fails the Actor's real
- * schema — a stricter, server-side check than our own AJV gate's derived/shortened copy.
+ * True when the platform rejected `actor.start()` because the input fails the schema of the build that runs.
+ * It is the only check of Actor input.
  */
 export function isActorInputValidationError(error: unknown): error is ApifyApiError {
     return error instanceof ApifyApiError && error.type === APIFY_ERROR_TYPE_INVALID_INPUT;

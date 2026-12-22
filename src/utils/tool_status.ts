@@ -276,7 +276,6 @@ export function extractToolTelemetry(
         ...(telemetry.httpStatus !== undefined && { http_status: telemetry.httpStatus }),
         ...(telemetry.actorTenancy && { actor_tenancy: telemetry.actorTenancy }),
         ...actorFields,
-        ...telemetry.ajvErrorDetails,
     };
 
     return { toolStatus, callDiagnostics };

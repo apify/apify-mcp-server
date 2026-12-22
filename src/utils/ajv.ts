@@ -3,7 +3,6 @@ import Ajv from 'ajv';
 import { z } from 'zod';
 
 import type { ToolInputSchema } from '../types.js';
-import { sanitizeMezmoMessage } from './logging.js';
 
 /**
  * Ajv with the server's validation policy. One instance per compile, never shared: Ajv caches every compiled
@@ -12,10 +11,10 @@ import { sanitizeMezmoMessage } from './logging.js';
 export function createAjv(options: Options = {}): Ajv {
     const instance = new Ajv({ coerceTypes: 'array', strict: false, removeAdditional: true, ...options });
 
-    // `pattern`/`patternProperties` compile a RegExp from untrusted Actor / proxied-MCP input schemas;
+    // `pattern`/`patternProperties` compile a RegExp from untrusted proxied-MCP input schemas;
     // a catastrophic-backtracking pattern freezes the single-threaded event loop (ReDoS). `format` is
     // inert today (ajv-formats is not registered) but would arm the same vector if it ever were. This
-    // layer only sanitizes LLM args — the Actor re-validates its real input on the run — so dropping
+    // layer only sanitizes LLM args — the MCP server re-validates its real input — so dropping
     // regex enforcement removes the DoS surface with no loss of protection. Consequence for `src/`
     // schemas: a `.regex()` on a Zod field is NOT enforced here. It still reaches `tools/list` and still
     // fires in a tool body's `parse()`, which the server reports as invalid arguments. `taskNameSchema`
@@ -24,7 +23,7 @@ export function createAjv(options: Options = {}): Ajv {
     instance.removeKeyword('patternProperties');
     instance.removeKeyword('format');
     // `uniqueItems` compares every pair of items unless they are typed scalars, so its cost grows with the
-    // square of the array. Dropped for the same reason; the platform or the proxied MCP server enforces it.
+    // square of the array. Dropped for the same reason; the proxied MCP server enforces it.
     instance.removeKeyword('uniqueItems');
     return instance;
 }
@@ -79,31 +78,6 @@ export function buildZodToolInput(
 ): { inputSchema: ToolInputSchema; ajvValidate: ValidateFunction } {
     const inputSchema = fixZodSchemaRequired(z.toJSONSchema(args)) as ToolInputSchema;
     return { inputSchema, ajvValidate: createAjv(options).compile(inputSchema) };
-}
-
-const MAX_SNAPSHOT_FIELDS = 50;
-
-/** Ajv mutates input in place. Keep the original top-level types so logging never needs to copy nested values. */
-export function snapshotInput(input: Record<string, unknown>): Map<string, string> | undefined {
-    const types = new Map<string, string>();
-    for (const key in input) {
-        if (!Object.hasOwn(input, key)) continue;
-        if (types.size === MAX_SNAPSHOT_FIELDS) return undefined;
-        types.set(key, getJsonTypeName(input[key]));
-    }
-    return types;
-}
-
-export function formatCoercedFields(before: Map<string, string> | undefined, after: Record<string, unknown>): string {
-    if (!before) return '';
-    const fields: string[] = [];
-    for (const [key, originalType] of before) {
-        if (!Object.hasOwn(after, key)) continue;
-        const currentType = getJsonTypeName(after[key]);
-        if (currentType !== originalType) fields.push(`${key}:${originalType}>${currentType}`);
-        if (fields.length === 20) break;
-    }
-    return sanitizeMezmoMessage(fields.join(',').slice(0, 200)).slice(0, 200);
 }
 
 /** The JSON type of `value`, named as AJV names types. */
