@@ -494,14 +494,13 @@ describe('call_actor_common', () => {
             vi.mocked(getActorsAsTools).mockReset();
         });
 
-        function mockActorTool(ajvValidate: ((input: unknown) => boolean) & { errors?: unknown }): void {
+        function mockActorTool(): void {
             const tool = {
                 type: TOOL_TYPE.ACTOR,
                 name: 'apify--rag-web-browser',
                 actorId: 'actor-id-rag',
                 actorFullName: 'apify/rag-web-browser',
                 inputSchema: INPUT_SCHEMA,
-                ajvValidate,
             } as unknown as ToolEntry;
             vi.mocked(getActorsAsTools).mockResolvedValue({ tools: [tool], errors: [] });
         }
@@ -584,7 +583,7 @@ describe('call_actor_common', () => {
         // Byte-identity guard for #937: the input-required error embeds the input schema in a
         // ```json fence built via wrapJsonText — the exact bytes of the former hand-rolled fence.
         it('embeds the input schema in an unchanged ```json fence for the input-required error', async () => {
-            mockActorTool((() => true) as never);
+            mockActorTool();
 
             const resolution = await resolveAndValidateActor({
                 actorName: 'apify/rag-web-browser',
@@ -598,29 +597,6 @@ describe('call_actor_common', () => {
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
                 failureDetail: 'input is required',
-                actorId: 'actor-id-rag',
-            });
-        });
-
-        // Byte-identity guard for #937: the validation-failed error keeps the `Input schema:\n`
-        // prefix before the wrapJsonText fence.
-        it('embeds the input schema in an unchanged ```json fence for the validation-failed error', async () => {
-            const ajvValidate = Object.assign(() => false, {
-                errors: [{ message: 'must have required property query' }],
-            });
-            mockActorTool(ajvValidate as never);
-
-            const resolution = await resolveAndValidateActor({
-                actorName: 'apify/rag-web-browser',
-                input: { wrong: 1 },
-                toolArgs: stubToolArgs,
-            });
-
-            const { error } = resolution as { error: TextToolResult & { toolTelemetry?: Record<string, unknown> } };
-            expect(error.content[1].text).toBe(`Input schema:\n\`\`\`json\n${JSON.stringify(INPUT_SCHEMA)}\n\`\`\``);
-            expect(error.toolTelemetry).toMatchObject({
-                toolStatus: TOOL_STATUS.SOFT_FAIL,
-                failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
                 actorId: 'actor-id-rag',
             });
         });

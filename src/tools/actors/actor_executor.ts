@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 import log from '@apify/log';
 
 import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, FAILURE_CATEGORY } from '../../const.js';
@@ -10,21 +8,8 @@ import { logHttpError } from '../../utils/logging.js';
 import { buildInvalidInputTexts, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { classifyFailureCategory } from '../../utils/tool_status.js';
 import { buildGetActorRunResponse } from '../runs/get_actor_run.js';
-import {
-    abortRunOnSignal,
-    CALL_ACTOR_WAIT_SECS_DEFAULT,
-    fetchActorRunData,
-    WAIT_SECS_MAX,
-} from './actor_run_response.js';
+import { abortRunOnSignal, CALL_ACTOR_WAIT_SECS_DEFAULT, fetchActorRunData } from './actor_run_response.js';
 import { buildDirectActorRunInput } from './actor_tool_contract.js';
-
-// AJV coerces a numeric string on a validated schema; a schema that skips AJV gets the same here.
-const waitSecsSchema = z
-    .preprocess(
-        (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
-        z.number().int().min(0).max(WAIT_SECS_MAX),
-    )
-    .catch(CALL_ACTOR_WAIT_SECS_DEFAULT);
 
 /**
  * The API sends the memory limit as a 402, so the shared handler would return only the API message, without the memory-limit text.
@@ -62,9 +47,8 @@ export const actorExecutor: ActorExecutor = {
         const { waitSecs: argsWaitSecs, ...actorInput } = params.input;
         // Task mode waits until terminal; honoring waitSecs would let the task complete
         // before the Actor produced output. Mirrors executeCallActor.
-        // AJV doesn't fill `default` values, and it does not validate a schema that is costly to compile,
-        // so an omitted or invalid waitSecs gets the 30 s default here.
-        const waitSecs = taskMode ? undefined : waitSecsSchema.parse(argsWaitSecs);
+        // The tool's `ajvValidate` has checked `waitSecs`; it does not fill the default.
+        const waitSecs = taskMode ? undefined : ((argsWaitSecs as number | undefined) ?? CALL_ACTOR_WAIT_SECS_DEFAULT);
 
         if (abortSignal?.aborted) {
             log.info('Actor run aborted by client before start', {
@@ -81,8 +65,8 @@ export const actorExecutor: ActorExecutor = {
                 .start(buildDirectActorRunInput(actorFullName, actorInput));
         } catch (error) {
             if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
-            // Platform can reject input our own AJV gate passed (see isActorInputValidationError).
             if (!isActorInputValidationError(error)) throw error;
+            // The platform message can quote input values, so it is not logged.
             log.softFail('Actor input failed platform validation', {
                 actorName: actorFullName,
                 mcpSessionId,

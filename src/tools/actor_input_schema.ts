@@ -22,14 +22,13 @@ import { buildCappedName } from './actor_tool_naming.js';
 
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 
-// Real Apify Actor input schemas run up to ~140 KB post-transform; cap at 256 KB to bound AJV's
-// synchronous codegen so a pathological untrusted schema can't freeze the event loop. Only the
-// untrusted callers (actor_tools_factory, mcp/proxy) reach AJV through here; trusted compileSchema()
-// is intentionally uncapped.
+// Real Apify Actor input schemas run up to ~140 KB post-transform; cap at 256 KB so a pathological
+// untrusted schema can't freeze the event loop: the work on it is synchronous, AJV codegen for a proxied
+// MCP tool included. Trusted compileSchema() is intentionally uncapped.
 export const MAX_UNTRUSTED_SCHEMA_BYTES = 262_144;
 
-// Ajv compile time does not follow schema size, so a schema over any of these limits is served without
-// local validation; the platform or the proxied MCP server validates the input.
+// Ajv compile time does not follow schema size, so a proxied MCP tool's schema over any of these limits is
+// served without local validation; the MCP server validates the input.
 export const MAX_VALIDATED_SCHEMA_BYTES = 65_536;
 export const MAX_VALIDATED_SCHEMA_OBJECTS = 300;
 export const MAX_VALIDATED_SCHEMA_DEPTH = 32;
@@ -90,8 +89,34 @@ function findExceededCompileLimit(schema: object, serializedBytes: number): Exce
     return null;
 }
 
+const actorSchemaCache = new LruCache<object>(UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE);
+
+// Validators are called synchronously, so a schema is used without Ajv's root `$async`.
+// Below the root Ajv ignores the keyword or fails the compile.
+function prepareUntrustedSchema<T extends object>(schema: T): { schema: T; serializedBytes: number; cacheKey: string } {
+    const syncSchema = { ...schema };
+    delete (syncSchema as { $async?: unknown }).$async;
+
+    const serialized = JSON.stringify(syncSchema);
+    const serializedBytes = Buffer.byteLength(serialized);
+    if (serializedBytes > MAX_UNTRUSTED_SCHEMA_BYTES) {
+        throw new SchemaTooLargeError(MAX_UNTRUSTED_SCHEMA_BYTES);
+    }
+    return { schema: syncSchema, serializedBytes, cacheKey: createHash('sha256').update(serialized).digest('base64') };
+}
+
+/** Returns one object per schema content, so sessions that load the same Actor share it. */
+export function shareActorInputSchema<T extends object>(schema: T): T {
+    const { schema: servedSchema, cacheKey } = prepareUntrustedSchema(schema);
+    const cached = actorSchemaCache.get(cacheKey);
+    // A hit holds a schema with the same content, so it is still a T.
+    if (cached) return cached as T;
+    actorSchemaCache.set(cacheKey, servedSchema);
+    return servedSchema;
+}
+
 /**
- * Compiles an Actor or proxied-MCP input schema, one validator per schema content.
+ * Compiles a proxied-MCP input schema, one validator per schema content.
  * Returns the schema to serve: a copy without Ajv's root `$async`, which is what the validator is compiled from.
  * A schema that is costly to compile gets a validator that accepts every input and leaves it unchanged.
  *
@@ -102,19 +127,7 @@ export function compileUntrustedSchema<T extends object>(
     schema: T,
     logContext: Record<string, unknown> = {},
 ): { validate: ValidateFunction<unknown>; schema: T } {
-    // Validators are called synchronously, so the schema is compiled without Ajv's root `$async`.
-    // Below the root Ajv ignores the keyword or fails the compile.
-    const syncSchema = { ...schema };
-    delete (syncSchema as { $async?: unknown }).$async;
-
-    const serialized = JSON.stringify(syncSchema);
-    const serializedBytes = Buffer.byteLength(serialized);
-    // Ajv codegen is synchronous; an oversized untrusted schema would freeze the event loop.
-    if (serializedBytes > MAX_UNTRUSTED_SCHEMA_BYTES) {
-        throw new SchemaTooLargeError(MAX_UNTRUSTED_SCHEMA_BYTES);
-    }
-
-    const cacheKey = createHash('sha256').update(serialized).digest('base64');
+    const { schema: syncSchema, serializedBytes, cacheKey } = prepareUntrustedSchema(schema);
     let compiled = untrustedValidatorCache.get(cacheKey);
     if (!compiled) {
         const exceededLimit = findExceededCompileLimit(syncSchema, serializedBytes);
@@ -217,7 +230,7 @@ export function markInputPropertiesAsRequired(input: ActorInputSchema): Record<s
 }
 
 export function buildActorInputSchema(input: ActorInputSchema | undefined): ActorInputSchema {
-    // `schemaVersion` broke Gemini CLI, AJV cannot resolve `$ref`, and `fixZodSchemaRequired()` drops `$schema`.
+    // `schemaVersion` broke Gemini CLI, a client might not resolve `$ref`, and `fixZodSchemaRequired()` drops `$schema`.
     const {
         schemaVersion: _schemaVersion,
         $ref: _ref,
@@ -225,7 +238,7 @@ export function buildActorInputSchema(input: ActorInputSchema | undefined): Acto
     } = fixZodSchemaRequired(input ?? { type: 'object', properties: {}, required: [] }) as ActorInputSchema & {
         $ref?: string;
     };
-    // Ajv skips a `__proto__` field and Zod strips it from arguments, so it can be neither validated nor sent.
+    // Zod strips a `__proto__` field from arguments, so it cannot be sent.
     if (schema.properties) {
         schema.properties = Object.fromEntries(
             Object.entries(transformActorInputSchemaProperties(schema)).filter(([name]) => name !== '__proto__'),
@@ -289,7 +302,7 @@ function buildEnumDroppedNote(rawValues: string[]): string {
     return `\n\nThe complete list of accepted values is too long to include.${exampleText}`;
 }
 
-/** A list over the limit is dropped, never cut: a cut list would look exhaustive to the LLM and AJV. */
+/** A list over the limit is dropped, never cut: a cut list would look exhaustive to the LLM. */
 function isWithinEnumLimit(values: unknown): boolean {
     return (
         Array.isArray(values) &&
@@ -313,7 +326,7 @@ function shortenDescription(description: string): string {
 
 /** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */
 function applyEnumLimits(holder: SchemaProperties, descriptionHost: SchemaProperties): void {
-    // An `enum` that is not a list is left for AJV to reject.
+    // An `enum` that is not a list is served as is.
     if (Array.isArray(holder.enum) && !isWithinEnumLimit(holder.enum)) {
         descriptionHost.description += buildEnumDroppedNote(holder.enum);
         delete holder.enum;
@@ -382,7 +395,7 @@ export function decodePropertyNames(
 }
 
 /**
- * The tool still validates a hidden field and passes it on. A required hidden field has no marker left
+ * The tool still accepts a hidden field and passes it on. A required hidden field has no marker left
  * (`removeAgentOmittedFields()`), so it stays in `properties` and `required`. Returns `schema` itself when nothing is
  * hidden, so sessions keep sharing the cached object.
  */
@@ -400,10 +413,7 @@ function isHiddenField(property: unknown): boolean {
     return typeof property === 'object' && property !== null && 'editor' in property && property.editor === 'hidden';
 }
 
-/**
- * Console-only fields, and `$ref`/`$id` in a field: Ajv cannot resolve those, and they turn off validation of the whole
- * tool.
- */
+/** Console-only fields, and `$ref`/`$id` in a field, which a client might not resolve. */
 const AGENT_OMITTED_FIELDS = [
     'editor',
     'sectionCaption',
@@ -430,7 +440,7 @@ function removeAgentOmittedFields(property: unknown, isHiddenMarkerKept = false)
     for (const field of AGENT_OMITTED_FIELDS) {
         if (field !== keptField) Reflect.deleteProperty(property, field);
     }
-    // Ajv's `removeAdditional` would drop an unknown key here without an error; the platform rejects it instead.
+    // Only local validation needed this. The platform rejects an unknown key; kept so the served schema stays the same.
     if ('additionalProperties' in property && property.additionalProperties === false) {
         Reflect.deleteProperty(property, 'additionalProperties');
     }

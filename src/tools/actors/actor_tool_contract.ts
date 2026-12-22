@@ -131,7 +131,7 @@ export function getActorToolPolicy(actorFullName: string): ActorToolPolicyConfig
     return ACTOR_TOOL_POLICIES[actorFullName];
 }
 
-export function getDirectActorPolicy(actorFullName: string): DirectActorPolicyConfig | undefined {
+function getDirectActorPolicy(actorFullName: string): DirectActorPolicyConfig | undefined {
     return getActorToolPolicy(actorFullName)?.directInput;
 }
 
@@ -162,15 +162,14 @@ export function buildDeniedInputsNote(actorFullName: string, names: readonly str
 }
 
 /**
- * Denied inputs are absent from the served schema, but AJV keeps undeclared fields unless the Actor's
- * schema sets `additionalProperties: false`, in which case it strips them. Either way the run would
- * proceed, so the call is checked before validation.
+ * Denied inputs are absent from the served schema, but the Actor supports them, so the platform would accept
+ * them and the run would proceed.
  */
 export function getDeniedDirectActorInputs(actorFullName: string, args: Record<string, unknown>): string[] {
     return (getDirectActorPolicy(actorFullName)?.deniedInputs ?? []).filter((name) => name in args);
 }
 
-/** AJV does not fill defaults, so the direct tool must send its overrides explicitly. */
+/** The platform fills only the Actor's own defaults, so the direct tool must send its overrides explicitly. */
 export function buildDirectActorRunInput(
     actorFullName: string,
     input: Record<string, unknown>,
