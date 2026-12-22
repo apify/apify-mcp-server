@@ -5,6 +5,7 @@ import { getActorBuild } from '../../src/tools/builds/get_actor_build.js';
 import { getActorBuildLog } from '../../src/tools/builds/get_actor_build_log.js';
 import { getActorBuildLogToolOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool } from '../../src/types.js';
+import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
 import { numberedLog, startLogServer } from './helpers/log_server.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -91,6 +92,17 @@ describe('get-actor-build-log', () => {
         expect(result.content).toHaveLength(1);
         expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
         expectSchemaConformingStructuredContent(result, getActorBuildLogToolOutputSchema);
+    });
+
+    it('redacts secrets the build printed in the text and structuredContent', async () => {
+        const result = await callTool(`Build started\nAPIFY_TOKEN=apify_api_AbC123xYz789 loaded\nBuild finished\n`, {
+            lines: 2,
+        });
+
+        expect(result.structuredContent).toEqual({
+            log: `APIFY_TOKEN=${REDACTION_PLACEHOLDER} loaded\nBuild finished`,
+        });
+        expect(result.content[0].text).toBe(JSON.stringify(result.structuredContent));
     });
 
     it('returns conforming structuredContent for an empty log', async () => {
