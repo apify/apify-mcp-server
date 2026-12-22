@@ -7,13 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApifyClient } from '../../src/apify_client.js';
 import { MAX_INLINE_BYTES } from '../../src/const.js';
 import { InternalError, InvalidParamsError } from '../../src/mcp/errors.js';
-import {
-    isApifyApiUri,
-    isApiLogPath,
-    readApiResource,
-    REDACTION_PLACEHOLDER,
-    redactJsonSecrets,
-} from '../../src/resources/api_resources.js';
+import { isApifyApiUri, isApiLogPath, readApiResource, redactJsonSecrets } from '../../src/resources/api_resources.js';
+import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
 const API = 'https://api.apify.com';

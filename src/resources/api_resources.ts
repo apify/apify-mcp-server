@@ -19,12 +19,11 @@ import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
+import { maskAccessKeyTokens, REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { getHttpStatusCode, logHttpError } from '../utils/logging.js';
 import { getHttpErrorHint } from '../utils/mcp.js';
 
 const TEXT_MIME_TYPE = 'text/plain';
-
-export const REDACTION_PLACEHOLDER = '[REDACTED]';
 
 /** `value` with its query string and fragment cut to `?[REDACTED]`, for logging. */
 export function redactQueryString(value: string): string {
@@ -234,6 +233,7 @@ export function redactJsonSecrets(json: string): string {
     return json.replace(SECRET_VALUE_RE, `$1"${REDACTION_PLACEHOLDER}"`);
 }
 
+/** Hides an API token whole and at any length; `maskAccessKeyTokens` covers the other token types. */
 const APIFY_API_TOKEN_RE = /apify_api_[A-Za-z0-9]+/g;
 
 /**
@@ -250,15 +250,16 @@ const URL_PASSWORD_RE = /(:\/\/[^\s:/@]*:)[^\s/]+@/g;
 const PROXY_PASSWORD_ENV_RE = /(APIFY_PROXY_PASSWORD['"]?[ \t]*[:=][ \t]*['"]?)[^\s'",]+/g;
 
 /**
- * A quoted value of an unquoted `password` key, as `util.inspect` prints it: `{ password: 'x' }`,
- * `{ password: "it's" }` when the value holds a single quote, or backticks when it holds both.
+ * A quoted value of a `password` key, as `util.inspect` prints it: `{ password: 'x' }`,
+ * `{ password: "it's" }` when the value holds a single quote, or backticks when it holds both. The key can be
+ * quoted, as a printed Python dict has it: `{'password': 'x'}`.
  */
-const INSPECTED_PASSWORD_RE = /(\bpassword\s*:\s*)('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\\n]|\\.)*`)/g;
+const INSPECTED_PASSWORD_RE = /(\bpassword['"]?\s*:\s*)('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\\n]|\\.)*`)/g;
 
 /**
- * Hide the secrets an Actor can print to its log: the session token, any Apify API token, a password
- * in a URL such as an Apify Proxy URL, the Apify Proxy password env var, and `password` values in
- * JSON or in a printed object. Other secrets an Actor prints cannot be detected.
+ * Hide the secrets an Actor can print to its log: the session token, any prefixed Apify access token, a
+ * `token` URL parameter, a password in a URL such as an Apify Proxy URL, the Apify Proxy password env var, and
+ * `password` values in JSON or in a printed object. Other secrets an Actor prints cannot be detected.
  *
  * It works one line at a time, so no pattern can match across a line break: an empty or unclosed
  * value never takes in the next line, and a caller can slice the log by lines before it redacts.
@@ -286,7 +287,7 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
         .replace(APIFY_API_TOKEN_RE, REDACTION_PLACEHOLDER)
         .replace(URL_PASSWORD_RE, `$1${REDACTION_PLACEHOLDER}@`)
         .replace(PROXY_PASSWORD_ENV_RE, `$1${REDACTION_PLACEHOLDER}`);
-    return redactJsonSecrets(masked).replace(
+    return redactJsonSecrets(maskAccessKeyTokens(masked)).replace(
         INSPECTED_PASSWORD_RE,
         (_match, key: string, value: string) => `${key}${value[0]}${REDACTION_PLACEHOLDER}${value[0]}`,
     );
@@ -305,14 +306,12 @@ export function isApiLogPath(pathname: string): boolean {
 }
 
 /**
- * Read any Apify API GET endpoint as an MCP resource.
+ * Use the real Apify API URL as the resource ID so clients can pass a platform URL to `resources/read`
+ * as-is. The MCP spec recommends `https://` for direct fetches, but these reads need the session token.
+ * Links intended for direct downloads use a signed URL where available.
  *
- * A thin streaming proxy: the apify-client injects the session token (and the MCP-origin header),
- * the body streams in and is returned by its declared Content-Type — textual types
- * (text/*, JSON, XML) as `text`, anything else as a base64 `blob`. The body is never parsed, so
- * JSON primitives, formatting, and bytes round-trip exactly, except that the session token,
- * `urlSigningSecretKey` and `password` values in JSON, and the secrets `redactLogSecrets` finds in a log
- * become `[REDACTED]`.
+ * Keep successful bodies unparsed to preserve formatting and large integers while redacting the
+ * session token, secret JSON values, and the secrets `redactLogSecrets` finds in a log.
  *
  * Genuine failures (no token, bad origin, a request the API tools refuse, a missing resource, a bad token,
  * a 5xx, a network error) throw a domain error (`InvalidParamsError`/`InternalError`) that the protocol adapters

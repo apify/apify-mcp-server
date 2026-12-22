@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/get-actor-task/saved-input",
+    "category": "get-actor-task",
+    "kind": "tool-call",
+    "query": "What input does my task price-watch-weekly run with right now?",
+    "expectedTools": [
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "price-watch-weekly"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]

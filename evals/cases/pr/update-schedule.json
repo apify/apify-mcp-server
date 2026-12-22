@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pr/update-schedule/new-time",
+    "category": "update-schedule",
+    "kind": "tool-call",
+    "query": "Move my schedule weekly-lead-export to Tuesdays at 7:30, Tokyo time.",
+    "expectedTools": [
+      "update-schedule",
+      "get-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "weekly-lead-export"
+    },
+    "tools": [
+      "schedules"
+    ]
+  },
+  {
+    "id": "pr/update-schedule/pause",
+    "category": "update-schedule",
+    "kind": "tool-call",
+    "query": "Switch my schedule weekly-lead-export off, don't delete it.",
+    "expectedTools": [
+      "update-schedule"
+    ],
+    "expectedArgs": {
+      "scheduleId": "weekly-lead-export",
+      "isEnabled": false
+    },
+    "tools": [
+      "schedules"
+    ]
+  }
+]

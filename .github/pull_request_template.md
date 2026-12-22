@@ -12,6 +12,8 @@
 
 <!-- If the change depends on behavior the diff does not show, explain it here: what happens today, naming the function; why it matters; what the change does; what stays the same. -->
 
+<!-- Eval cases (evals/cases/): if you added, changed or removed any, say which and why. -->
+
 ## Before / after
 <!-- A real tool call with its real result text, or a screenshot. -->
 

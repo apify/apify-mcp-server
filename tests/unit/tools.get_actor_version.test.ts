@@ -785,7 +785,13 @@ describe('get-actor-version', () => {
                 outcome: 'the files left out over the limit',
                 args: { paths: ['file-00.txt', 'file-01.txt', 'file-02.txt', 'file-03.txt'] },
                 summary:
-                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: file-02.txt, file-03.txt; ask for a file alone, or for part of it with startLine and lineCount.',
+                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: file-02.txt, file-03.txt; ask for a file alone.',
+            },
+            {
+                outcome: 'both remedies when one file left out fits alone and another is over the limit by itself',
+                args: { paths: ['file-00.txt', 'file-01.txt', 'file-02.txt', 'big.js'] },
+                summary:
+                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: file-02.txt, big.js; ask for a file alone, or for part of a file with startLine and lineCount.',
             },
             {
                 outcome: 'the paths with no file, a folder among them',
@@ -797,7 +803,7 @@ describe('get-actor-version', () => {
                 outcome: 'both the files left out and the paths with no file',
                 args: { paths: ['file-00.txt', 'file-01.txt', 'file-02.txt', 'missing.js'] },
                 summary:
-                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: file-02.txt; ask for a file alone, or for part of it with startLine and lineCount. Not found: missing.js; check the paths against files (folders are not files).',
+                    'Read version 0.1 (build tag latest) of john/my-actor. Left out over the 256 KiB limit: file-02.txt; ask for a file alone. Not found: missing.js; check the paths against files (folders are not files).',
             },
             {
                 outcome: 'a line range left out over the limit, with a hint to ask for fewer lines',
@@ -815,6 +821,50 @@ describe('get-actor-version', () => {
             const result = await callTool(args);
 
             expect(result.content[1].text).toBe(summary);
+        });
+
+        it('points a text file over the limit by itself to a line range, even when asked for with another file', async () => {
+            // big.js is over the limit by itself, so asking for it alone would leave it out again.
+            const summary = (await callTool({ paths: ['file-00.txt', 'big.js'] })).content[1].text;
+
+            expect(summary).toContain('big.js');
+            expect(summary).toContain('startLine and lineCount');
+            expect(summary).not.toContain('alone');
+        });
+
+        it('says a binary file whose base64 is over the limit cannot be returned', async () => {
+            const over = Buffer.alloc((MAX_INLINE_BYTES / 4) * 3 + 1, 0xff);
+            mockVersionRead({
+                sourceFiles: [{ name: 'temp_file.zip', format: 'BASE64', content: over.toString('base64') }],
+            });
+
+            const summary = (await callTool({ paths: ['temp_file.zip'] })).content[1].text;
+
+            expect(summary).toContain('temp_file.zip');
+            expect(summary).toContain('cannot be returned');
+            // startLine and lineCount are refused for base64 files, and asking alone leaves it out again.
+            expect(summary).not.toContain('startLine');
+            expect(summary).not.toContain('alone');
+        });
+
+        it('suggests asking alone for a binary file left out only because earlier files used the limit', async () => {
+            // 75 KiB of bytes is 100 KiB of base64: it fits alone, but not after two 100 KiB files.
+            const small = Buffer.alloc(75 * 1024, 0xff);
+            mockVersionRead({
+                sourceFiles: [
+                    ...buildTextSources(2, 100 * 1024),
+                    { name: 'assets/photo.png', format: 'BASE64', content: small.toString('base64') },
+                ],
+            });
+
+            const summary = (await callTool({ paths: ['file-00.txt', 'file-01.txt', 'assets/photo.png'] })).content[1]
+                .text;
+
+            expect(summary).toContain('assets/photo.png');
+            expect(summary).toContain('alone');
+            expect(summary).not.toContain('cannot be returned');
+            // startLine and lineCount are refused for base64 files.
+            expect(summary).not.toContain('startLine');
         });
     });
 
@@ -1070,14 +1120,24 @@ describe('get-actor-version', () => {
         });
 
         it.each([
-            [
-                'GIT_REPO',
-                'Version 0.1 of john/my-actor has its files in the Git repository, not stored on Apify, so this tool cannot work on them; use the repository.',
-            ],
-            [
-                'GITHUB_GIST',
-                'Version 0.1 of john/my-actor has its files in the GitHub gist, not stored on Apify, so this tool cannot work on them; use the gist.',
-            ],
+            { sourceType: 'GIT_REPO', source: 'Git repository', remedy: 'use the repository' },
+            { sourceType: 'GITHUB_GIST', source: 'GitHub gist', remedy: 'use the gist' },
+        ])(
+            'says the API hides the source of a $sourceType version that comes back without a URL',
+            async ({ sourceType, source, remedy }) => {
+                // What the API returns to a reader that cannot modify the Actor: the number, type, and build tag only.
+                actorGetMock.mockResolvedValue(mockActor([{ versionNumber: '0.1', sourceType, buildTag: 'latest' }]));
+
+                const text = await callToolExpectingUserError({});
+
+                expect(text).toContain(source);
+                expect(text).toContain('cannot modify the Actor');
+                // No URL is named, so there is nothing to use.
+                expect(text).not.toContain(remedy);
+            },
+        );
+
+        it.each([
             ['TARBALL', ZIP_REFUSAL],
             [
                 'SOURCE_CODE',
