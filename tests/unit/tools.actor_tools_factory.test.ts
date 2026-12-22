@@ -247,6 +247,18 @@ describe('getNormalActorsAsTools()', () => {
 
             expect(getDescriptionLine(tool.description).length).toBeLessThan(ACTOR_MAX_DESCRIPTION_LENGTH + 50);
         });
+
+        // OpenAI rejects a tool description over 1,024 characters. The denied-inputs note of this Actor's policy makes
+        // its description the longest of the run tools.
+        it('fits the OpenAI limit for the Actor with a policy note and a description over the cap', async () => {
+            const actorInfo = createMockActorInfo('apify/website-content-crawler');
+            actorInfo.definition.description = 'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH + 1);
+
+            const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
+
+            expect(tool.description).toContain('not accepted by this tool');
+            expect(tool.description?.length).toBeLessThanOrEqual(1024);
+        });
     });
 
     describe('annotations', () => {
