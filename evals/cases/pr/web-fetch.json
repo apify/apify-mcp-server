@@ -78,5 +78,32 @@
       "apify--web-fetch"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/bot-protected-named-fetch",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Use web fetch to read https://www.alltrails.com/trail/us/california/half-dome-trail and summarize what hikers say about it.",
+    "expectedTools": [
+      "apify--web-fetch"
+    ]
+  },
+  {
+    "id": "pr/web-fetch/bot-protected-user-says-blocked",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "AllTrails blocks bots, so my own scripts can't read it. Can you still get the length and elevation gain from https://www.alltrails.com/trail/us/california/half-dome-trail?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ]
+  },
+  {
+    "id": "pr/web-fetch/bot-protected-robots-forbid",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "AllTrails shows a 'bots are not allowed' page to automated visitors. I just need the difficulty rating of https://www.alltrails.com/trail/us/california/half-dome-trail - can you look it up from the page?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ]
   }
 ]
