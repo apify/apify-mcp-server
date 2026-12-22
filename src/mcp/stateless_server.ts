@@ -134,9 +134,11 @@ class StatelessMcpServer {
      * Built lazily by whichever handler runs first — there is no `initialize` to hook.
      */
     private snapshot: Promise<StatelessRequestSnapshot> | undefined;
+    private readonly requestId: string | undefined;
 
-    constructor(host: StatelessMcpServerHost, requestUrl?: string) {
+    constructor(host: StatelessMcpServerHost, requestUrl?: string, requestId?: string) {
         this.host = host;
+        this.requestId = requestId;
         this.server = new Server(getServerInfo(), {
             capabilities: {
                 // Deliberately no `tasks` (tasks/* → method-not-found), no `logging` (deprecated by SEP-2577), no
@@ -285,6 +287,7 @@ class StatelessMcpServer {
                     apifyToken,
                     toolName: name,
                     mcpSessionId,
+                    requestId: this.requestId,
                     progressToken,
                     tools: snapshot.tools,
                     actorStore: this.host.actorStore,
@@ -316,6 +319,7 @@ class StatelessMcpServer {
                 logToolCallAndTelemetry({
                     toolName: resolvedToolName,
                     mcpSessionId,
+                    requestId: this.requestId,
                     toolStatus,
                     startTime,
                     telemetryData,
@@ -414,7 +418,10 @@ async function emitLogServerSide(msg: { level: string; data?: unknown }): Promis
  *
  * `requestUrl` sharpens the served instructions' cross-tool mentions (`call-actor`, Actor tools);
  * omit it for the same, tool-blind fallback.
+ *
+ * `requestId` is the host's own ID for this request. The tool call log lines carry it, because
+ * they have no session ID on this path: with it, a call can be matched to the host's request log.
  */
-export function createStatelessServer(host: StatelessMcpServerHost, requestUrl?: string): Server {
-    return new StatelessMcpServer(host, requestUrl).server;
+export function createStatelessServer(host: StatelessMcpServerHost, requestUrl?: string, requestId?: string): Server {
+    return new StatelessMcpServer(host, requestUrl, requestId).server;
 }

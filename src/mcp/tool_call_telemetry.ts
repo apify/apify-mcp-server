@@ -82,6 +82,8 @@ export async function prepareTelemetryData(
 type LogToolCallAndTelemetryParams = {
     toolName: string;
     mcpSessionId: string | undefined;
+    /** The host's ID for the request; set on the stateless path, which has no session ID. */
+    requestId?: string;
     toolStatus: ToolStatus;
     startTime: number;
     taskId?: string;
@@ -102,6 +104,7 @@ export function logToolCallAndTelemetry(params: LogToolCallAndTelemetryParams): 
     log.info('Tool call completed', {
         toolName: params.toolName,
         mcpSessionId: params.mcpSessionId,
+        requestId: params.requestId,
         toolStatus: params.toolStatus,
         durationMs,
         ...(responseBytes !== undefined && {
