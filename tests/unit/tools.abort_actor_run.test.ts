@@ -103,6 +103,29 @@ describe('abort-actor-run', () => {
         },
     );
 
+    it.each([
+        [137, 137],
+        [null, undefined],
+    ])('maps the run exit code %s to exitCode %s for a FAILED run', async (exitCode, expected) => {
+        const { context } = abortContext({ runId: 'run-1' }, mockRun({ status: 'FAILED', exitCode }));
+        const result = await (abortActorRun as HelperTool).call(context);
+        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
+
+        expect(structuredContent.exitCode).toBe(expected);
+        expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
+    it('gives the dataset ID without an item count for a TIMED-OUT run', async () => {
+        const { context } = abortContext({ runId: 'run-1' }, mockRun({ status: 'TIMED-OUT' }));
+        const result = await (abortActorRun as HelperTool).call(context);
+        const { structuredContent } = result as { structuredContent: { nextStep: string } };
+
+        // The tool does not fetch dataset metadata, so any count would be a guess.
+        expect(structuredContent.nextStep).toContain('datasetId=dataset-xyz');
+        expect(structuredContent.nextStep).not.toContain('written');
+        expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
     it.each(['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'])('sends the abort for a %s run', async (status) => {
         const { context, abort } = abortContext({ runId: 'run-1' }, mockRun({ status }));
         const result = await (abortActorRun as HelperTool).call(context);

@@ -77,6 +77,7 @@ USAGE EXAMPLES:
             actorId: run.actId,
             status: run.status,
             statusMessage: run.statusMessage ?? undefined,
+            exitCode: run.exitCode ?? undefined,
             startedAt: toIsoString(run.startedAt),
             finishedAt: toIsoString(run.finishedAt),
             stats: buildStats(run),
