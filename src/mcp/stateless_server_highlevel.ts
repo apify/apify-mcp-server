@@ -42,7 +42,13 @@ import { buildMcpClientContext } from './client_context.js';
 import type { McpClientContext } from './client_context.js';
 import { InternalError, InvalidParamsError } from './errors.js';
 import type { StatelessMcpServerHost, StatelessRequestSnapshot } from './stateless_server.js';
-import { classifyToolCallError, executeSyncToolCall, PREPARATION_KIND, prepareToolCall } from './tool_call_engine.js';
+import {
+    classifyToolCallError,
+    executeSyncToolCall,
+    PREPARATION_KIND,
+    prepareToolCall,
+    resolveToolEntry,
+} from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
 
 /**
@@ -327,6 +333,52 @@ function registerPrompts(server: McpServer, deps: ToolCallDeps): void {
     }
 }
 
+/**
+ * SPIKE (full compatibility): the three requests where `McpServer`'s own routing differs from the
+ * low-level adapter are taken back with `server.server.setRequestHandler`, the low-level API.
+ * After this the callbacks passed to `registerTool` / `registerResource` / `registerPrompt` never
+ * run: `McpServer` only renders the three list responses from the registrations.
+ */
+function overrideRoutedRequests(server: McpServer, deps: ToolCallDeps): void {
+    const { host, snapshot } = deps;
+    const lowLevel = server.server;
+
+    // Aliases, legacy names, Actor full names and the unknown-tool answer need a handler that sees
+    // every name; JSON-RPC protocol errors need one whose throws `McpServer` does not catch.
+    lowLevel.setRequestHandler('tools/call', async (request, ctx) => {
+        const { name, arguments: args } = request.params as { name: string; arguments?: Record<string, unknown> };
+        const outputSchema = resolveToolEntry(name, snapshot.tools)?.outputSchema;
+        return lowLevel.projectCallToolResult(
+            await callTool(deps, name, args, ctx),
+            outputSchema as Readonly<Record<string, unknown>> | undefined,
+        );
+    });
+
+    // Any Apify API GET URL is readable, not only the advertised template shapes.
+    lowLevel.setRequestHandler('resources/read', async (request, ctx) => {
+        const params = request.params as ApifyRequestParams & { uri: string };
+        const token = ctx.http?.authInfo?.token || host.resolveApifyToken(params._meta);
+        try {
+            return (await snapshot.resourceService.readResource(
+                params.uri,
+                snapshot.createApifyClient(token),
+            )) as ReadResourceResult;
+        } catch (error) {
+            throw toStatelessProtocolError(error);
+        }
+    });
+
+    // Prompt arguments are a plain list validated by the prompt service, not a Standard Schema.
+    lowLevel.setRequestHandler('prompts/get', (request) => {
+        const params = request.params as { name: string; arguments?: Record<string, string> };
+        try {
+            return host.promptService.getPrompt(params.name, params.arguments);
+        } catch (error) {
+            throw toStatelessProtocolError(error);
+        }
+    });
+}
+
 /** Build the `McpServer` that serves one 2026-07-28 request. Async: the snapshot must exist before registration. */
 export async function createStatelessServerHighLevel(
     host: StatelessMcpServerHost,
@@ -348,5 +400,7 @@ export async function createStatelessServerHighLevel(
     registerTools(server, deps);
     await registerResources(server, deps);
     registerPrompts(server, deps);
+    // SPIKE: MCP_SPIKE_HIGH_LEVEL=pure keeps `McpServer`'s own routing, to measure what it changes.
+    if (process.env.MCP_SPIKE_HIGH_LEVEL !== 'pure') overrideRoutedRequests(server, deps);
     return server;
 }

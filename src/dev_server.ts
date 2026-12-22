@@ -387,6 +387,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
     app.listen(PORT, '127.0.0.1', () => {
         log.info('MCP server listening', { host: HOST, port: PORT });
+        // SPIKE: say which adapters serve each era, so a test run can prove the flags reached it.
+        log.info('SPIKE adapters', {
+            highLevel: process.env.MCP_SPIKE_HIGH_LEVEL ?? 'off',
+            legacyV2: process.env.MCP_SPIKE_LEGACY_V2 ?? 'off',
+        });
     });
 
     process.on('SIGINT', () => {

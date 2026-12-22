@@ -57,6 +57,22 @@ export function getRequestHandler(server: unknown, method: string): HandlerFn {
         getLegacyServer(server) as unknown as { _requestHandlers: Map<string, HandlerFn> }
     )._requestHandlers.get(method);
     if (!handler) throw new Error(`Handler "${method}" not registered`);
+    // SPIKE: these tests hand a v1 `extra`; the v2 port reads the same values from a v2 `ctx`.
+    if (process.env.MCP_SPIKE_LEGACY_V2) {
+        return async (req, extra) =>
+            await handler(req, {
+                ...extra,
+                mcpReq: {
+                    id: extra.requestId,
+                    method: req.method,
+                    _meta: (req.params as { _meta?: unknown } | undefined)?._meta,
+                    signal: extra.signal ?? new AbortController().signal,
+                    notify: extra.sendNotification ?? (async () => {}),
+                    requestState: () => undefined,
+                },
+                http: extra.authInfo ? { authInfo: extra.authInfo } : undefined,
+            });
+    }
     return handler;
 }
 

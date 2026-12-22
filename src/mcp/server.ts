@@ -48,6 +48,7 @@ import { buildMcpClientContext, isUiSupportedByClient } from './client_context.j
 import type { McpClientContext } from './client_context.js';
 import { LegacyMcpServer } from './legacy_server.js';
 import type { LegacyMcpServerHost } from './legacy_server.js';
+import { LegacyMcpServerV2 } from './legacy_server_v2.js';
 import type { StatelessMcpServerHost, StatelessRequestSnapshot } from './stateless_server.js';
 import { parseInputParamsFromUrl } from './utils.js';
 
@@ -223,7 +224,10 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             getAvailableWidgets: () => this.availableWidgets,
         });
 
-        this.legacyServer = new LegacyMcpServer(this);
+        // SPIKE: MCP_SPIKE_LEGACY_V2=1 serves the 2025-11-25 era from the v2 SDK port.
+        this.legacyServer = process.env.MCP_SPIKE_LEGACY_V2
+            ? (new LegacyMcpServerV2(this) as unknown as LegacyMcpServer)
+            : new LegacyMcpServer(this);
     }
 
     /**
