@@ -1,7 +1,7 @@
 import type { SchemaProperties } from '../types.js';
 
 const USER_DATA_DESCRIPTION = `User data object. A JSON object with custom user data that will be passed in the userData property of the Request object for each URL`;
-const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that will sent with the request.`;
+const HEADERS_DESCRIPTION = `Headers object. A JSON object whose properties and values contain HTTP headers that are sent with the request.`;
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE'];
 
 /** `subject` names the item in the method and payload descriptions. */
@@ -145,10 +145,10 @@ export function addProxyProperties(property: SchemaProperties): SchemaProperties
                 type: 'array',
                 description: `Select specific Apify Proxy groups to use (e.g., RESIDENTIAL, DATACENTER).
 **DATACENTER:**
-The fastest and cheapest option. It uses datacenters to change your IP address. Note that there is a chance of being blocked because of the activity of other users.
+The fastest and cheapest option. It uses datacenters to change your IP address.
 
 **RESIDENTIAL:**
-IP addresses located in homes and offices around the world. These IPs are the least likely to be blocked.`,
+IP addresses located in homes and offices around the world.`,
                 items: {
                     type: 'string',
                     title: 'Proxy group name',
