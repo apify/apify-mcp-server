@@ -5,9 +5,9 @@ import { z } from 'zod';
 
 import { APIFY_ERROR_TYPE_TOO_FEW_VERSIONS, HELPER_TOOLS } from '../../const.js';
 import { UserInputError } from '../../errors.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondAborted, respondOk, respondUserError } from '../../utils/mcp.js';
 import { deleteActorVersionToolOutputSchema } from '../structured_output_schemas.js';
 import { buildFilesManifest, buildFilesRevision } from './source_files.js';
@@ -61,6 +61,8 @@ function validateRevision(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(deleteActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -83,9 +85,9 @@ export const deleteActorVersion: ToolEntry = Object.freeze({
 
         USAGE EXAMPLES:
         - user_input: Delete version 0.2 of my Actor john/my-scraper`,
-    inputSchema: z.toJSONSchema(deleteActorVersionArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: deleteActorVersionToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(deleteActorVersionArgs)),
     annotations: {
         title: 'Delete Actor version',
         readOnlyHint: false,

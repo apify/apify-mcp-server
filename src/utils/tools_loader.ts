@@ -7,9 +7,9 @@ import type { ApifyClient } from 'apify-client';
 
 import log from '@apify/log';
 
-import { defaults, HELPER_TOOLS, type HelperToolName, RETIRED_SELECTOR_NAMES } from '../const.js';
+import { defaults, HELPER_TOOLS, type HelperToolName, RENAMED_TOOL_NAMES, RETIRED_SELECTOR_NAMES } from '../const.js';
 import { actorNameToToolName } from '../tools/actor_tool_naming.js';
-import { reportProblem } from '../tools/dev/report_problem.js';
+import { sendFeedback } from '../tools/dev/send_feedback.js';
 import { getActorsAsTools } from '../tools/index.js';
 import {
     ALL_WIDGET_TOOLS,
@@ -29,9 +29,8 @@ import { SERVER_MODE, TOOL_TYPE } from '../types.js';
 import { compileSchema } from './ajv.js';
 
 /**
- * Tools auto-injected alongside any actor-running tool (call-actor / direct
- * actor tools / get-actor-run). Order matches the workflow: fetch run status →
- * fetch items → fetch KV record → abort.
+ * The order follows the run workflow. These tools can reach a session without their categories,
+ * so describe what each returns directly and gate any sibling tool names.
  */
 export const AUTO_INJECTED_TOOLS: readonly ToolEntry[] = [
     getActorRun,
@@ -57,8 +56,9 @@ const ALL_INTERNAL_TOOL_NAMES: Set<string> = (() => {
 
 type NormalizedInput = {
     /**
-     * Trimmed, non-empty selectors with `RETIRED_SELECTOR_NAMES` dropped. `undefined` when `input.tools`
-     * was not given; `[]` when it was empty or held only retired names, which both phases treat alike.
+     * Trimmed, non-empty selectors with `RETIRED_SELECTOR_NAMES` dropped and `RENAMED_TOOL_NAMES` mapped to the
+     * current name. `undefined` when `input.tools` was not given; `[]` when it was empty or held only retired names,
+     * which both phases treat alike.
      */
     selectors: string[] | undefined;
     /** `true` when `input.actors` was explicitly empty (`[]` or `''`). */
@@ -74,23 +74,24 @@ function normalizeInput(input: Input): NormalizedInput {
             : (Array.isArray(raw) ? raw : [raw])
                   .map(String)
                   .map((s) => s.trim())
-                  .filter((s) => s !== '' && !RETIRED_SELECTOR_NAMES.has(s));
+                  .filter((s) => s !== '' && !RETIRED_SELECTOR_NAMES.has(s))
+                  .map((s) => RENAMED_TOOL_NAMES.get(s) ?? s);
     return {
         selectors,
         actorsExplicitlyEmpty: input.actors === '' || (Array.isArray(input.actors) && input.actors.length === 0),
     };
 }
 
-/** report-problem's only category — selecting it is the same opt-in as the literal name. */
-const REPORT_PROBLEM_CATEGORY = 'dev' satisfies ToolCategory;
+/** send-feedback's only category — selecting it is the same opt-in as the literal name. */
+const SEND_FEEDBACK_CATEGORY = 'dev' satisfies ToolCategory;
 
 /**
- * True when `input` explicitly names report-problem or `dev` — lifts the client blocklist below.
+ * True when `input` explicitly names send-feedback or `dev` — lifts the client blocklist below.
  * A `toolNamesToInput` restore counts: it can only list tools the session was already served.
  */
-export function isReportProblemExplicitlySelected(input: Input): boolean {
+export function isSendFeedbackExplicitlySelected(input: Input): boolean {
     const { selectors } = normalizeInput(input);
-    return selectors?.some((sel) => sel === HELPER_TOOLS.PROBLEM_REPORT || sel === REPORT_PROBLEM_CATEGORY) ?? false;
+    return selectors?.some((sel) => sel === HELPER_TOOLS.FEEDBACK_SEND || sel === SEND_FEEDBACK_CATEGORY) ?? false;
 }
 
 /**
@@ -144,7 +145,8 @@ export function toolNamesToInput(toolNames: string[]): Input {
     const internalToolNames: string[] = [];
     const actorToolNames: string[] = [];
 
-    for (const toolName of toolNames) {
+    for (const storedName of toolNames) {
+        const toolName = RENAMED_TOOL_NAMES.get(storedName) ?? storedName;
         // A retired name in a restored session (e.g. a pre-cutoff `add-actor`) is inert: drop it
         // rather than misroute it to `actors`, where it would trigger a fetch for a nonexistent Actor.
         if (RETIRED_SELECTOR_NAMES.has(toolName)) continue;
@@ -250,11 +252,11 @@ export function getToolsForServerMode(
         for (const cat of toolCategoriesEnabledByDefault) {
             result.push(...categories[cat]);
         }
-        // report-problem is default-served but lives in the `dev` category (not a default category),
+        // send-feedback is default-served but lives in the `dev` category (not a default category),
         // so inject it here for the default (no-selectors) case. Server-side servability gating
         // (telemetry on + client allowed + client known) still applies downstream in
         // composeToolsForClient; this only puts it in the default candidate set.
-        result.push(reportProblem);
+        result.push(sendFeedback);
     }
 
     // Actor tools (pre-fetched, mode-agnostic)
@@ -263,7 +265,7 @@ export function getToolsForServerMode(
     }
 
     /**
-     * Auto-inject run-status and storage tools when call-actor or actor tools are present.
+     * Auto-inject run-status and storage tools when a tool that starts or reads a run is present.
      * Insert them right after call-actor (or appended at the end when call-actor is absent) so the
      * default tool list reads in workflow order: call → get-actor-run → get-dataset-items →
      * get-key-value-store-record → abort-actor-run. If the user explicitly selected these tools
@@ -278,10 +280,14 @@ export function getToolsForServerMode(
     // get-actor-run-widget calls get-dataset-items internally for its own preview fetch.
     const hasGetActorRunWidget = resultNames.has(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
 
-    // call-actor, direct Actor tools and get-actor-run are the non-widget run tools; any of them
-    // justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
+    // call-actor, call-actor-task, direct Actor tools and get-actor-run are the non-widget run tools; any
+    // of them justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
     // call-actor-widget alone still gets it.
-    const hasNonWidgetRunTool = resultNames.has(HELPER_TOOLS.ACTOR_CALL) || hasActorTools || hasGetActorRun;
+    const hasNonWidgetRunTool =
+        resultNames.has(HELPER_TOOLS.ACTOR_CALL) ||
+        resultNames.has(HELPER_TOOLS.ACTOR_TASK_CALL) ||
+        hasActorTools ||
+        hasGetActorRun;
     let toolsToInject: readonly ToolEntry[] = [];
     if (hasNonWidgetRunTool) {
         toolsToInject = AUTO_INJECTED_TOOLS;

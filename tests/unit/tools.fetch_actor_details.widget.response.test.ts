@@ -101,6 +101,17 @@ describe('fetch-actor-details-widget response', () => {
         expect(_meta?.['openai/widgetDescription']).toContain('apify/web-scraper');
     });
 
+    it('shows a README fallback when the build is missing and the summary is blank', async () => {
+        vi.mocked(fetchActorDetails).mockResolvedValue({ ...MOCK_DETAILS, readme: undefined, readmeSummary: '   ' });
+
+        const result = await (fetchActorDetailsWidget as HelperTool).call(
+            stubToolCallContext({ actor: 'apify/web-scraper' }, mockApifyClient()),
+        );
+
+        const { readme } = (result.structuredContent as { actorDetails: { readme: string } }).actorDetails;
+        expect(readme.trim().length).toBeGreaterThan(0);
+    });
+
     it('carries widget _meta on the tool definition', () => {
         const tool = fetchActorDetailsWidget as HelperTool;
         const meta = tool._meta as { ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown } };

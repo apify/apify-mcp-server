@@ -2,7 +2,6 @@ import type { ActorRun } from 'apify-client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS, KV_KEYS_LIMIT, TIP_MESSAGE_LIMIT } from '../../src/const.js';
-import { REDACTION_PLACEHOLDER } from '../../src/resources/api_resources.js';
 import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import {
     buildStartRunResponse,
@@ -18,8 +17,10 @@ import {
 import { getActorRun } from '../../src/tools/runs/get_actor_run.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
+import { REDACTION_PLACEHOLDER } from '../../src/utils/access_key_token_mask.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { LOG_LINES_MAX } from '../../src/utils/log_tail.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { startLogServer } from './helpers/log_server.js';
 import {
@@ -449,7 +450,7 @@ describe('get-actor-run default response', () => {
         });
 
         // Cancelled requests return no payload per MCP spec — see `getActorRun`.
-        expect(result).toEqual({});
+        expect(result).toEqual(respondAborted());
         // ≤1 because raceAbort may short-circuit before or after `run().get()` is invoked; what
         // matters is that the call returns instead of hanging on the never-resolving promise.
         expect(getCalls).toBeLessThanOrEqual(1);
@@ -1190,6 +1191,48 @@ const actorRun = {
     defaultDatasetId: 'dataset-abc',
     defaultKeyValueStoreId: 'kv-abc',
 } as unknown as ActorRun;
+
+describe('run tools pass the run output object through', () => {
+    // Shape of `output` on an `apify/website-content-crawler` run (signatures shortened).
+    const runOutput = {
+        crawlResults: 'https://api.apify.com/v2/datasets/T121f6tdFLerKVgWl/items?signature=abc',
+        screenshots:
+            'https://api.apify.com/v2/key-value-stores/pdbmb6aMSF9DAVwiY/keys?collection=screenshots&signature=def',
+        crawlErrors: 'https://api.apify.com/v2/datasets/3giP6dvqBGLaG5pjP/items',
+    };
+
+    it('returns the output unchanged from get-actor-run', async () => {
+        const run = mockSucceededRun({ output: runOutput });
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, stubClient({ run, dataset: mockDataset() })),
+        );
+
+        expect((result as { structuredContent: RunResponse }).structuredContent.output).toEqual(runOutput);
+        expectSchemaConformingStructuredContent(result, actorRunOutputSchema);
+    });
+
+    // The platform returns `{}` when no output template resolves to an http(s) URL.
+    it('omits an empty output from get-actor-run', async () => {
+        const result = await (getActorRun as HelperTool).call(
+            stubToolCallContext(
+                { runId: 'run-1', waitSecs: 0 },
+                stubClient({ run: mockSucceededRun({ output: {} }), dataset: mockDataset() }),
+            ),
+        );
+
+        expect((result as { structuredContent: RunResponse }).structuredContent).not.toHaveProperty('output');
+    });
+
+    it('returns the output on the immediate start response', () => {
+        const result = buildStartRunResponse({
+            loadedToolNames: [],
+            actorName: 'apify/website-content-crawler',
+            actorRun: { ...actorRun, output: runOutput } as ActorRun,
+        });
+
+        expect((result as { structuredContent: RunResponse }).structuredContent.output).toEqual(runOutput);
+    });
+});
 
 describe('buildStartRunResponse()', () => {
     it('builds correct RunResponse shape without widget metadata', () => {
