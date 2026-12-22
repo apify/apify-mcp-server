@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 import type {
     BlobResourceContents,
     ReadResourceResult,
@@ -17,7 +19,7 @@ import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
-import { REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
+import { maskAccessKeyTokens, REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { getHttpStatusCode, logHttpError } from '../utils/logging.js';
 import { getHttpErrorHint } from '../utils/mcp.js';
 
@@ -229,6 +231,77 @@ const SECRET_VALUE_RE = /("(?:urlSigningSecretKey|password)"\s*:\s*)"(?:[^"\\]|\
  */
 export function redactJsonSecrets(json: string): string {
     return json.replace(SECRET_VALUE_RE, `$1"${REDACTION_PLACEHOLDER}"`);
+}
+
+/** Hides an API token whole and at any length; `maskAccessKeyTokens` covers the other token types. */
+const APIFY_API_TOKEN_RE = /apify_api_[A-Za-z0-9]+/g;
+
+/**
+ * The password of `scheme://user:password@host`, for example an Apify Proxy URL. The user can be
+ * empty, and the greedy password runs to the last `@` before whitespace or `/`, so a raw `@` in the
+ * password is hidden too.
+ */
+const URL_PASSWORD_RE = /(:\/\/[^\s:/@]*:)[^\s/]+@/g;
+
+/**
+ * The Apify Proxy password as an env var line or a printed `process.env` entry. Only spaces and tabs
+ * may surround the separator, so an empty value never takes the first word of the next line.
+ */
+const PROXY_PASSWORD_ENV_RE = /(APIFY_PROXY_PASSWORD['"]?[ \t]*[:=][ \t]*['"]?)[^\s'",]+/g;
+
+/**
+ * The quoted value of a key that ends in `password`, in any case, or of `urlSigningSecretKey`: JSON, a printed JS
+ * object or Python dict, a keyword argument (`password='x'`), or JSON inside a string (`\"password\":\"x\"`),
+ * whose closing quote has as many backslashes as the opening one. An unclosed value runs to the end of the line.
+ * So a started match never fails, which keeps the scan linear. An unquoted value stays, because it can be prose.
+ */
+const QUOTED_SECRET_RE =
+    /((?:password|urlSigningSecretKey)(?:\\*["'`])?\s*[:=]\s*)(?:(\\+["'`]).*?(?:(?<!\\)\2|$)|(["'`])(?:\\(?:.|$)|(?!\3)[^\\])*(?:\3|$))/gis;
+
+/**
+ * A bearer token: any value in an `Authorization` header, or one of 16 or more token characters after the word
+ * alone, so prose such as "bearer token missing" stays.
+ */
+const BEARER_TOKEN_RE =
+    /(\bauthorization(?:\\*["'`])?\s*[:=]\s*(?:\\*["'`])?bearer\s+|\bbearer\s+(?=[\w.~+/-]{16}))[^\s"'`\\,]+/gi;
+
+/**
+ * Hide the secrets an Actor can print to its log: the session token, any prefixed Apify access token, a bearer
+ * token, a `token` URL parameter, a password in a URL such as an Apify Proxy URL, the Apify Proxy password env var,
+ * and the quoted value of a key that ends in `password`. Other secrets an Actor prints cannot be detected.
+ *
+ * It works one line at a time, so no pattern can match across a line break: an empty or unclosed
+ * value never takes in the next line, and a caller can slice the log by lines before it redacts.
+ */
+export function redactLogSecrets(text: string, sessionToken: string | undefined): string {
+    return text
+        .split('\n')
+        .map((line) => redactColoredLogLine(line, sessionToken))
+        .join('\n');
+}
+
+/**
+ * A log can keep ANSI color codes. A code between a key and its value stops the patterns from matching, so a
+ * colored line is redacted without its codes. A terminal hyperlink is a code that holds a URL, so the line keeps
+ * its codes only when it holds no secret with them either.
+ */
+function redactColoredLogLine(line: string, sessionToken: string | undefined): string {
+    const plain = stripVTControlCharacters(line);
+    const redacted = redactLogLine(plain, sessionToken);
+    if (plain === line) return redacted;
+    const hasSecret = redacted !== plain || redactLogLine(line, sessionToken) !== line;
+    return hasSecret ? redacted : line;
+}
+
+function redactLogLine(line: string, sessionToken: string | undefined): string {
+    const masked = (sessionToken ? line.replaceAll(sessionToken, REDACTION_PLACEHOLDER) : line)
+        .replace(APIFY_API_TOKEN_RE, REDACTION_PLACEHOLDER)
+        // Both run before the URL pattern, which runs to the last `@` and would take in the start of a later password.
+        .replace(QUOTED_SECRET_RE, `$1$2$3${REDACTION_PLACEHOLDER}$2$3`)
+        .replace(PROXY_PASSWORD_ENV_RE, `$1${REDACTION_PLACEHOLDER}`)
+        .replace(URL_PASSWORD_RE, `$1${REDACTION_PLACEHOLDER}@`)
+        .replace(BEARER_TOKEN_RE, `$1${REDACTION_PLACEHOLDER}`);
+    return maskAccessKeyTokens(masked);
 }
 
 /**

@@ -2,7 +2,7 @@ import type { ActorRun } from 'apify-client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { fetchActorRunData } from '../../src/tools/actors/actor_run_response.js';
-import { fetchRejectedRunOriginLabel } from '../../src/tools/actors/python_sdk_run_origin_error.js';
+import { getRejectedRunOriginLabel } from '../../src/tools/actors/python_sdk_run_origin_error.js';
 import { type LogServer, startLogServer } from './helpers/log_server.js';
 
 /** The log lines Apify SDK for Python 2.3.0 to 3.4.1 leaves when it rejects the origin of its own run. */
@@ -15,11 +15,10 @@ const RUN_ORIGIN_ERROR_LOG = [
 
 const OTHER_FAILURE_LOG = 'ApifyApiError: Insufficient permissions for the dataset.\n';
 
-const failedRun = (id: string, overrides: { status?: string; origin?: string; statusMessage?: string } = {}) =>
+const failedRun = (id: string, overrides: { origin?: string } = {}) =>
     ({
         id,
-        status: overrides.status ?? 'FAILED',
-        statusMessage: overrides.statusMessage,
+        status: 'FAILED',
         meta: { origin: overrides.origin ?? 'MCP' },
     }) as ActorRun;
 
@@ -29,45 +28,25 @@ beforeAll(async () => {
 });
 afterAll(async () => logServer.close());
 
-describe('fetchRejectedRunOriginLabel', () => {
-    const fetchLabel = async (run: ActorRun) => fetchRejectedRunOriginLabel({ client: logServer.client, run });
-
+describe('getRejectedRunOriginLabel', () => {
     it.each([
         ['MCP', 'the Apify MCP server'],
         ['APIFY_AI', 'Apify AI'],
-    ])('names where a run that crashed on the %s origin was started', async (origin, label) => {
-        const run = failedRun(logServer.serveLog(RUN_ORIGIN_ERROR_LOG), { origin });
-
-        expect(await fetchLabel(run)).toBe(label);
+    ])('names where a run that crashed on the %s origin was started', (origin, label) => {
+        expect(getRejectedRunOriginLabel(failedRun('run-1', { origin }), RUN_ORIGIN_ERROR_LOG)).toBe(label);
     });
 
-    it('is undefined for a run that failed for another reason', async () => {
-        const run = failedRun(logServer.serveLog(OTHER_FAILURE_LOG));
-
-        expect(await fetchLabel(run)).toBeUndefined();
+    it('is undefined for a run that failed for another reason', () => {
+        expect(getRejectedRunOriginLabel(failedRun('run-1'), OTHER_FAILURE_LOG)).toBeUndefined();
     });
 
-    it('gives up on a log that does not arrive in time', async () => {
-        const run = failedRun(logServer.serveResponses([{ isHanging: true }]));
-
-        expect(await fetchRejectedRunOriginLabel({ client: logServer.client, run, timeoutMillis: 50 })).toBeUndefined();
+    it('is undefined for an origin this server does not send', () => {
+        expect(getRejectedRunOriginLabel(failedRun('run-1', { origin: 'WEB' }), RUN_ORIGIN_ERROR_LOG)).toBeUndefined();
     });
-
-    // Only a failed run is checked; the SDK crashes before it sets a status message, and only on an origin
-    // this server sends.
-    it.each([{ status: 'RUNNING' }, { statusMessage: 'Input is not valid' }, { origin: 'WEB' }])(
-        'does not read the log of a run with %o',
-        async (overrides) => {
-            const id = logServer.serveLog(RUN_ORIGIN_ERROR_LOG);
-
-            expect(await fetchLabel(failedRun(id, overrides))).toBeUndefined();
-            expect(logServer.requestCount(id)).toBe(0);
-        },
-    );
 });
 
 describe('fetchActorRunData', () => {
-    it('explains a run whose SDK rejected its origin', async () => {
+    it('explains a run whose SDK rejected its origin, from one read of its log', async () => {
         const run = failedRun(logServer.serveLog(RUN_ORIGIN_ERROR_LOG));
         const client = logServer.createClient({});
         const runClient = client.run(run.id);
@@ -83,5 +62,7 @@ describe('fetchActorRunData', () => {
 
         if (!('result' in fetched)) throw new Error('The run was not fetched');
         expect(fetched.result.structuredContent.nextStep).toContain('Apify SDK for Python 4');
+        expect(fetched.result.structuredContent.logTail).toContain('meta.origin');
+        expect(logServer.requestCount(run.id)).toBe(1);
     });
 });
