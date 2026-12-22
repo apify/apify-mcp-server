@@ -3,7 +3,7 @@
     "id": "pr/fetch-actor-mcp-tool-list/list-tools",
     "category": "fetch-actor-mcp-tool-list",
     "kind": "tool-call",
-    "query": "Which MCP tools does https://apify.com/apify/example-mcp-server offer?",
+    "query": "I want to connect https://apify.com/apify/example-mcp-server to my agent. Which MCP tools would the agent get?",
     "expectedTools": [
       "fetch-actor-mcp-tool-list"
     ],

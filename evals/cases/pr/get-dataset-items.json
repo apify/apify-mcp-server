@@ -46,7 +46,7 @@
     "id": "pr/get-dataset-items/select-title-url-fields",
     "category": "get-dataset-items",
     "kind": "tool-call",
-    "query": "From dataset Zc1Pg5HvMr8TwE3Ld I only need the title and url of each item, nothing else.",
+    "query": "Make me a reading list from dataset Zc1Pg5HvMr8TwE3Ld: only titles and links, skip the other columns.",
     "expectedTools": [
       "get-dataset-items"
     ],

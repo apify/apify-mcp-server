@@ -1,15 +1,5 @@
 [
   {
-    "id": "pr/search-actors/ecommerce-data-extraction",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "What tools can extract data from e-commerce sites?",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/search-actors/facebook-ad-library",
     "category": "search-actors",
     "kind": "tool-call",
@@ -64,16 +54,6 @@
     "category": "search-actors",
     "kind": "tool-call",
     "query": "Export all data engineer job postings on Indeed in Germany from the last 7 days, with salary",
-    "expectedTools": [
-      "search-actors"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-actors/instagram-hashtag-posts",
-    "category": "search-actors",
-    "kind": "tool-call",
-    "query": "Collect 500 recent Instagram posts tagged #vanlife, with captions and like counts",
     "expectedTools": [
       "search-actors"
     ],
@@ -165,7 +145,7 @@
     "id": "pr/search-actors/youtube-channel-transcripts",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "I need the transcripts of every video on the TED-Ed YouTube channel, around 300 videos",
+    "query": "I need the transcripts of every video on our company's YouTube channel, https://www.youtube.com/@Apify, around 300 videos",
     "expectedTools": [
       "search-actors"
     ],

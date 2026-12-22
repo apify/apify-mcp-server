@@ -42,7 +42,7 @@
     "id": "pr/fetch-actor-details/server-actor-endpoints",
     "category": "fetch-actor-details",
     "kind": "tool-call",
-    "query": "Which HTTP endpoints does https://apify.com/apify/rag-web-browser expose, and which query parameters do they take?",
+    "query": "I'm writing a client for the HTTP API of https://apify.com/apify/rag-web-browser. List its paths and the query parameters of each.",
     "expectedTools": [
       "fetch-actor-details"
     ],
@@ -55,7 +55,7 @@
     "id": "pr/fetch-actor-details/store-url-input-schema",
     "category": "fetch-actor-details",
     "kind": "tool-call",
-    "query": "Give me the full input schema, with defaults, for https://apify.com/compass/crawler-google-places",
+    "query": "I'm setting up https://apify.com/compass/crawler-google-places. Which settings do I have to fill in, and what do the rest default to?",
     "expectedTools": [
       "fetch-actor-details"
     ],
