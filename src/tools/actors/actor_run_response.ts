@@ -21,7 +21,7 @@ import {
 } from '../../utils/console_link.js';
 import { stripTrailingChars } from '../../utils/generic.js';
 import { LOG_LINES_MAX, readLogTail } from '../../utils/log_tail.js';
-import { logHttpError } from '../../utils/logging.js';
+import { logHttpError, sanitizeMezmoMessage } from '../../utils/logging.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
@@ -487,15 +487,15 @@ async function actorNameForActorId(
 /**
  * Read the end of a failed run's log once (`readLogTail`) for both the redacted `logTail` and the check for a
  * rejected run origin. The read stops after {@link RUN_LOG_TAIL_TIMEOUT_MS} or when the tool call is cancelled.
- * A timeout, a cancelled call, a failure, or a missing or blank log yields undefined, so the response omits
- * `logTail`. The timer is the global `setTimeout`, not `AbortSignal.timeout`, so fake timers in tests can drive it.
+ * A timeout, a cancelled call or a failure yields undefined, so the response omits `logTail`; so does a missing or
+ * blank log, which `isBlank` tells apart. The timer is the global `setTimeout`, not `AbortSignal.timeout`, so fake timers in tests can drive it.
  */
 async function fetchFailedRunLog(params: {
     client: ApifyClient;
     run: ActorRun;
     abortSignal?: AbortSignal;
     mcpSessionId?: string;
-}): Promise<{ logTail: string; rejectedRunOriginLabel?: string } | undefined> {
+}): Promise<{ isBlank: boolean; logTail?: string; rejectedRunOriginLabel?: string } | undefined> {
     const { client, run, abortSignal, mcpSessionId } = params;
     const { id: runId } = run;
     const timeoutController = new AbortController();
@@ -503,17 +503,26 @@ async function fetchFailedRunLog(params: {
     const signal = abortSignal ? AbortSignal.any([abortSignal, timeoutController.signal]) : timeoutController.signal;
     try {
         const tail = await readLogTail(client, client.run(runId).log().url, signal);
-        const logTail = tail ? buildLogTail(tail, client.token) : '';
-        if (tail && logTail.trim()) {
-            return { logTail, rejectedRunOriginLabel: getRejectedRunOriginLabel(run, tail.text) };
+        if (!tail?.text.trim()) {
+            log.warning('Run log is missing or blank', { runId, mcpSessionId });
+            return { isBlank: true };
         }
-        log.warning('Run log is missing or blank', { runId, mcpSessionId });
+        const logTail = buildLogTail(tail, client.token);
+        return {
+            isBlank: false,
+            logTail: logTail.trim() ? logTail : undefined,
+            rejectedRunOriginLabel: getRejectedRunOriginLabel(run, tail.text),
+        };
     } catch (error) {
         if (abortSignal?.aborted) return undefined;
         if (timeoutController.signal.aborted) {
             log.warning('Run log read timed out', { runId, mcpSessionId, timeoutMs: RUN_LOG_TAIL_TIMEOUT_MS });
         } else {
-            log.warning('Failed to fetch run log tail', { runId, mcpSessionId, errMessage: errMessage(error) });
+            log.warning('Failed to fetch run log tail', {
+                runId,
+                mcpSessionId,
+                errMessage: sanitizeMezmoMessage(errMessage(error)),
+            });
         }
     } finally {
         clearTimeout(timer);
@@ -627,8 +636,11 @@ function buildFailedNextStep(params: {
     statusMessage: string | null | undefined;
     loadedToolNames: readonly string[];
     hasLogTail: boolean;
+    isLogBlank: boolean;
 }): string {
-    const { runId, statusMessage, loadedToolNames, hasLogTail } = params;
+    const { runId, statusMessage, loadedToolNames, hasLogTail, isLogBlank } = params;
+    const retryPart = 'If the user wants another attempt, fix the cause before retrying.';
+    if (isLogBlank) return `The run wrote no status message, and its run log is empty or missing. ${retryPart}`;
     const statusPart = statusMessageLine(statusMessage)
         ? 'Diagnose using the Actor status in the summary.'
         : 'The run wrote no status message.';
@@ -636,9 +648,9 @@ function buildFailedNextStep(params: {
         ? ' The logTail field has the last lines of the run log'
         : ' The run log has the error details';
     const logTool = loadedToolNames.includes(HELPER_TOOLS.ACTOR_RUNS_LOG)
-        ? `; ${HELPER_TOOLS.ACTOR_RUNS_LOG} with runId ${runId} returns ${hasLogTail ? 'more' : 'its last lines'} (lines takes up to ${LOG_LINES_MAX})`
+        ? `; ${HELPER_TOOLS.ACTOR_RUNS_LOG} with runId ${runId} returns its last lines (lines takes up to ${LOG_LINES_MAX})`
         : '';
-    return `${statusPart}${logSource}${logTool}. If the user wants another attempt, fix the cause before retrying.`;
+    return `${statusPart}${logSource}${logTool}. ${retryPart}`;
 }
 
 function buildSucceededSummaryNextStep(
@@ -742,6 +754,8 @@ export function buildStatusSummaryNextStep(params: {
     datasetFields?: string[];
     /** True when the response carries `logTail`; only `fetchActorRunData` sets both. */
     hasLogTail?: boolean;
+    /** True when the run log was read and holds no text, so nextStep does not point at it. */
+    isLogBlank?: boolean;
     /** Where the run was started, when the Actor's SDK rejected its origin (`getRejectedRunOriginLabel`). */
     rejectedRunOriginLabel?: string;
 }): { summary: string; nextStep: string } {
@@ -753,6 +767,7 @@ export function buildStatusSummaryNextStep(params: {
         datasetMetadataFetched = true,
         datasetFields,
         hasLogTail = false,
+        isLogBlank = false,
         rejectedRunOriginLabel,
     } = params;
     const { id: runId, status, statusMessage } = run;
@@ -802,7 +817,7 @@ export function buildStatusSummaryNextStep(params: {
             }
             return {
                 summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
-                nextStep: buildFailedNextStep({ runId, statusMessage, loadedToolNames, hasLogTail }),
+                nextStep: buildFailedNextStep({ runId, statusMessage, loadedToolNames, hasLogTail, isLogBlank }),
             };
         case 'ABORTED':
             return {
@@ -1107,7 +1122,8 @@ export async function fetchActorRunData(params: {
         keyValueStore: keyValueStores?.default,
         datasetFields: defaultDatasetFields,
         loadedToolNames,
-        hasLogTail: failedRunLog !== undefined,
+        hasLogTail: failedRunLog?.logTail !== undefined,
+        isLogBlank: failedRunLog?.isBlank,
         rejectedRunOriginLabel: failedRunLog?.rejectedRunOriginLabel,
     });
 

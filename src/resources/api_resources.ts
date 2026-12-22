@@ -250,16 +250,25 @@ const URL_PASSWORD_RE = /(:\/\/[^\s:/@]*:)[^\s/]+@/g;
 const PROXY_PASSWORD_ENV_RE = /(APIFY_PROXY_PASSWORD['"]?[ \t]*[:=][ \t]*['"]?)[^\s'",]+/g;
 
 /**
- * A quoted value of a `password` key, as `util.inspect` prints it: `{ password: 'x' }`,
- * `{ password: "it's" }` when the value holds a single quote, or backticks when it holds both. The key can be
- * quoted, as a printed Python dict has it: `{'password': 'x'}`.
+ * The quoted value of a key that ends in `password`, in any case, or of `urlSigningSecretKey`: JSON, a printed JS
+ * object or Python dict, a keyword argument (`password='x'`), or JSON inside a string (`\"password\":\"x\"`),
+ * whose closing quote has as many backslashes as the opening one. An unclosed value runs to the end of the line.
+ * So a started match never fails, which keeps the scan linear. An unquoted value stays, because it can be prose.
  */
-const INSPECTED_PASSWORD_RE = /(\bpassword['"]?\s*:\s*)('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\\n]|\\.)*`)/g;
+const QUOTED_SECRET_RE =
+    /((?:password|urlSigningSecretKey)(?:\\*["'`])?\s*[:=]\s*)(?:(\\+["'`]).*?(?:(?<!\\)\2|$)|(["'`])(?:\\(?:.|$)|(?!\3)[^\\])*(?:\3|$))/gis;
 
 /**
- * Hide the secrets an Actor can print to its log: the session token, any prefixed Apify access token, a
- * `token` URL parameter, a password in a URL such as an Apify Proxy URL, the Apify Proxy password env var, and
- * `password` values in JSON or in a printed object. Other secrets an Actor prints cannot be detected.
+ * A bearer token: any value in an `Authorization` header, or one of 16 or more token characters after the word
+ * alone, so prose such as "bearer token missing" stays.
+ */
+const BEARER_TOKEN_RE =
+    /(\bauthorization(?:\\*["'`])?\s*[:=]\s*(?:\\*["'`])?bearer\s+|\bbearer\s+(?=[\w.~+/-]{16}))[^\s"'`\\,]+/gi;
+
+/**
+ * Hide the secrets an Actor can print to its log: the session token, any prefixed Apify access token, a bearer
+ * token, a `token` URL parameter, a password in a URL such as an Apify Proxy URL, the Apify Proxy password env var,
+ * and the quoted value of a key that ends in `password`. Other secrets an Actor prints cannot be detected.
  *
  * It works one line at a time, so no pattern can match across a line break: an empty or unclosed
  * value never takes in the next line, and a caller can slice the log by lines before it redacts.
@@ -272,14 +281,14 @@ export function redactLogSecrets(text: string, sessionToken: string | undefined)
 }
 
 /**
- * A `?raw=1` log keeps its ANSI color codes. A code between a key and its value stops the patterns from
- * matching, so a colored line is redacted without its codes. A terminal hyperlink is a code that holds a URL,
- * so the line keeps its codes only when it holds no secret with them either.
+ * A log can keep ANSI color codes. A code between a key and its value stops the patterns from matching, so a
+ * colored line is redacted without its codes. A terminal hyperlink is a code that holds a URL, so the line keeps
+ * its codes only when it holds no secret with them either.
  */
 function redactColoredLogLine(line: string, sessionToken: string | undefined): string {
     const plain = stripVTControlCharacters(line);
-    if (plain === line) return redactLogLine(line, sessionToken);
     const redacted = redactLogLine(plain, sessionToken);
+    if (plain === line) return redacted;
     const hasSecret = redacted !== plain || redactLogLine(line, sessionToken) !== line;
     return hasSecret ? redacted : line;
 }
@@ -288,11 +297,10 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
     const masked = (sessionToken ? line.replaceAll(sessionToken, REDACTION_PLACEHOLDER) : line)
         .replace(APIFY_API_TOKEN_RE, REDACTION_PLACEHOLDER)
         .replace(URL_PASSWORD_RE, `$1${REDACTION_PLACEHOLDER}@`)
-        .replace(PROXY_PASSWORD_ENV_RE, `$1${REDACTION_PLACEHOLDER}`);
-    return redactJsonSecrets(maskAccessKeyTokens(masked)).replace(
-        INSPECTED_PASSWORD_RE,
-        (_match, key: string, value: string) => `${key}${value[0]}${REDACTION_PLACEHOLDER}${value[0]}`,
-    );
+        .replace(QUOTED_SECRET_RE, `$1$2$3${REDACTION_PLACEHOLDER}$2$3`)
+        .replace(PROXY_PASSWORD_ENV_RE, `$1${REDACTION_PLACEHOLDER}`)
+        .replace(BEARER_TOKEN_RE, `$1${REDACTION_PLACEHOLDER}`);
+    return maskAccessKeyTokens(masked);
 }
 
 /** Top-level API resources with a run or build log under them. */

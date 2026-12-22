@@ -263,6 +263,24 @@ describe('Actor run/standby mode decision table', () => {
             });
         });
 
+        it("names the run log tool in a FAILED run's nextStep when the session has it", async () => {
+            const client = new ApifyClient({ token: 'test-token' });
+            const run = { id: 'run-1', actId: 'acme-run-only', status: 'FAILED', startedAt: new Date() };
+            vi.spyOn(client, 'actor').mockReturnValue({ start: async () => run } as unknown as ReturnType<
+                ApifyClient['actor']
+            >);
+
+            const response = await executeCallActor(
+                stubToolCallContext({ actor: RUN_ONLY, input: {}, waitSecs: 0 }, client, {
+                    loadedToolNames: [HELPER_TOOLS.ACTOR_RUNS_LOG],
+                }),
+            );
+
+            expect(response.structuredContent).toMatchObject({
+                nextStep: expect.stringContaining(HELPER_TOOLS.ACTOR_RUNS_LOG),
+            });
+        });
+
         it('says the Actor is broken, not missing, when its input schema cannot be compiled', async () => {
             const broken = 'acme/broken-schema';
             // Ajv rejects the schema: `examples` must be a list.
