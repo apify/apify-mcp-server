@@ -1381,6 +1381,14 @@ describe('buildStatusTemplate', () => {
         expect(t.nextStep).toContain('Each listed field path works in fields="..."');
     });
 
+    it('TIMED-OUT with a known item count of 0 reports the count', () => {
+        const t = buildStatusSummaryNextStep({
+            run: makeRun('TIMED-OUT'),
+            dataset: { id: 'ds-1', itemCount: 0 },
+        });
+        expect(t.nextStep).toContain('partial output (0 items written)');
+    });
+
     it('TIMED-OUT with both dataset and KV records picks dataset for nextStep', () => {
         const t = buildStatusSummaryNextStep({
             run: makeRun('TIMED-OUT'),
