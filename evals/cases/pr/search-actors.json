@@ -23,7 +23,7 @@
     "id": "pr/search-actors/google-search-actor",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Find an Actor that searches Google and returns the result pages",
+    "query": "i need google results for 500 keywords with the position of each link, what can i use?",
     "expectedTools": [
       "search-actors"
     ],
@@ -74,7 +74,7 @@
     "id": "pr/search-actors/is-there-an-actor",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Is there an Actor that lists every open position from a company's careers page?",
+    "query": "is there something that collects open jobs from company careers pages? i follow about 30 companies",
     "expectedTools": [
       "search-actors"
     ],
@@ -84,7 +84,7 @@
     "id": "pr/search-actors/multi-step-brief",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Step 1: find a pay-per-result Actor for Google Trends. Step 2: run it for Germany over the last 12 months for 'heat pump' and 'solar panel'. Step 3: give me a table.",
+    "query": "I sell heating equipment in Germany and want to know if people search more for heat pumps or solar panels over the last 12 months. Find something that gets this from Google Trends, run it and give me a table.",
     "expectedTools": [
       "search-actors"
     ],
@@ -94,7 +94,7 @@
     "id": "pr/search-actors/playwright-mcp-server",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Which MCP servers in Apify Store can I connect to for browser automation?",
+    "query": "i want claude to click through my shop checkout and test it, is there something in the apify store for that?",
     "expectedTools": [
       "search-actors"
     ],
@@ -104,7 +104,7 @@
     "id": "pr/search-actors/popular-actors",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "Which Actors in Apify Store have the most users?",
+    "query": "which amazon scraper do most people use?",
     "expectedTools": [
       "search-actors"
     ],
@@ -135,7 +135,7 @@
     "id": "pr/search-actors/vague-scraping-need",
     "category": "search-actors",
     "kind": "tool-call",
-    "query": "I want to scrape LinkedIn profiles but I don't know which Actor to use for that.",
+    "query": "i need the emails of all yoga studios in vienna, sending them an offer next week",
     "expectedTools": [
       "search-actors"
     ],

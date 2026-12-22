@@ -3,11 +3,17 @@
     "id": "pr/call-actor-mcp-tool/call-named-tool",
     "category": "call-actor-mcp-tool",
     "kind": "tool-call",
-    "query": "How much is 17 plus 25? Let the add tool on the MCP server https://apify.com/apify/example-mcp-server work it out.",
+    "query": "who won the lakers game last night? use https://apify.com/mrbridge/espn-mcp-server",
     "expectedTools": [
       "call-actor-mcp-tool",
       "fetch-actor-mcp-tool-list"
     ],
-    "gate": "blocking"
+    "tools": [
+      "search-actors",
+      "call-actor",
+      "send-server-actor-request",
+      "fetch-actor-mcp-tool-list",
+      "call-actor-mcp-tool"
+    ]
   }
 ]

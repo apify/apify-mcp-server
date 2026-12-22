@@ -18,7 +18,7 @@
     "id": "pr/get-dataset-items/first-50-items",
     "category": "get-dataset-items",
     "kind": "tool-call",
-    "query": "Show me the first 50 rows of this dataset: https://console.apify.com/storage/datasets/Wm8Rt3GzLc6NyA1Fv",
+    "query": "i want to check if the scrape went ok, show me a few rows https://console.apify.com/storage/datasets/Wm8Rt3GzLc6NyA1Fv",
     "expectedTools": [
       "get-dataset-items"
     ],

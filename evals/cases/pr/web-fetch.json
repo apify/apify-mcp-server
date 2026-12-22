@@ -23,7 +23,7 @@
     "id": "pr/web-fetch/apify-page-outside-docs",
     "category": "web-fetch",
     "kind": "tool-call",
-    "query": "Which plans does https://apify.com/pricing list?",
+    "query": "i need around 100 dollars of usage a month, which plan fits? https://apify.com/pricing",
     "expectedTools": [
       "apify--web-fetch"
     ],
