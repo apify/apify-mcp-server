@@ -273,13 +273,15 @@ export function redactLogSecrets(text: string, sessionToken: string | undefined)
 
 /**
  * A `?raw=1` log keeps its ANSI color codes. A code between a key and its value stops the patterns from
- * matching, so a colored line is redacted without its codes. It keeps them when it holds no secret.
+ * matching, so a colored line is redacted without its codes. A terminal hyperlink is a code that holds a URL,
+ * so the line keeps its codes only when it holds no secret with them either.
  */
 function redactColoredLogLine(line: string, sessionToken: string | undefined): string {
     const plain = stripVTControlCharacters(line);
     if (plain === line) return redactLogLine(line, sessionToken);
     const redacted = redactLogLine(plain, sessionToken);
-    return redacted === plain ? line : redacted;
+    const hasSecret = redacted !== plain || redactLogLine(line, sessionToken) !== line;
+    return hasSecret ? redacted : line;
 }
 
 function redactLogLine(line: string, sessionToken: string | undefined): string {
@@ -293,18 +295,19 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
     );
 }
 
+/** Top-level API resources with a run or build log under them. */
+const LOG_PARENT_RESOURCES: readonly string[] = ['actors', 'actor-tasks', 'actor-runs', 'actor-builds'];
+
 /**
- * True when a URL path reads a run or build log: `/v2/logs/{id}`, `/v2/actor-runs/{id}/log`,
- * `/v2/actor-builds/{id}/log`, or `/v2/{actors|acts|actor-tasks}/{id}/runs/{runId|last}/log`. It is matched
- * fail-closed, as the blocklist matches a path (`splitRoutePath`). Other paths that end in `/log`, such as a
- * key-value store record with the key `log`, are not logs.
+ * True when a URL path can read a run or build log: `/v2/logs/{id}`, or a `log` segment anywhere below an Actor,
+ * task, run or build. It is matched fail-closed, because the API also serves a log on longer paths than the
+ * documented ones. A record with the key `log` is not a log.
  */
 export function isApiLogPath(pathname: string): boolean {
-    const [resource, , ...rest] = splitRoutePath(pathname);
-    const subpath = rest.join('/');
-    if (resource === 'logs') return subpath === '';
-    if (resource === 'actor-runs' || resource === 'actor-builds') return subpath === 'log';
-    return (resource === 'actors' || resource === 'actor-tasks') && /^runs\/[^/]+\/log$/.test(subpath);
+    const segments = splitRoutePath(pathname);
+    if (segments[0] === 'logs') return true;
+    if (!LOG_PARENT_RESOURCES.includes(segments[0])) return false;
+    return segments.some((segment, i) => i > 1 && segment === 'log' && segments[i - 1] !== 'records');
 }
 
 /**
@@ -410,10 +413,10 @@ export async function readApiResource(uri: string, apifyClient?: ApifyClient): P
     // Content-Type — charset included — rides along on the text result.
     if (isTextualMimeType(baseMimeType) && Buffer.isEncoding(charset)) {
         let text = body.toString(charset);
-        // A log is text/plain, and the Actor or build can print secrets into it.
-        if (isApiLogPath(pathname)) text = redactLogSecrets(text, apifyClient.token);
         // apify-client parses only `application/json`, so both proxies redact the same bodies.
-        else if (baseMimeType === 'application/json') text = redactJsonSecrets(text);
+        if (baseMimeType === 'application/json') text = redactJsonSecrets(text);
+        // A log is text/plain, and the Actor or build can print secrets into it.
+        else if (isApiLogPath(pathname)) text = redactLogSecrets(text, apifyClient.token);
         return buildTextResult(uri, text, contentType);
     }
     // Binary or undecodable text: base MIME type only (parameters are meaningless for a blob).

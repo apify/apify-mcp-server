@@ -250,6 +250,24 @@ describe('secrets in a run log are redacted', () => {
         expect(redactLogSecrets(text, undefined).split('\n')[1]).toBe(nextLine);
     });
 
+    it.each([
+        ['a token parameter', 'https://api.apify.com/v2/x?token=FAKESECRET1', 'FAKESECRET1'],
+        ['a proxy password', 'http://auto:FAKESECRET2@proxy.apify.com:8000', 'FAKESECRET2'],
+        ['an API token', 'https://example.com/apify_api_FAKESECRET3', 'FAKESECRET3'],
+    ])('hides %s in the URL of a terminal hyperlink and keeps the link text', (_name, url, secret) => {
+        const redacted = redactLogSecrets(`Open \u001b]8;;${url}\u0007link\u001b]8;;\u0007 now`, undefined);
+
+        expect(redacted).not.toContain(secret);
+        expect(redacted).toContain('link');
+    });
+
+    it('hides both secrets of a line with one in its text and one in a terminal hyperlink', () => {
+        const link = '\u001b]8;;https://api.apify.com/v2/x?token=FAKESECRET1\u0007link\u001b]8;;\u0007';
+        const redacted = redactLogSecrets(`APIFY_PROXY_PASSWORD=FAKESECRET2 ${link}`, undefined);
+
+        expect(redacted).not.toMatch(/FAKESECRET/);
+    });
+
     it('keeps the color codes of a line without a secret', () => {
         const line = '\u001b[32mINFO\u001b[39m Crawler started';
 

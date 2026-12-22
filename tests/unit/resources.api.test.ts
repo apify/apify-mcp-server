@@ -211,6 +211,12 @@ describe('isApiLogPath()', () => {
         ['the logs endpoint', '/v2/logs/run-1'],
         ['a path in another case', '/v2/actor-builds/build-1/LOG'],
         ['a path with repeated slashes', '/v2//logs//run-1'],
+        ['a last run log with a trailing segment', '/v2/acts/apify~hello-world/runs/last/log/x'],
+        [
+            'a last run log behind a repeated prefix',
+            '/v2/actor-tasks/user~task/runs/last/dataset/user~task/runs/last/log',
+        ],
+        ['a run log behind a storage prefix', '/v2/actor-runs/run-1/key-value-store/run-1/log'],
         ['a path with an escaped letter', '/v2/actor-runs/run-1/lo%67'],
     ])('matches %s', (_kind, pathname) => {
         expect(isApiLogPath(pathname)).toBe(true);
@@ -220,6 +226,7 @@ describe('isApiLogPath()', () => {
         ['a run', '/v2/actor-runs/run-1'],
         ['a record whose key ends in log', '/v2/key-value-stores/kv-1/records/changelog'],
         ['a record whose key is log', '/v2/key-value-stores/kv-1/records/log'],
+        ['a record of a run whose key is log', '/v2/actor-runs/run-1/key-value-store/records/log'],
     ])('does not match %s', (_kind, pathname) => {
         expect(isApiLogPath(pathname)).toBe(false);
     });
