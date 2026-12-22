@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
-    ActorInterfaces,
     ConsoleLinkContext,
     DatasetItemsSchema,
     HelperTool,
@@ -215,25 +214,29 @@ function buildMcpServerNextStep(
 
 /**
  * One line with the interfaces an Actor has and the tool this session calls each with, and that an Actor without an
- * input interface cannot be run. An interface the session has no tool for is listed without one.
+ * input interface cannot be run. With `mcp` and `server` unknown, it states the input alone. An interface the session
+ * has no tool for is listed without one.
  */
 function formatInterfaces(
     actorFullName: string,
-    { input, mcp, server }: ActorInterfaces,
+    { input, mcp, server }: NonNullable<ActorDetailsResult['interfaces']>,
     loadedToolNames: readonly string[],
 ): string {
     const findTool = (...names: string[]) => names.find((name) => loadedToolNames.includes(name));
     const formatInterface = (label: string, tool: string | undefined) => (tool ? `${label} (${tool})` : label);
-    const interfaces: string[] = [];
-    if (input) {
-        // The Actor's own tool starts runs only when it has no other interface (`resolveActorToolMode`).
-        const ownRunTools = mcp || server ? [] : [actorNameToToolName(actorFullName)];
-        interfaces.push(formatInterface('input', findTool(...ownRunTools, HELPER_TOOLS.ACTOR_CALL)));
+    // The Actor's own tool starts runs only when it has no other interface (`resolveActorToolMode`).
+    const ownRunTools = mcp === false && server === false ? [actorNameToToolName(actorFullName)] : [];
+    const runTool = findTool(...ownRunTools, HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_CALL_WIDGET);
+    const noRun = 'This Actor has no input interface, so a run is not available.';
+    if (mcp === undefined || server === undefined) {
+        return input ? `This Actor has ${formatInterface('an input interface', runTool)}.` : noRun;
     }
+    const interfaces: string[] = [];
+    if (input) interfaces.push(formatInterface('input', runTool));
     if (mcp) interfaces.push(formatInterface('MCP tools', findTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL)));
     if (server) interfaces.push(formatInterface('HTTP API', findServerTool(actorFullName, loadedToolNames)));
     const line = `Interfaces: ${interfaces.join(', ') || 'none documented'}.`;
-    return input ? line : `${line} This Actor has no input interface, so a run is not available.`;
+    return input ? line : `${line} ${noRun}`;
 }
 
 /**

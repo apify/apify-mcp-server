@@ -22,20 +22,24 @@ const OWN_TOOL = actorNameToToolName(`${ACTOR.username}/${ACTOR.name}`);
 const EMPTY_INPUT = { type: 'object', properties: {} };
 const NO_RUN = 'a run is not available';
 
-/** The line that names the Actor's interfaces, or undefined when the result has none. */
-async function getInterfacesLine(
+async function getTexts(
     actor: Actor,
     definition: Partial<ActorDefinitionWithServerInterface>,
     {
         loadedToolNames,
         output = { inputSchema: true },
     }: { loadedToolNames?: readonly string[]; output?: Record<string, boolean> } = {},
-): Promise<string | undefined> {
+): Promise<string[]> {
     const { apifyClient } = mockActorBuildClient({ actor, defaultBuild: mockBuild(DEFAULT_BUILD_ID, definition) });
     const result = await buildFetchActorDetailsResult(
         stubToolCallContext({ actor: `${actor.username}/${actor.name}`, output }, apifyClient, { loadedToolNames }),
     );
-    return (result.content ?? []).map(textOf).find((text) => text.startsWith('Interfaces: '));
+    return (result.content ?? []).map(textOf);
+}
+
+/** The line that names the Actor's interfaces, or undefined when the result has none. */
+async function getInterfacesLine(...params: Parameters<typeof getTexts>): Promise<string | undefined> {
+    return (await getTexts(...params)).find((text) => text.startsWith('Interfaces: '));
 }
 
 describe('naming the interfaces of an Actor and the tool for each', () => {
@@ -167,6 +171,18 @@ describe('agreeing with call-actor on whether a run is available', () => {
     });
 });
 
+describe('a session whose only run tool is call-actor-widget', () => {
+    it('names it for the input', async () => {
+        const line = await getInterfacesLine(
+            mockActor(ACTOR),
+            { input: structuredClone(DEFAULT_INPUT) },
+            { loadedToolNames: [HELPER_TOOLS.ACTOR_CALL_WIDGET] },
+        );
+
+        expect(line).toBe(`Interfaces: input (${HELPER_TOOLS.ACTOR_CALL_WIDGET}).`);
+    });
+});
+
 describe('leaving the interfaces out', () => {
     it('is silent when the input schema is not requested', async () => {
         const line = await getInterfacesLine(
@@ -177,13 +193,27 @@ describe('leaving the interfaces out', () => {
 
         expect(line).toBeUndefined();
     });
+});
 
-    // The server's interfaces are unknown then, so a list would be wrong.
-    it('is silent when the Standby build cannot be resolved', async () => {
-        const line = await getInterfacesLine(mockStandbyActor('deleted-tag', ACTOR), {
-            input: structuredClone(DEFAULT_INPUT),
-        });
+// The input is on the default build and known; the server interfaces are on the Standby build and unknown.
+describe('an Actor whose Standby build cannot be resolved', () => {
+    const actor = mockStandbyActor('deleted-tag', ACTOR);
 
-        expect(line).toBeUndefined();
+    it('says only that a run is not available when the input schema is empty', async () => {
+        const definition = { input: EMPTY_INPUT, webServerSchema: SEARCH_SCHEMA };
+
+        expect(await getCallActorMode(actor, definition)).toBe(ACTOR_TOOL_MODE.SERVER_ACTOR_WITHOUT_MCP);
+        const texts = await getTexts(actor, definition);
+        expect(texts).toContain('This Actor has no input interface, so a run is not available.');
+        expect(texts.join('\n')).not.toContain('Interfaces: ');
+    });
+
+    it('names the tool for the input without listing the interfaces', async () => {
+        const definition = { input: structuredClone(DEFAULT_INPUT), webServerSchema: SEARCH_SCHEMA };
+
+        expect(await getCallActorMode(actor, definition)).toBe(ACTOR_TOOL_MODE.RUN);
+        const texts = await getTexts(actor, definition);
+        expect(texts).toContain(`This Actor has an input interface (${HELPER_TOOLS.ACTOR_CALL}).`);
+        expect(texts.join('\n')).not.toContain('Interfaces: ');
     });
 });
