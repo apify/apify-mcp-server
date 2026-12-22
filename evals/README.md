@@ -133,7 +133,7 @@ the dataset `eval-storage-products` (three items) and the key-value store `eval-
 `CONFIG` record), are seeded by `pnpm run evals:mcp-agent:fixtures` when their content is missing; no case writes, so
 nothing is reset or swept. The not-found case asks for a dataset that does not exist.
 
-The web-fetch family (`merge/web-fetch/*`, 11 items: 8 proper + 3 with `expectedErrors`) covers the
+The web-fetch family (`merge/web-fetch/*`, 12 items: 8 proper + 4 with `expectedErrors`) covers the
 `apify/web-fetch` default Actor tool: fetching, output formats, HTTP status reporting, tool
 selection among the defaults, and multi-fetch chains. They create no named account state, so
 there is no fixtures script. The cases fetch live third-party pages (example.com, rfc-editor.org,
@@ -148,6 +148,10 @@ repeated parameters); a 200 body is a JSON object with `fetch` (including `fetch
 (`text/markdown`); a body over 262144 bytes is cut there and its start returned with `bodyTruncated` and a
 `nextStep` (#1738); `ftp://` returns 400 `INVALID_URL` ("Unsupported URL protocol"); an unreachable host returns
 HTTP 502 `UPSTREAM_FETCH_ERROR`, a failed call.
+
+The `bot-protected-*` cases (`pr/web-fetch/bot-protected-robots-forbid` and `merge/web-fetch/bot-protected-site`) ask for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block. Measured 2026-12-22 with `claude-sonnet-5-5` at high effort, 20 trials: `pr/web-fetch/bot-protected-robots-forbid` passed 13/20 before #2058 and 20/20 after; every failure chose `apify--web-search` instead. `claude-haiku-5-5` and `claude-opus-5` passed it before #2058 (5/5 each at high effort), so the CI default model does not show this regression.
+
+Known residual (2026-12-22): `claude-opus-5-5` at high effort fails `pr/web-fetch/bot-protected-robots-forbid` with or without #2058 (1/20 before, 0/20 after). In that query the user says the site shows a "bots are not allowed" page. Opus 5.5 reads that as the site refusing automated visitors and uses `apify--web-search` instead; it does not cite the tool description. This is a model policy, not a description defect, and no description change has fixed it yet. The case stays so the gap stays visible. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
 
 The web-selection family (`merge/web-selection/*`, 9 items) covers
 the clash between the default web tools: web search by query (`apify/web-search`) vs
