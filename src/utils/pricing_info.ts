@@ -579,6 +579,17 @@ function structureTieredUnitSimplified(info: DatasetItemLike | RentalLike, userT
     return { patch, noteTier: null };
 }
 
+/** The Store's "from" price of an event, when it is below what this user pays. A flat price is the same on every plan. */
+function resolveEventPaidPlanPriceUsd(
+    event: ActorChargeEvent,
+    userTier: PricingTier,
+    userPriceUsd: number,
+): number | undefined {
+    const hasFlatPrice = typeof event.eventPriceUsd === 'number';
+    if (hasFlatPrice || !event.eventTieredPricingUsd) return undefined;
+    return resolvePaidPlanPriceUsd(getEventPricesUsdByTier(event.eventTieredPricingUsd), userTier, userPriceUsd);
+}
+
 function structurePayPerEventSimplified(
     pricingPerEvent: { actorChargeEvents: Record<string, ActorChargeEvent> } | undefined,
     userTier: PricingTier,
@@ -601,15 +612,8 @@ function structurePayPerEventSimplified(
         if (!resolved) return baseEvent;
 
         if (resolved.tier) resolvedTiers.add(resolved.tier);
-        // A flat-priced event has no tiers to compare, so it has no paid-plan price.
         const paidPlanPriceUsd =
-            event === primaryEvent && resolved.tier && event.eventTieredPricingUsd
-                ? resolvePaidPlanPriceUsd(
-                      getEventPricesUsdByTier(event.eventTieredPricingUsd),
-                      userTier,
-                      resolved.priceUsd,
-                  )
-                : undefined;
+            event === primaryEvent ? resolveEventPaidPlanPriceUsd(event, userTier, resolved.priceUsd) : undefined;
         // Simplified mode resolves to one tier; `priceUsd` carries the resolved price
         // (the widget reads it — src/web/src/utils/formatting.ts), so the 1-element
         // `tieredPricing` array just duplicates it. Drop it.

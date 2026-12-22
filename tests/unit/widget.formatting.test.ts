@@ -60,7 +60,7 @@ describe('widget pricing badge', () => {
     it('renders the primary event through the server pricing: own price plus the Store price', () => {
         // FREE user pays $0.005 per tweet; the Store advertises the GOLD price, $0.25 / 1,000.
         expect(formatPricing(formatActorForWidget(twitterXScraperStoreActor, 'FREE').currentPricingInfo)).toBe(
-            '$5.00 / 1,000 each tweet. cheaper for higher plans · from $0.25 on paid plans',
+            '$5.00 / 1,000 each tweet. cheaper for higher plans · from $0.25 on higher plans',
         );
         // GOLD user already pays the advertised price: no hint.
         expect(formatPricing(formatActorForWidget(twitterXScraperStoreActor, 'GOLD').currentPricingInfo)).toBe(
@@ -98,7 +98,7 @@ describe('widget pricing badge', () => {
                     },
                 ],
             }),
-        ).toBe('$0.0005 per event · from $0.0004 on paid plans');
+        ).toBe('$0.0005 per event · from $0.0004 on higher plans');
     });
 
     it('keeps sub-cent per-1,000 prices precise instead of rounding to $0.00', () => {
@@ -146,7 +146,7 @@ describe('widget pricing badge', () => {
                 pricePerUnit: 0.004,
                 paidPlanPricePerUnit: 0.0015,
             }),
-        ).toBe('$4.00 / 1,000 results · from $1.50 on paid plans');
+        ).toBe('$4.00 / 1,000 results · from $1.50 on higher plans');
         expect(formatPricing({ model: 'PRICE_PER_DATASET_ITEM', unitName: 'page', pricePerUnit: 0.002 })).toBe(
             '$2.00 / 1,000 pages',
         );
@@ -160,7 +160,7 @@ describe('widget pricing badge', () => {
                 trialMinutes: 0,
                 paidPlanPricePerUnit: 20,
             }),
-        ).toBe('$30.00/month + usage · from $20.00 on paid plans');
+        ).toBe('$30.00/month + usage · from $20.00 on higher plans');
         expect(formatPricing({ model: 'FLAT_PRICE_PER_MONTH', pricePerUnit: 30 })).toBe('$30.00/month + usage');
     });
 });

@@ -58,10 +58,15 @@ function formatBadgePrice(price: number): string {
 /**
  * Appends the Store page's "from" price as an upgrade hint. The server sets the paid-plan price
  * only when a paid plan is cheaper than what this user pays, so presence alone decides.
+ * `quotedUnitCount` is the number of units the badge quotes a price for: 1, or 1,000.
  */
-function formatWithPaidPlanHint(badge: string, paidPlanPrice: number | undefined, scale: number): string {
-    if (paidPlanPrice === undefined) return badge;
-    return `${badge} · from ${formatBadgePrice(paidPlanPrice * scale)} on paid plans`;
+function formatWithPaidPlanHint(
+    badge: string,
+    paidPlanPricePerUnit: number | undefined,
+    quotedUnitCount: number,
+): string {
+    if (paidPlanPricePerUnit === undefined) return badge;
+    return `${badge} · from ${formatBadgePrice(paidPlanPricePerUnit * quotedUnitCount)} on higher plans`;
 }
 
 function formatFlatPricePerMonth(pricing: StructuredPricingInfo): string {
