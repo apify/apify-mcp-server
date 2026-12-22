@@ -1332,6 +1332,11 @@ describe('buildStatusTemplate', () => {
         expect(Object.values(HELPER_TOOLS).filter((name) => t.nextStep.includes(name))).toEqual([]);
     });
 
+    it('FAILED nextStep reads a whitespace-only status message as none', () => {
+        const t = buildStatusSummaryNextStep({ run: makeRun('FAILED', ' \n '), loadedToolNames: [] });
+        expect(t.nextStep).toContain('no status message');
+    });
+
     it('FAILED nextStep points at the Actor status when the run wrote one', () => {
         const t = buildStatusSummaryNextStep({
             run: makeRun('FAILED', 'Input URL is not valid.'),
