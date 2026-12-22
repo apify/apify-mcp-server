@@ -320,6 +320,31 @@ const PROFILE_FIELDS = {
     },
 };
 
+/** `fields` with one row shape per `anyOf` branch, shaped like `apify/google-search-scraper`'s. */
+const SEARCH_FIELDS = {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    anyOf: [
+        {
+            type: 'object',
+            properties: {
+                searchQuery: { $ref: '#/definitions/SearchQuery', description: 'Query metadata' },
+                organicResults: { type: 'array', description: 'Organic results', items: { type: 'object' } },
+            },
+        },
+        { type: 'object', properties: { '#error': { type: 'boolean', description: 'Whether an error occurred' } } },
+    ],
+    definitions: { SearchQuery: { type: 'object', properties: { term: { type: 'string' } } } },
+};
+
+/** `fields` whose `oneOf` branches are `$ref`s into `$defs`, shaped like `crawlstone/tennis-scraper`'s. */
+const TENNIS_FIELDS = {
+    oneOf: [{ $ref: '#/$defs/rankingRow' }, { $ref: '#/$defs/errorRow' }],
+    $defs: {
+        rankingRow: { type: 'object', properties: { playerName: { type: 'string' }, points: { type: 'number' } } },
+        errorRow: { type: 'object', properties: { error: { type: 'string' } } },
+    },
+};
+
 describe('the dataset schema an Actor declares for its default dataset', () => {
     it('is read from `storages.dataset` of a single-dataset Actor', () => {
         expect(getDeclaredDatasetItemsSchema({ storages: { dataset: { fields: PROFILE_FIELDS } } })).toBe(
@@ -368,13 +393,35 @@ describe('the dataset schema an Actor declares for its default dataset', () => {
     it('is absent when the definition has no storages', () => {
         expect(getDeclaredDatasetItemsSchema({})).toBeUndefined();
     });
+
+    it('is read from a top-level `anyOf` with one row shape per branch', () => {
+        expect(getDeclaredDatasetItemsSchema({ storages: { dataset: { fields: SEARCH_FIELDS } } })).toBe(SEARCH_FIELDS);
+    });
+
+    it('is read from a top-level `oneOf` whose branches are `$ref`s into `$defs`', () => {
+        expect(getDeclaredDatasetItemsSchema({ storages: { dataset: { fields: TENNIS_FIELDS } } })).toBe(TENNIS_FIELDS);
+    });
+
+    it('is absent when a branch `$ref` points to no definition', () => {
+        const fields = { ...TENNIS_FIELDS, oneOf: [{ $ref: '#/$defs/rankingRow' }, { $ref: '#/$defs/missingRow' }] };
+
+        expect(getDeclaredDatasetItemsSchema({ storages: { dataset: { fields } } })).toBeUndefined();
+    });
+
+    it('is absent when a branch declares no properties', () => {
+        const fields = { anyOf: [SEARCH_FIELDS.anyOf[0], { type: 'object' }] };
+
+        expect(getDeclaredDatasetItemsSchema({ storages: { dataset: { fields } } })).toBeUndefined();
+    });
 });
 
 describe('reducing declared dataset fields to names and types', () => {
     it('keeps the type and drops descriptions, examples and other keywords', () => {
         const reduced = reduceToFieldNamesAndTypes({
-            description: { type: ['string', 'null'], examples: ['Photographer'], description: 'Profile bio' },
-            followersCount: { type: 'number', minimum: 0, $ref: '#/definitions/count' },
+            properties: {
+                description: { type: ['string', 'null'], examples: ['Photographer'], description: 'Profile bio' },
+                followersCount: { type: 'number', minimum: 0, $ref: '#/definitions/count' },
+            },
         });
 
         expect(reduced).toEqual({ description: { type: ['string', 'null'] }, followersCount: { type: 'number' } });
@@ -382,10 +429,12 @@ describe('reducing declared dataset fields to names and types', () => {
 
     it('keeps nested object properties and array items, reduced the same way', () => {
         const reduced = reduceToFieldNamesAndTypes({
-            owner: { type: 'object', properties: { id: { type: 'string', description: 'Owner ID' } } },
-            latestPosts: {
-                type: 'array',
-                items: { type: 'object', additionalProperties: {}, properties: { likesCount: { type: 'number' } } },
+            properties: {
+                owner: { type: 'object', properties: { id: { type: 'string', description: 'Owner ID' } } },
+                latestPosts: {
+                    type: 'array',
+                    items: { type: 'object', additionalProperties: {}, properties: { likesCount: { type: 'number' } } },
+                },
             },
         });
 
@@ -398,10 +447,12 @@ describe('reducing declared dataset fields to names and types', () => {
     // A client's validator rejects a tool whose `outputSchema` carries an unknown type name.
     it('drops a type name that JSON Schema does not define', () => {
         const reduced = reduceToFieldNamesAndTypes({
-            scrapedAt: { type: 'date' },
-            price: { type: ['number', 'money'] },
-            rating: { type: ['stars', 'score'] },
-            anything: 'not a schema',
+            properties: {
+                scrapedAt: { type: 'date' },
+                price: { type: ['number', 'money'] },
+                rating: { type: ['stars', 'score'] },
+                anything: 'not a schema',
+            },
         });
 
         // Strict: `type: undefined` or `type: []` would not be a field without a type.
@@ -409,7 +460,7 @@ describe('reducing declared dataset fields to names and types', () => {
     });
 
     it('lists a type name the declaration repeats once', () => {
-        const reduced = reduceToFieldNamesAndTypes({ price: { type: ['number', 'number', 'null'] } });
+        const reduced = reduceToFieldNamesAndTypes({ properties: { price: { type: ['number', 'number', 'null'] } } });
 
         expect(reduced).toEqual({ price: { type: ['number', 'null'] } });
     });
@@ -417,9 +468,11 @@ describe('reducing declared dataset fields to names and types', () => {
     // tiktok-scraper declares nullability this way, 136 times.
     it('lists the null type for a field marked `nullable: true`', () => {
         const reduced = reduceToFieldNamesAndTypes({
-            text: { type: 'string', nullable: true },
-            diggCount: { type: ['integer', 'null'], nullable: true },
-            createTime: { type: 'integer', nullable: false },
+            properties: {
+                text: { type: 'string', nullable: true },
+                diggCount: { type: ['integer', 'null'], nullable: true },
+                createTime: { type: 'integer', nullable: false },
+            },
         });
 
         expect(reduced).toEqual({
@@ -431,7 +484,9 @@ describe('reducing declared dataset fields to names and types', () => {
 
     // A field with no type takes any value; the `null` type alone would make it accept only null.
     it('keeps no type for a field marked `nullable: true` that declares no type', () => {
-        const reduced = reduceToFieldNamesAndTypes({ location: { $ref: '#/definitions/location', nullable: true } });
+        const reduced = reduceToFieldNamesAndTypes({
+            properties: { location: { $ref: '#/definitions/location', nullable: true } },
+        });
 
         expect(reduced).toStrictEqual({ location: {} });
     });
@@ -447,7 +502,7 @@ describe('reducing declared dataset fields to names and types', () => {
                     : { type: 'object', properties: { child: deepest } };
         }
 
-        let node = reduceToFieldNamesAndTypes({ root: deepest })?.root as Record<string, unknown>;
+        let node = reduceToFieldNamesAndTypes({ properties: { root: deepest } })?.root as Record<string, unknown>;
         let depth = 1;
         while (node.properties || node.items) {
             node = (node.items ?? (node.properties as Record<string, unknown>).child) as Record<string, unknown>;
@@ -464,7 +519,7 @@ describe('reducing declared dataset fields to names and types', () => {
             Array.from({ length: fieldCount }, (_, index) => [`field${index}`, { type: 'string' }]),
         );
 
-        expect(reduceToFieldNamesAndTypes(properties)).toBeUndefined();
+        expect(reduceToFieldNamesAndTypes({ properties })).toBeUndefined();
     });
 
     // The limit applies to `{ type: 'object', properties }`, the schema a client receives, not to the properties alone.
@@ -473,7 +528,47 @@ describe('reducing declared dataset fields to names and types', () => {
         const properties = { ['x'.repeat(MAX_DATASET_ITEMS_SCHEMA_BYTES - overhead)]: { type: 'string' } };
 
         expect(Buffer.byteLength(JSON.stringify(properties))).toBe(MAX_DATASET_ITEMS_SCHEMA_BYTES);
-        expect(reduceToFieldNamesAndTypes(properties)).toBeUndefined();
+        expect(reduceToFieldNamesAndTypes({ properties })).toBeUndefined();
+    });
+
+    // Shaped like `voyager/booking-scraper`: shapes disagree on nullability, and on whether `address` has a type.
+    it('merges several row shapes into one record of the fields of all shapes', () => {
+        const reduced = reduceToFieldNamesAndTypes({
+            anyOf: [
+                {
+                    properties: {
+                        name: { type: ['string', 'null'] },
+                        address: { anyOf: [{ $ref: '#/definitions/Address' }, { type: 'null' }] },
+                        facilities: {
+                            type: 'array',
+                            items: { type: 'object', properties: { name: { type: 'string' } } },
+                        },
+                    },
+                },
+                {
+                    properties: {
+                        name: { type: 'string' },
+                        stars: { type: 'number' },
+                        address: { type: 'object', properties: { full: { type: 'string' } } },
+                        facilities: {
+                            type: 'array',
+                            items: { type: 'object', properties: { id: { type: 'number' } } },
+                        },
+                    },
+                },
+                { properties: { stars: { type: ['number', 'null'] }, address: { type: 'string' } } },
+            ],
+        });
+
+        expect(reduced).toStrictEqual({
+            name: { type: ['string', 'null'] },
+            address: { properties: { full: { type: 'string' } } },
+            facilities: {
+                type: 'array',
+                items: { type: 'object', properties: { name: { type: 'string' }, id: { type: 'number' } } },
+            },
+            stars: { type: ['number', 'null'] },
+        });
     });
 });
 
@@ -492,6 +587,16 @@ describe('declared dataset fields on the pruned definition', () => {
         expect(definition?.datasetItemProperties).toEqual({
             username: { type: ['string', 'null'] },
             followersCount: { type: 'number' },
+        });
+    });
+
+    it('carries the fields of every row shape of a top-level `oneOf`', async () => {
+        const definition = await getDefinition({ dataset: { fields: TENNIS_FIELDS } });
+
+        expect(definition?.datasetItemProperties).toEqual({
+            playerName: { type: 'string' },
+            points: { type: 'number' },
+            error: { type: 'string' },
         });
     });
 

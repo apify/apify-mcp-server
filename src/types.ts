@@ -102,7 +102,7 @@ export type ActorDefinitionPruned = Pick<
 };
 
 /** JSON Schema an Actor declares for the items of its default dataset: the `fields` of its dataset schema. */
-export type DatasetItemsSchema = Record<string, unknown> & { properties: Record<string, unknown> };
+export type DatasetItemsSchema = Record<string, unknown>;
 
 /** A selected Server Actor's tool, as `buildServerActorToolInfo` renders it from the API schema. */
 export type ServerActorToolInfo = {
