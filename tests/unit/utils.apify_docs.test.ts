@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DOCS_SNIPPET_HIGHLIGHT_TAG, DOCS_SNIPPET_MAX_WORDS } from '../../src/const.js';
 import { searchDocsBySource } from '../../src/utils/apify_docs.js';
@@ -32,6 +32,92 @@ describe('searchDocsBySource()', () => {
 
             const request = searchMock.mock.calls[0]?.[0]?.requests?.[0];
             expect(request.filters).toBe('version:latest');
+        });
+    });
+
+    describe('Crawlee release version', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        async function importDocsSearch() {
+            // A fresh module graph, so the version cache in state.ts starts empty.
+            vi.resetModules();
+            return (await import('../../src/utils/apify_docs.js')).searchDocsBySource;
+        }
+
+        function stubVersionFacet(versions: string[]) {
+            searchMock.mockImplementation(async ({ requests }: { requests: { facets?: string[] }[] }) =>
+                requests[0].facets
+                    ? { results: [{ hits: [], facets: { version: Object.fromEntries(versions.map((v) => [v, 1])) } }] }
+                    : { results: [{ hits: [] }] },
+            );
+        }
+
+        function getFacetQueries() {
+            return searchMock.mock.calls.filter(([{ requests }]) => requests[0].facets);
+        }
+
+        function getLastSearchRequest() {
+            return searchMock.mock.calls.at(-1)?.[0]?.requests?.[0];
+        }
+
+        it('applies the latest release filter for each Crawlee source', async () => {
+            const search = await importDocsSearch();
+
+            stubVersionFacet(['current', '3.18', '3.9', '3.17']);
+            await search('crawlee-js', 'proxy');
+            expect(getLastSearchRequest().facetFilters).toEqual([
+                'language:en',
+                ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.18'],
+            ]);
+
+            stubVersionFacet(['current', '1.11', '0.6']);
+            await search('crawlee-py', 'request queue');
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en', ['docusaurus_tag:docs-default-1.11']]);
+        });
+
+        it('searches without a version tag when the facet lists no numeric release', async () => {
+            stubVersionFacet(['current', 'next']);
+
+            const search = await importDocsSearch();
+            await search('crawlee-js', 'proxy');
+
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en']);
+        });
+
+        it('caches both source releases for an hour', async () => {
+            const startedAt = new Date('2026-10-30T12:00:00Z').getTime();
+            vi.useFakeTimers();
+            vi.setSystemTime(startedAt);
+            stubVersionFacet(['3.18']);
+            const search = await importDocsSearch();
+
+            await search('crawlee-js', 'proxy');
+            await search('crawlee-py', 'request queue');
+            await search('crawlee-js', 'crawler');
+            await search('crawlee-py', 'proxy');
+            expect(getFacetQueries()).toHaveLength(2);
+
+            vi.setSystemTime(startedAt + 60 * 60 * 1000 + 1);
+            await search('crawlee-js', 'proxy');
+            await search('crawlee-py', 'request queue');
+            expect(getFacetQueries()).toHaveLength(4);
+        });
+
+        it('searches without a version after a failed lookup and retries on the next search', async () => {
+            stubVersionFacet(['3.18']);
+            searchMock.mockRejectedValueOnce(new Error('Algolia unreachable'));
+            const search = await importDocsSearch();
+
+            await search('crawlee-js', 'proxy');
+            expect(getLastSearchRequest().facetFilters).toEqual(['language:en']);
+
+            await search('crawlee-js', 'proxy');
+            expect(getLastSearchRequest().facetFilters).toEqual([
+                'language:en',
+                ['docusaurus_tag:default', 'docusaurus_tag:docs-default-3.18'],
+            ]);
         });
     });
 

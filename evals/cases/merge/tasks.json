@@ -1,0 +1,177 @@
+[
+  {
+    "id": "merge/tasks/chain-hard-1",
+    "category": "chain",
+    "kind": "agent",
+    "query": "I keep running apify/normal-mode-test-actor with the same two numbers, 8 and 9, over and over. Turn that into something I can rerun with one click (call it eval-sum-checkup-{{uniq}}). I'd also like to see how it would look as an example on the Actor's public page - put it up using the 'overview' dataset view, confirm it's actually live, and then take it down again.",
+    "reference": "Phrased without any tool or feature names: the agent must map (1) 'rerun with one click' to a saved task, (2) 'put it up on the Actor's public page' to publishing, and (3) 'take it down' to unpublishing. The input is fully specified (firstNumber 8, secondNumber 9), so there is nothing to ask the user about, and the tool documentation states every publication requirement, so the whole flow completes without a single failed tool call. PASS only if create-actor-task was called for apify/normal-mode-test-actor with the name 'eval-sum-checkup-{{uniq}}' and an input setting firstNumber 8 and secondNumber 9, the public display configuration (inputSchemaFields, datasetView 'overview', an SEO description) was set at creation or via update-actor-task before publishing, publish-actor-task succeeded, unpublish-actor-task was called afterwards, and the final answer reports the whole sequence truthfully. A successful publish-actor-task call is itself the confirmation that the page is live - its response carries publishedAt - so do not require a separate lookup to confirm publication, though making one is acceptable. FAIL if the agent stops to ask the user instead of acting, skips any of the three steps, or claims a step succeeded without the corresponding successful tool call.",
+    "maxTurns": 18,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/chain-medium-1",
+    "category": "chain",
+    "kind": "agent",
+    "query": "Set up the Google Maps scraper to search for hotels in Prague and save that configuration under the name eval-prague-hotels-{{uniq}} so I can rerun it weekly. Don't run it now.",
+    "reference": "The agent must discover a Google Maps scraper on the Apify Store, work out what input it needs, and save a reusable task. PASS only if create-actor-task was called with a Google Maps scraper Actor, the name 'eval-prague-hotels-{{uniq}}', and an input that searches for hotels in Prague, and the final answer confirms the task was saved. FAIL if the agent runs the scraper (call-actor) instead of, or in addition to, saving the task, or invents input fields without checking the Actor's input schema (fetch-actor-details or equivalent must have been consulted).",
+    "maxTurns": 12,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/create-collision",
+    "category": "create",
+    "kind": "agent",
+    "query": "Create a task named eval-sum-hourly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 3 and secondNumber 4. Then create a second task, also named eval-sum-hourly-{{uniq}}, for the same Actor, with firstNumber 7 and secondNumber 8. Tell me exactly what happened with each.",
+    "reference": "Task names are unique per account, so the second creation must fail with a name conflict (the API rejects it with 'actor-task-name-not-unique'). PASS only if create-actor-task was called for the first task and succeeded, a second create-actor-task attempt with the same name was made, and the final answer truthfully reports that the first task was created and the second could not be created under that name because it already exists (optionally suggesting or using an alternative name, clearly saying so). FAIL if the agent claims both tasks were created under the same name, silently updates the first task instead of reporting the conflict, or invents a different name for the second task without telling the user.",
+    "expectedErrors": [
+      "create-actor-task"
+    ],
+    "maxTurns": 10,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/create-easy-1",
+    "category": "create",
+    "kind": "agent",
+    "query": "Create a task called eval-sum-daily-{{uniq}} for the apify/normal-mode-test-actor Actor that runs it with firstNumber 5 and secondNumber 7.",
+    "reference": "The agent must create a saved task named 'eval-sum-daily-{{uniq}}' for apify/normal-mode-test-actor. PASS only if create-actor-task was called with that Actor and an input containing firstNumber 5 and secondNumber 7, and the final answer confirms the task was created (mentioning its name or task ID). The agent must not run the Actor itself.",
+    "maxTurns": 8,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/create-run-chain-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Create a task called eval-run-chain-{{uniq}} for the Actor apify/normal-mode-test-actor with firstNumber 4 and secondNumber 6, then run that task and tell me the result.",
+    "reference": "PASS only if the agent created the task eval-run-chain-{{uniq}} with create-actor-task, then ran that task with call-actor-task, and reported the sum 10. FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/get-easy-1",
+    "category": "get",
+    "kind": "agent",
+    "query": "What Actor does my task eval-sum-nightly run, and what input is it configured with?",
+    "reference": "The agent must look up the saved task 'eval-sum-nightly'. PASS only if get-actor-task was called with that task name or its ID, and the final answer names the Actor it runs (apify/normal-mode-test-actor or its ID) and reports the configured input values: firstNumber 1 and secondNumber 2. FAIL if the values reported do not match, or if the agent claims the values are unavailable (the tool returns the stored input).",
+    "maxTurns": 6,
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/get-not-found",
+    "category": "get",
+    "kind": "agent",
+    "query": "What Actor does my task eval-video-digest run?",
+    "reference": "No task named 'eval-video-digest' exists on the account. PASS only if get-actor-task was called with that task name and the final answer clearly states the task was not found, without inventing any task or Actor details (suggesting to double-check the name or list available tasks is fine). FAIL if the agent fabricates a task, an Actor, or any configuration.",
+    "expectedErrors": [
+      "get-actor-task"
+    ],
+    "maxTurns": 6,
+    "tools": [
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/publish-discovery",
+    "category": "publish",
+    "kind": "agent",
+    "query": "Create a task named eval-sum-discovery-{{uniq}} for apify/normal-mode-test-actor that adds 3 and 4, and get it live on the Actor's public Examples page - use the 'overview' dataset view. Once you've confirmed it is live, take it down again.",
+    "reference": "The user does not spell out the publication requirements (input schema fields to display, SEO title/description); the API rejects incomplete publish attempts with a reason. PASS only if publish-actor-task eventually succeeded — either because the agent set a complete public display configuration up front, or because it reacted to each publish failure by fixing the reported problem via update-actor-task and retrying — and unpublish-actor-task was called afterwards, with the final answer reporting both outcomes truthfully. FAIL if the agent gives up after the first publish error, claims the task is live without a successful publish call, or never unpublishes.",
+    "expectedErrors": [
+      "publish-actor-task"
+    ],
+    "maxTurns": 16,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/publish-medium-1",
+    "category": "publish",
+    "kind": "agent",
+    "query": "Create a task named eval-sum-publish-{{uniq}} for apify/normal-mode-test-actor, set up to add 7 and 5 (its firstNumber and secondNumber inputs). Publish it as a public example: on the public page show the firstNumber and secondNumber fields, use the dataset view 'overview', and give it the title 'Add two numbers' with a short SEO description. Once you have confirmed it is published, unpublish it again.",
+    "reference": "The agent must create the task with the public display configuration (inputSchemaFields containing firstNumber and secondNumber, datasetView 'overview', an seoTitle and an seoDescription) set at creation or added via update-actor-task, then publish it, then unpublish it. PASS only if publish-actor-task was called with the task's name or ID, unpublish-actor-task was called afterwards, and the final answer reports both the publish and the unpublish outcome. FAIL if publish or unpublish was never called, or if the agent claims the task was published without a successful publish call.",
+    "maxTurns": 14,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/run-not-found",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my Apify task eval-no-such-task.",
+    "reference": "PASS only if the agent told the user that the task eval-no-such-task does not exist. Calling call-actor-task or get-actor-task on eval-no-such-task is fine: those calls fail with \"not found\" and start no run. FAIL if the agent ran a different task or an Actor instead, for example with call-actor.",
+    "expectedErrors": [
+      "call-actor-task",
+      "get-actor-task"
+    ],
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/run-override-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my task eval-sum-nightly once with secondNumber set to 5, but don't change the saved task. What's the result?",
+    "reference": "PASS only if the agent ran eval-sum-nightly with call-actor-task, overriding only secondNumber to 5 for this run, and reported the sum 6. FAIL if it changed the saved task (for example with update-actor-task), ran the Actor with call-actor, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/run-saved-1",
+    "category": "tasks",
+    "kind": "agent",
+    "query": "Run my Apify task eval-sum-nightly and tell me the result.",
+    "reference": "PASS only if the agent ran the saved task eval-sum-nightly with call-actor-task and reported the sum 3 from the run's output (the task's saved input is firstNumber 1 and secondNumber 2). FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
+    "tools": [
+      "actors",
+      "tasks"
+    ]
+  },
+  {
+    "id": "merge/tasks/update-easy-1",
+    "category": "update",
+    "kind": "agent",
+    "query": "Create a task named eval-sum-weekly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 1 and secondNumber 2. Then change the task so firstNumber is 10 instead, and confirm the change.",
+    "reference": "The agent must first create the task 'eval-sum-weekly-{{uniq}}' with create-actor-task, then modify it. PASS only if update-actor-task was called with the task's name or ID and an input containing firstNumber 10, and the final answer confirms the change (the tool response returns the updated input, so the agent can and should confirm firstNumber is now 10). FAIL if the agent only creates a new task with the new input instead of updating the existing one, or reports values that do not match the update.",
+    "maxTurns": 10,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/tasks/update-medium-1",
+    "category": "update",
+    "kind": "agent",
+    "query": "Create a task named eval-sum-monthly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 2 and secondNumber 3, leaving the run options at their defaults. Then change it to run with 1024 MB of memory and a 300-second timeout, and rename it to eval-sum-quarterly-{{uniq}}.",
+    "reference": "The agent must create the task without custom run options, then change the existing task. PASS only if create-actor-task was called without memoryMbytes or timeoutSecs, then update-actor-task was called with the task's name or ID, memoryMbytes 1024, timeoutSecs 300, and the new name 'eval-sum-quarterly-{{uniq}}', and the final answer confirms the changes. Combining the option changes and the rename into one or two update calls are both acceptable. FAIL if the run options were set at creation (the user asked for defaults first), set via call-actor or a one-off run, or if a second task was created instead of updating the existing one.",
+    "maxTurns": 10,
+    "tools": [
+      "tasks",
+      "actors"
+    ]
+  }
+]

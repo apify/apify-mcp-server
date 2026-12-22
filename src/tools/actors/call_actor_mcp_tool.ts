@@ -10,24 +10,21 @@ import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../mcp/const.js';
 import { withRemoteMcpClient } from '../../mcp/remote_tool_call.js';
 import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
 import type {
+    ActorDefinitionWithInfo,
     ActorInterfaces,
     InternalToolArgs,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { getActorDefinitionCached } from '../../utils/actor.js';
-import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
 import { findServerTool, resolveActorInterfaces } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
-import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
-import { buildActorNotFoundResponse } from './fetch_actor_details.js';
+import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 /** The MCP spec's upper bound for a tool name. */
 export const MCP_TOOL_NAME_MAX_LENGTH = 128;
@@ -77,12 +74,26 @@ function buildNotMcpServerText(
     return text;
 }
 
-/**
- * Runs one operation on an MCP server Actor's server under the caller's token: resolves the Actor, rejects one
- * without the `mcp` interface before connecting, and turns a failed connection, an abort or a thrown error into
- * a response. `operation` completes "Failed to … on Actor 'name'". Every response after the lookup, except an
- * abort, carries the Actor ID for telemetry.
- */
+async function resolveActorMcpEndpoint(
+    { definition, info }: ActorDefinitionWithInfo,
+    loadedToolNames: readonly string[],
+): Promise<{ serverUrl: string } | { error: ToolResponse }> {
+    const actorId = info.id;
+    const webServerMcpPath = getActorMCPServerPath(definition);
+    const interfaces = resolveActorInterfaces({ definition, actor: info, webServerMcpPath });
+    if (!webServerMcpPath || !interfaces.mcp) {
+        const text = buildNotMcpServerText(definition.actorFullName, interfaces, loadedToolNames);
+        return { error: respondUserError(text, { actorId, detail: 'not an MCP server' }) };
+    }
+
+    try {
+        return { serverUrl: await getActorMCPServerURL(info, webServerMcpPath) };
+    } catch (error) {
+        return { error: respondServerError((error as Error).message, { actorId }) };
+    }
+}
+
+/** Runs one operation on the Actor's MCP server with the caller's token. `operation` completes "Failed to … on Actor 'name'". */
 export async function runOnActorMcpServer(
     toolArgs: InternalToolArgs,
     params: { actor: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
@@ -91,63 +102,45 @@ export async function runOnActorMcpServer(
     if (!apifyToken) {
         return respondUserError(
             "An Apify API token is required: the connection to the Actor's MCP server carries it.",
-            {
-                category: FAILURE_CATEGORY.AUTH,
-            },
+            { category: FAILURE_CATEGORY.AUTH },
         );
     }
-    const actorName = fixActorNameInput(params.actor);
-    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
-    const cached = await getActorDefinitionCached(actorName, apifyClient);
-    if (!cached) return buildActorNotFoundResponse(actorName, loadedToolNames);
-    const { definition, info } = cached;
-    const { actorFullName } = definition;
-    const withActorId = (response: ToolResponse): ToolResponse => ({
-        ...response,
-        toolTelemetry: { ...response.toolTelemetry, actorId: info.id },
-    });
 
-    const webServerMcpPath = getActorMCPServerPath(definition);
-    const interfaces = resolveActorInterfaces({ definition, actor: info, webServerMcpPath });
-    if (!webServerMcpPath || !interfaces.mcp) {
-        return withActorId(
-            respondUserError(buildNotMcpServerText(actorFullName, interfaces, loadedToolNames), {
-                detail: 'not an MCP server',
-            }),
-        );
-    }
-    let serverUrl: string;
-    try {
-        serverUrl = await getActorMCPServerURL(info, webServerMcpPath);
-    } catch (error) {
-        return withActorId(respondServerError((error as Error).message));
-    }
+    const resolvedActor = await resolveActorForServerTool(toolArgs, params);
+    if ('error' in resolvedActor) return resolvedActor.error;
+
+    const endpoint = await resolveActorMcpEndpoint(resolvedActor, loadedToolNames);
+    if ('error' in endpoint) return endpoint.error;
     if (signal.aborted) return respondAborted();
 
     const outcome = await withRemoteMcpClient(
-        serverUrl,
+        endpoint.serverUrl,
         { token: apifyToken, requestOrigin: apifyClient.requestOrigin },
         mcpSessionId,
         signal,
         params.run,
     );
+
+    const actorId = resolvedActor.info.id;
     switch (outcome.outcome) {
         case 'connect-failed':
-            return withActorId(respondServerError(`Failed to connect to MCP server ${serverUrl}`));
+            return respondServerError(`Failed to connect to MCP server ${endpoint.serverUrl}`, { actorId });
         case 'aborted':
             return respondAborted();
-        case 'error':
-            logHttpError(outcome.error, `Failed to ${params.operation} on Actor '${actorFullName}'`, {
-                actorName: actorFullName,
+        case 'error': {
+            const actorName = resolvedActor.definition.actorFullName;
+            const message = `Failed to ${params.operation} on Actor '${actorName}'`;
+            logHttpError(outcome.error, message, { actorName });
+            return respondServerError(`${message}: ${remoteMcpFailureDetail(outcome.error)}`, {
+                actorId,
+                error: outcome.error,
             });
-            return withActorId(
-                respondServerError(
-                    `Failed to ${params.operation} on Actor '${actorFullName}': ${remoteMcpFailureDetail(outcome.error)}`,
-                    { error: outcome.error },
-                ),
-            );
+        }
         case 'success':
-            return withActorId(outcome.value);
+            return {
+                ...outcome.value,
+                toolTelemetry: { ...outcome.value.toolTelemetry, actorId },
+            };
     }
 }
 
@@ -196,6 +189,8 @@ export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promi
     });
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(callActorMcpToolArgs);
+
 /** Calls one tool on an MCP server Actor and passes its `CallToolResult` through. */
 export const callActorMcpTool: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
@@ -203,8 +198,8 @@ export const callActorMcpTool: ToolEntry = Object.freeze({
     title: 'Call Actor MCP tool',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(callActorMcpToolArgs) as ToolInputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(callActorMcpToolArgs)),
+    inputSchema,
+    ajvValidate,
     actorInterface: 'mcp',
     // The remote tool's arguments can hold credentials, so only their key names are logged.
     redactArgs: (args: Record<string, unknown>) => ({

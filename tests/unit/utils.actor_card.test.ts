@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
 import type { ActorStoreInputSchema, ActorStoreList } from '../../src/types.js';
-import { formatActorToActorCard, formatActorToStructuredCard } from '../../src/utils/actor_card.js';
+import {
+    DEFAULT_CARD_OPTIONS,
+    formatActorToActorCard,
+    formatActorToStructuredCard,
+} from '../../src/utils/actor_card.js';
+import type { ActorChargeEvent } from '../../src/utils/pricing_info.js';
 
 // Mock Actor data for testing (based on real apify/rag-web-browser Actor)
 const mockActor: Actor = {
@@ -350,7 +355,7 @@ describe('formatActorToStructuredCard', () => {
 
             // Should include pricing
             expect(result.pricing).toBeDefined();
-            expect(result.pricing.model).toBe('PER_ACTOR_RUN');
+            expect(result.pricing?.model).toBe('PER_ACTOR_RUN');
 
             // Should include stats
             expect(result.stats).toBeDefined();
@@ -363,8 +368,8 @@ describe('formatActorToStructuredCard', () => {
             expect(result.rating?.count).toBe(14);
 
             // Should include metadata (developer, categories, dates, deprecation)
-            expect(result.developer.username).toBe('apify');
-            expect(result.developer.isOfficialApify).toBe(true);
+            expect(result.developer?.username).toBe('apify');
+            expect(result.developer?.isOfficialApify).toBe(true);
             expect(result.categories).toEqual(['AI', 'Open Source']);
             expect(result.modifiedAt).toBe('2025-11-27T09:32:06.582Z');
             expect(result.isDeprecated).toBe(false);
@@ -391,13 +396,10 @@ describe('formatActorToStructuredCard', () => {
             expect(result.url).toBe('https://apify.com/apify/rag-web-browser');
             expect(result.fullName).toBe('apify/rag-web-browser');
 
-            // Should have empty/default values for description section
-            expect(result.developer.username).toBe('');
-            expect(result.description).toBe('');
-            expect(result.categories).toEqual([]);
+            expect(result).not.toHaveProperty('description');
         });
 
-        it('includes only description text when includeDescription is true', () => {
+        it('includes description when includeDescription is true', () => {
             const result = formatActorToStructuredCard(mockActor, {
                 includeDescription: true,
                 includeStats: false,
@@ -407,9 +409,6 @@ describe('formatActorToStructuredCard', () => {
             });
 
             expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result.developer.username).toBe(''); // Default value, not filled
-            expect(result.categories).toEqual([]); // Default value, not filled
-            expect(result.stats).toBeUndefined();
         });
     });
 
@@ -454,7 +453,7 @@ describe('formatActorToStructuredCard', () => {
     });
 
     describe('granular options - includePricing', () => {
-        it('includes default pricing when includePricing is false', () => {
+        it('omits pricing when includePricing is false', () => {
             const result = formatActorToStructuredCard(mockActor, {
                 includeDescription: false,
                 includeStats: false,
@@ -463,8 +462,8 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: false,
             });
 
-            // Should have default pricing
-            expect(result.pricing.model).toBe('FREE');
+            // mockActor is paid: a default pricing object would report it as free
+            expect(result).not.toHaveProperty('pricing');
         });
 
         it('includes actual pricing when includePricing is true', () => {
@@ -476,7 +475,7 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: false,
             });
 
-            expect(result.pricing.model).toBe('PER_ACTOR_RUN');
+            expect(result.pricing?.model).toBe('PER_ACTOR_RUN');
         });
     });
 
@@ -516,8 +515,10 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: false,
             });
 
-            expect(result.modifiedAt).toBeUndefined();
-            expect(result.isDeprecated).toBe(false); // Default value
+            expect(result).not.toHaveProperty('developer');
+            expect(result).not.toHaveProperty('categories');
+            expect(result).not.toHaveProperty('modifiedAt');
+            expect(result).not.toHaveProperty('isDeprecated');
         });
 
         it('includes metadata (developer, categories, dates, deprecation) when includeMetadata is true', () => {
@@ -529,46 +530,11 @@ describe('formatActorToStructuredCard', () => {
                 includeMetadata: true,
             });
 
-            expect(result.developer.username).toBe('apify');
-            expect(result.developer.isOfficialApify).toBe(true);
+            expect(result.developer?.username).toBe('apify');
+            expect(result.developer?.isOfficialApify).toBe(true);
             expect(result.categories).toEqual(['AI', 'Open Source']);
             expect(result.modifiedAt).toBe('2025-11-27T09:32:06.582Z');
             expect(result.isDeprecated).toBe(true);
-        });
-    });
-
-    describe('granular options - combinations', () => {
-        it('includes only requested sections (description + pricing)', () => {
-            const result = formatActorToStructuredCard(mockActor, {
-                includeDescription: true,
-                includeStats: false,
-                includePricing: true,
-                includeRating: false,
-                includeMetadata: false,
-            });
-
-            expect(result.description).toContain('Web browser for OpenAI Assistants');
-            expect(result.pricing.model).toBe('PER_ACTOR_RUN');
-            expect(result.developer.username).toBe(''); // Not included (metadata is false)
-            expect(result.categories).toEqual([]); // Not included (metadata is false)
-            expect(result.stats).toBeUndefined();
-            expect(result.rating).toBeUndefined();
-            expect(result.modifiedAt).toBeUndefined();
-        });
-
-        it('includes only requested sections (stats + rating)', () => {
-            const result = formatActorToStructuredCard(mockActorStoreList, {
-                includeDescription: false,
-                includeStats: true,
-                includePricing: false,
-                includeRating: true,
-                includeMetadata: false,
-            });
-
-            expect(result.stats).toBeDefined();
-            expect(result.rating).toBeDefined();
-            expect(result.developer.username).toBe('');
-            expect(result.modifiedAt).toBeUndefined();
         });
     });
 });
@@ -589,6 +555,20 @@ describe('formatActorToStructuredCard inputSchema truncation', () => {
         );
         expect(result.inputFieldsTruncated).toBe(true);
         expect(result.inputFieldsTotalCount).toBe(total);
+    });
+
+    it('keeps required input fields that appear after the search card cap', () => {
+        const inputSchema = buildInputSchema(MAX_INPUT_FIELDS_IN_ACTOR_CARD);
+        inputSchema.properties.url = { type: 'string' };
+        inputSchema.required = ['url'];
+        const actor = { ...mockActorStoreList, inputSchema };
+
+        const structuredCard = formatActorToStructuredCard(actor);
+        const textCard = formatActorToActorCard(actor);
+
+        expect(structuredCard.inputFields?.required).toEqual(['url']);
+        expect(structuredCard.inputFields?.properties.url).toEqual({ type: 'string' });
+        expect(textCard).toContain('url: string');
     });
 
     it('leaves inputFields unchanged when schema fits under the cap', () => {
@@ -654,5 +634,71 @@ describe('formatActorToActorCard inputSchema rendering', () => {
         } as ActorStoreList;
         const result = formatActorToActorCard(actor);
         expect(result).not.toContain('Input fields');
+    });
+});
+
+describe('default memory and Actor Start charge', () => {
+    const TIERED_ACTOR_START: ActorChargeEvent = {
+        eventTitle: 'Actor Start',
+        eventTieredPricingUsd: { FREE: { tieredEventPriceUsd: 0.1 }, GOLD: { tieredEventPriceUsd: 0.08 } },
+    };
+
+    function buildPayPerEventActor(actorStartEvent?: ActorChargeEvent): Actor {
+        return {
+            ...mockActor,
+            pricingInfos: [
+                {
+                    pricingModel: 'PAY_PER_EVENT',
+                    startedAt: new Date('2026-01-01T00:00:00Z'),
+                    pricingPerEvent: {
+                        actorChargeEvents: {
+                            ...(actorStartEvent && { 'apify-actor-start': actorStartEvent }),
+                            'apify-default-dataset-item': { eventTitle: 'Result', eventPriceUsd: 0.002 },
+                        },
+                    },
+                },
+            ],
+        } as unknown as Actor;
+    }
+
+    it('charges one Actor Start event per GB of run memory at the user tier', () => {
+        const actor = buildPayPerEventActor(TIERED_ACTOR_START);
+        const options = { ...DEFAULT_CARD_OPTIONS, userTier: 'GOLD' as const };
+
+        expect(formatActorToStructuredCard(actor, options, 4096)).toMatchObject({
+            defaultMemoryMbytes: 4096,
+            actorStartCostAtDefaultMemoryUsd: 0.32,
+        });
+    });
+
+    it('charges a flat Actor Start price once for a run of up to 1 GB', () => {
+        const actor = buildPayPerEventActor({ eventTitle: 'Actor Start', eventPriceUsd: 0.5 });
+
+        expect(formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 256).actorStartCostAtDefaultMemoryUsd).toBe(
+            0.5,
+        );
+    });
+
+    it('shows the run memory without a start charge when the Actor has no Actor Start event', () => {
+        const actor = buildPayPerEventActor();
+        const card = formatActorToStructuredCard(actor, DEFAULT_CARD_OPTIONS, 1024);
+
+        expect(card.defaultMemoryMbytes).toBe(1024);
+        expect(card.actorStartCostAtDefaultMemoryUsd).toBeUndefined();
+    });
+
+    it('shows no run memory when none was resolved', () => {
+        const actor = buildPayPerEventActor(TIERED_ACTOR_START);
+
+        expect(formatActorToStructuredCard(actor)).not.toHaveProperty('defaultMemoryMbytes');
+    });
+
+    it('shows no run memory when pricing is not requested', () => {
+        const options = { ...DEFAULT_CARD_OPTIONS, includePricing: false };
+
+        // Without pricing, fetch-actor-details skips the user's tier, so a start cost would use the wrong one.
+        expect(
+            formatActorToStructuredCard(buildPayPerEventActor(TIERED_ACTOR_START), options, 4096),
+        ).not.toHaveProperty('defaultMemoryMbytes');
     });
 });

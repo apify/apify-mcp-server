@@ -12,6 +12,7 @@ import * as telemetry from '../../src/telemetry.js';
 import { getOwnServerRemedy } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
+import { SEND_FEEDBACK_INVALID_INPUT_NUDGE } from '../../src/tools/dev/send_feedback.js';
 import type { ActorsMcpServerOptions, Input, ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
@@ -62,6 +63,19 @@ function makeActorMcpTool(): ToolEntry {
         originToolName: 'origin-tool',
         actorId: 'test/actor',
         serverUrl: 'https://example.invalid/mcp',
+    } as ToolEntry;
+}
+
+/** An internal tool whose input schema requires `x`. */
+function makeStrictSchemaTool(): ToolEntry {
+    const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+    return {
+        type: TOOL_TYPE.INTERNAL,
+        name: 'strict-schema-tool',
+        description: 'requires x',
+        inputSchema: schema as ToolInputSchema,
+        ajvValidate: compileSchema(schema),
+        call: async () => respondRaw({ content: [] }),
     } as ToolEntry;
 }
 
@@ -416,6 +430,72 @@ describe('createStatelessServer() tools/call', () => {
         });
     });
 
+    it('appends the input-error send-feedback sentence to arguments failing the input schema', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const tool = makeStrictSchemaTool();
+
+        // send-feedback is served only with telemetry on; no token skips the telemetry user lookup.
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [tool], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: tool.name, arguments: {} });
+
+                const texts = (response.result?.content as { text: string }[] | undefined)?.map((c) => c.text);
+                expect(texts).toEqual([expect.stringContaining(tool.name), SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+    });
+
+    it('runs send-feedback when a client calls it by the old report-problem name', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+
+        await withStatelessServer(
+            async ({ server, call }) => {
+                await loadSource(server, [], { tools: [HELPER_TOOLS.FEEDBACK_SEND] });
+
+                const response = await call('tools/call', { name: 'report-problem', arguments: { message } });
+
+                expect(response.result?.structuredContent).toEqual({ reported: true });
+            },
+            { token: undefined, allowUnauthMode: true, telemetry: { enabled: true } },
+        );
+
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({ tool_name: HELPER_TOOLS.FEEDBACK_SEND });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
+
+    it('executes a tool with no required fields when arguments are omitted', async () => {
+        const { tool } = makeArgsRecorderTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const response = await call('tools/call', { name: tool.name });
+
+            expect(response.result).toBeDefined();
+            expect(response.result?.isError).not.toBe(true);
+        });
+    });
+
+    it('validates omitted arguments the same way as an empty object', async () => {
+        const tool = makeStrictSchemaTool();
+
+        await withStatelessServer(async ({ server, call }) => {
+            await loadSource(server, [tool]);
+
+            const explicit = await call('tools/call', { name: tool.name, arguments: {} });
+            const omitted = await call('tools/call', { name: tool.name });
+
+            expect(explicit.result?.isError).toBe(true);
+            expect(omitted.result).toEqual(explicit.result);
+        });
+    });
+
     it('answers an unknown tool name with an invalid-params protocol error', async () => {
         await withStatelessServer(async ({ server, call }) => {
             await loadSource(server, []);
@@ -480,6 +560,41 @@ describe('createStatelessServer() tools/call', () => {
                 const dropped = softFailsStartingWith(softFails, 'Dropped an outbound notification');
                 expect(dropped).toHaveLength(1);
                 expect(dropped[0][1]).toMatchObject({ method: 'notifications/message' });
+            });
+        });
+
+        it('hands the remote Actor MCP server a numeric zero progress token', async () => {
+            // Zero is a valid progress token; a truthiness check would drop it.
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call(
+                    'tools/call',
+                    { name: 'test-actor-mcp-tool', arguments: {} },
+                    { meta: { progressToken: 0 } },
+                );
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).toMatchObject({ _meta: { progressToken: 0 } });
+            });
+        });
+
+        it('hands the remote Actor MCP server no progress token when the request has none', async () => {
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call('tools/call', { name: 'test-actor-mcp-tool', arguments: {} });
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).not.toHaveProperty('_meta');
             });
         });
 

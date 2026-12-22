@@ -10,11 +10,13 @@ import type {
     ToolInputSchema,
     ToolTelemetryContext,
 } from '../types.js';
+import { maskAccessKeyTokens, maskAccessKeyTokensDeep } from './access_key_token_mask.js';
 import {
     ACTOR_RUN_LIMIT_MESSAGE,
     getApifyErrorType,
     isActorRunLimitError,
     isCannotPublishTaskError,
+    isUsageLimitError,
 } from './apify_errors.js';
 import { wrapJsonText } from './encode_text.js';
 import { getHttpStatusCode } from './logging.js';
@@ -91,10 +93,14 @@ function buildMCPResponse(options: {
     const { texts, isError = false, telemetry, structuredContent, _meta } = options;
 
     return {
-        content: texts.map((text) => ({ type: 'text' as const, text })),
+        // Error text can echo a token from the API or from the caller's arguments. Masked so it does not land in the
+        // model's context or the conversation transcript; the structured copy too, so the two stay the same.
+        content: texts.map((text) => ({ type: 'text' as const, text: isError ? maskAccessKeyTokens(text) : text })),
         isError,
         ...(telemetry && { toolTelemetry: telemetry }),
-        ...(structuredContent !== undefined && { structuredContent }),
+        ...(structuredContent !== undefined && {
+            structuredContent: isError ? maskAccessKeyTokensDeep(structuredContent) : structuredContent,
+        }),
         ...(_meta !== undefined && { _meta }),
     } as unknown as ToolResponse;
 }
@@ -112,7 +118,7 @@ declare const toolResponseBrand: unique symbol;
  * resource returns type-check.
  *
  * `content` and `isError` are optional because the escape hatches may omit them: `respondAborted()`
- * returns `{}` (both absent) and `respondRaw()` passes a `CallToolResult` through unchanged (which may
+ * omits both and `respondRaw()` passes a `CallToolResult` through unchanged (which may
  * omit `isError`). Consumers reading either field must guard (`?.`, an `in` check, or the `textOf` helper).
  */
 export type ToolResponse = {
@@ -129,8 +135,9 @@ function toTexts(texts: string | string[]): string[] {
 }
 
 /**
- * Success response carrying caller-supplied text. `content[0]` is the raw text verbatim — bare JSON
- * stays bare (the raw-JSON mirror channel), so use this (not `respondJson`) for unfenced JSON payloads.
+ * Clients that only read `content` can parse the JSON mirror of `structuredContent` in `content[0]`.
+ * For example, Actor details, docs, and run and build logs pass `JSON.stringify(structuredContent)` here.
+ * Use `respondJson` when the caller expects a Markdown code fence.
  */
 export function respondOk(
     texts: string | string[],
@@ -226,7 +233,7 @@ export function respondServerError(
  * a `respond*` error so telemetry is attached and then stripped by `extractToolTelemetry`.
  */
 export function respondErrorNoTelemetry(texts: string | string[]): ToolResponse {
-    return { ...respondOk(texts), isError: true };
+    return buildMCPResponse({ texts: toTexts(texts), isError: true });
 }
 
 /**
@@ -241,10 +248,10 @@ export function respondRaw(result: CallToolResult): ToolResponse {
 
 /**
  * Empty response for MCP cancellation paths — per spec, receivers SHOULD NOT reply to a cancelled request.
- * Returns runtime `{}`, branded.
+ * Carries only `toolTelemetry`, so dispatch records ABORTED instead of SUCCEEDED, then strips it.
  */
 export function respondAborted(): ToolResponse {
-    return {} as unknown as ToolResponse;
+    return { toolTelemetry: { toolStatus: TOOL_STATUS.ABORTED } } as ToolResponse;
 }
 
 /**
@@ -322,6 +329,10 @@ export function getToolCallErrorUserText(toolName: string, error: unknown): stri
     }
     if (isActorRunLimitError(error)) {
         return `Error calling tool "${toolName}": ${msg}. ${ACTOR_RUN_LIMIT_MESSAGE}`;
+    }
+    // No 403 access hint: the API message says why.
+    if (isUsageLimitError(error)) {
+        return `Error calling tool "${toolName}": ${msg}.`;
     }
     if (isCannotPublishTaskError(error)) {
         return (

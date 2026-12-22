@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import type {
     ActorClient,
@@ -17,9 +18,9 @@ import type {
     WebhookClient,
     WebhookDispatchClient,
 } from 'apify-client';
-import { ApifyClient as _ApifyClient } from 'apify-client';
+import { ApifyApiError, ApifyClient as _ApifyClient } from 'apify-client';
 import type { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { isAxiosError } from 'axios';
+import { isAxiosError, isCancel } from 'axios';
 import { ProxyAgent } from 'proxy-agent';
 
 import { API_PUBLIC_BASE_URL, API_PUBLIC_BASE_URL_STAGING, MAX_INLINE_BYTES, STAGING_MCP_HOSTNAME } from './const.js';
@@ -296,6 +297,48 @@ export async function sendApifyApiRequest(
 /** The mid-consumption abort axios raises when a body crosses `maxContentLength`. */
 export function isMaxContentLengthAbort(err: unknown): boolean {
     return isAxiosError(err) && err.code === 'ERR_BAD_RESPONSE' && err.message.includes('maxContentLength');
+}
+
+/**
+ * Error codes of a connection that breaks or stalls while the body streams; the stream then throws a plain
+ * error, not an AxiosError ("aborted" with ECONNRESET for a reset, and for a stall that hits the timeout).
+ */
+const STREAM_NETWORK_ERROR_CODES: ReadonlySet<string | undefined> = new Set([
+    'ECONNRESET',
+    'ECONNABORTED',
+    'ETIMEDOUT',
+    'EPIPE',
+    'ERR_STREAM_PREMATURE_CLOSE',
+]);
+
+/** A connection that broke or stalled while the body streamed. */
+export function isStreamNetworkError(error: unknown): error is NodeJS.ErrnoException {
+    return (
+        error instanceof Error &&
+        !isAxiosError(error) &&
+        STREAM_NETWORK_ERROR_CODES.has((error as NodeJS.ErrnoException).code)
+    );
+}
+
+/**
+ * What apify-client's `call()` retries, for callers of `sendApifyApiRequest`, which does not: rate limits, server
+ * errors, and network failures, which are axios errors that carry the request or a connection that breaks mid-body.
+ */
+export function isRetryable(error: unknown): boolean {
+    if (error instanceof ApifyApiError) return error.statusCode === 429 || error.statusCode >= 500;
+    if (isAxiosError(error)) return !isCancel(error) && Boolean(error.request);
+    return isStreamNetworkError(error);
+}
+
+/** apify-client's backoff (async-retry defaults): doubling from the minimum delay, randomized up to 2x. */
+export async function sleepBeforeRetry(
+    httpClient: ApifyClient['httpClient'],
+    attempt: number,
+    signal?: AbortSignal,
+): Promise<void> {
+    await sleep(httpClient.minDelayBetweenRetriesMillis * 2 ** (attempt - 1) * (1 + Math.random()), undefined, {
+        signal,
+    });
 }
 
 /**

@@ -22,6 +22,7 @@ import {
 } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { API_SPEC_FIXTURE } from './helpers/apify_api_spec_fixture.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -205,6 +206,28 @@ describe('apify-api-search', () => {
         expect(result.structuredContent).toEqual({ operations: [] });
         expect(result.content[1].text).toBe('No API operation matches "zebra". Try other keywords.');
     });
+
+    it('searches only the first 300 characters of a longer query', async () => {
+        // `datasets` starts at character 302, and one-letter words are not searched.
+        const result = await callTool(apifyApiSearch, { query: `webhooks ${'a '.repeat(146)}datasets` });
+
+        const webhooks = await callTool(apifyApiSearch, { query: 'webhooks' });
+        expect(result.structuredContent).toEqual(webhooks.structuredContent);
+        expect(result.content[1].text).toContain(`for "webhooks ${'a '.repeat(145)}a". Searched only`);
+    });
+
+    it('cuts a longer query at a whole character', async () => {
+        // The emoji takes characters 300 and 301.
+        const result = await callTool(apifyApiSearch, { query: `${'a'.repeat(299)}😀b` });
+
+        expect(result.content[1].text).toContain(`No API operation matches "${'a'.repeat(299)}". Searched only`);
+    });
+
+    it('searches a query of 300 characters whole', async () => {
+        const result = await callTool(apifyApiSearch, { query: `${'a '.repeat(146)}webhooks` });
+
+        expect(result.content[1].text).not.toContain('Searched only');
+    });
 });
 
 describe('apify-api-details', () => {
@@ -381,11 +404,13 @@ describe('apify-api-read', () => {
         expect(result.content[0].text).toBe(refusal.message);
     });
 
-    it("refuses a GET to a task's synchronous run endpoint without a request or naming call-actor", async () => {
+    it("refuses a GET to a task's synchronous run endpoint without a request, naming call-actor-task", async () => {
         const result = await callTool(apifyApiRead, { path: 'actor-tasks/john~my-task/run-sync' });
 
         expectSoftFailInvalidInput(result);
-        expect(result.content[0].text).toBe(`${SYNC_RUN_REFUSAL} Use ${HELPER_TOOLS.API_WRITE} instead.`);
+        expect(result.content[0].text).toBe(
+            `${SYNC_RUN_REFUSAL} Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE} instead.`,
+        );
         expect(requestMock).not.toHaveBeenCalled();
     });
 
@@ -821,7 +846,7 @@ describe('apify-api-read', () => {
         const context = stubToolCallContext({ path: '/v2/datasets/abc' }, stubClient);
         context.signal = controller.signal;
 
-        await expect((apifyApiRead as HelperTool).call(context)).resolves.toEqual({});
+        await expect((apifyApiRead as HelperTool).call(context)).resolves.toEqual(respondAborted());
     });
 
     it('describes a binary body instead of returning it', async () => {

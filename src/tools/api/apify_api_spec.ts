@@ -372,8 +372,8 @@ function hasMatchingWord(term: string, words: string[]): boolean {
 }
 
 /** The same word, or its plural or singular: a prefix match finds too many words in prose, such as endpoint for end. */
-function hasWholeWord(term: string, words: string[]): boolean {
-    return words.some((word) => word === term || word === `${term}s` || term === `${word}s`);
+function hasWholeWord(term: string, words: ReadonlySet<string>): boolean {
+    return words.has(term) || words.has(`${term}s`) || (term.endsWith('s') && words.has(term.slice(0, -1)));
 }
 
 /**
@@ -394,18 +394,26 @@ export function searchApiOperations(index: Map<string, ApiOperation>, query: str
     // One-letter terms, such as the s of "run's", match too many words.
     const terms = [...new Set(splitWords(query))].filter((term) => term.length > 1 && !SEARCH_STOP_WORDS.has(term));
     const isAboutRuns = terms.some((term) => RUN_SCOPE_TERMS.has(term));
-    const nameWords = [...index.values()].flatMap((operation) =>
-        splitWords(`${operation.summary} ${operation.operationId} ${operation.path} ${operation.tags.join(' ')}`),
-    );
+    const nameWords = [
+        ...new Set(
+            [...index.values()].flatMap((operation) =>
+                splitWords(
+                    `${operation.summary} ${operation.operationId} ${operation.path} ${operation.tags.join(' ')}`,
+                ),
+            ),
+        ),
+    ];
     // A keyword a name has is left to the names: a description also lists fields, such as the
     // maxMonthlyUsageUsd of Update limits, which would rank that operation above Get limits.
-    const descriptionTerms = terms.filter((term) => !hasMatchingWord(term, nameWords));
+    const descriptionTerms = new Set(terms.filter((term) => !hasMatchingWord(term, nameWords)));
     const scored: { operation: ApiOperation; score: number }[] = [];
     for (const operation of index.values()) {
         const summaryWords = splitWords(operation.summary);
         const idWords = splitWords(`${operation.operationId} ${operation.path}`);
         const tagWords = splitWords(operation.tags.join(' '));
-        const descriptionWords = splitWords(operation.description);
+        // Most queries have no description keyword, and then the descriptions are not read.
+        const descriptionWords: ReadonlySet<string> =
+            descriptionTerms.size > 0 ? new Set(splitWords(operation.description)) : new Set();
         const verbs = METHOD_VERBS[operation.method];
         let score = 0;
         let verbScore = 0;
@@ -415,7 +423,7 @@ export function searchApiOperations(index: Map<string, ApiOperation>, query: str
             else if (hasMatchingWord(term, idWords)) score += 2;
             else if (hasMatchingWord(term, tagWords)) score += 1;
             else if (verbs.includes(term)) verbScore += 2;
-            else if (descriptionTerms.includes(term) && hasWholeWord(term, descriptionWords)) descriptionHits += 1;
+            else if (descriptionTerms.has(term) && hasWholeWord(term, descriptionWords)) descriptionHits += 1;
         }
         if (descriptionHits >= 2) score += 2 * descriptionHits;
         if (score === 0) continue;

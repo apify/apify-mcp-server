@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { actorTaskOutputSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName, taskResult } from './task_helpers.js';
@@ -21,7 +21,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return `Get a saved Actor task: the Actor it runs, its name, title, description, stored input, and run options.
 Input fields the Actor declares as secret are returned as encrypted placeholders, never in plaintext.
 Also reports whether the task is published on a public landing page, and its display configuration if so.
-${hasTool(HELPER_TOOLS.ACTOR_TASK_UPDATE) ? `Use ${HELPER_TOOLS.ACTOR_TASK_UPDATE} to change the task.\n` : ''}
+${hasTool(HELPER_TOOLS.ACTOR_TASK_UPDATE) ? `Use ${HELPER_TOOLS.ACTOR_TASK_UPDATE} to change the task.\n` : ''}${hasTool(HELPER_TOOLS.ACTOR_TASK_CALL) ? `Use ${HELPER_TOOLS.ACTOR_TASK_CALL} to run the task.\n` : ''}
 USAGE:
 - Use when you need a task's current settings.
 - Use to check whether a task is published.
@@ -32,6 +32,8 @@ USAGE EXAMPLES:
 - user_input: Is task E2jjCZBezvAZnX8Rb published?`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-get
  */
@@ -41,9 +43,9 @@ export const getActorTask: ToolEntry = Object.freeze({
     title: 'Get Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorTaskArgs)),
     annotations: {
         title: 'Get Actor task',
         readOnlyHint: true,

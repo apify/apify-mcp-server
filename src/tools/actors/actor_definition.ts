@@ -1,4 +1,4 @@
-import type { Build } from 'apify-client';
+import type { ActorDefinition, Build } from 'apify-client';
 
 import log from '@apify/log';
 
@@ -7,7 +7,6 @@ import { ACTOR_README_MAX_LENGTH, FAILURE_CATEGORY } from '../../const.js';
 import type {
     Actor,
     ActorDefinitionPruned,
-    ActorDefinitionWithDesc,
     ActorDefinitionWithInfo,
     ActorDefinitionWithServerInterface,
     DatasetItemsSchema,
@@ -96,32 +95,18 @@ export async function getActorDefinition(
     try {
         const actorClient = apifyClient.actor(actorIdOrName);
         const actor = await actorClient.get();
-        if (!actor) {
-            return null;
-        }
+        if (!actor) return null;
 
         const defaultBuildClient = await actorClient.defaultBuild();
-        const buildDetails = await defaultBuildClient.get();
+        const defaultBuild = await defaultBuildClient.get();
+        if (!defaultBuild?.actorDefinition) return null;
 
-        if (buildDetails?.actorDefinition) {
-            const serverDefinition = await resolveServerInterfaceDefinition(actor, buildDetails, apifyClient);
-            const actorDefinitions = buildDetails?.actorDefinition as ActorDefinitionWithDesc;
-            actorDefinitions.id = actor.id;
-            actorDefinitions.readme = truncateActorReadme(actorDefinitions.readme || '', limit);
-            actorDefinitions.readmeSummary = actor.readmeSummary;
-            actorDefinitions.description = actor.description || '';
-            actorDefinitions.actorFullName = `${actor.username}/${actor.name}`;
-            actorDefinitions.defaultRunOptions = actor.defaultRunOptions;
-            // The API returns `pictureUrl`, but apify-client's `Actor` type lacks it.
-            (actorDefinitions as Record<string, unknown>).pictureUrl = (
-                actor as unknown as Record<string, unknown>
-            ).pictureUrl;
-            return {
-                definition: pruneActorDefinition(actorDefinitions, serverDefinition),
-                info: actor,
-            };
-        }
-        return null;
+        const serverDefinition = await resolveServerInterfaceDefinition(actor, defaultBuild, apifyClient);
+        const buildDefinition = defaultBuild.actorDefinition;
+        return {
+            definition: pruneActorDefinition({ actor, buildDefinition, serverDefinition, limit }),
+            info: actor,
+        };
     } catch (error) {
         const statusCode = getHttpStatusCode(error);
         if (statusCode === 404 || statusCode === 400) {
@@ -137,17 +122,17 @@ export async function getActorDefinition(
  */
 export async function resolveServerInterfaceDefinition(
     actor: Pick<Actor, 'id' | 'username' | 'name' | 'actorStandby' | 'taggedBuilds'>,
-    defaultBuild: Build,
+    defaultBuild: Build | undefined,
     apifyClient: ApifyClient,
 ): Promise<ActorDefinitionWithServerInterface | undefined> {
-    if (actor.actorStandby?.isEnabled !== true) return defaultBuild.actorDefinition;
+    if (actor.actorStandby?.isEnabled !== true) return defaultBuild?.actorDefinition;
 
     // With no build named, the platform starts Standby runs on the default build.
     const reference = actor.actorStandby.build;
-    if (!reference) return defaultBuild.actorDefinition;
+    if (!reference) return defaultBuild?.actorDefinition;
 
     const buildId = await resolveStandbyBuildId(actor, reference, apifyClient);
-    if (buildId === defaultBuild.id) return defaultBuild.actorDefinition;
+    if (defaultBuild && buildId === defaultBuild.id) return defaultBuild.actorDefinition;
 
     const build = buildId === undefined ? undefined : await apifyClient.build(buildId).get();
     if (build?.actorDefinition) return build.actorDefinition;
@@ -194,36 +179,47 @@ function hasWebServerSchemaOperations(schema: unknown): boolean {
     );
 }
 
-function pruneActorDefinition(
-    response: ActorDefinitionWithDesc,
-    serverDefinition: ActorDefinitionWithServerInterface | undefined,
-): ActorDefinitionPruned {
+function pruneActorDefinition({
+    actor,
+    buildDefinition,
+    serverDefinition,
+    limit,
+}: {
+    actor: Actor;
+    buildDefinition: ActorDefinition;
+    serverDefinition: ActorDefinitionWithServerInterface | undefined;
+    limit: number;
+}): ActorDefinitionPruned {
+    const actorFullName = `${actor.username}/${actor.name}`;
+    const { input } = buildDefinition;
     const commaJoinedQueryParameters = listCommaJoinedQueryParameters(serverDefinition?.webServerSchema);
-    const datasetItemProperties = reduceToFieldNamesAndTypes(getDeclaredDatasetItemsSchema(response)?.properties);
+    const datasetItemProperties = reduceToFieldNamesAndTypes(
+        getDeclaredDatasetItemsSchema(buildDefinition)?.properties,
+    );
     return {
-        id: response.id,
-        actorFullName: response.actorFullName || '',
-        buildTag: response?.buildTag || '',
-        readme: response?.readme || '',
-        readmeSummary: response.readmeSummary,
+        id: actor.id,
+        actorFullName,
+        buildTag: buildDefinition.buildTag || '',
+        readme: truncateActorReadme(buildDefinition.readme || '', limit),
+        readmeSummary: actor.readmeSummary,
         input:
-            response?.input && 'type' in response.input && 'properties' in response.input
+            input && 'type' in input && 'properties' in input
                 ? {
-                      ...response.input,
-                      type: response.input.type as string,
-                      properties: response.input.properties as Record<string, SchemaProperties>,
+                      ...input,
+                      type: input.type as string,
+                      properties: input.properties as Record<string, SchemaProperties>,
                   }
                 : undefined,
-        description: response.description,
-        defaultRunOptions: response.defaultRunOptions,
+        description: actor.description || '',
+        defaultRunOptions: actor.defaultRunOptions,
         webServerMcpPath: serverDefinition?.webServerMcpPath,
         hasWebServerSchema: hasWebServerSchemaOperations(serverDefinition?.webServerSchema),
         webServerOperations: listDocumentedOperations(serverDefinition?.webServerSchema),
         ...(Object.keys(commaJoinedQueryParameters).length > 0 && {
             webServerCommaJoinedQueryParameters: commaJoinedQueryParameters,
         }),
-        webServerToolInfo: buildServerActorToolInfo(serverDefinition?.webServerSchema, response.actorFullName || ''),
-        pictureUrl: 'pictureUrl' in response ? (response.pictureUrl as string | undefined) : undefined,
+        webServerToolInfo: buildServerActorToolInfo(serverDefinition?.webServerSchema, actorFullName),
+        pictureUrl: actor.pictureUrl,
         ...(datasetItemProperties && { datasetItemProperties }),
     };
 }
