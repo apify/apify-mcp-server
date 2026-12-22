@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH } from '../../src/const.js';
 import { parseInputParamsFromUrl } from '../../src/mcp/utils.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
+import { CLIENT_DESCRIPTION_MAX_LENGTH } from '../../src/tools/actors/server_interface_details.js';
 import { ALL_TOOLS_PRESENT, SERVER_MODE } from '../../src/types.js';
 import { getServerInstructions } from '../../src/utils/server-instructions/index.js';
 import { AUTO_INJECTED_TOOLS, getToolsForServerMode, resolveToolNamesFromInput } from '../../src/utils/tools_loader.js';
@@ -18,6 +19,28 @@ describe('getServerInstructions()', () => {
             getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT),
         );
     });
+
+    // Claude Code cuts longer instructions, so their end would not reach the model.
+    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
+        'stays within the length Claude Code keeps, for every tool set in %s mode',
+        (mode) => {
+            const toolNames = Object.values(HELPER_TOOLS);
+            const runnerNames: string[] = [
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_CALL_WIDGET,
+                HELPER_TOOLS.API_WRITE,
+            ];
+            const contexts = [
+                ALL_TOOLS_PRESENT,
+                ...toolNames.map((toolName) => only(toolName)),
+                // Adds the run limitation, in its longest wording, to everything else.
+                { ...only(...toolNames.filter((toolName) => !runnerNames.includes(toolName))), clientParam: 'claude' },
+            ];
+
+            const longest = Math.max(...contexts.map((context) => getServerInstructions(mode, context).length));
+            expect(longest).toBeLessThanOrEqual(CLIENT_DESCRIPTION_MAX_LENGTH);
+        },
+    );
 
     it('mentions send-feedback with a gentle, non-mandatory nudge when feedback is available', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
@@ -90,12 +113,12 @@ describe('getServerInstructions()', () => {
 
     it('omits the apps-mode data-vs-widget section when neither search-actors nor fetch-actor-details is loaded', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.DOCS_SEARCH));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
+        expect(instructions).not.toContain('Widget tools (');
     });
 
     it('omits the data-vs-widget section for get-actor-run alone — its widget is not auto-paired', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
+        expect(instructions).not.toContain('Widget tools (');
         expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
     });
 
@@ -112,7 +135,7 @@ describe('getServerInstructions()', () => {
     // being unconditional for these two as well (as it already has for call-actor/get-actor-run).
     it('omits the data-vs-widget bullet when the base tool is loaded but its widget is not', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.STORE_SEARCH));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
+        expect(instructions).not.toContain('Widget tools (');
         expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH_WIDGET);
     });
 
@@ -120,7 +143,7 @@ describe('getServerInstructions()', () => {
     // base tool would be just as wrong as naming the absent widget.
     it('omits the data-vs-widget bullet when the widget is loaded but its base tool is not', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.STORE_SEARCH_WIDGET));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
+        expect(instructions).not.toContain('Widget tools (');
         expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH);
     });
 
@@ -135,18 +158,15 @@ describe('getServerInstructions()', () => {
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL_WIDGET);
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
-        expect(instructions).toContain('### Tool dependencies');
         expect(instructions).toContain('Prefer dedicated tools when available');
     });
 
     describe('call-actor-widget / get-actor-run-widget (not auto-paired — explicit ?tools= only)', () => {
-        it('call-actor-widget alone: no bare "Widget workflow" heading (nothing to warn against), but the data-vs-widget bullet renders standalone', () => {
+        it('call-actor-widget alone: no bare "Widget workflow" heading (nothing to warn against), but the widget bullet renders', () => {
             const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_CALL_WIDGET));
             expect(instructions).not.toContain('Widget workflow');
-            expect(instructions).toContain(
-                '- `call-actor-widget` renders an interactive UI element (widget) that starts an Actor run and tracks its live progress',
-            );
-            expect(instructions).not.toContain('`call-actor` runs the Actor'); // absent tool, never named
+            expect(instructions).toContain('- Widget tools (`call-actor-widget`)');
+            expect(instructions).not.toContain('`call-actor`'); // absent tool, never named
         });
 
         it('get-actor-run-widget alone: self-referential duplicate-poll warning renders, names no absent tool', () => {
@@ -155,13 +175,11 @@ describe('getServerInstructions()', () => {
             expect(instructions).toContain(
                 '**After `get-actor-run-widget`, never call `get-actor-run-widget` for the same run.**',
             );
-            expect(instructions).not.toContain('`get-actor-run` is a silent data lookup'); // absent tool
-            expect(instructions).toContain(
-                '- `get-actor-run-widget` renders an interactive UI element (widget) showing live run progress',
-            );
+            expect(instructions).not.toContain('`get-actor-run`'); // absent tool
+            expect(instructions).toContain('- Widget tools (`get-actor-run-widget`)');
         });
 
-        it('call-actor + call-actor-widget together: comparison bullet, and "never call" omits get-actor-run-widget (absent)', () => {
+        it('call-actor + call-actor-widget together: widget bullet, and "never call" omits get-actor-run-widget (absent)', () => {
             const instructions = getServerInstructions(
                 SERVER_MODE.APPS,
                 only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_CALL_WIDGET),
@@ -171,12 +189,10 @@ describe('getServerInstructions()', () => {
             );
             expect(instructions).not.toContain('get-actor-run-widget'); // not in this session
             expect(instructions).toContain('Polling `get-actor-run` after `call-actor` is fine');
-            expect(instructions).toContain(
-                '`call-actor` runs the Actor and returns its run status, storage IDs and any `output` links (no UI); `call-actor-widget` renders',
-            );
+            expect(instructions).toContain('- Widget tools (`call-actor-widget`)');
         });
 
-        it('get-actor-run + get-actor-run-widget together: comparison bullet, full duplicate-poll warning', () => {
+        it('get-actor-run + get-actor-run-widget together: widget bullet, full duplicate-poll warning', () => {
             const instructions = getServerInstructions(
                 SERVER_MODE.APPS,
                 only(HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET),
@@ -184,12 +200,10 @@ describe('getServerInstructions()', () => {
             expect(instructions).toContain(
                 '**After `get-actor-run-widget`, never call `get-actor-run` or `get-actor-run-widget` for the same run.**',
             );
-            expect(instructions).toContain(
-                '`get-actor-run` is a silent data lookup (run status, dataset IDs, stats) with no UI; `get-actor-run-widget` renders',
-            );
+            expect(instructions).toContain('- Widget tools (`get-actor-run-widget`)');
         });
 
-        it('both widgets, neither base tool: combined warning, correct plural grammar, both standalone bullets', () => {
+        it('both widgets, neither base tool: combined warning, correct plural grammar, no base tool named', () => {
             const instructions = getServerInstructions(
                 SERVER_MODE.APPS,
                 only(HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET),
@@ -197,8 +211,8 @@ describe('getServerInstructions()', () => {
             expect(instructions).toContain(
                 '**After `call-actor-widget` or `get-actor-run-widget`, never call `get-actor-run-widget` for the same run.** Both widgets render live progress and poll themselves',
             );
-            expect(instructions).not.toContain('`call-actor` runs the Actor');
-            expect(instructions).not.toContain('`get-actor-run` is a silent data lookup');
+            expect(instructions).not.toContain('`call-actor`');
+            expect(instructions).not.toContain('`get-actor-run`');
         });
 
         it('default mode never mentions either widget, even with everything loaded', () => {
@@ -216,108 +230,39 @@ describe('getServerInstructions()', () => {
         return instructions.slice(start, end === -1 ? undefined : end);
     };
 
-    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
-        'preserves all-tools task and schedule text in %s mode',
-        (mode) => {
-            const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
-            const sections = instructions.slice(
-                instructions.indexOf('## Actor tasks'),
-                instructions.indexOf('\n## Storage types'),
-            );
-            expect(sections).toBe(
-                [
-                    '## Actor tasks',
-                    '- An Actor task is a saved, reusable configuration of an Actor. It stores the Actor input and run options such as the build, memory, and timeout.',
-                    '- Tasks are useful for repeated or scheduled jobs, because the user does not have to configure the Actor again for every run.',
-                    '- `call-actor-task` runs a saved task with its stored input and run options; fields given in `input` or `callOptions` override only those fields.',
-                    '- Creating or updating a task does not make it public.',
-                    "- Publishing a task creates a public landing page for one specific use case. The page shows what the task does, the selected input values, and the expected output. Published tasks appear in the Actor's Examples tab, where users, search engines, and AI agents can discover them, which can help people understand the Actor and increase its runs.",
-                    '- Publish only tasks that represent a useful, reliable, and specific use case. Not every saved task needs to be public.',
-                    '',
-                    '## Schedules',
-                    "- A schedule runs Actors and/or saved tasks automatically on a cron expression, evaluated in the schedule's time zone (default UTC).",
-                    '- A cron expression has 5 fields (minute hour day-of-month month day-of-week), with an optional leading seconds field. The shortcuts @hourly, @daily, @weekly, @monthly and @yearly fire at a random offset inside their period, so use an explicit expression when the user names a time.',
-                    '- The platform creates schedules disabled by default, but the create tool here enables them unless told otherwise. Disabling a schedule pauses it without losing its configuration.',
-                    '- With isExclusive (the default), a run is skipped while the previous run from the same action is still running.',
-                    "- Updating a schedule's actions replaces the whole list, so send every action to keep.",
-                    '- A schedule holds at most 10 Actor actions and 10 task actions.',
-                    '',
-                ].join('\n'),
-            );
-        },
-    );
-
     it.each(['## Actor tasks', '## Schedules'])('omits %s when its tools are absent', (heading) => {
         expect(getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH))).not.toContain(heading);
     });
 
-    describe('"## Actor tasks" section', () => {
-        it.each([
-            [HELPER_TOOLS.ACTOR_TASK_CREATE, true, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_GET, false, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_UPDATE, true, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_CALL, false, false, true],
-            [HELPER_TOOLS.ACTOR_TASK_PUBLISH, false, true, false],
-            [HELPER_TOOLS.ACTOR_TASK_UNPUBLISH, false, false, false],
-        ] as const)('gates task guidance with %s alone', (toolName, hasPrivacy, hasPublish, hasRun) => {
-            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Actor tasks');
-            expect(section).toContain('- An Actor task is a saved, reusable configuration of an Actor.');
-            expect(section).toContain('Tasks are useful for repeated or scheduled jobs');
-            expect(section.includes('Creating or updating a task')).toBe(hasPrivacy);
-            expect(section.includes('Publishing a task')).toBe(hasPublish);
-            expect(section.includes('Publish only tasks')).toBe(hasPublish);
-            expect(section.includes(`\`${HELPER_TOOLS.ACTOR_TASK_CALL}\` runs a saved task`)).toBe(hasRun);
-        });
-    });
+    it.each(Object.values(HELPER_TOOLS).filter((toolName) => toolName.includes('-actor-task')))(
+        'explains Actor tasks when the session has %s alone',
+        (toolName) => {
+            expect(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName))).toContain('## Actor tasks');
+        },
+    );
 
-    describe('"## Schedules" section', () => {
-        it.each([
-            [HELPER_TOOLS.SCHEDULE_CREATE, true, false, true],
-            [HELPER_TOOLS.SCHEDULE_GET, false, false, false],
-            [HELPER_TOOLS.SCHEDULE_UPDATE, false, true, true],
-            [HELPER_TOOLS.SCHEDULE_DELETE, false, false, false],
-        ] as const)('gates schedule guidance with %s alone', (toolName, hasCreate, hasUpdate, hasCronAdvice) => {
-            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Schedules');
-            expect(section).toContain('- A schedule runs Actors and/or saved tasks automatically on a cron expression');
-            expect(section).toContain('Disabling a schedule pauses it without losing its configuration.');
-            expect(section).toContain('- A schedule holds at most 10 Actor actions and 10 task actions.');
-            expect(section.includes('the create tool here')).toBe(hasCreate);
-            expect(section.includes("Updating a schedule's actions")).toBe(hasUpdate);
-            expect(section.includes('so use an explicit expression')).toBe(hasCronAdvice);
-        });
-    });
-
-    /** Whether `text` names `toolName` as a whole name, so `call-actor` is not found inside `call-actor-task`. */
-    const namesTool = (text: string, toolName: string): boolean =>
-        new RegExp(`(?<![\\w-])${toolName}(?![\\w-])`).test(text);
+    it.each(Object.values(HELPER_TOOLS).filter((toolName) => toolName.endsWith('-schedule')))(
+        'explains schedules when the session has %s alone',
+        (toolName) => {
+            expect(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName))).toContain('## Schedules');
+        },
+    );
 
     // Group-level gating must not expose names of individual tools that may be absent.
-    it('names no tool in ## Schedules', () => {
-        const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Schedules');
+    it.each(['## Actor tasks', '## Schedules'])('names no tool in %s', (heading) => {
+        const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), heading);
         expect(block).not.toBe('');
         for (const toolName of Object.values(HELPER_TOOLS)) {
             expect(block).not.toContain(toolName);
         }
     });
 
-    it.each(Object.values(HELPER_TOOLS).filter((toolName) => toolName.includes('-actor-task')))(
-        'names in ## Actor tasks only call-actor-task, and only when it is served (%s alone)',
-        (servedToolName) => {
-            const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(servedToolName)), '## Actor tasks');
-            expect(block).not.toBe('');
-            for (const toolName of Object.values(HELPER_TOOLS)) {
-                const isNameable = toolName === HELPER_TOOLS.ACTOR_TASK_CALL && toolName === servedToolName;
-                expect(namesTool(block, toolName), toolName).toBe(isNameable);
-            }
-        },
-    );
-
     it('separates the read-only task and schedule sections with blank lines', () => {
         const instructions = getServerInstructions(
             SERVER_MODE.DEFAULT,
             only(HELPER_TOOLS.ACTOR_TASK_GET, HELPER_TOOLS.SCHEDULE_GET),
         );
-        for (const heading of ['## Actor tasks', '## Schedules', '## Storage types']) {
+        for (const heading of ['## Actor tasks', '## Schedules', '## Apify API resources']) {
             expect(instructions).toContain(`\n\n${heading}\n`);
         }
     });
@@ -355,24 +300,23 @@ describe('getServerInstructions()', () => {
         });
     });
 
-    describe('"Tool dependencies and disambiguation" section', () => {
-        const HEADING = '## Tool dependencies and disambiguation';
+    describe('"Choosing a tool" section', () => {
+        const HEADING = '## Choosing a tool';
 
-        it('omits the heading when every subsection is gated away', () => {
+        it('omits the heading when every bullet is gated away', () => {
             // Only run/storage helpers, no widgets: nothing under the heading renders, so it must not be emitted either.
             const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_RUNS_GET));
             expect(instructions).not.toContain(HEADING);
         });
 
-        it('separates the two subsections with a blank line', () => {
-            expect(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT)).toContain(
-                '\n\n### Tool disambiguation',
+        it('names get-dataset-items for the output rows only when the session has it', () => {
+            const callOnly = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
+            const callAndItems = getServerInstructions(
+                SERVER_MODE.DEFAULT,
+                only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.DATASET_GET_ITEMS),
             );
-        });
-
-        it('keeps a blank line after the heading when only bullets render', () => {
-            const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET));
-            expect(instructions).toContain(`${HEADING}\n\n- **Data vs widget Actor tools`);
+            expect(callOnly).not.toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
+            expect(callAndItems).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
         });
     });
 
@@ -419,21 +363,6 @@ describe('getServerInstructions()', () => {
                 only(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.SCHEDULE_CREATE),
             );
             expect(instructions).toContain(RUN_LIMITATION_LINE);
-        });
-
-        // Regression: #1532 — apps mode advised silent lookups before running an Actor the session could not run.
-        it('omits the silent-lookup bullet in apps mode when no tool can run an Actor', () => {
-            const discoveryTools = [
-                HELPER_TOOLS.STORE_SEARCH,
-                HELPER_TOOLS.STORE_SEARCH_WIDGET,
-                HELPER_TOOLS.ACTOR_GET_DETAILS,
-                HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
-            ];
-            const silentLookup = 'When the next step is running an Actor, prefer silent lookups';
-            expect(getServerInstructions(SERVER_MODE.APPS, only(...discoveryTools))).not.toContain(silentLookup);
-            expect(getServerInstructions(SERVER_MODE.APPS, only(...discoveryTools, HELPER_TOOLS.ACTOR_CALL))).toContain(
-                silentLookup,
-            );
         });
     });
 });
