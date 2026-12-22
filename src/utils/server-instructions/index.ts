@@ -145,7 +145,6 @@ export function getServerInstructions(
         ? `
 ## Schedules
 - A schedule runs Actors and/or saved tasks automatically on a cron expression, evaluated in the schedule's time zone (default UTC).
-- Disabling a schedule pauses it without losing its configuration.
 `
         : '';
 
@@ -155,7 +154,7 @@ export function getServerInstructions(
 Apify is a marketplace of tools for web scraping, data extraction, and web automation, called **Actors**. They extract structured data from social media, e-commerce, search engines, maps, travel sites, and many other sources.
 
 ## Actors
-- An Actor is a serverless cloud application running on the Apify platform. It takes input and produces output.
+- An Actor is a serverless cloud application on the Apify platform: it takes input and produces output.
 - Search the Apify Store first; a relevant Actor likely already exists.
 ${runLimitationLine}- When multiple options exist, prefer Actors with higher usage, ratings, or popularity.
 - Before running an Actor, always check its **input schema** for the required parameters. Its **README** explains its capabilities.
@@ -169,7 +168,7 @@ ${actorTasksSection}${schedulesSection}
 ## Apify API resources
 - \`resources/read\` returns any Apify API GET endpoint, given its full \`${apiBaseUrl}/v2/...\` URL. The server adds the session's Apify token; without a token the read fails.
 - Pass a run's \`output\` links as given; those to its default storages open without a token. A URL built from a storage ID, such as \`${apiBaseUrl}/v2/datasets/{datasetId}/items\`, needs a token outside \`resources/read\` when the storage is restricted.
-- A response over ~256 KB is returned as a download URL; \`limit\` and \`offset\` page large lists. \`resources/templates/list\` gives the common URLs.
+- A response over ~256 KB is returned as a download URL; \`limit\` and \`offset\` page large lists.
 ${apiReadLine}${
         hasTool(HELPER_TOOLS.FEEDBACK_SEND)
             ? `
