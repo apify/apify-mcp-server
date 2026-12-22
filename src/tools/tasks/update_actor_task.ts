@@ -2,9 +2,10 @@ import type { TaskUpdateData } from 'apify-client';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import { maskLoggedInputs, pickLoggedValues } from '../../resources/api_resources.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { isAmbiguousResourceId, toSafeResourceId } from '../../utils/apify_resource_id.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { actorTaskOutputSchema, anyJsonObjectSchema } from '../structured_output_schemas.js';
@@ -52,6 +53,8 @@ USAGE EXAMPLES:
 - user_input: Set up my-task for publishing with the overview dataset view`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(updateActorTaskArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-task-put
  */
@@ -61,13 +64,19 @@ export const updateActorTask: ToolEntry = Object.freeze({
     title: 'Update Actor task',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(updateActorTaskArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorTaskOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(updateActorTaskArgs)),
+    // Task input can hold credentials, so only its key names are logged.
+    redactArgs: (args: Record<string, unknown>) => ({
+        ...pickLoggedValues(args, Object.keys(updateActorTaskArgs.shape)),
+        ...maskLoggedInputs(args, ['input']),
+    }),
     annotations: {
         title: 'Update Actor task',
         readOnlyHint: false,
-        destructiveHint: false,
+        // Overwrites stored fields; `input` replaces the stored input instead of merging into it.
+        destructiveHint: true,
         idempotentHint: true,
         openWorldHint: false,
     },

@@ -2,9 +2,9 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { HELPER_TOOLS, MAX_INLINE_BYTES } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { apifyApiCallOutputSchema } from '../structured_output_schemas.js';
 import { API_CALL_DESCRIPTION, apiCallArgsShape, callApi, redactApiCallArgs } from './apify_api_request.js';
 
@@ -34,6 +34,9 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+// The shared validator coerces a null query value to "", which is sent as ?name=.
+const { inputSchema, ajvValidate } = buildZodToolInput(apifyApiReadArgs, { coerceTypes: false });
+
 /**
  * Sends a GET to a path of the Apify API, https://docs.apify.com/api/v2, as a proxy.
  */
@@ -43,9 +46,9 @@ export const apifyApiRead: ToolEntry = Object.freeze({
     title: 'Read Apify API',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(apifyApiReadArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: apifyApiCallOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(apifyApiReadArgs)),
     annotations: {
         title: 'Read Apify API',
         // The blocklist refuses the GETs that would write or start a run: the method query parameter and the

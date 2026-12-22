@@ -1,13 +1,14 @@
-/*
- Internal exports needed only by this package's own tests/test_kit/**, not by
- apify-mcp-server-internal. Kept separate from index_internals.ts so that surface
- stays minimal for its actual consumer (see src/AGENTS.md).
-*/
+/**
+ * Exports used by this package's test kit. The hosted server's tests import the separate `./test-kit` entry point.
+ */
 
-import { HELPER_TOOLS, MAX_LIMIT_WITH_INPUT_SCHEMA, SERVER_MODE_AUTO_DETECTION_ENABLED } from './const.js';
-import { SKYFIRE_ENABLED_TOOLS } from './payments/const.js';
+import {
+    HELPER_TOOLS,
+    MAX_INLINE_BYTES,
+    MAX_LIMIT_WITH_INPUT_SCHEMA,
+    SERVER_MODE_AUTO_DETECTION_ENABLED,
+} from './const.js';
 import { RESOURCE_MIME_TYPE } from './resources/widgets.js';
-import { CALL_ACTOR_MCP_MISSING_TOOL_NAME_MSG } from './tools/actors/call_actor.js';
 import { toolCategoriesEnabledByDefault } from './tools/index.js';
 import { UNCATEGORIZED_TOOLS } from './tools/registry.js';
 import { actorRunOutputSchema } from './tools/structured_output_schemas.js';
@@ -17,11 +18,10 @@ import { AUTO_INJECTED_TOOLS } from './utils/tools_loader.js';
 
 export {
     HELPER_TOOLS,
+    MAX_INLINE_BYTES,
     MAX_LIMIT_WITH_INPUT_SCHEMA,
     SERVER_MODE_AUTO_DETECTION_ENABLED,
-    SKYFIRE_ENABLED_TOOLS,
     RESOURCE_MIME_TYPE,
-    CALL_ACTOR_MCP_MISSING_TOOL_NAME_MSG,
     toolCategoriesEnabledByDefault,
     UNCATEGORIZED_TOOLS,
     actorRunOutputSchema,

@@ -206,6 +206,7 @@ describe('validateApiBlocklist()', () => {
             'actor-tasks/HG7ML7M8z78YcAPEB/run-sync-get-dataset-items',
             normalizeApiPath('/v2/actors/abc/run-sync'),
             normalizeApiPath('v2/actor-tasks/abc/run-sync'),
+            normalizeApiPath('//v2/acts/apify~hello-world/run-sync'),
         ])('refuses a GET to %j, not a POST', (normalizedPath) => {
             expect(validate({ normalizedPath })).toBe(SYNC_RUN_REFUSAL);
             expect(validate({ normalizedPath, method: 'POST' })).toBeUndefined();
@@ -230,10 +231,13 @@ describe('validateApiBlocklist()', () => {
         it.each([
             ['actors/abc/run-sync', `Use ${HELPER_TOOLS.ACTOR_CALL} or ${HELPER_TOOLS.API_WRITE}`],
             ['actors/abc/run-sync-get-dataset-items', `Use ${HELPER_TOOLS.ACTOR_CALL} or ${HELPER_TOOLS.API_WRITE}`],
-            ['actor-tasks/abc/run-sync', `Use ${HELPER_TOOLS.API_WRITE}`],
-            ['actor-tasks/abc/run-sync-get-dataset-items', `Use ${HELPER_TOOLS.API_WRITE}`],
+            ['actor-tasks/abc/run-sync', `Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE}`],
+            [
+                'actor-tasks/abc/run-sync-get-dataset-items',
+                `Use ${HELPER_TOOLS.ACTOR_TASK_CALL} or ${HELPER_TOOLS.API_WRITE}`,
+            ],
         ])('names the tools to use instead of a GET to %s', (normalizedPath, use) => {
-            const loadedToolNames = [HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.API_WRITE];
+            const loadedToolNames = [HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_TASK_CALL, HELPER_TOOLS.API_WRITE];
 
             expect(validate({ normalizedPath, loadedToolNames })).toBe(`${SYNC_RUN_REFUSAL} ${use} instead.`);
         });

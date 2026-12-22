@@ -28,13 +28,13 @@ sentence can block a listing. Every configuration of this server must pass them.
 ## Name only what the session has
 
 - Never name a tool the session was not served. Descriptions gate with `ctx.hasTool`, result text
-  with `loadedToolNames`. Conditional prose ("when available") is not a gate. Mechanics:
-  [src/tools/AGENTS.md](./src/tools/AGENTS.md).
+  with `loadedToolNames`. Conditional prose ("when available") is not a gate.
+  See [tool list rendering](./src/utils/tools.ts) and [result context](./src/types.ts).
 - Gate in place: a session that holds every tool gets byte-identical text.
 - When no general Actor-running tool is loaded, discovery responses say the Actor cannot be run in
   this configuration. The only remedy to offer is "create your own Apify MCP server configuration at
   https://mcp.apify.com and add it to your agent" (`getOwnServerRemedy`). Tool descriptions and
-  instructions say "add it to Claude as a custom connector" for `?client=claude`; tool results keep
+  instructions say "add it to Claude as a custom connector" for `?client=` tags containing `claude` (not `claude-code`); tool results keep
   the neutral wording. No `?tools=` instructions and no Actor page links in served text.
 
 ## Never return a secret
@@ -52,8 +52,10 @@ sentence can block a listing. Every configuration of this server must pass them.
   `clientInfo` or capabilities may only shrink it (the non-widget subset), never add to it.
   A new auto-injected tool changes every pinned URL, so don't add one.
 - `tools.listChanged` is neither declared nor emitted.
+- Exception: `search-actors` and its widget have an optional `useCase` argument (not a tool) that `withoutUseCaseField` removes from the served schema for clients `isStoreUseCaseServable` does not allow.
 - Read and write operations are separate tools; a generic write tool stays out of every selectable
   category. A tool that takes freeform paths or bodies names the target API in its description.
+- Exception: `send-server-actor-request` sends any method to a Server Actor's API and is in the `actors` category.
 - A minimal valid call must succeed: never require an input that has a default.
 
 ## Annotations
@@ -64,7 +66,9 @@ sentence can block a listing. Every configuration of this server must pass them.
 
 ## Changing tool text
 
-- A change to tool text is a contract change. Say so in the PR, update the unit tests that pin the
-  text, and rerun evals when the string was eval-tuned; note the delta.
+- A change to tool text is a contract change. Say so in the PR and rerun evals when the string was
+  eval-tuned; note the delta. Evals are the check on wording: unit tests assert behavior (a tool
+  named only when served, a policy text replacing the generic one), never a sentence of a
+  description.
 - The pinned-configuration test (`tests/unit/helpers/claude_connector_tools.ts`) keeps its names
   literal, so any growth of that surface fails a test instead of a review.

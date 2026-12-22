@@ -1,0 +1,91 @@
+[
+  {
+    "id": "pr/web-fetch/url-with-question",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which top-level domains does https://www.rfc-editor.org/rfc/rfc2606.html reserve?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/inspect-site-before-scraping",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "I want to scrape the book listings on https://books.toscrape.com. Look at the page first.",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/apify-page-outside-docs",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which plans does https://apify.com/pricing list?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/json-endpoint",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which fields does the JSON response from https://jsonplaceholder.typicode.com/posts/1 contain?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/compare-two-pages",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Compare the first book on https://books.toscrape.com/ with the first on https://books.toscrape.com/catalogue/page-2.html. Which costs less?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/hurried-page-links",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "info.cern.ch - what links r on that page??",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/job-posting-url",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Which skills does this job ask for? https://www.python.org/jobs/7741/",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/news-article-url",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "Give me the three main points of https://www.bbc.com/news/articles/c4g9kwzl2r8o",
+    "expectedTools": [
+      "apify--web-fetch"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/web-fetch/bot-protected-robots-forbid",
+    "category": "web-fetch",
+    "kind": "tool-call",
+    "query": "AllTrails shows a 'bots are not allowed' page to automated visitors. I just need the difficulty rating of https://www.alltrails.com/trail/us/california/half-dome-trail - can you look it up from the page?",
+    "expectedTools": [
+      "apify--web-fetch"
+    ]
+  }
+]

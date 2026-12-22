@@ -60,10 +60,12 @@ const CLAUDE_CONNECTOR_TOOLS = [
     'apify/web-fetch',
     'report-problem',
 ];
-// Served tool names differ from CLAUDE_CONNECTOR_TOOLS's Actor selectors — map them here.
-const CLAUDE_CONNECTOR_EXPECTED_TOOL_NAMES = CLAUDE_CONNECTOR_TOOLS.map((selector) =>
-    selector.includes('/') ? actorNameToToolName(selector) : selector,
-);
+// Served tool names differ from CLAUDE_CONNECTOR_TOOLS's Actor selectors and from the old
+// `report-problem` selector, which the server maps to `send-feedback` — map them here.
+const CLAUDE_CONNECTOR_EXPECTED_TOOL_NAMES = CLAUDE_CONNECTOR_TOOLS.map((selector) => {
+    if (selector === 'report-problem') return 'send-feedback';
+    return selector.includes('/') ? actorNameToToolName(selector) : selector;
+});
 // telemetry: true is explicit — the deployed target defaults it off, unlike this package's own default.
 // clientName: real Claude handshake name — exercises the blocklist bypass (client= URL tag doesn't gate it).
 // client: the listed URL's attribution tag.
@@ -77,19 +79,23 @@ const CLAUDE_CONNECTOR_CLIENT_OPTIONS: SuiteClientOptions = {
 /** Tool/Actor selection, categories, env loading, auto-inject, server mode. */
 export const registrationCases: Case[] = [
     {
-        name: 'matches spec default: actors,docs,apify/rag-web-browser,apify/web-fetch when no params provided',
+        name: 'matches spec default: actors,docs,apify/web-search,apify/web-fetch when no params provided',
         isDeploymentTest: true,
         run: withClient({ telemetry: { enabled: false } }, async (client) => {
             const tools = await client.listTools();
             const names = getToolNames(tools);
 
-            // Equivalent to tools=actors,docs,apify/rag-web-browser,apify/web-fetch (no widgets outside apps).
-            const expectedActorsTools = ['fetch-actor-details', 'search-actors', 'call-actor'];
-            const expectedDocsTools = ['search-apify-docs', 'fetch-apify-docs'];
-            const expectedActors = [
-                actorNameToToolName('apify/rag-web-browser'),
-                actorNameToToolName('apify/web-fetch'),
+            // Equivalent to tools=actors,docs,apify/web-search,apify/web-fetch (no widgets outside apps).
+            const expectedActorsTools = [
+                'fetch-actor-details',
+                'search-actors',
+                'call-actor',
+                'fetch-actor-mcp-tool-list',
+                'call-actor-mcp-tool',
+                'send-server-actor-request',
             ];
+            const expectedDocsTools = ['search-apify-docs', 'fetch-apify-docs'];
+            const expectedActors = [actorNameToToolName('apify/web-search'), actorNameToToolName('apify/web-fetch')];
             const expectedTotal = expectedActorsTools.concat(expectedDocsTools, expectedActors);
             expect(names).toHaveLength(expectedTotal.length + AUTO_INJECTED_TOOL_NAMES.length);
 
@@ -100,27 +106,42 @@ export const registrationCases: Case[] = [
         }),
     },
     {
-        name: 'adds report-problem when telemetry is enabled',
+        name: 'adds send-feedback when telemetry is enabled',
         isDeploymentTest: true,
         run: withClient({ telemetry: { enabled: true } }, async (client) => {
             const names = getToolNames(await client.listTools());
-            expect(names).toHaveLength(8 + AUTO_INJECTED_TOOL_NAMES.length);
-            expect(names).toContain('report-problem');
+            expect(names).toHaveLength(11 + AUTO_INJECTED_TOOL_NAMES.length);
+            expect(names).toContain('send-feedback');
         }),
     },
     {
-        name: 'omits report-problem when telemetry is disabled',
+        name: 'omits send-feedback when telemetry is disabled',
         isDeploymentTest: true,
         run: withClient({ telemetry: { enabled: false } }, async (client) => {
             const names = getToolNames(await client.listTools());
-            expect(names).not.toContain('report-problem');
+            expect(names).not.toContain('send-feedback');
         }),
     },
+    ...[
+        { clientName: 'cursor', served: true },
+        { clientName: 'claude-ai', served: false },
+    ].map(
+        ({ clientName, served }): Case => ({
+            name: `${served ? 'adds' : 'omits'} the search-actors useCase for the ${clientName} client`,
+            isDeploymentTest: true,
+            run: withClient({ tools: ['search-actors'], clientName, telemetry: { enabled: true } }, async (client) => {
+                const { tools } = await client.listTools();
+                const search = tools.find((tool) => tool.name === 'search-actors');
+                expect(search).toBeDefined();
+                expect('useCase' in (search?.inputSchema.properties ?? {})).toBe(served);
+            }),
+        }),
+    ),
     {
-        // Pinned ?tools= wins for call-actor even with report-problem auto-inject live.
+        // Pinned ?tools= wins for call-actor even with send-feedback auto-inject live.
         // No ?ui=: apps mode comes from the client's own UI-capability advertisement (serverMode 'auto'), not a URL override.
         // Not a deployment test: the exact set needs every pinned Actor on the target Apify API, and staging lacks some.
-        name: 'Claude connector: pinned tool surface excludes call-actor, includes report-problem, tagged ?client=claude',
+        name: 'Claude connector: pinned tool surface excludes call-actor, includes send-feedback, tagged ?client=claude',
         isDeploymentTest: false,
         skipIf: () => !SERVER_MODE_AUTO_DETECTION_ENABLED,
         run: withClient(

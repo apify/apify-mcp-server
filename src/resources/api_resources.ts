@@ -3,24 +3,65 @@ import type {
     ReadResourceResult,
     TextResourceContents,
 } from '@modelcontextprotocol/sdk/types.js';
-import { isAxiosError } from 'axios';
 
 import type { ApifyClient } from '../apify_client.js';
-import { getApifyAPIBaseUrl, getApifyAPIPublicBaseUrl, sendApifyApiRequest } from '../apify_client.js';
+import {
+    getApifyAPIBaseUrl,
+    getApifyAPIPublicBaseUrl,
+    readBodyUnderCap,
+    sendApifyApiRequest,
+} from '../apify_client.js';
 import { MAX_INLINE_BYTES } from '../const.js';
 import { InternalError, InvalidParamsError } from '../mcp/errors.js';
 import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
+import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
+import { REDACTION_PLACEHOLDER } from '../utils/access_key_token_mask.js';
 import { getHttpStatusCode, logHttpError } from '../utils/logging.js';
 import { getHttpErrorHint } from '../utils/mcp.js';
 
 const TEXT_MIME_TYPE = 'text/plain';
 
-export const REDACTED = '[REDACTED]';
+/** `value` with its query string and fragment cut to `?[REDACTED]`, for logging. */
+export function redactQueryString(value: string): string {
+    return value.replace(/[?#][\s\S]*$/, `?${REDACTION_PLACEHOLDER}`);
+}
+
+/** `keys` of `record` that are set: a string, number, or boolean as is, any other value as `REDACTION_PLACEHOLDER`. */
+export function pickLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+    return Object.fromEntries(
+        keys.flatMap((key) => {
+            const value = record[key];
+            if (value === undefined) return [];
+            return [[key, ['string', 'number', 'boolean'].includes(typeof value) ? value : REDACTION_PLACEHOLDER]];
+        }),
+    );
+}
+
+/** `keys` of `record` that are set, each as `REDACTION_PLACEHOLDER`. */
+export function maskLoggedValues(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+    return Object.fromEntries(
+        keys.filter((key) => record[key] !== undefined).map((key) => [key, REDACTION_PLACEHOLDER]),
+    );
+}
+
+/**
+ * `keys` of `record` that are set, for Actor input and other caller-defined objects: an object keeps its own key
+ * names with each value as `REDACTION_PLACEHOLDER`, so a wrong or missing key shows in the log; any other value is `REDACTION_PLACEHOLDER`.
+ */
+export function maskLoggedInputs(record: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+    return Object.fromEntries(
+        keys.flatMap((key) => {
+            const value = record[key];
+            if (value === undefined) return [];
+            return [[key, isRecord(value) ? maskLoggedValues(value, Object.keys(value)) : REDACTION_PLACEHOLDER]];
+        }),
+    );
+}
 
 /** Textual base MIME types (returned as `text`); everything else becomes a base64 `blob`. */
-function isTextualMimeType(baseMimeType: string | undefined): boolean {
+export function isTextualMimeType(baseMimeType: string | undefined): boolean {
     if (!baseMimeType) return false;
     return (
         baseMimeType.startsWith('text/') ||
@@ -116,7 +157,10 @@ async function fetchRecordDownloadUrl(uri: string, apifyClient: ApifyClient): Pr
         const store = apifyClient.keyValueStore(safeDecodeURIComponent(match[1]));
         return await store.getRecordPublicUrl(safeDecodeURIComponent(match[2]));
     } catch (err) {
-        logHttpError(err, `Failed to mint signed download URL for ${uri}; falling back to API URL`);
+        logHttpError(
+            err,
+            `Failed to mint signed download URL for ${redactQueryString(new URL(uri).href)}; falling back to API URL`,
+        );
         return apiUrl;
     }
 }
@@ -147,24 +191,10 @@ async function buildLinkOutResult(uri: string, apifyClient: ApifyClient): Promis
     );
 }
 
-/** The mid-consumption abort axios raises when a body crosses `maxContentLength`. */
-export function isMaxContentLengthAbort(err: unknown): boolean {
-    return isAxiosError(err) && err.code === 'ERR_BAD_RESPONSE' && err.message.includes('maxContentLength');
-}
-
 /** `charset` parameter of a Content-Type header, lowercased; `undefined` when absent. */
-function parseCharset(contentType: string | undefined): string | undefined {
+export function parseCharset(contentType: string | undefined): string | undefined {
     const match = /;\s*charset\s*=\s*"?([^";]+)"?/i.exec(contentType ?? '');
     return match?.[1].trim().toLowerCase();
-}
-
-/** Drain a response stream into one Buffer. Chunks are Buffers (`objectMode: false`). */
-async function collectStream(data: unknown): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of data as AsyncIterable<Buffer | string>) {
-        chunks.push(Buffer.from(chunk));
-    }
-    return Buffer.concat(chunks);
 }
 
 /** `error.message` from an Apify API error body, or `undefined` when the body isn't that shape. */
@@ -183,7 +213,7 @@ export function maskSessionToken(body: Buffer, token: string | undefined): Buffe
     if (!token) return body;
     // The token is ASCII, so a latin1 round trip keeps every other byte as it is.
     const bytes = body.toString('latin1');
-    return bytes.includes(token) ? Buffer.from(bytes.replaceAll(token, REDACTED), 'latin1') : body;
+    return bytes.includes(token) ? Buffer.from(bytes.replaceAll(token, REDACTION_PLACEHOLDER), 'latin1') : body;
 }
 
 /**
@@ -198,17 +228,16 @@ const SECRET_VALUE_RE = /("(?:urlSigningSecretKey|password)"\s*:\s*)"(?:[^"\\]|\
  * Parsing and re-indenting deeply nested bodies can exhaust memory. Null values and escaped key names stay as is.
  */
 export function redactJsonSecrets(json: string): string {
-    return json.replace(SECRET_VALUE_RE, `$1"${REDACTED}"`);
+    return json.replace(SECRET_VALUE_RE, `$1"${REDACTION_PLACEHOLDER}"`);
 }
 
 /**
- * Read any Apify API GET endpoint as an MCP resource.
+ * Use the real Apify API URL as the resource ID so clients can pass a platform URL to `resources/read`
+ * as-is. The MCP spec recommends `https://` for direct fetches, but these reads need the session token.
+ * Links intended for direct downloads use a signed URL where available.
  *
- * A thin streaming proxy: the apify-client injects the session token (and the MCP-origin header),
- * the body streams in and is returned by its declared Content-Type — textual types
- * (text/*, JSON, XML) as `text`, anything else as a base64 `blob`. The body is never parsed, so
- * JSON primitives, formatting, and bytes round-trip exactly, except that the session token and
- * `urlSigningSecretKey` and `password` values in JSON become `[REDACTED]`.
+ * Keep successful bodies unparsed to preserve formatting and large integers while redacting the
+ * session token and secret JSON values.
  *
  * Genuine failures (no token, bad origin, a request the API tools refuse, a missing resource, a bad token,
  * a 5xx, a network error) throw a domain error (`InvalidParamsError`/`InternalError`) that the protocol adapters
@@ -234,12 +263,17 @@ export async function readApiResource(uri: string, apifyClient?: ApifyClient): P
     // A GET with the method query parameter can delete, and one to a synchronous run endpoint starts a paid run;
     // see apify/apify-mcp-server#1524.
     const { pathname, search } = new URL(uri);
+    const loggedUri = redactQueryString(new URL(uri).href);
     const refusal = validateApiBlocklist({
         method: 'GET',
         normalizedPath: normalizeApiPath(`${pathname}${search}`),
         loadedToolNames: [],
     });
     if (refusal) throw new InvalidParamsError(`Failed to read ${uri}: ${refusal}`, { uri });
+    // `pathname` has its dot segments resolved, so the check applies to the path the request goes to.
+    if (!pathname.startsWith('/v2/')) {
+        throw new InvalidParamsError(`Failed to read ${uri}: only paths under /v2/ are readable.`, { uri });
+    }
 
     let response: { data: unknown; headers: Record<string, unknown>; status: number; statusText: string };
     try {
@@ -250,26 +284,23 @@ export async function readApiResource(uri: string, apifyClient?: ApifyClient): P
             responseType: 'stream',
         });
     } catch (err) {
-        logHttpError(err, `resources/read request failed`, { uri });
+        logHttpError(err, `resources/read request failed`, { uri: loggedUri });
         throwReadFailure(uri, getHttpStatusCode(err), err instanceof Error ? err.message : String(err));
     }
 
+    // `undefined` when the body passed `MAX_INLINE_BYTES`.
     let body: Buffer | undefined;
-    let overLimit = false;
     try {
-        body = maskSessionToken(await collectStream(response.data), apifyClient.token);
+        body = await readBodyUnderCap(response);
     } catch (err) {
-        if (isMaxContentLengthAbort(err)) {
-            overLimit = true;
-        } else {
-            // A drop mid-body (reset, truncation, bad gzip). Never return partial content.
-            logHttpError(err, `resources/read response interrupted`, { uri });
-            const message = err instanceof Error ? err.message : String(err);
-            throw new InternalError(`Failed to read ${uri}: response interrupted: ${message}`, {
-                uri,
-            });
-        }
+        // A drop mid-body (reset, truncation, bad gzip). Never return partial content.
+        logHttpError(err, `resources/read response interrupted`, { uri: loggedUri });
+        const message = err instanceof Error ? err.message : String(err);
+        throw new InternalError(`Failed to read ${uri}: response interrupted: ${message}`, {
+            uri,
+        });
     }
+    if (body) body = maskSessionToken(body, apifyClient.token);
 
     // `validateStatus: null` on this axios instance resolves non-2xx responses instead of throwing,
     // so a failed request is checked here. The error body was just collected above (Apify API error
@@ -277,13 +308,12 @@ export async function readApiResource(uri: string, apifyClient?: ApifyClient): P
     if (response.status >= 300) {
         const message = parseApiErrorMessage(body) ?? response.statusText;
         logHttpError(Object.assign(new Error(message), { statusCode: response.status }), `resources/read failed`, {
-            uri,
+            uri: loggedUri,
         });
         throwReadFailure(uri, response.status, message);
     }
 
-    // Second clause is runtime-redundant (undefined ⟺ overLimit) but narrows `body` to Buffer below.
-    if (overLimit || body === undefined) {
+    if (body === undefined) {
         return buildLinkOutResult(uri, apifyClient);
     }
 

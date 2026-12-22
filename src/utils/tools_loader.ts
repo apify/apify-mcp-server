@@ -7,10 +7,9 @@ import type { ApifyClient } from 'apify-client';
 
 import log from '@apify/log';
 
-import { defaults, HELPER_TOOLS, type HelperToolName, RETIRED_SELECTOR_NAMES } from '../const.js';
-import type { PaymentProvider } from '../payments/types.js';
+import { defaults, HELPER_TOOLS, type HelperToolName, RENAMED_TOOL_NAMES, RETIRED_SELECTOR_NAMES } from '../const.js';
 import { actorNameToToolName } from '../tools/actor_tool_naming.js';
-import { reportProblem } from '../tools/dev/report_problem.js';
+import { sendFeedback } from '../tools/dev/send_feedback.js';
 import { getActorsAsTools } from '../tools/index.js';
 import {
     ALL_WIDGET_TOOLS,
@@ -25,13 +24,13 @@ import { abortActorRun } from '../tools/runs/abort_actor_run.js';
 import { getActorRun } from '../tools/runs/get_actor_run.js';
 import { getDatasetItems } from '../tools/storage/get_dataset_items.js';
 import { getKeyValueStoreRecord } from '../tools/storage/get_key_value_store_record.js';
-import type { ActorStore, Input, ToolCategory, ToolEntry } from '../types.js';
+import type { Input, ToolCategory, ToolEntry } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
+import { compileSchema } from './ajv.js';
 
 /**
- * Tools auto-injected alongside any actor-running tool (call-actor / direct
- * actor tools / get-actor-run). Order matches the workflow: fetch run status →
- * fetch items → fetch KV record → abort.
+ * The order follows the run workflow. These tools can reach a session without their categories,
+ * so describe what each returns directly and gate any sibling tool names.
  */
 export const AUTO_INJECTED_TOOLS: readonly ToolEntry[] = [
     getActorRun,
@@ -57,19 +56,16 @@ const ALL_INTERNAL_TOOL_NAMES: Set<string> = (() => {
 
 type NormalizedInput = {
     /**
-     * Cleaned tool selectors (trimmed, non-empty). `undefined` when `input.tools`
-     * was not provided at all. Use `selectors?.length === 0` to detect an
-     * explicitly-empty list.
+     * Trimmed, non-empty selectors with `RETIRED_SELECTOR_NAMES` dropped and `RENAMED_TOOL_NAMES` mapped to the
+     * current name. `undefined` when `input.tools` was not given; `[]` when it was empty or held only retired names,
+     * which both phases treat alike.
      */
     selectors: string[] | undefined;
     /** `true` when `input.actors` was explicitly empty (`[]` or `''`). */
     actorsExplicitlyEmpty: boolean;
 };
 
-/**
- * Normalize the raw {@link Input} into cleaned selectors + the explicit-empty flag.
- * Shared by both loader phases so semantics stay consistent.
- */
+/** Shared by both loader phases so they read `input.tools` and `input.actors` the same way. */
 function normalizeInput(input: Input): NormalizedInput {
     const raw = input.tools;
     const selectors =
@@ -78,49 +74,37 @@ function normalizeInput(input: Input): NormalizedInput {
             : (Array.isArray(raw) ? raw : [raw])
                   .map(String)
                   .map((s) => s.trim())
-                  .filter((s) => s !== '');
+                  .filter((s) => s !== '' && !RETIRED_SELECTOR_NAMES.has(s))
+                  .map((s) => RENAMED_TOOL_NAMES.get(s) ?? s);
     return {
         selectors,
         actorsExplicitlyEmpty: input.actors === '' || (Array.isArray(input.actors) && input.actors.length === 0),
     };
 }
 
-/** report-problem's only category — selecting it is the same opt-in as the literal name. */
-const REPORT_PROBLEM_CATEGORY = 'dev' satisfies ToolCategory;
+/** send-feedback's only category — selecting it is the same opt-in as the literal name. */
+const SEND_FEEDBACK_CATEGORY = 'dev' satisfies ToolCategory;
 
 /**
- * True when `input` explicitly names report-problem or `dev` — lifts the client blocklist below.
+ * True when `input` explicitly names send-feedback or `dev` — lifts the client blocklist below.
  * A `toolNamesToInput` restore counts: it can only list tools the session was already served.
  */
-export function isReportProblemExplicitlySelected(input: Input): boolean {
+export function isSendFeedbackExplicitlySelected(input: Input): boolean {
     const { selectors } = normalizeInput(input);
-    return selectors?.some((sel) => sel === HELPER_TOOLS.PROBLEM_REPORT || sel === REPORT_PROBLEM_CATEGORY) ?? false;
+    return selectors?.some((sel) => sel === HELPER_TOOLS.FEEDBACK_SEND || sel === SEND_FEEDBACK_CATEGORY) ?? false;
 }
 
 /**
- * Resolve the list of Actor names (`username/name`) to fetch from the input.
- *
- * **Mode-agnostic** — the result does NOT depend on `SERVER_MODE`. An Actor tool
- * is identified by name, and the same Actor entry is reused across modes; only
- * the *internal* tool variants around it differ by mode.
- *
- * Selectors classified as "actor names":
- *   - NOT a retired selector (`RETIRED_SELECTOR_NAMES`: `'preview'`, `'experimental'`, `'add-actor'`, `'get-actor-log'`,
- *     `'source'`)
- *   - NOT a category name (from `CATEGORY_NAME_SET`)
- *   - NOT the name of an internal tool in any mode (from `ALL_INTERNAL_TOOL_NAMES`)
- *
- * If no selectors / no explicit actors: the defaults apply (or empty when
- * `actors` was explicitly set to empty).
+ * Resolve the Actor names (`username/name`) to fetch. A selector is an Actor name when it is neither
+ * a category nor an internal tool of any mode, so the result does not depend on `SERVER_MODE`.
+ * Without selectors and explicit actors the defaults apply, or nothing when `actors` was set empty.
  */
 export function resolveActorsToLoad(input: Input): string[] {
     const { selectors, actorsExplicitlyEmpty } = normalizeInput(input);
 
-    // Selectors that aren't retired, categories, or internal tools in any mode → Actor names.
     const actorSelectorsFromTools: string[] = [];
     if (selectors !== undefined) {
         for (const sel of selectors) {
-            if (RETIRED_SELECTOR_NAMES.has(sel)) continue;
             if (CATEGORY_NAME_SET.has(sel)) continue;
             if (ALL_INTERNAL_TOOL_NAMES.has(sel)) continue;
             actorSelectorsFromTools.push(sel);
@@ -148,19 +132,11 @@ export function resolveActorsToLoad(input: Input): string[] {
 
 /**
  * Fetch Actor tool entries for all Actor names in `input`.
- *
- * Pass `paymentProvider` for sessions authenticated via an external payment
- * provider (x402, Skyfire) so standby/MCP-server Actors are filtered out —
- * see `getActorsAsTools` for the full rationale.
  */
-export async function getActors(
-    input: Input,
-    apifyClient: ApifyClient,
-    options?: { actorStore?: ActorStore; paymentProvider?: PaymentProvider },
-): Promise<ToolEntry[]> {
+export async function getActors(input: Input, apifyClient: ApifyClient): Promise<ToolEntry[]> {
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
-    const { tools } = await getActorsAsTools(actorNames, apifyClient, options);
+    const { tools } = await getActorsAsTools(actorNames, apifyClient);
     return tools;
 }
 
@@ -169,7 +145,8 @@ export function toolNamesToInput(toolNames: string[]): Input {
     const internalToolNames: string[] = [];
     const actorToolNames: string[] = [];
 
-    for (const toolName of toolNames) {
+    for (const storedName of toolNames) {
+        const toolName = RENAMED_TOOL_NAMES.get(storedName) ?? storedName;
         // A retired name in a restored session (e.g. a pre-cutoff `add-actor`) is inert: drop it
         // rather than misroute it to `actors`, where it would trigger a fetch for a nonexistent Actor.
         if (RETIRED_SELECTOR_NAMES.has(toolName)) continue;
@@ -189,6 +166,26 @@ export function toolNamesToInput(toolNames: string[]): Input {
     }
 
     return input;
+}
+
+const WITHOUT_USE_CASE_FIELD = new WeakMap<ToolEntry, ToolEntry>();
+
+/**
+ * `tool` without its `useCase` input (the search tools' Store search context), for a client that
+ * is not offered it; a tool without the field is returned as is. Built once per tool: the served
+ * schema and a validator that strips `useCase` should such a client send it anyway.
+ */
+export function withoutUseCaseField(tool: ToolEntry): ToolEntry {
+    const { useCase, ...properties } = tool.inputSchema.properties ?? {};
+    // A `useCase` of an Actor or proxied MCP tool is its own input, and `compileSchema` is not for untrusted schemas.
+    if (!useCase || tool.type !== TOOL_TYPE.INTERNAL) return tool;
+    let served = WITHOUT_USE_CASE_FIELD.get(tool);
+    if (!served) {
+        const inputSchema = { ...tool.inputSchema, properties };
+        served = { ...tool, inputSchema, ajvValidate: compileSchema(inputSchema) };
+        WITHOUT_USE_CASE_FIELD.set(tool, served);
+    }
+    return served;
 }
 
 /**
@@ -225,10 +222,7 @@ export function getToolsForServerMode(
     const internalSelections: ToolEntry[] = [];
     if (selectors !== undefined && selectors.length > 0) {
         for (const sel of selectors) {
-            // Retired selectors (add-actor, experimental, preview, get-actor-log, source) are inert.
-            if (RETIRED_SELECTOR_NAMES.has(sel)) continue;
-
-            const categoryTools = categories[sel as ToolCategory];
+            const categoryTools = CATEGORY_NAME_SET.has(sel) ? categories[sel as ToolCategory] : undefined;
             if (categoryTools) {
                 internalSelections.push(...categoryTools);
                 continue;
@@ -258,11 +252,11 @@ export function getToolsForServerMode(
         for (const cat of toolCategoriesEnabledByDefault) {
             result.push(...categories[cat]);
         }
-        // report-problem is default-served but lives in the `dev` category (not a default category),
+        // send-feedback is default-served but lives in the `dev` category (not a default category),
         // so inject it here for the default (no-selectors) case. Server-side servability gating
         // (telemetry on + client allowed + client known) still applies downstream in
         // composeToolsForClient; this only puts it in the default candidate set.
-        result.push(reportProblem);
+        result.push(sendFeedback);
     }
 
     // Actor tools (pre-fetched, mode-agnostic)
@@ -271,7 +265,7 @@ export function getToolsForServerMode(
     }
 
     /**
-     * Auto-inject run-status and storage tools when call-actor or actor tools are present.
+     * Auto-inject run-status and storage tools when a tool that starts or reads a run is present.
      * Insert them right after call-actor (or appended at the end when call-actor is absent) so the
      * default tool list reads in workflow order: call → get-actor-run → get-dataset-items →
      * get-key-value-store-record → abort-actor-run. If the user explicitly selected these tools
@@ -286,10 +280,14 @@ export function getToolsForServerMode(
     // get-actor-run-widget calls get-dataset-items internally for its own preview fetch.
     const hasGetActorRunWidget = resultNames.has(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
 
-    // call-actor, direct Actor tools and get-actor-run are the non-widget run tools; any of them
-    // justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
+    // call-actor, call-actor-task, direct Actor tools and get-actor-run are the non-widget run tools; any
+    // of them justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
     // call-actor-widget alone still gets it.
-    const hasNonWidgetRunTool = resultNames.has(HELPER_TOOLS.ACTOR_CALL) || hasActorTools || hasGetActorRun;
+    const hasNonWidgetRunTool =
+        resultNames.has(HELPER_TOOLS.ACTOR_CALL) ||
+        resultNames.has(HELPER_TOOLS.ACTOR_TASK_CALL) ||
+        hasActorTools ||
+        hasGetActorRun;
     let toolsToInject: readonly ToolEntry[] = [];
     if (hasNonWidgetRunTool) {
         toolsToInject = AUTO_INJECTED_TOOLS;
@@ -344,8 +342,7 @@ export async function loadToolsFromInput(
     input: Input,
     apifyClient: ApifyClient,
     mode: SERVER_MODE = SERVER_MODE.DEFAULT,
-    actorStore?: ActorStore,
 ): Promise<ToolEntry[]> {
-    const actorTools = await getActors(input, apifyClient, { actorStore });
+    const actorTools = await getActors(input, apifyClient);
     return getToolsForServerMode(input, actorTools, mode);
 }

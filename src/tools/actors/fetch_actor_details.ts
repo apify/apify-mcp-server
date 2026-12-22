@@ -1,38 +1,41 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_STORE_URL, HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
 import type {
     ConsoleLinkContext,
+    DatasetItemsSchema,
     HelperTool,
     InternalToolArgs,
     ToolDescriptionContext,
     ToolEntry,
-    ToolInputSchema,
 } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import {
     type ActorDetailsResult,
     buildCardOptions,
     fetchActorDetails as fetchActorDetailsFromApi,
-    getMcpToolsMessage,
-    resolveReadmeContent,
-    typeObjectToString,
+    NO_DEFAULT_BUILD_TEXT,
+    resolveActorReadme,
 } from '../../utils/actor_details.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleActorUrl, getConsoleLinkContext, VERBATIM_LINKS_NUDGE } from '../../utils/console_link.js';
-import { wrapJsonText } from '../../utils/encode_text.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
+import { FREE_ACTOR_TEXT } from '../../utils/pricing_info.js';
 import { getUserInfoCached } from '../../utils/userid_cache.js';
-import { canRunActor, getOwnServerRemedy } from '../actor_tool_naming.js';
+import { canRunActor, getOwnServerRemedy, hasMcpInterface } from '../actor_tool_naming.js';
 import { actorDetailsOutputSchema } from '../structured_output_schemas.js';
-import { fixActorNameInputAndLog } from './actor_tools_factory.js';
+import { MAX_DATASET_ITEMS_SCHEMA_BYTES, reduceToFieldNamesAndTypes } from './actor_definition.js';
+import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
+import type { ServerInterfaceSection } from './server_interface_details.js';
+import { buildServerInterfaceDetails } from './server_interface_details.js';
 
 /**
  * Shared schema for actor details output options.
  *
  * Behavior:
- * - If output is undefined or empty object: use defaults (all true except mcpTools and outputSchema)
+ * - If output is undefined or empty object: use defaults (all true except outputSchema and serverInterface)
  * - If any property is explicitly set: only include sections with explicit true values
  */
 export const actorDetailsOutputOptionsSchema = z.object({
@@ -52,8 +55,14 @@ export const actorDetailsOutputOptionsSchema = z.object({
     outputSchema: z
         .boolean()
         .optional()
-        .describe('Include inferred output schema from recent successful runs (TypeScript type).'),
-    mcpTools: z.boolean().optional().describe('List available tools (only for MCP server Actors).'),
+        .describe(
+            `Include the JSON Schema the Actor declares for items of its default dataset. Over ${MAX_DATASET_ITEMS_SCHEMA_BYTES} bytes it is reduced to field names and types, and left out when those are over the limit too.`,
+        ),
+    serverInterface: z.union([z.boolean(), z.string()]).optional().describe(dedent`
+            Server Actor HTTP API. true: every operation with its parameters and request body schema when they fit; otherwise an index with one entry per operation.
+            "METHOD /path" (e.g. "GET /search"): that one operation in full.
+            Each is limited to ${MAX_INLINE_BYTES} UTF-8 bytes.
+        `),
 });
 
 export const actorDetailsOutputDefaults = {
@@ -65,7 +74,7 @@ export const actorDetailsOutputDefaults = {
     inputSchema: true,
     readme: true,
     outputSchema: false,
-    mcpTools: false,
+    serverInterface: false as boolean | string,
 };
 
 export type ResolvedOutputOptions = typeof actorDetailsOutputDefaults;
@@ -90,7 +99,7 @@ export function resolveOutputOptions(output?: z.infer<typeof actorDetailsOutputO
         inputSchema: output?.inputSchema === true,
         readme: output?.readme === true,
         outputSchema: output?.outputSchema === true,
-        mcpTools: output?.mcpTools === true,
+        serverInterface: output?.serverInterface ?? false,
     };
 }
 
@@ -103,6 +112,7 @@ export const fetchActorDetailsToolArgsSchema = z.object({
     actor: z
         .string()
         .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
         .describe(`Actor ID or full name in the format "username/name", e.g., "apify/rag-web-browser".`),
     output: actorDetailsOutputOptionsSchema
         .optional()
@@ -110,6 +120,9 @@ export const fetchActorDetailsToolArgsSchema = z.object({
 });
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
+    const mcpToolList = hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
+        ? `\nIt does not connect to an MCP server Actor; ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its MCP tools.`
+        : '';
     return dedent`Get detailed information about an Actor by its ID or full name (format: "username/name", e.g., "apify/rag-web-browser").
 
 Requires the exact ID or full name — do not construct a plausible-looking name and call this tool with it.${
@@ -119,18 +132,22 @@ find it with ${HELPER_TOOLS.STORE_SEARCH} first.`
             : ''
     }
 
-Use 'output' parameter with boolean flags to control returned information:
-- Default: All fields true except mcpTools
-- Selective: Set desired fields to true (e.g., output: { inputSchema: true })
-- Common patterns: inputSchema only, description + readme, mcpTools for MCP Actors
+Use 'output' to control returned information:
+- Default: all fields except outputSchema and serverInterface.${
+        hasTool(HELPER_TOOLS.ACTOR_SERVER_REQUEST)
+            ? ' Server Actors always get a one-line server interface summary unless serverInterface is true or a selector.'
+            : ''
+    }
+- Selective: set only the fields you need to true, e.g. output: { inputSchema: true }
+- Common patterns: inputSchema only, description + readme, serverInterface: true (every operation in full when they fit, an index of them otherwise) or "GET /search" (one operation in full) for Server Actors
 
 The 'readme' field returns the summary when available, full README otherwise.
-Use when querying Actor details, documentation, input requirements, or MCP tools.
+Use when querying Actor details, documentation, or input requirements.${mcpToolList}
 
 EXAMPLES:
 - What does apify/web-fetch do?
 - What is the input schema for apify/web-scraper?
-- What tools does this MCP server Actor provide?`;
+- What HTTP operations does this Server Actor expose?`;
 }
 
 /**
@@ -165,76 +182,107 @@ export function buildActorNotRunnableGuidance(
 }
 
 /**
- * Build text and structured response for actor details.
- * Pure/sync: the caller pre-resolves `mcpToolsMessage` when `output.mcpTools` is true.
+ * `nextStep` for an MCP server Actor whose own MCP tools the session does not serve. It names only tools the
+ * session has and replaces the not-runnable guidance.
  */
+function buildMcpServerNextStep(
+    details: ActorDetailsResult,
+    loadedToolNames: readonly string[],
+    loadedActorIds: ReadonlySet<string>,
+): string | undefined {
+    const { actorInfo, webServerMcpPath } = details;
+    if (loadedActorIds.has(actorInfo.id) || !hasMcpInterface(actorInfo, webServerMcpPath)) return undefined;
+    const canList = loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST);
+    const canCall = loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL);
+    const remedy = `To use them, ${getOwnServerRemedy()}`;
+    if (canList && canCall) return `This Actor is an MCP server; ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools.`;
+    if (canList) {
+        return (
+            `This Actor is an MCP server; ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools. ` +
+            `They cannot be called in this configuration. ${remedy}`
+        );
+    }
+    if (canCall) return `This Actor is an MCP server; ${HELPER_TOOLS.ACTOR_MCP_TOOL_CALL} calls its tools by name.`;
+    return `This Actor is an MCP server. Its MCP tools cannot be listed or called in this configuration. ${remedy}`;
+}
+
+/**
+ * An Actor creator can declare a schema large enough to fill the caller's context.
+ */
+function resolveOutputSchema(declared: DatasetItemsSchema | undefined): {
+    schema?: Record<string, unknown>;
+    note?: string;
+} {
+    if (!declared) return { note: 'The Actor declares no schema for items of its default dataset.' };
+    const declaredBytes = Buffer.byteLength(JSON.stringify(declared));
+    if (declaredBytes <= MAX_DATASET_ITEMS_SCHEMA_BYTES) return { schema: declared };
+    const tooLarge = `The JSON Schema the Actor declares for items of its default dataset has ${declaredBytes} bytes, over the ${MAX_DATASET_ITEMS_SCHEMA_BYTES}-byte limit.`;
+    const properties = reduceToFieldNamesAndTypes(declared.properties);
+    if (!properties) return { note: `${tooLarge} It was not returned.` };
+    return {
+        schema: { type: 'object', properties },
+        note: `${tooLarge} Field names and types only, without descriptions and examples.`,
+    };
+}
+
 export function buildActorDetailsTextResponse(options: {
     details: ActorDetailsResult;
     output: ResolvedOutputOptions;
-    actorOutputSchema?: Record<string, unknown> | null;
-    mcpToolsMessage?: string;
+    serverInterface?: ServerInterfaceSection;
     linkContext?: ConsoleLinkContext;
+    nextStep?: string;
 }): {
     texts: string[];
     structuredContent: Record<string, unknown>;
 } {
-    const { details, output, actorOutputSchema, mcpToolsMessage, linkContext } = options;
-
-    const actorUrl =
-        buildConsoleActorUrl(linkContext, details.actorInfo.id) ??
-        `https://apify.com/${details.actorInfo.username}/${details.actorInfo.name}`;
+    const { details, output, serverInterface, linkContext, nextStep } = options;
 
     const texts: string[] = [];
 
     const needsCard = output.description || output.stats || output.pricing || output.rating || output.metadata;
-
-    if (needsCard) {
-        texts.push(`# Actor information\n${details.actorCard}`);
+    const resolvedReadme = output.readme ? resolveActorReadme(details) : undefined;
+    const inputSchema = output.inputSchema ? details.inputSchema : undefined;
+    // `fetchActorDetails` sets `inputSchema` exactly when the default build has a definition.
+    const hasBuildDefinition = details.inputSchema !== undefined;
+    if (!hasBuildDefinition && (output.inputSchema || output.outputSchema || (output.readme && !resolvedReadme))) {
+        texts.push(NO_DEFAULT_BUILD_TEXT);
     }
 
-    const resolvedReadme = output.readme ? resolveReadmeContent(details) : undefined;
-    if (resolvedReadme) {
-        texts.push(`${resolvedReadme.heading}\n${resolvedReadme.content}`);
+    if (output.pricing && details.actorCardStructured.pricing?.model === 'FREE') {
+        texts.push(FREE_ACTOR_TEXT);
     }
 
-    if (output.inputSchema) {
-        // Console has no /input sub-page — link to the Actor detail page instead.
-        const inputSchemaUrl = linkContext ? actorUrl : `${actorUrl}/input`;
-        texts.push(`# [Input schema](${inputSchemaUrl})\n${wrapJsonText(details.inputSchema)}`);
+    if (resolvedReadme !== undefined && resolvedReadme !== details.readme) {
+        texts.push('The `readme` field contains the Actor README summary.');
     }
 
-    if (output.outputSchema) {
-        if (actorOutputSchema && Object.keys(actorOutputSchema).length > 0) {
-            const typeString = typeObjectToString(actorOutputSchema);
-            texts.push(dedent`
-                # Output Schema (TypeScript)
-                Inferred from recent successful runs:
-                \`\`\`typescript
-                type ActorOutput = ${typeString}
-                \`\`\`
-            `);
-        } else {
-            texts.push(dedent`
-                # Output Schema
-                No output schema available. The Actor may not have recent successful runs, or the output structure could not be determined.
-            `);
-        }
+    // Console uses the Actor page for inputs. The card already links to it when present.
+    if (inputSchema && (!linkContext || !needsCard)) {
+        const { id, username, name } = details.actorInfo;
+        const url = buildConsoleActorUrl(linkContext, id) ?? `${APIFY_STORE_URL}/${username}/${name}/input`;
+        texts.push(`Input schema: ${url}`);
+    }
+    if (output.pricing && !linkContext) {
+        texts.push(`Pricing: ${details.actorCardStructured.url}/pricing`);
     }
 
-    if (mcpToolsMessage) {
-        texts.push(mcpToolsMessage);
-    }
+    const outputSchema =
+        output.outputSchema && hasBuildDefinition ? resolveOutputSchema(details.outputSchema) : undefined;
+    if (outputSchema?.note) texts.push(outputSchema.note);
 
-    if (linkContext) {
+    if (serverInterface?.text) texts.push(serverInterface.text);
+
+    if (linkContext && (needsCard || inputSchema)) {
         texts.push(VERBATIM_LINKS_NUDGE);
     }
 
     const structuredContent: Record<string, unknown> = {
         actorInfo: needsCard ? details.actorCardStructured : undefined,
-        readme: resolvedReadme?.content,
-        inputSchema: output.inputSchema ? details.inputSchema : undefined,
-        outputSchema: output.outputSchema ? (actorOutputSchema ?? {}) : undefined,
-        mcpTools: output.mcpTools && mcpToolsMessage ? mcpToolsMessage : undefined,
+        readme: resolvedReadme,
+        inputSchema,
+        outputSchema: outputSchema && (outputSchema.schema ?? {}),
+        serverInterface: serverInterface?.serverInterface,
+        ...(nextStep && { nextStep }),
     };
 
     return { texts, structuredContent };
@@ -245,75 +293,69 @@ export function buildActorDetailsTextResponse(options: {
  * Returns the same text + structured response in both modes.
  */
 export async function buildFetchActorDetailsResult(toolArgs: InternalToolArgs): Promise<ToolResponse> {
-    const {
-        args,
-        apifyToken,
-        apifyClient,
-        actorStore,
-        paymentProvider,
-        mcpSessionId,
-        loadedToolNames,
-        loadedActorIds,
-    } = toolArgs;
+    const { args, apifyToken, apifyClient, actorStore, loadedToolNames, loadedActorIds } = toolArgs;
     const parsed = fetchActorDetailsToolArgsSchema.parse(args);
-    const actorName = fixActorNameInputAndLog(parsed.actor, { mcpSessionId, route: HELPER_TOOLS.ACTOR_GET_DETAILS });
+    const actorName = fixActorNameInput(parsed.actor);
+    if (!actorName) return respondUserError(EMPTY_ACTOR_NAME_MESSAGE);
 
     const resolvedOutput = resolveOutputOptions(parsed.output);
-    // Skip the /users/me round-trip when pricing isn't rendered (e.g. inputSchema-only
-    // or mcpTools-only requests). In that case `userTier` is only used to fill the
-    // placeholder `{ model: 'FREE', userTier }` in the structured card, where it's never
-    // read, so defaulting to 'FREE' is safe and saves a request.
+    // Without pricing, using a default tier saves a /users/me request for non-Console tokens.
     const userPlanTier = resolvedOutput.pricing
         ? (await getUserInfoCached(apifyToken, apifyClient)).userPlanTier
         : 'FREE';
     // Console UI tokens hit the same cached users/me lookup; non-UI tokens short-circuit.
     const linkContext = await getConsoleLinkContext(apifyToken, apifyClient);
     const cardOptions = { ...buildCardOptions(resolvedOutput), userTier: userPlanTier, linkContext };
-    const details = await fetchActorDetailsFromApi(apifyClient, actorName, { cardOptions, actorStore });
+    const shouldRequireServerInterface =
+        resolvedOutput.serverInterface !== false || loadedToolNames.includes(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
+    const details = await fetchActorDetailsFromApi(apifyClient, actorName, {
+        cardOptions,
+        actorStore,
+        shouldRequireServerInterface,
+    });
     if (!details) {
         return buildActorNotFoundResponse(actorName, loadedToolNames);
     }
 
-    let actorOutputSchema: Record<string, unknown> | null | undefined;
-    if (resolvedOutput.outputSchema) {
-        actorOutputSchema = actorStore
-            ? await actorStore.getActorOutputSchemaAsTypeObject(actorName).catch(() => null)
-            : null;
-    }
-    const mcpToolsMessage = resolvedOutput.mcpTools
-        ? await getMcpToolsMessage(actorName, apifyClient, apifyToken, paymentProvider, mcpSessionId)
-        : undefined;
+    const serverInterface = buildServerInterfaceDetails({
+        actor: details.actorInfo,
+        actorFullName: `${details.actorInfo.username}/${details.actorInfo.name}`,
+        schema: details.webServerSchema,
+        serverInterface: resolvedOutput.serverInterface,
+        loadedToolNames,
+    });
+    if ('error' in serverInterface) return respondUserError(serverInterface.error);
 
-    // NOTE: Data duplication between texts and structuredContent is intentional and required.
-    // Some MCP clients only read text content, while others only read structured content.
+    const nextStep = buildMcpServerNextStep(details, loadedToolNames, loadedActorIds);
+
     const { texts, structuredContent } = buildActorDetailsTextResponse({
         details,
         output: resolvedOutput,
-        actorOutputSchema,
-        mcpToolsMessage,
+        serverInterface,
         linkContext,
+        nextStep,
     });
 
     // Resolved Actor ID, not the raw `actor` input — that may itself be an ID.
-    const runnableGuidance = buildActorNotRunnableGuidance(details.actorInfo.id, loadedToolNames, loadedActorIds);
+    const runnableGuidance = nextStep
+        ? ''
+        : buildActorNotRunnableGuidance(details.actorInfo.id, loadedToolNames, loadedActorIds);
     if (runnableGuidance) texts.push(runnableGuidance);
 
-    return respondOk(texts, { structuredContent });
+    return respondOk([JSON.stringify(structuredContent), ...texts], { structuredContent });
 }
 
-/**
- * Default mode fetch-actor-details tool.
- * Returns full text response with output schema fetch.
- */
+const { inputSchema, ajvValidate } = buildZodToolInput(fetchActorDetailsToolArgsSchema);
+
 export const fetchActorDetails: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_GET_DETAILS,
     title: 'Fetch Actor details',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(fetchActorDetailsToolArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorDetailsOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(fetchActorDetailsToolArgsSchema)),
     annotations: {
         title: 'Fetch Actor details',
         readOnlyHint: true,

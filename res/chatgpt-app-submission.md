@@ -62,14 +62,13 @@ their base tool.
 | `get-key-value-store-list` | true | false | false | Lists stores |
 | `search-apify-docs` | true | false | false | Searches documentation |
 | `fetch-apify-docs` | true | false | false | Fetches documentation |
-| `report-problem` | false | false | false | Files a problem report; not loaded for Anthropic clients |
+| `send-feedback` | false | false | false | Sends feedback to the Apify team; not loaded for Anthropic clients |
 
 ## Privacy / PII Audit
 
 - [x] No unnecessary PII in tool responses — tools return public resource IDs (runId, datasetId), not internal/private data
 - [x] No session/trace/request IDs leaked — `mcpSessionId` is logging-only, never in tool responses
 - [x] API tokens never exposed in responses — used internally only
-- [x] Skyfire tokens redacted in logs (`redactSkyfirePayId`, `src/utils/logging.ts`)
 - [ ] Verify privacy policy explicitly covers all data categories returned by tools (run metadata, dataset items, Actor details)
 
 ## Widgets

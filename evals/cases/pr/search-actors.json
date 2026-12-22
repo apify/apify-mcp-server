@@ -1,0 +1,174 @@
+[
+  {
+    "id": "pr/search-actors/ecommerce-data-extraction",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What tools can extract data from e-commerce sites?",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/facebook-ad-library",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Pull all ads Nike is running right now from the Facebook Ad Library",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/google-maps-dentists",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find me the names, ratings and review counts of 200 dentists on Google Maps in Berlin",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/google-search-actor",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Find an Actor that searches Google and returns the result pages",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/hurried-tiktok-posts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "get last 20 tiktoks from @duolingo w likes n comments",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/hurried-tripadvisor-reviews",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "any scraper for tripadvisor revews? need hotel ones",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/indeed-jobs",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Export all data engineer job postings on Indeed in Germany from the last 7 days, with salary",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/instagram-hashtag-posts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Collect 500 recent Instagram posts tagged #vanlife, with captions and like counts",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/instagram-profile-url",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Get the 100 latest posts from https://www.instagram.com/nasa/ with like and comment counts",
+    "expectedTools": [
+      "search-actors",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/is-there-an-actor",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Is there an Actor that lists every open position from a company's careers page?",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/multi-step-brief",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Step 1: find a pay-per-result Actor for Google Trends. Step 2: run it for Germany over the last 12 months for 'heat pump' and 'solar panel'. Step 3: give me a table.",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/playwright-mcp-server",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Which MCP servers in Apify Store can I connect to for browser automation?",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/popular-actors",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "Which Actors in Apify Store have the most users?",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/tiktok-comments-lazy-budget",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I'm new to Apify, I can't really code, I need data from my project, I need tiktok comments. I'm also price sensitive",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/title-only-actor",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "What does the Website Content Crawler cost?",
+    "expectedTools": [
+      "search-actors",
+      "fetch-actor-details"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/vague-scraping-need",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I want to scrape LinkedIn profiles but I don't know which Actor to use for that.",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-actors/youtube-channel-transcripts",
+    "category": "search-actors",
+    "kind": "tool-call",
+    "query": "I need the transcripts of every video on the TED-Ed YouTube channel, around 300 videos",
+    "expectedTools": [
+      "search-actors"
+    ],
+    "gate": "blocking"
+  }
+]

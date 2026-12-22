@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/get-key-value-store/details",
+    "category": "get-key-value-store",
+    "kind": "tool-call",
+    "query": "How much space is this key-value store taking up, and when was it last modified? https://console.apify.com/storage/key-value-stores/Qm2Xd8ZbLr5HwT7Ke",
+    "expectedTools": [
+      "get-key-value-store"
+    ],
+    "expectedArgs": {
+      "keyValueStoreId": "Qm2Xd8ZbLr5HwT7Ke"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]

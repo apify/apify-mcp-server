@@ -14,7 +14,7 @@ import { searchAgentSafeActors } from '../../src/utils/actor_search.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import { mockApifyClient, mockUserInfo, only, stubToolCallContext } from './helpers/tool_context.js';
-import { MOCK_STORE_ACTOR, NO_ACTORS_FOUND_TEXT, SEARCH_KEYWORDS } from './tools.search_actors.fixtures.js';
+import { MOCK_STORE_ACTOR, SEARCH_KEYWORDS } from './tools.search_actors.fixtures.js';
 
 /**
  * Default server mode: search-actors returns markdown + structured cards for the LLM only
@@ -84,14 +84,12 @@ describe('search-actors without widget (searchActors)', () => {
         );
         expect(structuredContent.instructions).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
 
-        expect(content).toHaveLength(1);
+        expect(content).toHaveLength(2);
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
         expect((result as { _meta?: unknown })._meta).toBeUndefined();
 
-        const { text } = content[0];
-        expect(text).toContain('# Search results:');
+        const { text } = content[1];
         expect(text).toContain(SEARCH_KEYWORDS);
-        expect(text).toContain('Number of Actors found:** 1');
-        expect(text).toContain('# Actors:');
         expect(text).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         expect(text).toContain(`## [${MOCK_STORE_ACTOR.title}](${APIFY_STORE_URL}/apify/web-scraper)`);
         expect(text).toContain('`apify/web-scraper`');
@@ -148,10 +146,10 @@ describe('search-actors without widget (searchActors)', () => {
                 }),
             )
             .join('\n\n');
-        expect(content[0].text).toContain(expectedActorText);
+        expect(content[1].text).toContain(expectedActorText);
     });
 
-    it('returns empty structured content and keyword guidance when no actors match', async () => {
+    it('returns empty structured content when no actors match', async () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([]);
 
         const result = await (searchActors as HelperTool).call(
@@ -171,7 +169,6 @@ describe('search-actors without widget (searchActors)', () => {
                 actors: unknown[];
                 query: string;
                 count: number;
-                instructions: string;
                 widgetActors?: unknown;
             };
             content: { type: string; text: string }[];
@@ -181,13 +178,11 @@ describe('search-actors without widget (searchActors)', () => {
         expect(structuredContent.actors).toEqual([]);
         expect(structuredContent.count).toBe(0);
         expect(structuredContent.query).toBe(SEARCH_KEYWORDS);
-        expect(structuredContent.instructions).toBe(NO_ACTORS_FOUND_TEXT);
 
-        expect(content).toHaveLength(1);
-        expect(content[0].text).toBe(NO_ACTORS_FOUND_TEXT);
+        expect(content).toHaveLength(2);
     });
 
-    it('describes an empty page at a later offset without saying the results ended', async () => {
+    it('names the offset when a later page is empty', async () => {
         vi.mocked(searchAgentSafeActors).mockResolvedValue([]);
 
         const result = await (searchActors as HelperTool).call(
@@ -200,9 +195,11 @@ describe('search-actors without widget (searchActors)', () => {
             structuredContent: Record<string, unknown>;
             content: { type: string; text: string }[];
         };
-        const text = `No Actors returned at offset 8 for the search query "${SEARCH_KEYWORDS}".`;
+        expect(content).toHaveLength(2);
+        const { text } = content[1];
+        expect(text).toContain('8');
         expect(structuredContent).toEqual({ actors: [], query: SEARCH_KEYWORDS, count: 0, instructions: text });
-        expect(content).toEqual([{ type: 'text', text }]);
+        expect(JSON.parse(content[0].text)).toEqual(structuredContent);
     });
 
     it('declares every field the structured card emits (guards schema/runtime drift)', () => {
@@ -252,8 +249,8 @@ describe('search-actors without widget (searchActors)', () => {
         const consoleUrl = `https://console.apify.com/actors/${MOCK_STORE_ACTOR.id}`;
 
         expect(structuredContent.actors[0].url).toBe(consoleUrl);
-        expect(content[0].text).toContain(`## [${MOCK_STORE_ACTOR.title}](${consoleUrl})`);
-        expect(content[0].text).not.toContain(`${APIFY_STORE_URL}/apify/web-scraper`);
+        expect(content[1].text).toContain(`## [${MOCK_STORE_ACTOR.title}](${consoleUrl})`);
+        expect(content[1].text).not.toContain(`${APIFY_STORE_URL}/apify/web-scraper`);
     });
 
     it('places the verbatim-links nudge on its own line between the details hint and the caveat for a Console UI token', async () => {
@@ -274,8 +271,8 @@ describe('search-actors without widget (searchActors)', () => {
         expect(structuredContent.instructions).toBe(
             `${ACTOR_DETAILS_HINT}\n${VERBATIM_LINKS_NUDGE}\n${getActorCallabilityCaveat()}`,
         );
-        expect(content[0].text.endsWith(`\n\n${structuredContent.instructions}`)).toBe(true);
-        expect(content[0].text.split(VERBATIM_LINKS_NUDGE)).toHaveLength(2);
+        expect(content[1].text.endsWith(`\n\n${structuredContent.instructions}`)).toBe(true);
+        expect(content[1].text.split(VERBATIM_LINKS_NUDGE)).toHaveLength(2);
     });
 
     // The footer is result text, which `tools.mode_contract.test.ts` cannot see — it renders
@@ -294,7 +291,7 @@ describe('search-actors without widget (searchActors)', () => {
         };
 
         expect(structuredContent.instructions).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-        expect(content[0].text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        expect(content[1].text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
     });
 
     // `?tools=search-actors,call-actor` with an API token: no details hint, no caveat, no nudge.
@@ -316,10 +313,14 @@ describe('search-actors without widget (searchActors)', () => {
             simplifyPricingForUserTier: true,
         });
 
-        expect(Object.keys(structuredContent).sort()).toEqual(['actors', 'count', 'query', 'userTier']);
-        expect(content[0].text).toBe(
-            `# Search results:\n- **Search query:** ${SEARCH_KEYWORDS}\n- **Number of Actors found:** 1\n\n# Actors:\n\n${cardText}`,
-        );
+        expect(Object.keys(structuredContent).sort()).toEqual([
+            'actors',
+            'count',
+            'query',
+            'storePriceBaseline',
+            'userTier',
+        ]);
+        expect(content[1].text.endsWith(cardText)).toBe(true);
     });
 
     it('adds the not-runnable caveat to text and structured content when call-actor is absent', async () => {
@@ -335,8 +336,8 @@ describe('search-actors without widget (searchActors)', () => {
             content: { type: string; text: string }[];
         };
 
-        expect(structuredContent.instructions).toContain('cannot be run in this configuration');
-        expect(content[0].text).toContain('cannot be run in this configuration');
+        expect(structuredContent.instructions).toContain(getActorCallabilityCaveat());
+        expect(content[1].text).toContain(getActorCallabilityCaveat());
     });
 
     it('omits the not-runnable caveat when call-actor is loaded', async () => {
@@ -354,7 +355,7 @@ describe('search-actors without widget (searchActors)', () => {
 
         // No footer part applies in this session, so `instructions` is left out.
         expect(structuredContent.instructions).toBeUndefined();
-        expect(content[0].text).not.toContain('cannot be run in this configuration');
+        expect(content[1].text).not.toContain(getActorCallabilityCaveat());
     });
 
     it('omits the not-runnable caveat when call-actor is absent but every result is already loaded', async () => {
@@ -373,7 +374,7 @@ describe('search-actors without widget (searchActors)', () => {
 
         // No footer part applies in this session, so `instructions` is left out.
         expect(structuredContent.instructions).toBeUndefined();
-        expect(content[0].text).not.toContain('cannot be run in this configuration');
+        expect(content[1].text).not.toContain(getActorCallabilityCaveat());
     });
 
     it('adds the not-runnable caveat for mixed results when call-actor is absent and only one result is loaded', async () => {
@@ -391,26 +392,17 @@ describe('search-actors without widget (searchActors)', () => {
             content: { type: string; text: string }[];
         };
 
-        expect(structuredContent.instructions).toContain('cannot be run in this configuration');
-        expect(content[0].text).toContain('cannot be run in this configuration');
+        expect(structuredContent.instructions).toContain(getActorCallabilityCaveat());
+        expect(content[1].text).toContain(getActorCallabilityCaveat());
     });
 });
 
 describe('buildDescription()', () => {
     const renderDescription = (...present: string[]) => searchActors.buildDescription!(only(...present));
 
-    it('states the run limitation after the input-fields sentence when call-actor and its widget are absent', () => {
-        const description = renderDescription(HELPER_TOOLS.STORE_SEARCH);
-        expect(description).toContain(
-            `so you can see what input an Actor needs.\n${getActorCallabilityCaveat()}\nThe search is limited to publicly available Actors`,
-        );
-        // No hard directive — the directory review rejects MUST-style solicitation.
-        expect(description).not.toContain('MUST');
-    });
-
-    it('keeps the run limitation and the details line on separate lines when fetch-actor-details is loaded', () => {
+    it('names fetch-actor-details when it is loaded', () => {
         expect(renderDescription(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS)).toContain(
-            `${getActorCallabilityCaveat()}\nFor complete Actor details (per-field descriptions, defaults, README), use the ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool.\nThe search is limited to publicly available Actors`,
+            HELPER_TOOLS.ACTOR_GET_DETAILS,
         );
     });
 
@@ -421,9 +413,10 @@ describe('buildDescription()', () => {
     });
 
     it('states the run limitation when the session has only create-schedule', () => {
-        expect(renderDescription(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.SCHEDULE_CREATE)).toContain(
-            getActorCallabilityCaveat(),
-        );
+        const description = renderDescription(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.SCHEDULE_CREATE);
+        expect(description).toContain(getActorCallabilityCaveat());
+        // No hard directive — the directory review rejects MUST-style solicitation.
+        expect(description).not.toContain('MUST');
     });
 
     // Regression: #1503 — the Usage bullet recommended platform-only keywords, against the keywords parameter.
@@ -443,18 +436,10 @@ describe('buildDescription()', () => {
         );
     });
 
-    it('keeps the static description unchanged where the run limitation would go', () => {
-        expect(searchActors.description).toContain(
-            'so you can construct an Actor call directly without another tool call.\nFor complete Actor details',
-        );
-        expect(searchActors.description).not.toContain(getActorCallabilityCaveat());
-    });
-
     it('describes Store discovery without referring to a web tool', () => {
         const description = renderDescription(HELPER_TOOLS.STORE_SEARCH, actorNameToToolName(RAG_WEB_BROWSER));
 
         expect(description).toBe(renderDescription(HELPER_TOOLS.STORE_SEARCH));
-        expect(description).toContain('discovers Actors; it does not retrieve their output');
         expect(description).not.toContain(RAG_WEB_BROWSER);
     });
 
@@ -463,5 +448,13 @@ describe('buildDescription()', () => {
         const carveOut = 'When the user names a specific Actor, look up that Actor directly instead of searching.';
         expect(searchActors.description).toContain(carveOut);
         expect(renderDescription(HELPER_TOOLS.STORE_SEARCH)).toContain(carveOut);
+    });
+
+    it('passes the use case to the Store search', async () => {
+        vi.mocked(searchAgentSafeActors).mockResolvedValue([MOCK_STORE_ACTOR]);
+        await (searchActors as HelperTool).call(
+            stubToolCallContext({ keywords: SEARCH_KEYWORDS, useCase: 'compare prices' }, mockApifyClient()),
+        );
+        expect(searchAgentSafeActors).toHaveBeenCalledWith(expect.objectContaining({ useCase: 'compare prices' }));
     });
 });

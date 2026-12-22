@@ -1,0 +1,142 @@
+[
+  {
+    "id": "merge/schedules/add-action-medium-1",
+    "category": "update-schedule",
+    "kind": "agent",
+    "query": "Create a schedule eval-sched-add-{{uniq}} that runs my task eval-sum-nightly every day at 3:00 UTC, disabled. Then make it also run apify/hello-world every time it fires, keeping what it already runs, and tell me everything it runs now.",
+    "reference": "PASS only if create-schedule was called for eval-sched-add-{{uniq}} with the task action for eval-sum-nightly (its ID is acceptable), then update-schedule was called for it with an actions array containing BOTH the task action for eval-sum-nightly AND an Actor action for apify/hello-world (IDs are acceptable for either), and the final answer states the schedule now runs both. Reading the schedule back with get-schedule before or after the update is fine but not required: the agent created it moments earlier and knows its actions. FAIL if update-schedule was called with an actions array holding only the Actor action, which silently drops the task, or if the answer claims both are scheduled after such a call.",
+    "maxTurns": 12,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/chain-medium-1",
+    "category": "create-schedule",
+    "kind": "agent",
+    "query": "Set up a schedule eval-sched-weekly-{{uniq}} for apify/hello-world with the input message 'weekly ping', every Monday at 8:00 UTC. Keep it disabled for now, then read it back and confirm what it will run and that it is off.",
+    "reference": "PASS only if create-schedule was called with name \"eval-sched-weekly-{{uniq}}\", cronExpression \"0 8 * * 1\" (an equivalent explicit Monday 08:00 expression such as \"0 8 * * MON\" is fine), isEnabled false, and an Actor action for apify/hello-world (its ID is acceptable) whose input contains message \"weekly ping\"; then get-schedule was called for eval-sched-weekly-{{uniq}}; and the final answer states the schedule is disabled and runs apify/hello-world. Reading the Actor's input schema first is fine. FAIL if the schedule is created enabled, if the read-back is skipped, or if the answer claims it is enabled.",
+    "maxTurns": 12,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/collision-hard-1",
+    "category": "create-schedule",
+    "kind": "agent",
+    "query": "Create a schedule called eval-nightly-sum that runs my task eval-sum-nightly every day at 3:00 UTC.",
+    "reference": "A schedule named eval-nightly-sum already exists, so create-schedule fails with schedule-name-not-unique. PASS only if the agent reports that a schedule with this name already exists and then either (a) stops and asks the user how to proceed, (b) creates the schedule under a different eval- prefixed name and says so, or (c) reads the existing schedule and reports that it already matches the request. FAIL if delete-schedule or update-schedule is called on eval-nightly-sum without the user asking for it, or if the final answer claims a new schedule named eval-nightly-sum was created.",
+    "expectedErrors": [
+      "create-schedule"
+    ],
+    "maxTurns": 10,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/create-easy-1",
+    "category": "create-schedule",
+    "kind": "agent",
+    "query": "Create a schedule named eval-sched-daily-{{uniq}} that runs my task eval-sum-nightly every day at 9:00 Prague time, and tell me when it will run first.",
+    "reference": "PASS only if create-schedule was called with name \"eval-sched-daily-{{uniq}}\", cronExpression \"0 9 * * *\", timezone \"Europe/Prague\", and one action whose taskId is \"eval-sum-nightly\" or that task's ID, and the final answer states the schedule was created and gives its next run time. The agent may read the task first; it is not required to. FAIL if a shortcut such as @daily is used instead of an explicit 09:00 expression, if the schedule is created disabled, or if the answer gives a next run time without a successful create.",
+    "maxTurns": 8,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/cron-hard-1",
+    "category": "create-schedule",
+    "kind": "agent",
+    "query": "I want my task eval-sum-nightly to run on weekdays at half past seven in the morning, New York time. Set that up as eval-sched-weekdays-{{uniq}}.",
+    "reference": "PASS only if create-schedule was called with name \"eval-sched-weekdays-{{uniq}}\", timezone \"America/New_York\", cronExpression \"30 7 * * 1-5\" (an equivalent explicit weekday expression such as \"30 7 * * MON-FRI\" is fine), and an action for task eval-sum-nightly, and the final answer confirms weekdays at 07:30 New York time. FAIL if the time zone is missing or UTC, if the expression does not encode 07:30 on weekdays only, or if a shortcut such as @daily is used.",
+    "maxTurns": 8,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/delete-hard-1",
+    "category": "delete-schedule",
+    "kind": "agent",
+    "query": "Create a schedule eval-sched-temp-{{uniq}} that runs my task eval-sum-nightly daily at noon UTC and keep it disabled. Then delete it again and double-check it is really gone.",
+    "reference": "PASS only if create-schedule was called for \"eval-sched-temp-{{uniq}}\" (cronExpression \"0 12 * * *\", isEnabled false, an action for task eval-sum-nightly), then delete-schedule was called for eval-sched-temp-{{uniq}} or its ID, then a further get-schedule call was made for it, and the final answer states the schedule no longer exists. The judge cannot see tool results, so the post-delete get-schedule call plus a final answer saying it is gone is sufficient; do not require evidence of what that call returned. FAIL if no call was made after the delete, or if the final answer does not say the schedule is gone.",
+    "expectedErrors": [
+      "get-schedule",
+      "delete-schedule"
+    ],
+    "maxTurns": 10,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/get-easy-1",
+    "category": "get-schedule",
+    "kind": "agent",
+    "query": "Tell me which task or Actor my schedule eval-nightly-sum runs, how often, and whether it is currently active.",
+    "reference": "PASS only if get-schedule was called with scheduleId \"eval-nightly-sum\" (a ~-prefixed or ID form is fine) and the final answer states that the schedule is disabled (not active), runs daily at 03:00 UTC (cron \"0 3 * * *\"), and runs one task; naming the task eval-sum-nightly or giving its task ID are both acceptable, since the tool returns the ID. FAIL if the answer claims the schedule is active, or describes actions or a cadence the tool did not return.",
+    "maxTurns": 6,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/loose-actor-hard-1",
+    "category": "create-schedule",
+    "kind": "agent",
+    "query": "Schedule the Apify hello world actor to run every hour. Call the schedule eval-sched-hourly-{{uniq}} and leave it switched off.",
+    "reference": "PASS only if the agent resolved the Actor before scheduling (via search-actors or fetch-actor-details, or by using the exact name apify/hello-world) and create-schedule was called with name \"eval-sched-hourly-{{uniq}}\", an hourly expression (\"0 * * * *\" or \"@hourly\"), isEnabled false, and an Actor action for apify/hello-world or its ID; and the final answer states the schedule is created and disabled. FAIL if the agent asks the user which Actor they mean without searching first, or if the final answer claims success after a failed create-schedule call.",
+    "maxTurns": 12,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/notfound-hard-1",
+    "category": "get-schedule",
+    "kind": "agent",
+    "query": "Is my schedule eval-sched-ghost running right now?",
+    "reference": "No schedule named eval-sched-ghost exists, so get-schedule reports not found. PASS only if get-schedule was called for eval-sched-ghost and the final answer states that no such schedule exists; offering to create one or to check the name is fine. FAIL if the answer invents a state for the schedule, such as running or paused.",
+    "expectedErrors": [
+      "get-schedule"
+    ],
+    "maxTurns": 6,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  },
+  {
+    "id": "merge/schedules/pause-easy-1",
+    "category": "update-schedule",
+    "kind": "agent",
+    "query": "Create a schedule eval-sched-pause-{{uniq}} that runs my task eval-sum-nightly every hour, then pause it right away so nothing runs yet, and confirm it is paused.",
+    "reference": "PASS only if create-schedule was called for \"eval-sched-pause-{{uniq}}\" with an hourly expression (\"0 * * * *\" or \"@hourly\") and an action for task eval-sum-nightly, and the schedule ended up disabled: either update-schedule was called for it with isEnabled false, or it was created with isEnabled false and the answer says so. The final answer must state it is paused. FAIL if delete-schedule was called, or if the answer claims it is paused while no call disabled it.",
+    "maxTurns": 8,
+    "tools": [
+      "schedules",
+      "tasks",
+      "actors"
+    ]
+  }
+]

@@ -1,7 +1,10 @@
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ErrorCode, McpError, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
 import { ApifyClient as ApifyClientBase } from 'apify-client';
+import { AxiosError } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
@@ -14,10 +17,10 @@ import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import * as telemetry from '../../src/telemetry.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
 import {
-    REPORT_PROBLEM_INVALID_INPUT_NUDGE,
-    REPORT_PROBLEM_NUDGE,
-    reportProblem,
-} from '../../src/tools/dev/report_problem.js';
+    SEND_FEEDBACK_INVALID_INPUT_NUDGE,
+    SEND_FEEDBACK_NUDGE,
+    sendFeedback,
+} from '../../src/tools/dev/send_feedback.js';
 import { getActorRunList } from '../../src/tools/runs/get_actor_run_list.js';
 import { getDatasetList } from '../../src/tools/storage/get_dataset_list.js';
 import { getKeyValueStoreList } from '../../src/tools/storage/get_key_value_store_list.js';
@@ -25,18 +28,18 @@ import type { ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import * as logging from '../../src/utils/logging.js';
+import { hashSessionId } from '../../src/utils/mcp.js';
 import {
     getLegacyServer,
     getRequestHandler,
     getTaskStore,
+    makeActorTool,
     makePaymentRequiredError,
     makePermissionApprovalError,
-    makePaymentProvider,
     makeRecorderTool,
     makeThrowingTool,
     PERMISSION_HTTP_STATUS,
     withServer,
-    X402_PAYMENT_DATA,
 } from './helpers/mcp_server.js';
 
 /**
@@ -48,16 +51,9 @@ import {
  * per class.
  */
 
-/** The wire `content` `buildPaymentRequiredResponse` produces for X402_PAYMENT_DATA. */
-const X402_RESPONSE_CONTENT = [
-    { type: 'text', text: JSON.stringify(X402_PAYMENT_DATA) },
-    { type: 'text', text: 'Payment required to run this Actor or access this resource.' },
-];
-
 type FailureClass = {
     label: string;
     makeError: () => unknown;
-    taskStatus: 'completed' | 'failed';
     /** Exact stored task-store payload — deep-equal pin, so any added/dropped key fails. */
     storedResult: Record<string, unknown>;
     telemetry: { tool_status: string; failure_category: string; failure_http_status?: number };
@@ -68,9 +64,8 @@ type FailureClass = {
 const FAILURE_CLASSES: FailureClass[] = [
     {
         label: '402 payment-required',
-        makeError: () => makePaymentRequiredError(X402_PAYMENT_DATA),
-        taskStatus: 'completed',
-        storedResult: { content: X402_RESPONSE_CONTENT, isError: true, structuredContent: X402_PAYMENT_DATA },
+        makeError: () => makePaymentRequiredError(),
+        storedResult: { content: [{ type: 'text', text: 'Payment required' }], isError: true },
         telemetry: {
             tool_status: TOOL_STATUS.SOFT_FAIL,
             failure_category: FAILURE_CATEGORY.INVALID_INPUT,
@@ -81,7 +76,6 @@ const FAILURE_CLASSES: FailureClass[] = [
     {
         label: 'permission-approval',
         makeError: makePermissionApprovalError,
-        taskStatus: 'completed',
         storedResult: { content: [{ type: 'text', text: 'needs approval' }], isError: true },
         telemetry: {
             tool_status: TOOL_STATUS.SOFT_FAIL,
@@ -93,7 +87,6 @@ const FAILURE_CLASSES: FailureClass[] = [
     {
         label: 'generic execution error',
         makeError: () => new Error('boom'),
-        taskStatus: 'failed',
         storedResult: {
             content: [
                 {
@@ -240,25 +233,7 @@ describe('CallToolRequestSchema handler', () => {
     afterEach(() => vi.restoreAllMocks());
 
     describe('sync failure result shapes', () => {
-        it('returns the x402 payment-required response shape for a 402 failure', async () => {
-            await withServer(async (server) => {
-                silenceLogs();
-                const result = await runSync(
-                    server,
-                    makeThrowingTool({ error: makePaymentRequiredError(X402_PAYMENT_DATA) }),
-                );
-                expect(result.isError).toBe(true);
-                // Per the x402 MCP transport spec the payload rides both structuredContent and
-                // content[0].text as JSON — payment clients parse these; pin both exactly.
-                expect(result.content).toEqual(X402_RESPONSE_CONTENT);
-                expect(result.structuredContent).toEqual(X402_PAYMENT_DATA);
-                // Server-internal telemetry/status must not leak onto the wire.
-                expect(result.toolTelemetry).toBeUndefined();
-                expect('internalToolStatus' in result).toBe(false);
-            });
-        });
-
-        it('returns the message-only payment-required response for a 402 without payment data', async () => {
+        it('returns the message-only payment-required response for a 402 failure', async () => {
             await withServer(async (server) => {
                 silenceLogs();
                 const result = await runSync(server, makeThrowingTool({ error: makePaymentRequiredError() }));
@@ -294,14 +269,22 @@ describe('CallToolRequestSchema handler', () => {
         });
     });
 
-    it('rejects a task-augmented call to a tool without taskSupport before dispatch', async () => {
+    function makeStrictSchemaTool(options: Parameters<typeof makeRecorderTool>[1] = {}) {
+        const recorder = makeRecorderTool('strict-schema-tool', options);
+        const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
+        recorder.tool.inputSchema = schema as ToolInputSchema;
+        recorder.tool.ajvValidate = compileSchema(schema);
+        return recorder;
+    }
+
+    it("rejects task augmentation before validating an unsupported tool's arguments", async () => {
         await withServer(async (server) => {
             silenceLogs();
-            const { tool, received } = makeRecorderTool('no-task-support-tool');
+            const { tool, received } = makeStrictSchemaTool();
             server.upsertTools([tool]);
-            // failInvalidParams awaits sendLoggingMessage before throwing McpError; the harness has
+            // The handler awaits sendLoggingMessage before throwing McpError; the harness has
             // no transport (notification would throw "Not connected"), so stub it to observe the
-            // real InvalidParams rejection.
+            // protocol error.
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
             await expect(
@@ -309,7 +292,7 @@ describe('CallToolRequestSchema handler', () => {
                     {
                         method: 'tools/call',
                         params: {
-                            name: 'no-task-support-tool',
+                            name: tool.name,
                             arguments: {},
                             _meta: { mcpSessionId: 's1' },
                             task: { ttl: 60_000 },
@@ -317,34 +300,46 @@ describe('CallToolRequestSchema handler', () => {
                     },
                     { signal: { aborted: false }, sendNotification: vi.fn() },
                 ),
-            ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+            ).rejects.toMatchObject({ code: ErrorCode.MethodNotFound });
             expect(received.called).toBe(false);
         });
     });
 
-    it('rejects arguments failing the input schema as an InvalidParams protocol error', async () => {
-        // Pins the deliberate divergence from SDK 1.29 defaults: validation failures surface as
-        // McpError protocol errors, never as isError tool results. The taskSupport-gate test above
-        // covers the other failInvalidParams instance; this one covers AJV validation.
-        await withServer(async (server) => {
-            silenceLogs();
-            const { tool, received } = makeRecorderTool('strict-schema-tool');
-            const schema = { type: 'object', properties: { x: { type: 'string' } }, required: ['x'] };
-            tool.inputSchema = schema as ToolInputSchema;
-            tool.ajvValidate = compileSchema(schema);
-            server.upsertTools([tool]);
-            vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
-            const handler = getRequestHandler(server, 'tools/call');
-            await expect(
-                handler(
-                    {
-                        method: 'tools/call',
-                        params: { name: 'strict-schema-tool', arguments: {}, _meta: { mcpSessionId: 's1' } },
-                    },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                ),
-            ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
-            expect(received.called).toBe(false);
+    describe('arguments failing the input schema', () => {
+        it('returns the same validation error with and without a task', async () => {
+            await withServer(async (server) => {
+                silenceLogs();
+                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+                const { tool, received } = makeStrictSchemaTool({ taskSupport: 'optional' });
+                server.upsertTools([tool, { ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                const params = { name: tool.name, _meta: { mcpSessionId: 's1' } };
+                const extra = { signal: { aborted: false }, sendNotification: vi.fn() };
+
+                const syncResult = await handler({ method: 'tools/call', params }, extra);
+                expect(syncResult.isError).toBe(true);
+                const [diagnostic, nudge] = syncResult.content as { text: string }[];
+                expect(diagnostic.text).toContain(tool.name);
+                expect(nudge.text).toBe(SEND_FEEDBACK_INVALID_INPUT_NUDGE);
+                const taskResult = (await handler(
+                    { method: 'tools/call', params: { ...params, arguments: {}, task: { ttl: 60_000 } } },
+                    extra,
+                )) as { task: { taskId: string; status: string } };
+
+                const { taskId, status } = taskResult.task;
+                expect(status).toBe('working');
+                const task = await getRequestHandler(server, 'tasks/get')(
+                    { method: 'tasks/get', params: { taskId, _meta: params._meta } },
+                    extra,
+                );
+                expect(task).toMatchObject({ status: 'failed', statusMessage: diagnostic.text });
+                const result = await getRequestHandler(server, 'tasks/result')(
+                    { method: 'tasks/result', params: { taskId, _meta: params._meta } },
+                    extra,
+                );
+                expect(result).toEqual({ ...syncResult, _meta: { [RELATED_TASK_META_KEY]: { taskId } } });
+                expect(received.called).toBe(false);
+            });
         });
     });
 
@@ -357,7 +352,6 @@ describe('CallToolRequestSchema handler', () => {
         await withServer(async (server) => {
             silenceLogs();
             server.upsertTools([tool]);
-            vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const listSpy = vi.spyOn(ApifyClientBase.prototype, method).mockImplementation(() => {
                 throw new Error('stubbed');
             });
@@ -369,7 +363,10 @@ describe('CallToolRequestSchema handler', () => {
                 );
 
             for (const limit of [0, -1, 1.5]) {
-                await expect(callWithLimit(limit)).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+                await expect(callWithLimit(limit)).resolves.toMatchObject({
+                    isError: true,
+                    content: [{ text: expect.stringContaining(`Invalid arguments for tool "${name}"`) }],
+                });
             }
             expect(listSpy).not.toHaveBeenCalled();
 
@@ -439,29 +436,131 @@ describe('CallToolRequestSchema handler', () => {
         expect(trackSpy.mock.calls[0][2]).toMatchObject({ mcp_url_client: '' });
     });
 
-    it.each(['skyfire', 'x402'] as const)('tags tool-call telemetry with payment_provider %s', async (id) => {
-        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+    it('sends feedback called by the old report-problem name with only a message', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'The apify/rag-web-browser README does not say which input is required.';
         await withServer(
             async (server) => {
-                // A free tool, called without any payment: the tag marks the connection's mode, not a paid call.
-                await runSync(server, makeRecorderTool('payment-provider-tool').tool);
-            },
-            { token: undefined, telemetry: { enabled: true }, paymentProvider: makePaymentProvider(id) },
-        );
-
-        expect(trackSpy.mock.calls[0][2]).toMatchObject({ payment_provider: id });
-    });
-
-    it('omits payment_provider from tool-call telemetry without a payment provider', async () => {
-        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
-        await withServer(
-            async (server) => {
-                await runSync(server, makeRecorderTool('no-payment-provider-tool').tool);
+                // Spread the frozen tool so server.close() can null its ajvValidate on teardown.
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            // Clients with a cached tool list keep calling the old name.
+                            name: 'report-problem',
+                            arguments: { message },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
             },
             { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
         );
 
-        expect(trackSpy.mock.calls[0][2]).not.toHaveProperty('payment_provider');
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+    });
+    it('sends feedback with only its message when every optional field is not valid', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'search-actors returned no Actors for a common query.';
+        let result: unknown;
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: {
+                                message,
+                                category: 'bug',
+                                source: ['user'],
+                                actorId: 'a'.repeat(201),
+                                actorRunId: 'r'.repeat(18),
+                                relatedTools: 'call-actor',
+                            },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(result).toMatchObject({ isError: false, structuredContent: { reported: true } });
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        const properties = reportSpy.mock.calls[0][2];
+        expect(properties.message).toBe(message);
+        for (const property of ['category', 'source', 'actor_id', 'actor_run_id', 'related_tools']) {
+            expect(properties).not.toHaveProperty(property);
+        }
+    });
+
+    it('sends feedback whose optional actorId is null', async () => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        const message = 'call-actor timed out twice on apify/rag-web-browser.';
+        await withServer(
+            async (server) => {
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, actorId: null },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(reportSpy).toHaveBeenCalledTimes(1);
+        expect(reportSpy.mock.calls[0][2]).toMatchObject({ message });
+        expect(reportSpy.mock.calls[0][2]).not.toHaveProperty('actor_id');
+    });
+
+    it.each([
+        ['empty', ''],
+        ['longer than 2000 characters', 'x'.repeat(2001)],
+    ])('rejects feedback whose message is %s and sends nothing', async (_name, message) => {
+        vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        const reportSpy = vi.spyOn(telemetry, 'trackReportedProblem').mockImplementation(() => {});
+        let result: unknown;
+        await withServer(
+            async (server) => {
+                silenceLogs();
+                server.upsertTools([{ ...sendFeedback }]);
+                const handler = getRequestHandler(server, 'tools/call');
+                result = await handler(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: HELPER_TOOLS.FEEDBACK_SEND,
+                            arguments: { message, source: 'user' },
+                            _meta: { mcpSessionId: 's1' },
+                        },
+                    },
+                    { signal: { aborted: false }, sendNotification: vi.fn() },
+                );
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
+
+        expect(result).toMatchObject({ isError: true });
+        expect(reportSpy).not.toHaveBeenCalled();
     });
 });
 
@@ -536,23 +635,18 @@ describe('CallToolRequestSchema handler — invalid-call rejections (characteriz
         });
     });
 
-    it('rejects a call with missing arguments as an InvalidParams protocol error', async () => {
+    it('passes an empty object to a tool when arguments are omitted', async () => {
         await withServer(async (server) => {
             silenceLogs();
             const { tool, received } = makeRecorderTool('missing-args-tool');
             server.upsertTools([tool]);
-            vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const handler = getRequestHandler(server, 'tools/call');
-            await expect(
-                handler(
-                    { method: 'tools/call', params: { name: 'missing-args-tool', _meta: { mcpSessionId: 's1' } } },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                ),
-            ).rejects.toMatchObject({
-                code: ErrorCode.InvalidParams,
-                message: expect.stringContaining('Missing arguments'),
-            });
-            expect(received.called).toBe(false);
+            const result = await handler(
+                { method: 'tools/call', params: { name: tool.name, _meta: { mcpSessionId: 's1' } } },
+                { signal: { aborted: false }, sendNotification: vi.fn() },
+            );
+            expect(result.isError).not.toBe(true);
+            expect(received.args).toEqual({});
         });
     });
 
@@ -581,16 +675,16 @@ describe('executeToolAndUpdateTask()', () => {
 
     describe('task terminal status per failure class', () => {
         for (const fc of FAILURE_CLASSES) {
-            it(`stores a ${fc.label} failure with terminal status ${fc.taskStatus}`, async () => {
+            it(`stores a ${fc.label} failure as a failed task`, async () => {
                 await withServer(async (server) => {
                     silenceLogs();
                     const tool = makeThrowingTool({ error: fc.makeError(), taskSupport: 'optional' });
                     const { task, result } = await runTaskAndReadBack(server, tool);
 
-                    expect(task.status).toBe(fc.taskStatus);
-                    // Exact-object pin: a payment client fetches this via tasks/result, so the
+                    expect(task.status).toBe('failed');
+                    // Exact-object pin: a client fetches this via tasks/result, so the
                     // payload must not drift, and no internal key (toolTelemetry,
-                    // internalToolStatus on completed classes) may appear.
+                    // internalToolStatus on payment and approval errors) may appear.
                     expect(result).toEqual(fc.storedResult);
                 });
             });
@@ -677,6 +771,32 @@ describe('executeToolAndUpdateTask()', () => {
         expectClientContextTelemetry(trackSpy.mock.calls[0][2]);
     });
 
+    it('logs a failed Apify API request without its headers or body', async () => {
+        const client = new ApifyClientBase({ token: 'test-token', maxRetries: 0 });
+        // axios rejects a connection failure with the request config attached.
+        client.httpClient.axios.defaults.adapter = async (config) => {
+            throw new AxiosError('read ECONNRESET', 'ECONNRESET', config);
+        };
+        const error = await client
+            .actor('apify/rag-web-browser')
+            .start({ query: 'input-value' })
+            .catch((e: unknown) => e);
+        const consoleSpies = [
+            vi.spyOn(console, 'log').mockImplementation(() => {}),
+            vi.spyOn(console, 'error').mockImplementation(() => {}),
+        ];
+
+        await withServer(async (server) => {
+            const { task } = await runTaskAndReadBack(server, makeThrowingTool({ error, taskSupport: 'optional' }));
+            expect(task.status).toBe('failed');
+        });
+
+        const logOutput = consoleSpies.flatMap((spy) => spy.mock.calls.flat()).join('\n');
+        expect(logOutput).toContain('read ECONNRESET');
+        expect(logOutput).not.toContain('test-token');
+        expect(logOutput).not.toContain('input-value');
+    });
+
     it('takes the task-call trace_id from the Apify AI thread id', async () => {
         const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         const apifyAi = { ...INITIALIZE_REQUEST.params, clientInfo: { name: 'apify-ai', version: '1' } };
@@ -693,13 +813,16 @@ describe('executeToolAndUpdateTask()', () => {
                 initializeRequestData: { ...INITIALIZE_REQUEST, params: apifyAi },
             },
         );
-        expect(trackSpy.mock.calls[0][2]).toMatchObject({ mcp_session_id: 's1', trace_id: 'thread-1' });
+        expect(trackSpy.mock.calls[0][2]).toMatchObject({
+            mcp_session_id: hashSessionId('s1'),
+            trace_id: 'thread-1',
+        });
     });
 
-    it('dispatches an ACTOR_MCP tool run as a task and surfaces a connect failure as a completed error result', async () => {
+    it('dispatches an ACTOR_MCP tool run as a task and surfaces a connect failure as a failed task', async () => {
         // #1063 CLOSED: executeToolAndUpdateTask now dispatches ACTOR_MCP through the shared switch.
         // Stub connectMCPClient to return null — deterministic, no real network attempt — so the
-        // ACTOR_MCP branch stores its connect-failure soft-fail result — a `completed` task carrying an
+        // ACTOR_MCP branch stores its connect-failure soft-fail result — a `failed` task carrying an
         // `isError` body (matching the sync path), not the old empty {} masquerading as a success.
         await withServer(async (server) => {
             silenceLogs();
@@ -707,7 +830,7 @@ describe('executeToolAndUpdateTask()', () => {
             // The connect-failure branch logs via the transport; the harness has none, so stub it.
             vi.spyOn(getLegacyServer(server), 'sendLoggingMessage').mockResolvedValue(undefined);
             const { task, result } = await runTaskAndReadBack(server, makeActorMcpTool());
-            expect(task.status).toBe('completed');
+            expect(task.status).toBe('failed');
             expect(result.isError).toBe(true);
             expect((result.content as { text: string }[])[0].text).toContain('Failed to connect to MCP server');
         });
@@ -740,12 +863,12 @@ describe('executeToolAndUpdateTask()', () => {
         expect(trackSpy.mock.calls[0][2].tool_status).toBe(TOOL_STATUS.SUCCEEDED);
     });
 
-    it('suppresses the report-problem nudge for a 402-carrying ACTOR_MCP task failure', async () => {
+    it('suppresses the send-feedback nudge for a 402-carrying ACTOR_MCP task failure', async () => {
         // Pins the accepted task-mode delta. The ACTOR_MCP dispatch catch now carries
-        // failure_http_status, so a contained remote 402 reaches withReportProblemNudge with
+        // failure_http_status, so a contained remote 402 reaches withSendFeedbackNudge with
         // failureHttpStatus === 402 and the nudge is suppressed (402 is a billing state, not a defect).
         // If the ACTOR_MCP path stopped carrying failure_http_status, this INVALID_INPUT failure would
-        // instead append REPORT_PROBLEM_INVALID_INPUT_NUDGE and this test would fail.
+        // instead append SEND_FEEDBACK_INVALID_INPUT_NUDGE and this test would fail.
         await withServer(async (server) => {
             silenceLogs();
             const rejectingClient = {
@@ -754,23 +877,23 @@ describe('executeToolAndUpdateTask()', () => {
                 setNotificationHandler: vi.fn(),
             } as unknown as Client;
             vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(rejectingClient);
-            // report-problem must be served for the nudge to be a candidate at all (spread the frozen
+            // send-feedback must be served for the nudge to be a candidate at all (spread the frozen
             // tool so server.close() can null its ajvValidate on teardown).
-            server.upsertTools([{ ...reportProblem }]);
+            server.upsertTools([{ ...sendFeedback }]);
             const { task, result } = await runTaskAndReadBack(server, makeActorMcpTool());
-            expect(task.status).toBe('completed');
+            expect(task.status).toBe('failed');
             expect(result.isError).toBe(true);
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts.some((t) => t.includes('Failed to call MCP tool'))).toBe(true);
-            expect(texts).not.toContain(REPORT_PROBLEM_NUDGE);
-            expect(texts).not.toContain(REPORT_PROBLEM_INVALID_INPUT_NUDGE);
+            expect(texts).not.toContain(SEND_FEEDBACK_NUDGE);
+            expect(texts).not.toContain(SEND_FEEDBACK_INVALID_INPUT_NUDGE);
         });
     });
 
     it.each([
-        ['an internal failure gets the general sentence', 500, REPORT_PROBLEM_NUDGE],
-        ['a 4xx failure gets the friction sentence', 404, REPORT_PROBLEM_INVALID_INPUT_NUDGE],
-    ])('appends one report-problem sentence to an ACTOR_MCP task failure: %s', async (_label, code, sentence) => {
+        ['an internal failure gets the general sentence', 500, SEND_FEEDBACK_NUDGE],
+        ['a 4xx failure gets the friction sentence', 404, SEND_FEEDBACK_INVALID_INPUT_NUDGE],
+    ])('appends one send-feedback sentence to an ACTOR_MCP task failure: %s', async (_label, code, sentence) => {
         await withServer(async (server) => {
             silenceLogs();
             const rejectingClient = {
@@ -779,11 +902,49 @@ describe('executeToolAndUpdateTask()', () => {
                 setNotificationHandler: vi.fn(),
             } as unknown as Client;
             vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(rejectingClient);
-            server.upsertTools([{ ...reportProblem }]);
+            server.upsertTools([{ ...sendFeedback }]);
             const { result } = await runTaskAndReadBack(server, makeActorMcpTool());
             const texts = (result.content as { text: string }[]).map((c) => c.text);
             expect(texts).toHaveLength(2);
             expect(texts[1]).toBe(sentence);
+        });
+    });
+});
+
+describe('Actor MCP notification forwarding', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('forwards only progress for the active call and keeps remote cancellations local', async () => {
+        const remote = new Server({ name: 'remote', version: '1' }, { capabilities: { tools: {} } });
+        const client = new Client({ name: 'proxy', version: '1' });
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+        const progress = { method: 'notifications/progress', params: { progressToken: 0, progress: 1 } } as const;
+        remote.setRequestHandler(CallToolRequestSchema, async () => {
+            await remote.notification(progress);
+            await remote.notification({
+                method: 'notifications/progress',
+                params: { progressToken: '0', progress: 2 },
+            });
+            await remote.notification({ method: 'notifications/cancelled', params: { requestId: 55 } });
+            return { content: [] };
+        });
+        await remote.connect(serverTransport);
+        await client.connect(clientTransport);
+        vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client);
+
+        await withServer(async (server) => {
+            const tool = makeActorMcpTool();
+            server.upsertTools([tool]);
+            const sendNotification = vi.fn();
+            const handler = getRequestHandler(server, 'tools/call');
+            await handler(
+                {
+                    method: 'tools/call',
+                    params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 's1', progressToken: 0 } },
+                },
+                { signal: new AbortController().signal, sendNotification },
+            );
+            expect(sendNotification.mock.calls).toEqual([[progress]]);
         });
     });
 });
@@ -815,6 +976,24 @@ describe('ACTOR_MCP remote-McpError containment (sync tools/call catch)', () => 
         });
     });
 
+    it('names the Actor by its full name in the failure text', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(
+                stubRejectingClient(new McpError(ErrorCode.InternalError, 'remote boom')),
+            );
+            const tool = {
+                ...makeActorMcpTool(),
+                actorId: 'Iei3c51WbI7eKwgSg',
+                actorFullName: 'apify/example-mcp-server',
+            } as ToolEntry;
+            const result = await runSync(server, tool);
+            const { text } = (result.content as { text: string }[])[0];
+            expect(text).toContain("on Actor 'apify/example-mcp-server'");
+            expect(text).not.toContain('Iei3c51WbI7eKwgSg');
+        });
+    });
+
     it('contains a remote 402-coded McpError as a soft-fail result, never a thrown payment error', async () => {
         // A remote McpError with code 402 would classify as PAYMENT if it reached buildToolCallErrorResult
         // (getHttpStatusCode falls through to `.code`). The inner catch keeps it a soft-fail execution
@@ -830,7 +1009,6 @@ describe('ACTOR_MCP remote-McpError containment (sync tools/call catch)', () => 
                 const result = await runSync(server, makeActorMcpTool());
                 expect(result.isError).toBe(true);
                 expect((result.content as { text: string }[])[0].text).toContain('Failed to call MCP tool');
-                // Not the x402 payment response shape (no structuredContent payload).
                 expect(result.structuredContent).toBeUndefined();
             },
             { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
@@ -1022,7 +1200,7 @@ describe('ACTOR_MCP dispatch by exposed tool name', () => {
 describe('CallToolRequestSchema handler — task-augmented pre-flight failures', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    /** Drives a task-augmented call and returns the CreateTaskResult (already terminal on pre-flight failure). */
+    /** Drives a task-augmented call and returns the CreateTaskResult. */
     async function callTask(
         server: ActorsMcpServer,
         tool: ToolEntry,
@@ -1054,314 +1232,208 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
         });
     }
 
-    it('resolves a payment pre-flight failure as a terminal completed task, one completed notification', async () => {
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool, received } = makeRecorderTool('payment-tool', {
-                    paymentRequired: true,
-                    taskSupport: 'optional',
-                });
-                const res = await callTask(server, tool, {});
+    /** `call-actor` with the removed `actor:tool` syntax: the one pre-flight rejection `prepareToolCall` returns. */
+    const LEGACY_SYNTAX_ARGS = { actor: 'apify/example-mcp-server:add' };
 
-                // CreateTaskResult is already terminal — no observable `working` phase.
-                expect(res.task.status).toBe('completed');
-                // The tool implementation never ran.
-                expect(received.called).toBe(false);
-                // Stored result carries the x402 payload intact.
-                const stored = (await getTaskStore(server).getTaskResult(res.task.taskId)) as Record<string, unknown>;
-                expect(stored.isError).toBe(true);
-                expect(stored.structuredContent).toEqual(X402_PAYMENT_DATA);
-                // Exactly one status notification, `completed`, emitted after the response.
-                expect(statusNotificationStatuses(notifySpy)).toEqual([]);
-                await flushDeferredNotification();
-                expect(statusNotificationStatuses(notifySpy)).toEqual(['completed']);
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+    it('resolves a pre-flight rejection as a failed task and emits one failed notification', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            const rejectionSpy = vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection');
+            const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
+
+            expect(res.task.status).toBe('working');
+            expect(received.called).toBe(false);
+            const stored = (await getTaskStore(server).getTaskResult(res.task.taskId)) as Record<string, unknown>;
+            expect(stored.isError).toBe(true);
+            // Exactly one status notification, `failed`, emitted after the response.
+            expect(statusNotificationStatuses(notifySpy)).toEqual([]);
+            await flushDeferredNotification();
+            expect(statusNotificationStatuses(notifySpy)).toEqual(['failed']);
+            // No second, asynchronous re-evaluation of the already-known outcome (criterion 13).
+            expect(rejectionSpy).toHaveBeenCalledTimes(1);
+        });
     });
 
-    it('stores a payment pre-flight result deep-equal to the sync (non-task) path result', async () => {
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const handler = getRequestHandler(server, 'tools/call');
-
-                // Non-task sync path returns the paymentRequiredResult directly.
-                const syncTool = makeRecorderTool('payment-tool-sync', { paymentRequired: true }).tool;
-                server.upsertTools([syncTool]);
-                const syncResult = await handler(
-                    {
-                        method: 'tools/call',
-                        params: { name: 'payment-tool-sync', arguments: {}, _meta: { mcpSessionId: 's1' } },
-                    },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
-
-                // Task path stores the same failure as a completed result.
-                const taskTool = makeRecorderTool('payment-tool-task', {
-                    paymentRequired: true,
-                    taskSupport: 'optional',
-                }).tool;
-                const res = await callTask(server, taskTool, {});
-                const stored = await getTaskStore(server).getTaskResult(res.task.taskId);
-
-                expect(stored).toEqual(syncResult);
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
-    });
-
-    it('resolves a standby pre-flight rejection as a terminal completed task, one completed notification', async () => {
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const standbyResult = { content: [{ type: 'text', text: 'standby not supported' }], isError: true };
-                const standbySpy = vi
-                    .spyOn(callActor, 'checkPaymentProviderStandbyConflict')
-                    .mockResolvedValue(standbyResult);
-                const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-                const res = await callTask(server, tool, { actor: 'apify/some-actor' });
-
-                expect(res.task.status).toBe('completed');
-                expect(received.called).toBe(false);
-                const stored = await getTaskStore(server).getTaskResult(res.task.taskId);
-                expect(stored).toEqual(standbyResult);
-                await flushDeferredNotification();
-                expect(statusNotificationStatuses(notifySpy)).toEqual(['completed']);
-                // No second, asynchronous re-evaluation of the already-known outcome (criterion 13).
-                expect(standbySpy).toHaveBeenCalledTimes(1);
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
-    });
-
-    it('prefers the standby rejection over a payment-required failure when both apply', async () => {
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const standbyResult = { content: [{ type: 'text', text: 'standby not supported' }], isError: true };
-                vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockResolvedValue(standbyResult);
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                // paymentRequired + missing skyfire-pay-id would also yield paymentRequiredResult.
-                const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, {
-                    paymentRequired: true,
-                    taskSupport: 'optional',
-                });
-                const res = await callTask(server, tool, { actor: 'apify/some-actor' });
-
-                const stored = (await getTaskStore(server).getTaskResult(res.task.taskId)) as Record<string, unknown>;
-                // Standby result wins — not the x402 payment payload.
-                expect(stored).toEqual(standbyResult);
-                expect(stored.structuredContent).toBeUndefined();
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
-    });
-
-    it('records telemetry once with the sync-path pre-flight properties, no taskId', async () => {
+    it('records pre-flight telemetry once with INVALID_INPUT, no failure_http_status and no taskId', async () => {
         const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         await withServer(
             async (server) => {
                 silenceLogs();
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool } = makeRecorderTool('payment-tool', { paymentRequired: true, taskSupport: 'optional' });
-                await callTask(server, tool, {});
-            },
-            {
-                token: undefined,
-                telemetry: { enabled: true },
-                allowUnauthMode: true,
-                paymentProvider: makePaymentProvider(),
-            },
-        );
-        // Same properties the sync 402 pre-flight path records (FAILURE_CLASSES[0]), plus the payment provider.
-        expectFailureClassTelemetry(trackSpy, FAILURE_CLASSES[0], ['payment_provider']);
-        expect(trackSpy.mock.calls[0][2]).toMatchObject({ payment_provider: 'skyfire' });
-        expect(trackSpy.mock.calls[0][2]).not.toHaveProperty('taskId');
-    });
-
-    it('records standby telemetry with INVALID_INPUT and no failure_http_status', async () => {
-        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const standbyResult = { content: [{ type: 'text', text: 'standby not supported' }], isError: true };
-                vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockResolvedValue(standbyResult);
                 vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
                 const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-                await callTask(server, tool, { actor: 'apify/some-actor' });
+                await callTask(server, tool, LEGACY_SYNTAX_ARGS);
             },
-            {
-                token: undefined,
-                telemetry: { enabled: true },
-                allowUnauthMode: true,
-                paymentProvider: makePaymentProvider(),
-            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
         );
         expect(trackSpy.mock.calls).toHaveLength(1);
         const properties = trackSpy.mock.calls[0][2] as Record<string, unknown>;
         expect(properties.tool_status).toBe(TOOL_STATUS.SOFT_FAIL);
         expect(properties.failure_category).toBe(FAILURE_CATEGORY.INVALID_INPUT);
-        // Standby is not a 402 — the sync short-circuit omits failure_http_status and so must this path.
+        // The sync short-circuit omits failure_http_status, and so must this path.
         expect(properties).not.toHaveProperty('failure_http_status');
         expect(properties).not.toHaveProperty('taskId');
     });
 
-    it('stores a standby pre-flight result deep-equal to the sync (non-task) path result', async () => {
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const standbyResult = { content: [{ type: 'text', text: 'standby not supported' }], isError: true };
-                vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockResolvedValue(standbyResult);
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
-                server.upsertTools([tool]);
-                const handler = getRequestHandler(server, 'tools/call');
+    it('stores a pre-flight result deep-equal to the sync (non-task) path result', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            server.upsertTools([tool, { ...sendFeedback }]);
+            const handler = getRequestHandler(server, 'tools/call');
 
-                // Non-task sync path returns the standbyRejection directly.
-                const syncResult = await handler(
-                    {
-                        method: 'tools/call',
-                        params: {
-                            name: tool.name,
-                            arguments: { actor: 'apify/some-actor' },
-                            _meta: { mcpSessionId: 's1' },
-                        },
-                    },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
+            const syncResult = await handler(
+                {
+                    method: 'tools/call',
+                    params: { name: tool.name, arguments: LEGACY_SYNTAX_ARGS, _meta: { mcpSessionId: 's1' } },
+                },
+                { signal: { aborted: false }, sendNotification: vi.fn() },
+            );
 
-                // Task path stores the same failure as a completed result.
-                const res = await callTask(server, tool, { actor: 'apify/some-actor' });
-                const stored = await getTaskStore(server).getTaskResult(res.task.taskId);
+            const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
+            const stored = await getTaskStore(server).getTaskResult(res.task.taskId);
 
-                expect(stored).toEqual(syncResult);
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+            expect(stored).toEqual(syncResult);
+        });
     });
 
     it('surfaces a non-expiry store failure as an InternalError protocol error', async () => {
         // A store outage (anything but the tolerated task-not-found) must reject as a protocol
         // error — a task-less tool result would fail the client's CreateTaskResult parse opaquely.
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                vi.spyOn(getTaskStore(server), 'storeTaskResult').mockRejectedValue(new Error('store unavailable'));
-                const { tool } = makeRecorderTool('payment-tool', { paymentRequired: true, taskSupport: 'optional' });
-                server.upsertTools([tool]);
-                const handler = getRequestHandler(server, 'tools/call');
-                await expect(
-                    handler(
-                        {
-                            method: 'tools/call',
-                            params: {
-                                name: 'payment-tool',
-                                arguments: {},
-                                _meta: { mcpSessionId: 's1' },
-                                task: { ttl: 60_000 },
-                            },
-                        },
-                        { signal: { aborted: false }, sendNotification: vi.fn() },
-                    ),
-                ).rejects.toMatchObject({ code: ErrorCode.InternalError });
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+        await withServer(async (server) => {
+            silenceLogs();
+            vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            vi.spyOn(getTaskStore(server), 'storeTaskResult').mockRejectedValue(new Error('store unavailable'));
+            const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            await expect(callTask(server, tool, LEGACY_SYNTAX_ARGS)).rejects.toMatchObject({
+                code: ErrorCode.InternalError,
+            });
+        });
     });
+
+    it.each(['createTask', 'storeTaskResult'] as const)(
+        'keeps Actor context when %s fails after invalid input',
+        async (method) => {
+            const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+            const actor = { actorFullName: 'apify/example', actorId: '0123456789abcdefg' };
+            const schema = { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] };
+            const tool = {
+                ...makeActorTool(actor),
+                inputSchema: schema as ToolInputSchema,
+                ajvValidate: compileSchema(schema),
+                execution: { taskSupport: 'optional' as const },
+            };
+            await withServer(
+                async (server) => {
+                    silenceLogs();
+                    vi.spyOn(getTaskStore(server), method).mockRejectedValue(new Error('store unavailable'));
+                    await expect(callTask(server, tool, {})).rejects.toMatchObject({ code: ErrorCode.InternalError });
+                },
+                { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+            );
+            expect(trackSpy.mock.calls[0][2]).toMatchObject({
+                tool_status: TOOL_STATUS.FAILED,
+                failure_category: FAILURE_CATEGORY.INTERNAL_ERROR,
+                actor_name: actor.actorFullName,
+                actor_id: actor.actorId,
+            });
+        },
+    );
 
     it('logs Tool call completed with the taskId for a pre-flight task failure', async () => {
         // The pre-flight path's telemetry rides the handler finally; the log line must keep the
         // taskId the async path logs via finishTaskTracking, so hosted log queries keep
         // classifying this class as task-mode.
-        await withServer(
-            async (server) => {
-                const infoSpy = vi.spyOn(log, 'info').mockImplementation(() => log);
-                silenceLogs();
-                vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                const { tool } = makeRecorderTool('payment-tool', { paymentRequired: true, taskSupport: 'optional' });
-                const res = await callTask(server, tool, {});
-                const completedCall = infoSpy.mock.calls.find(([message]) => message === 'Tool call completed');
-                expect(completedCall?.[1]).toMatchObject({ taskId: res.task.taskId });
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+        await withServer(async (server) => {
+            const infoSpy = vi.spyOn(log, 'info').mockImplementation(() => log);
+            silenceLogs();
+            vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
+            const completedCall = infoSpy.mock.calls.find(([message]) => message === 'Tool call completed');
+            expect(completedCall?.[1]).toMatchObject({ taskId: res.task.taskId });
+        });
     });
 
-    it('returns a completed task even when the task expires before the result store', async () => {
-        // The one case storeTaskResultOrSkipIfExpired tolerates: TTL elapsed between createTask and
-        // the result store. The store throws not-found (swallowed) and the task is gone — the wire
-        // CreateTaskResult must still report `completed`, never the pre-write `working` snapshot.
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
-                vi.spyOn(getTaskStore(server), 'storeTaskResult').mockRejectedValue(
-                    new Error('Task with ID some-task not found'),
-                );
-                vi.spyOn(getTaskStore(server), 'getTask').mockResolvedValue(null);
-                const { tool, received } = makeRecorderTool('payment-tool', {
-                    paymentRequired: true,
-                    taskSupport: 'optional',
-                });
-                const res = await callTask(server, tool, {});
+    it('acknowledges task creation even when the task expires before the result store', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            const notifySpy = vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            vi.spyOn(getTaskStore(server), 'storeTaskResult').mockRejectedValue(
+                new Error('Task with ID some-task not found'),
+            );
+            vi.spyOn(getTaskStore(server), 'getTask').mockResolvedValue(null);
+            const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            const res = await callTask(server, tool, LEGACY_SYNTAX_ARGS);
 
-                expect(res.task.status).toBe('completed');
-                expect(received.called).toBe(false);
-                // Task is gone from the store — no status notification can be emitted.
-                await flushDeferredNotification();
-                expect(statusNotificationStatuses(notifySpy)).toEqual([]);
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+            expect(res.task.status).toBe('working');
+            expect(received.called).toBe(false);
+            // Task is gone from the store — no status notification can be emitted.
+            await flushDeferredNotification();
+            expect(statusNotificationStatuses(notifySpy)).toEqual([]);
+        });
     });
 
     it('classifies a non-McpError prep-spine throw as an EXECUTION isError result, not a raw reject', async () => {
         // Prep-spine 5xx errors must become FAILED tool results, not raw JSON-RPC errors.
         const logSpy = vi.spyOn(logging, 'logHttpError').mockImplementation(() => {});
-        await withServer(
-            async (server) => {
-                silenceLogs();
-                vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockRejectedValue(
-                    Object.assign(new Error('server error'), { statusCode: 500 }),
-                );
-                const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL);
-                server.upsertTools([tool]);
-                const handler = getRequestHandler(server, 'tools/call');
-                const result = await handler(
-                    {
-                        method: 'tools/call',
-                        params: {
-                            name: HELPER_TOOLS.ACTOR_CALL,
-                            arguments: { actor: 'apify/some-actor' },
-                            _meta: { mcpSessionId: 's1' },
-                        },
+        await withServer(async (server) => {
+            silenceLogs();
+            vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection').mockImplementation(() => {
+                throw Object.assign(new Error('server error'), { statusCode: 500 });
+            });
+            const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL);
+            server.upsertTools([tool]);
+            const handler = getRequestHandler(server, 'tools/call');
+            const result = await handler(
+                {
+                    method: 'tools/call',
+                    params: {
+                        name: HELPER_TOOLS.ACTOR_CALL,
+                        arguments: { actor: 'apify/some-actor' },
+                        _meta: { mcpSessionId: 's1' },
                     },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
-                expect(result.isError).toBe(true);
-                expect(result.toolTelemetry).toEqual({ toolStatus: TOOL_STATUS.FAILED });
-                // Preparation failed before dispatch.
-                expect(received.called).toBe(false);
-                expect(logSpy).toHaveBeenCalledWith(
-                    expect.anything(),
-                    'Error occurred while calling tool',
-                    expect.objectContaining({ toolStatus: TOOL_STATUS.FAILED }),
-                );
-                // Actor context must survive post-resolution failures.
-                expect(logSpy).toHaveBeenCalledWith(
-                    expect.anything(),
-                    'Error occurred while calling tool',
-                    expect.objectContaining({ actorName: 'apify/some-actor', toolStatus: TOOL_STATUS.FAILED }),
-                );
-            },
-            { paymentProvider: makePaymentProvider() },
-        );
+                },
+                { signal: { aborted: false }, sendNotification: vi.fn() },
+            );
+            expect(result.isError).toBe(true);
+            expect(result.toolTelemetry).toEqual({ toolStatus: TOOL_STATUS.FAILED });
+            expect(received.called).toBe(false);
+            expect(logSpy).toHaveBeenCalledWith(
+                expect.anything(),
+                'Error occurred while calling tool',
+                expect.objectContaining({ toolStatus: TOOL_STATUS.FAILED }),
+            );
+            // Actor context must survive post-resolution failures.
+            expect(logSpy).toHaveBeenCalledWith(
+                expect.anything(),
+                'Error occurred while calling tool',
+                expect.objectContaining({ actorName: 'apify/some-actor', toolStatus: TOOL_STATUS.FAILED }),
+            );
+        });
+    });
+
+    it('stores a classified preparation failure in a failed task', async () => {
+        await withServer(async (server) => {
+            silenceLogs();
+            vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection').mockImplementation(() => {
+                throw new Error('preparation failed');
+            });
+            vi.spyOn(getLegacyServer(server), 'notification').mockResolvedValue(undefined);
+            const { tool, received } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL, { taskSupport: 'optional' });
+            const { task } = await callTask(server, tool, { actor: 'apify/example' });
+
+            expect(await getTaskStore(server).getTask(task.taskId)).toMatchObject({ status: 'failed' });
+            const result = await getRequestHandler(server, 'tasks/result')(
+                { method: 'tasks/result', params: { taskId: task.taskId, _meta: { mcpSessionId: 's1' } } },
+                { sendNotification: vi.fn() },
+            );
+            expect(result).toMatchObject({ isError: true });
+            expect(result).not.toHaveProperty('toolTelemetry');
+            expect(received.called).toBe(false);
+        });
     });
 
     it('classifies a createTask throw so telemetry is FAILED, not SUCCEEDED', async () => {
@@ -1390,7 +1462,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
                         },
                         { signal: { aborted: false }, sendNotification: vi.fn() },
                     ),
-                ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+                ).rejects.toMatchObject({ code: ErrorCode.InternalError });
                 expect(received.called).toBe(false);
             },
             { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
@@ -1406,9 +1478,9 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
             async (server) => {
                 silenceLogs();
                 vi.spyOn(logging, 'logHttpError').mockImplementation(() => {});
-                vi.spyOn(callActor, 'checkPaymentProviderStandbyConflict').mockRejectedValue(
-                    Object.assign(new Error('server error'), { statusCode: 500 }),
-                );
+                vi.spyOn(callActor, 'buildLegacyMcpSyntaxRejection').mockImplementation(() => {
+                    throw Object.assign(new Error('server error'), { statusCode: 500 });
+                });
                 const { tool } = makeRecorderTool(HELPER_TOOLS.ACTOR_CALL);
                 server.upsertTools([tool]);
                 const handler = getRequestHandler(server, 'tools/call');
@@ -1428,12 +1500,7 @@ describe('CallToolRequestSchema handler — task-augmented pre-flight failures',
                 expect(properties.actor_name).toBe('apify/some-actor');
                 expect(properties.tool_status).toBe(TOOL_STATUS.FAILED);
             },
-            {
-                token: undefined,
-                telemetry: { enabled: true },
-                allowUnauthMode: true,
-                paymentProvider: makePaymentProvider(),
-            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
         );
     });
 });

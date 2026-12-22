@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pr/get-dataset-schema/field-types",
+    "category": "get-dataset-schema",
+    "kind": "tool-call",
+    "query": "Which fields in dataset Lp9Wd3FhYz6KcT1Mv hold numbers and which hold text?",
+    "expectedTools": [
+      "get-dataset-schema"
+    ],
+    "expectedArgs": {
+      "datasetId": "Lp9Wd3FhYz6KcT1Mv"
+    },
+    "tools": [
+      "storage"
+    ]
+  }
+]

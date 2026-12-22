@@ -1,0 +1,95 @@
+[
+  {
+    "id": "pr/search-apify-docs/add-teammate",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "how do i add teammate to my apify account so we share actors, cant find it",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/api-token-scoped",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "Where do I create an API token that can only run one Actor?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/build-actor-from-scratch",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do I build my own Apify Actor from scratch?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/cancel-subscription",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do I cancel my Apify subscription, and what happens to my unused credits?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/crawlee-python-proxy-rotation",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do I rotate proxies in Crawlee for Python?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "expectedArgs": {
+      "docSource": "crawlee-py"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/input-schema-examples",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "Ho to define Actor input schema, provide examples",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/mcp-server-docs",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do I connect the Apify MCP server to Claude Code?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/paid-actor-payouts",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "How do payouts work when I publish a paid Actor in Apify Store?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/search-apify-docs/pay-per-event-platform-costs",
+    "category": "search-apify-docs",
+    "kind": "tool-call",
+    "query": "I publish a pay-per-event Actor. Who pays for the platform usage of each run, me or the user?",
+    "expectedTools": [
+      "search-apify-docs"
+    ],
+    "gate": "blocking"
+  }
+]

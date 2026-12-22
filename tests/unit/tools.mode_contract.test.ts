@@ -25,6 +25,7 @@ import { CATEGORY_NAMES, getCategoryTools } from '../../src/tools/index.js';
 import { ALL_WIDGET_TOOLS, UNCATEGORIZED_TOOLS, WIDGET_BY_BASE_TOOL } from '../../src/tools/registry.js';
 import type { ActorInfo, Input, ToolBase, ToolEntry } from '../../src/types.js';
 import { SERVER_MODES, SERVER_MODE } from '../../src/types.js';
+import { fixZodSchemaRequired } from '../../src/utils/ajv.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
 import { getToolsForServerMode } from '../../src/utils/tools_loader.js';
 
@@ -38,6 +39,7 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
             readme: '',
             description: 'Test actor for description-gating coverage.',
             defaultRunOptions: { memoryMbytes: 1024, timeoutSecs: 300, build: 'latest' },
+            hasWebServerSchema: false,
             input: {
                 type: 'object',
                 title: 'Test Input',
@@ -51,13 +53,15 @@ function buildFixtureActorInfo(actorFullName: string): ActorInfo {
 }
 
 // Real getNormalActorsAsTools output, not a hand-written stand-in — exercises the gated description.
-const [actorToolStub] = await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')]);
+const [actorToolStub] = (await getNormalActorsAsTools([buildFixtureActorInfo('apify/test-actor')])).tools;
 // Real dedicated Actor tools that other descriptions refer to.
-const [ragToolStub, webFetchToolStub, webSearchToolStub] = await getNormalActorsAsTools([
-    buildFixtureActorInfo(RAG_WEB_BROWSER),
-    buildFixtureActorInfo(WEB_FETCH),
-    buildFixtureActorInfo(WEB_SEARCH),
-]);
+const [ragToolStub, webFetchToolStub, webSearchToolStub] = (
+    await getNormalActorsAsTools([
+        buildFixtureActorInfo(RAG_WEB_BROWSER),
+        buildFixtureActorInfo(WEB_FETCH),
+        buildFixtureActorInfo(WEB_SEARCH),
+    ])
+).tools;
 
 /** Helper to extract tool names from a category. */
 function toolNames(tools: ToolEntry[]): string[] {
@@ -70,7 +74,14 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
 
     describe('per-mode tool lists', () => {
         it('has correct tools in actors category (both modes)', () => {
-            const expected = [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_CALL];
+            const expected = [
+                HELPER_TOOLS.STORE_SEARCH,
+                HELPER_TOOLS.ACTOR_GET_DETAILS,
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_MCP_TOOL_LIST,
+                HELPER_TOOLS.ACTOR_MCP_TOOL_CALL,
+                HELPER_TOOLS.ACTOR_SERVER_REQUEST,
+            ];
             expect(toolNames(defaultCategories.actors)).toEqual(expected);
             expect(toolNames(appsCategories.actors)).toEqual(expected);
         });
@@ -112,6 +123,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
                 HELPER_TOOLS.ACTOR_TASK_CREATE,
                 HELPER_TOOLS.ACTOR_TASK_GET,
                 HELPER_TOOLS.ACTOR_TASK_UPDATE,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
                 HELPER_TOOLS.ACTOR_TASK_PUBLISH,
                 HELPER_TOOLS.ACTOR_TASK_UNPUBLISH,
             ];
@@ -165,7 +177,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
         });
 
         it('has correct tools in dev category (both modes)', () => {
-            const expected = [HELPER_TOOLS.PROBLEM_REPORT];
+            const expected = [HELPER_TOOLS.FEEDBACK_SEND];
             expect(toolNames(defaultCategories.dev)).toEqual(expected);
             expect(toolNames(appsCategories.dev)).toEqual(expected);
         });
@@ -239,7 +251,9 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             const widgetTool = WIDGET_BY_BASE_TOOL.get(HELPER_TOOLS.STORE_SEARCH);
             expect(widgetTool).toBeDefined();
             expect(widgetTool!.name).toBe(HELPER_TOOLS.STORE_SEARCH_WIDGET);
-            expect(widgetTool!.inputSchema).toEqual(z.toJSONSchema(searchActorsBaseArgsSchema.strict()));
+            expect(widgetTool!.inputSchema).toEqual(
+                fixZodSchemaRequired(z.toJSONSchema(searchActorsBaseArgsSchema.strict())),
+            );
         });
     });
 
@@ -272,6 +286,20 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
 
             expect(description).toContain('do not construct a plausible-looking name');
             expect(description).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+        });
+    });
+
+    describe('fetch-actor-details MCP tool guidance', () => {
+        it('names fetch-actor-mcp-tool-list only when that tool is served', () => {
+            const withList = getToolPublicFieldOnly(fetchActorDetails, {
+                presentTools: new Set([HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_MCP_TOOL_LIST]),
+            });
+            const withoutList = getToolPublicFieldOnly(fetchActorDetails, {
+                presentTools: new Set([HELPER_TOOLS.ACTOR_GET_DETAILS]),
+            });
+
+            expect(withList.description).toContain(`${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its MCP tools`);
+            expect(withoutList.description).not.toContain(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST);
         });
     });
 
@@ -433,7 +461,7 @@ describe('apps-mode widget pairing in getToolsForServerMode', () => {
 
 describe('taskSupport contract across tool categories', () => {
     for (const mode of SERVER_MODES) {
-        it(`declares taskSupport only on call-actor in ${mode} mode, with an allowed value`, () => {
+        it(`declares taskSupport only on call-actor and call-actor-task in ${mode} mode, with an allowed value`, () => {
             const categories = getCategoryTools(mode);
             const toolsWithTaskSupport: { name: string; value: unknown }[] = [];
 
@@ -445,10 +473,13 @@ describe('taskSupport contract across tool categories', () => {
                 }
             }
 
-            // Only call-actor is expected to declare taskSupport among static internal tools.
+            // Only the run tools call-actor and call-actor-task declare taskSupport among static internal tools.
             // (Dynamically-created Actor tools from actor_tools_factory also declare it, but those
             // are not returned by getCategoryTools.)
-            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([HELPER_TOOLS.ACTOR_CALL]);
+            expect(toolsWithTaskSupport.map((t) => t.name)).toEqual([
+                HELPER_TOOLS.ACTOR_CALL,
+                HELPER_TOOLS.ACTOR_TASK_CALL,
+            ]);
 
             for (const { value } of toolsWithTaskSupport) {
                 expect(ALLOWED_TASK_TOOL_EXECUTION_MODES).toContain(value);
@@ -517,7 +548,7 @@ describe('tool descriptions never name a tool absent from the session', () => {
 
     it('snapshots Actor fields used by the description builder', async () => {
         const actorInfo = buildFixtureActorInfo('apify/test-actor');
-        const [actorTool] = await getNormalActorsAsTools([actorInfo]);
+        const [actorTool] = (await getNormalActorsAsTools([actorInfo])).tools;
         actorInfo.definition.actorFullName = 'apify/changed-actor';
         actorInfo.definition.description = 'Changed description.';
 
@@ -612,10 +643,8 @@ describe('tool descriptions never name a tool absent from the session', () => {
                         }
                         for (const name of absent) {
                             // Boundary guard so `get-dataset` does not match inside `get-dataset-items`,
-                            // nor `call-actor` inside `call-actor-widget`. `:` is excluded too — it
-                            // marks a remote MCP-Actor tool ("apify/example-mcp-server:add"),
-                            // not a tool served from this session.
-                            if (new RegExp(`(?<![\\w-:])${name}(?![\\w-])`).test(line)) {
+                            // nor `call-actor` inside `call-actor-widget`.
+                            if (new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(line)) {
                                 violations.push(`${tool.name} names absent ${name}: ${line.trim()}`);
                             }
                         }

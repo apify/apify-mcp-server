@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { McpClientContext } from '../../src/mcp/client_context.js';
 import {
     getRequestOriginForClient,
-    isReportProblemBlockedForClient,
+    isSendFeedbackBlockedForClient,
+    isStoreUseCaseServable,
     resolveStoreSearchTracking,
+    sanitizeUseCase,
 } from '../../src/utils/mcp_clients.js';
 
 function clientContext(clientName?: string): McpClientContext | undefined {
@@ -16,23 +18,28 @@ function clientContext(clientName?: string): McpClientContext | undefined {
     };
 }
 
-describe('isReportProblemBlockedForClient', () => {
-    it.each(['claude-ai', 'claude-code', 'Claude Desktop', 'Anthropic', 'anthropic-sdk'])(
-        'blocks report-problem for the Anthropic client "%s"',
-        (clientName) => {
-            expect(isReportProblemBlockedForClient(clientContext(clientName))).toBe(true);
-        },
-    );
+describe('isSendFeedbackBlockedForClient', () => {
+    it.each([
+        'claude-ai',
+        'claude-code',
+        'Claude Desktop',
+        'Anthropic',
+        'anthropic-sdk',
+        'local-agent-mode-apify',
+        'local-agent-mode-espn-sports',
+    ])('blocks send-feedback for the Anthropic client "%s"', (clientName) => {
+        expect(isSendFeedbackBlockedForClient(clientContext(clientName))).toBe(true);
+    });
 
     it.each(['cursor', 'test-client', 'vscode', ''])(
-        'serves report-problem to the non-Anthropic client "%s"',
+        'serves send-feedback to the non-Anthropic client "%s"',
         (clientName) => {
-            expect(isReportProblemBlockedForClient(clientContext(clientName))).toBe(false);
+            expect(isSendFeedbackBlockedForClient(clientContext(clientName))).toBe(false);
         },
     );
 
     it('does not block when there is no initialize request data', () => {
-        expect(isReportProblemBlockedForClient(undefined)).toBe(false);
+        expect(isSendFeedbackBlockedForClient(undefined)).toBe(false);
     });
 });
 
@@ -62,23 +69,20 @@ describe('getRequestOriginForClient()', () => {
 });
 
 describe('resolveStoreSearchTracking()', () => {
-    const meta = { 'com.apify/traceId': 'thread-1', 'com.apify/useCase': '  find a scraper  ' };
+    const meta = { 'com.apify/traceId': 'thread-1', 'com.apify/useCase': 'find a scraper' };
+    // First 12 hex chars of SHA-256 of 'session-1': the session ID is a credential, so only its hash is sent.
+    const SESSION_ID_HASH = '84097828fc31';
 
-    it('takes the trace id and use case from _meta for Apify AI, falling back to the session id', () => {
-        expect(resolveStoreSearchTracking('APIFY_AI', meta, 'session-1')).toEqual({
-            traceId: 'thread-1',
-            useCase: 'find a scraper',
-        });
+    it('takes the trace id from _meta for Apify AI, falling back to the hashed session id', () => {
+        expect(resolveStoreSearchTracking('APIFY_AI', meta, 'session-1')).toEqual({ traceId: 'thread-1' });
         expect(resolveStoreSearchTracking('APIFY_AI', { 'com.apify/traceId': ' ' }, 'session-1').traceId).toBe(
-            'session-1',
+            SESSION_ID_HASH,
         );
     });
 
-    it('uses only the session id for other clients', () => {
-        expect(resolveStoreSearchTracking('MCP', meta, 'session-1')).toEqual({
-            traceId: 'session-1',
-            useCase: undefined,
-        });
+    it('uses only the hashed session id for other clients, and never a use case from _meta', () => {
+        expect(resolveStoreSearchTracking('MCP', meta, 'session-1')).toEqual({ traceId: SESSION_ID_HASH });
+        expect(resolveStoreSearchTracking('APIFY_AI', meta, 'session-1')).not.toHaveProperty('useCase');
     });
 
     it('keeps a trace id of 256 UTF-16 units and omits a longer one', () => {
@@ -91,18 +95,51 @@ describe('resolveStoreSearchTracking()', () => {
     it('omits an empty session id as the trace id', () => {
         expect(resolveStoreSearchTracking('MCP', undefined, '').traceId).toBe(undefined);
     });
+});
 
-    it('truncates the use case to 1024 UTF-16 units without splitting a surrogate pair', () => {
-        const useCase = `${'a'.repeat(1023)}😀`;
-        expect(resolveStoreSearchTracking('APIFY_AI', { 'com.apify/useCase': useCase }, undefined).useCase).toBe(
-            'a'.repeat(1023),
-        );
+describe('sanitizeUseCase()', () => {
+    it('trims, and drops anything that is not text or is empty', () => {
+        expect(sanitizeUseCase('  find a scraper  ')).toBe('find a scraper');
+        expect(sanitizeUseCase('   ')).toBe(undefined);
+        expect(sanitizeUseCase('')).toBe(undefined);
+        expect(sanitizeUseCase(undefined)).toBe(undefined);
+        expect(sanitizeUseCase(42)).toBe(undefined);
+        expect(sanitizeUseCase({ text: 'x' })).toBe(undefined);
     });
 
-    it('redacts Apify API tokens from the use case before cutting it', () => {
-        const useCase = `${'a'.repeat(1011)} apify_api_${'x'.repeat(36)}`;
-        expect(resolveStoreSearchTracking('APIFY_AI', { 'com.apify/useCase': useCase }, undefined).useCase).toBe(
+    it('truncates to 1024 UTF-16 units without splitting a surrogate pair', () => {
+        expect(sanitizeUseCase(`${'a'.repeat(1023)}😀`)).toBe('a'.repeat(1023));
+        expect(sanitizeUseCase('a'.repeat(2000))).toBe('a'.repeat(1024));
+    });
+
+    it('masks access tokens before cutting', () => {
+        expect(sanitizeUseCase(`${'a'.repeat(1011)} apify_api_${'x'.repeat(36)}`)).toBe(
             `${'a'.repeat(1011)} apify_api_**`,
         );
+    });
+});
+
+describe('isStoreUseCaseServable()', () => {
+    const servable = (clientName: string | undefined) => isStoreUseCaseServable(clientContext(clientName));
+
+    it.each(['apify-ai', 'cursor', 'Visual Studio Code'])('serves %s', (name) => {
+        expect(servable(name)).toBe(true);
+    });
+
+    it.each([
+        'Claude Desktop',
+        'claude-code',
+        'Anthropic',
+        'local-agent-mode-apify',
+        'local-agent-mode-Apify MCP server',
+        'local-agent-mode-plugin:apify:apify',
+    ])('does not serve %s', (name) => {
+        expect(servable(name)).toBe(false);
+    });
+
+    it('does not serve a client that declares no name, an empty name, or no initialize at all', () => {
+        expect(servable('')).toBe(false);
+        expect(servable('   ')).toBe(false);
+        expect(servable(undefined)).toBe(false);
     });
 });

@@ -6,9 +6,9 @@ import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
 import { UserInputError } from '../../errors.js';
-import type { InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getApifyErrorType } from '../../utils/apify_errors.js';
 import { getHttpStatusCode, logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
@@ -178,6 +178,9 @@ const MAX_INDEX_OF_PATTERN_LENGTH = 250;
  * https://en.wikipedia.org/wiki/Knuth%E2%80%93Morris%E2%80%93Pratt_algorithm
  */
 function findMatchOffsets(text: string, pattern: string): [] | [number] | [number, number] {
+    // No match is possible, and this keeps the table below within the length of a file: the caller's oldText has no
+    // length limit of its own.
+    if (pattern.length > text.length) return [];
     if (pattern.length <= MAX_INDEX_OF_PATTERN_LENGTH) {
         const offset = text.indexOf(pattern);
         if (offset === -1) return [];
@@ -390,6 +393,8 @@ function respondToUnconfirmedSave(
     );
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(updateActorVersionArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-get
  *  /v2/actors/{actorId}
@@ -424,10 +429,9 @@ export const updateActorVersion: ToolEntry = Object.freeze({
         USAGE EXAMPLES:
         - user_input: Fix the typo in src/main.js of my Actor john/my-scraper
         - user_input: Add a README to my Actor and rebuild it`,
-    // `fixZodSchemaRequired` strips `autoBuild` from `required` because it has a default.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(updateActorVersionArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: updateActorVersionToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(updateActorVersionArgs)),
     annotations: {
         title: 'Update Actor version',
         readOnlyHint: false,

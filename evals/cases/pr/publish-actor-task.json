@@ -1,0 +1,18 @@
+[
+  {
+    "id": "pr/publish-actor-task/ready-example",
+    "category": "publish-actor-task",
+    "kind": "tool-call",
+    "query": "The task dentists-berlin is ready, put it up as a public example for the Actor.",
+    "expectedTools": [
+      "publish-actor-task",
+      "get-actor-task"
+    ],
+    "expectedArgs": {
+      "taskId": "dentists-berlin"
+    },
+    "tools": [
+      "tasks"
+    ]
+  }
+]
