@@ -179,6 +179,16 @@ export function hasWebServerSchemaOperations(schema: unknown): boolean {
     );
 }
 
+/** The input `call-actor` decides on: one without `type` or `properties` counts as missing. */
+export function pruneActorInput(input: ActorDefinition['input']): ActorDefinitionPruned['input'] {
+    if (!isRecord(input) || !('type' in input) || !('properties' in input)) return undefined;
+    return {
+        ...input,
+        type: input.type as string,
+        properties: input.properties as Record<string, SchemaProperties>,
+    };
+}
+
 function pruneActorDefinition({
     actor,
     buildDefinition,
@@ -191,7 +201,6 @@ function pruneActorDefinition({
     limit: number;
 }): ActorDefinitionPruned {
     const actorFullName = `${actor.username}/${actor.name}`;
-    const { input } = buildDefinition;
     const commaJoinedQueryParameters = listCommaJoinedQueryParameters(serverDefinition?.webServerSchema);
     const datasetItemProperties = reduceToFieldNamesAndTypes(
         getDeclaredDatasetItemsSchema(buildDefinition)?.properties,
@@ -202,14 +211,7 @@ function pruneActorDefinition({
         buildTag: buildDefinition.buildTag || '',
         readme: truncateActorReadme(buildDefinition.readme || '', limit),
         readmeSummary: actor.readmeSummary,
-        input:
-            input && 'type' in input && 'properties' in input
-                ? {
-                      ...input,
-                      type: input.type as string,
-                      properties: input.properties as Record<string, SchemaProperties>,
-                  }
-                : undefined,
+        input: pruneActorInput(buildDefinition.input),
         description: actor.description || '',
         defaultRunOptions: actor.defaultRunOptions,
         webServerMcpPath: serverDefinition?.webServerMcpPath,

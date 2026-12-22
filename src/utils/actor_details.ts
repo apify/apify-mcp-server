@@ -8,12 +8,12 @@ import { resolveActorInterfaces } from '../tools/actor_tool_naming.js';
 import {
     getDeclaredDatasetItemsSchema,
     hasWebServerSchemaOperations,
+    pruneActorInput,
     resolveServerInterfaceDefinition,
 } from '../tools/actors/actor_definition.js';
 import type {
     Actor,
     ActorCardOptions,
-    ActorDefinitionPruned,
     ActorInputSchema,
     ActorInterfaces,
     ActorStore,
@@ -180,7 +180,7 @@ export async function fetchActorDetails(
                     ? resolveActorInterfaces({
                           actor: actorInfo,
                           definition: {
-                              input: actorDefinition.input as ActorDefinitionPruned['input'],
+                              input: pruneActorInput(actorDefinition.input),
                               hasWebServerSchema: hasWebServerSchemaOperations(serverDefinition.webServerSchema),
                           },
                           webServerMcpPath,

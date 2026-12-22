@@ -214,8 +214,8 @@ function buildMcpServerNextStep(
 }
 
 /**
- * One line with the interfaces an Actor has and the tool this session calls each with, and why an Actor without an
- * input shows an empty input schema. An interface the session has no tool for is listed without one.
+ * One line with the interfaces an Actor has and the tool this session calls each with, and that an Actor without an
+ * input interface cannot be run. An interface the session has no tool for is listed without one.
  */
 function formatInterfaces(
     actorFullName: string,
@@ -233,7 +233,7 @@ function formatInterfaces(
     if (mcp) interfaces.push(formatInterface('MCP tools', findTool(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL)));
     if (server) interfaces.push(formatInterface('HTTP API', findServerTool(actorFullName, loadedToolNames)));
     const line = `Interfaces: ${interfaces.join(', ') || 'none documented'}.`;
-    return input ? line : `${line} The input schema is empty, so a run is not available.`;
+    return input ? line : `${line} This Actor has no input interface, so a run is not available.`;
 }
 
 /**

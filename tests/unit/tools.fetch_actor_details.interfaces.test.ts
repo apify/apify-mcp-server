@@ -4,6 +4,8 @@ import { HELPER_TOOLS } from '../../src/const.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
 import { buildFetchActorDetailsResult } from '../../src/tools/actors/fetch_actor_details.js';
 import type { Actor, ActorDefinitionWithServerInterface } from '../../src/types.js';
+import { ACTOR_TOOL_MODE } from '../../src/types.js';
+import { getActorToolResolutionCached } from '../../src/utils/actor.js';
 import {
     DEFAULT_BUILD_ID,
     DEFAULT_INPUT,
@@ -131,6 +133,37 @@ describe('naming only the tools the session has', () => {
         );
 
         expect(line).toBe(`Interfaces: input (${OWN_TOOL}).`);
+    });
+});
+
+/** The route `call-actor` takes for the same Actor. */
+async function getCallActorMode(actor: Actor, definition: Partial<ActorDefinitionWithServerInterface>) {
+    const { apifyClient } = mockActorBuildClient({ actor, defaultBuild: mockBuild(DEFAULT_BUILD_ID, definition) });
+    return (await getActorToolResolutionCached(`${actor.username}/${actor.name}`, apifyClient))?.toolMode;
+}
+
+describe('agreeing with call-actor on whether a run is available', () => {
+    // The platform needs `type`; without it call-actor reads the input as missing.
+    it('says a run is not available for an input schema without a type', async () => {
+        const actor = mockStandbyActor(undefined, ACTOR);
+        const definition = { input: { properties: DEFAULT_INPUT.properties }, webServerSchema: SEARCH_SCHEMA };
+
+        expect(await getCallActorMode(actor, definition)).toBe(ACTOR_TOOL_MODE.SERVER_ACTOR_WITHOUT_MCP);
+        const line = await getInterfacesLine(actor, definition);
+        expect(line).toContain(NO_RUN);
+        expect(line).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+    });
+
+    // Build definitions are unvalidated: `input` can be the path of a schema file.
+    it('says a run is not available for an input that is not an object', async () => {
+        const actor = mockStandbyActor(undefined, ACTOR);
+        const definition = {
+            input: './input.json' as unknown as ActorDefinitionWithServerInterface['input'],
+            webServerSchema: SEARCH_SCHEMA,
+        };
+
+        expect(await getInterfacesLine(actor, definition)).toContain(NO_RUN);
+        expect(await getCallActorMode(actor, definition)).toBe(ACTOR_TOOL_MODE.SERVER_ACTOR_WITHOUT_MCP);
     });
 });
 
