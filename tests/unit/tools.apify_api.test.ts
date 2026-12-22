@@ -588,7 +588,7 @@ describe('apify-api-read', () => {
         expect(JSON.stringify(result)).not.toContain('test-token');
     });
 
-    it.each(['acts/apify~hello-world/runs/last/log', 'actor-runs/run-1/log/raw/..?raw=1'])(
+    it.each(['acts/apify~hello-world/runs/last/log', 'actor-runs/run-1/lo%67?raw=1'])(
         'redacts the secrets an Actor printed in the log at %s',
         async (path) => {
             requestMock.mockResolvedValue(

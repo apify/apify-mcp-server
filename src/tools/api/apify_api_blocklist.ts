@@ -73,7 +73,7 @@ function extractQueryParamName(name: string): string {
  * and with a legacy resource name read as the one the spec lists (`API_RESOURCE_ALIASES`). Split before decoding,
  * as the API's router does, so the escaped slash in `apify%2Fhello-world` stays in its segment.
  */
-function splitRoutePath(path: string): string[] {
+export function splitRoutePath(path: string): string[] {
     const segments = normalizeApiPath(path)
         .split('/')
         .filter(Boolean)

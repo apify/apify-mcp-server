@@ -211,6 +211,7 @@ describe('isApiLogPath()', () => {
         ['the logs endpoint', '/v2/logs/run-1'],
         ['a path in another case', '/v2/actor-builds/build-1/LOG'],
         ['a path with repeated slashes', '/v2//logs//run-1'],
+        ['a path with an escaped letter', '/v2/actor-runs/run-1/lo%67'],
     ])('matches %s', (_kind, pathname) => {
         expect(isApiLogPath(pathname)).toBe(true);
     });

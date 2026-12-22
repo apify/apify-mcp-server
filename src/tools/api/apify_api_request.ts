@@ -349,7 +349,7 @@ export async function callApi(params: {
         );
     }
     const maskedData = maskToken(response.data, params.token);
-    // A log is text, which redactJsonSecrets never reaches; the URL resolves dot segments as the request does.
+    // A log is text, which redactJsonSecrets never reaches. The path can hold a query, which `new URL` splits off.
     const data =
         typeof maskedData === 'string' && isApiLogPath(new URL(url).pathname)
             ? redactLogSecrets(maskedData, params.token)

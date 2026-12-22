@@ -15,7 +15,7 @@ import {
 } from '../apify_client.js';
 import { MAX_INLINE_BYTES } from '../const.js';
 import { InternalError, InvalidParamsError } from '../mcp/errors.js';
-import { validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
+import { splitRoutePath, validateApiBlocklist } from '../tools/api/apify_api_blocklist.js';
 import { normalizeApiPath } from '../tools/api/apify_api_path.js';
 import { isRecord } from '../tools/api/apify_api_spec.js';
 import { parseBaseMimeType } from '../tools/storage/storage_helpers.js';
@@ -295,14 +295,16 @@ function redactLogLine(line: string, sessionToken: string | undefined): string {
 
 /**
  * True when a URL path reads a run or build log: `/v2/logs/{id}`, `/v2/actor-runs/{id}/log`,
- * `/v2/actor-builds/{id}/log`, or `/v2/{actors|acts|actor-tasks}/{id}/runs/{runId|last}/log`. Case, repeated
- * slashes and a trailing slash do not matter. Other paths that end in `/log`, such as a key-value store
- * record with the key `log`, are not logs.
+ * `/v2/actor-builds/{id}/log`, or `/v2/{actors|acts|actor-tasks}/{id}/runs/{runId|last}/log`. It is matched
+ * fail-closed, as the blocklist matches a path (`splitRoutePath`). Other paths that end in `/log`, such as a
+ * key-value store record with the key `log`, are not logs.
  */
 export function isApiLogPath(pathname: string): boolean {
-    return /^\/v2\/(?:logs\/[^/]+|actor-(?:runs|builds)\/[^/]+\/log|(?:actors|acts|actor-tasks)\/[^/]+\/runs\/[^/]+\/log)\/?$/i.test(
-        pathname.replace(/\/+/g, '/'),
-    );
+    const [resource, , ...rest] = splitRoutePath(pathname);
+    const subpath = rest.join('/');
+    if (resource === 'logs') return subpath === '';
+    if (resource === 'actor-runs' || resource === 'actor-builds') return subpath === 'log';
+    return (resource === 'actors' || resource === 'actor-tasks') && /^runs\/[^/]+\/log$/.test(subpath);
 }
 
 /**
