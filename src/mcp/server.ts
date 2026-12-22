@@ -268,7 +268,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             this.serverModeResolved = true;
         }
 
-        log.info('Resolved server mode for client capabilities', {
+        log.debug('Resolved server mode for client capabilities', {
             serverMode: this.serverMode,
             serverModeOption: this.serverModeOption,
             clientSupportsUi: this.clientSupportsUi,

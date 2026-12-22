@@ -11,6 +11,7 @@ import { createActorVersion } from '../../src/tools/versions/create_actor_versio
 import { getActorVersion } from '../../src/tools/versions/get_actor_version.js';
 import { buildFilesRevision } from '../../src/tools/versions/source_files.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
+import { respondAborted } from '../../src/utils/mcp.js';
 import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
@@ -814,7 +815,7 @@ describe('create-actor-version', () => {
 
             const result = await callTool({ copyFromVersion: '0.1', autoBuild: true }, controller.signal);
 
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
             expect(versionsCreateMock).not.toHaveBeenCalled();
             expectNoOtherWrite();
             expect(buildMock).not.toHaveBeenCalled();
@@ -826,7 +827,7 @@ describe('create-actor-version', () => {
 
             const result = await callTool({ copyFromVersion: '0.1', autoBuild: true }, controller.signal);
 
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
             expect(versionsCreateMock).toHaveBeenCalledTimes(1);
             expectNoOtherWrite();
             expect(buildMock).not.toHaveBeenCalled();
@@ -849,7 +850,7 @@ describe('create-actor-version', () => {
                 signal: controller.signal,
             });
 
-            expect(result).toEqual({});
+            expect(result).toEqual(respondAborted());
             expect(getUserInfoCached).toHaveBeenCalledTimes(1);
             expect(versionsCreateMock).toHaveBeenCalledTimes(1);
             expectNoOtherWrite();

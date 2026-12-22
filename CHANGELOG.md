@@ -2,19 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.25.2 - **not yet released**
+## [0.25.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.2) (2026-12-22)
 
 ### 🚀 Features
 
 - **evals:** Run on Haiku 5.5 at low effort, pr tier without instructions ([#2036](https://github.com/apify/apify-mcp-server/pull/2036)) ([424df4c](https://github.com/apify/apify-mcp-server/commit/424df4ce703b6adcc8398c6af3e3eb69dee02a14)) by [@jirispilka](https://github.com/jirispilka)
+- Say when to use the docs tools in their descriptions ([#2041](https://github.com/apify/apify-mcp-server/pull/2041)) ([f33b18d](https://github.com/apify/apify-mcp-server/commit/f33b18d295cb6acca9687ea539f7599e49840648)) by [@jirispilka](https://github.com/jirispilka)
+- Write the host&#x27;s request ID on stateless tool call log lines ([#2088](https://github.com/apify/apify-mcp-server/pull/2088)) ([0294335](https://github.com/apify/apify-mcp-server/commit/0294335f51e1f82d714adfbc174d63abad373b41)) by [@jirispilka](https://github.com/jirispilka)
 
 ### 🐛 Bug Fixes
 
 - **deps:** Bump cross-spawn and vite to patched versions ([#2068](https://github.com/apify/apify-mcp-server/pull/2068)) ([984f497](https://github.com/apify/apify-mcp-server/commit/984f49701e52d1298c8925117fde60e4355815ce)) by [@MQ37](https://github.com/MQ37)
+- Keep Actor MCP notifications scoped to the active call ([#2075](https://github.com/apify/apify-mcp-server/pull/2075)) ([0b5aded](https://github.com/apify/apify-mcp-server/commit/0b5adedde810834d468876cce3bd560da37bed26)) by [@jirispilka](https://github.com/jirispilka)
+- Record cancelled tool calls as ABORTED ([#2021](https://github.com/apify/apify-mcp-server/pull/2021)) ([6dc685f](https://github.com/apify/apify-mcp-server/commit/6dc685f447934dfb215d5f25ddbd5be4ebfc8f07)) by [@jirispilka](https://github.com/jirispilka), closes [#2020](https://github.com/apify/apify-mcp-server/issues/2020)
+- Remove anti-bot and proxy wording from served text ([#2058](https://github.com/apify/apify-mcp-server/pull/2058)) ([e6a0628](https://github.com/apify/apify-mcp-server/commit/e6a06285dae205f723dd6d7cf38e11afa733185e)) by [@RobertCrupa](https://github.com/RobertCrupa)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.25.1](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.1) (2026-12-17)
 
 ### 🐛 Bug Fixes

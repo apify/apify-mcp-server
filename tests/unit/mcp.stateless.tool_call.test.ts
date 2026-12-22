@@ -563,6 +563,41 @@ describe('createStatelessServer() tools/call', () => {
             });
         });
 
+        it('hands the remote Actor MCP server a numeric zero progress token', async () => {
+            // Zero is a valid progress token; a truthiness check would drop it.
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call(
+                    'tools/call',
+                    { name: 'test-actor-mcp-tool', arguments: {} },
+                    { meta: { progressToken: 0 } },
+                );
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).toMatchObject({ _meta: { progressToken: 0 } });
+            });
+        });
+
+        it('hands the remote Actor MCP server no progress token when the request has none', async () => {
+            const client = stubNotifyingClient([], { content: [] });
+            const callTool = vi.spyOn(client, 'callTool');
+            vi.spyOn(mcpClient, 'connectMCPClient').mockResolvedValue(client as never);
+
+            await withStatelessServer(async ({ server, call }) => {
+                await loadSource(server, [makeActorMcpTool()]);
+
+                await call('tools/call', { name: 'test-actor-mcp-tool', arguments: {} });
+
+                const [remoteRequest] = callTool.mock.calls[0] as unknown[];
+                expect(remoteRequest).not.toHaveProperty('_meta');
+            });
+        });
+
         it('reports an Actor-MCP connect failure server-side, with nothing sent on the wire', async () => {
             // The engine's `emitLog` side channel has no client-visible destination here (no
             // `logging` capability, so no `notifications/message`); it must land in the process log

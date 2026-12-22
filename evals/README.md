@@ -133,7 +133,7 @@ the dataset `eval-storage-products` (three items) and the key-value store `eval-
 `CONFIG` record), are seeded by `pnpm run evals:mcp-agent:fixtures` when their content is missing; no case writes, so
 nothing is reset or swept. The not-found case asks for a dataset that does not exist.
 
-The web-fetch family (`merge/web-fetch/*`, 11 items: 8 proper + 3 with `expectedErrors`) covers the
+The web-fetch family (`merge/web-fetch/*`, 12 items: 8 proper + 4 with `expectedErrors`) covers the
 `apify/web-fetch` default Actor tool: fetching, output formats, HTTP status reporting, tool
 selection among the defaults, and multi-fetch chains. They create no named account state, so
 there is no fixtures script. The cases fetch live third-party pages (example.com, rfc-editor.org,
@@ -148,6 +148,10 @@ repeated parameters); a 200 body is a JSON object with `fetch` (including `fetch
 (`text/markdown`); a body over 262144 bytes is cut there and its start returned with `bodyTruncated` and a
 `nextStep` (#1738); `ftp://` returns 400 `INVALID_URL` ("Unsupported URL protocol"); an unreachable host returns
 HTTP 502 `UPSTREAM_FETCH_ERROR`, a failed call.
+
+The `bot-protected-*` cases (`pr/web-fetch/bot-protected-robots-forbid` and `merge/web-fetch/bot-protected-site`) ask for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block. Measured 2026-12-22 with `claude-sonnet-5-5` at high effort, 20 trials: `pr/web-fetch/bot-protected-robots-forbid` passed 13/20 before #2058 and 20/20 after; every failure chose `apify--web-search` instead. `claude-haiku-5-5` and `claude-opus-5` passed it before #2058 (5/5 each at high effort), so the CI default model does not show this regression.
+
+Known residual (2026-12-22): `claude-opus-5-5` at high effort fails `pr/web-fetch/bot-protected-robots-forbid` with or without #2058 (1/20 before, 0/20 after). In that query the user says the site shows a "bots are not allowed" page. Opus 5.5 reads that as the site refusing automated visitors and uses `apify--web-search` instead; it does not cite the tool description. This is a model policy, not a description defect, and no description change has fixed it yet. The case stays so the gap stays visible. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
 
 The web-selection family (`merge/web-selection/*`, 9 items) covers
 the clash between the default web tools: web search by query (`apify/web-search`) vs
@@ -446,6 +450,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Two tiers: kind, id scheme, and expectedErrors"). Not accepted on `kind: "tool-call"`
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
+- `ui` - `"apps"` starts the MCP server with `--ui=apps`. The `*-widget` tools are served only in apps mode. Without the field the runner passes no `--ui`. Unless `UI_MODE` is set in the runner's environment, the server then picks the mode from the client, and the eval agent does not advertise MCP Apps support, so the server runs in default mode and drops a widget named in `tools`. In apps mode `search-actors` and `fetch-actor-details` also bring their widgets
 - `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
 - `apiFaults` - `kind: "agent"` only: Apify API calls the harness answers itself, as a list of `{ "method", "path", "status", "body" }`. `method` is an uppercase HTTP method, `path` is a regular expression on the request path without the query, and `body` is sent as JSON. Use a 4xx status other than 429: the server's API client retries 429 and 5xx. The harness starts a local proxy for the item and points the MCP server's `APIFY_API_BASE_URL` at it; a call that matches a fault gets that answer, and every other call goes to the real API. Use it for an API state the live account can't produce on demand, such as a run start blocked by the usage limit. Only calls to the API go through the proxy: an Actor's Standby or MCP server URL does not. The server then runs with `TELEMETRY_ENV=DEV`, so the fake answers don't reach production analytics. A fault that matched no request fails the item. See `agent/api_faults.ts`. Not accepted on `kind: "tool-call"`.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
@@ -492,7 +497,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
 - `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
-- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.6, based on a 0.73 local floor. Both merge figures here were measured on `claude-haiku-4-5`, before CI moved to `claude-haiku-5-5` at `low` effort. In the ten master runs from 2026-12-01 to 2026-12-04, 62 to 65 of the 77 cases passed and five failed every time ([latest run](https://github.com/apify/apify-mcp-server/actions/runs/47425676940)). Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8. In the eight master runs from 2026-12-18 to 2026-12-21, 68 to 76 of the 81 cases passed (0.84 to 0.94) and three failed every time ([lowest run](https://github.com/apify/apify-mcp-server/actions/runs/50884051728)). One local run of ten iterations measured 0.91 (737/810) on 2026-12-21. Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 
