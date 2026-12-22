@@ -67,18 +67,28 @@ function toolSourceKey(input: Input): string {
 }
 
 /**
- * An origin option as given, `undefined` when it is not set. Links and URLs are built as `<origin><path>`, so a
- * value with a trailing slash or a path throws here, as does anything but an http(s) URL, rather than producing
- * wrong links or failing every request later.
+ * Throws unless `origin` is an http(s) origin. URLs are built as `<origin><path>`, so a path or a trailing slash
+ * would produce wrong links.
  */
-function parseOriginOption(name: keyof PlatformUrls, value: string | undefined): string | undefined {
-    if (value === undefined) return undefined;
-    const url = URL.canParse(value) ? new URL(value) : undefined;
-    if ((url?.protocol !== 'http:' && url?.protocol !== 'https:') || url.origin !== value) {
-        // The value is not echoed: a URL can carry credentials.
-        throw new Error(`The ${name} option must be an http or https origin, such as https://api.apify.com.`);
-    }
-    return value;
+function assertHttpOrigin(optionName: keyof PlatformUrls, origin: string): void {
+    const isHttpUrl = /^https?:/.test(origin) && URL.canParse(origin);
+    if (isHttpUrl && new URL(origin).origin === origin) return;
+    // The value is not echoed: a URL can carry credentials.
+    throw new Error(`The ${optionName} option must be an http or https origin, such as https://api.apify.com.`);
+}
+
+/** Each origin comes from its option, then its env var, then the production default. Only options are checked. */
+function resolvePlatformUrls(options: ActorsMcpServerOptions): PlatformUrls {
+    const { apiBaseUrl, apiPublicBaseUrl, consoleBaseUrl } = options;
+    if (apiBaseUrl !== undefined) assertHttpOrigin('apiBaseUrl', apiBaseUrl);
+    if (apiPublicBaseUrl !== undefined) assertHttpOrigin('apiPublicBaseUrl', apiPublicBaseUrl);
+    if (consoleBaseUrl !== undefined) assertHttpOrigin('consoleBaseUrl', consoleBaseUrl);
+
+    return {
+        apiBaseUrl: apiBaseUrl ?? getApifyAPIBaseUrl(),
+        apiPublicBaseUrl: apiPublicBaseUrl ?? getApifyAPIPublicBaseUrl(),
+        consoleBaseUrl: consoleBaseUrl ?? getConsoleBaseUrl(),
+    };
 }
 
 /**
@@ -236,13 +246,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         this.telemetryEnabled = telemetryEnabled;
         this.telemetryEnv = telemetryEnv;
         this.tools = new Map();
-        // The env defaults are used as they are, so a server without the options behaves as before.
-        this.platformUrls = {
-            apiBaseUrl: parseOriginOption('apiBaseUrl', options.apiBaseUrl) ?? getApifyAPIBaseUrl(),
-            apiPublicBaseUrl:
-                parseOriginOption('apiPublicBaseUrl', options.apiPublicBaseUrl) ?? getApifyAPIPublicBaseUrl(),
-            consoleBaseUrl: parseOriginOption('consoleBaseUrl', options.consoleBaseUrl) ?? getConsoleBaseUrl(),
-        };
+        this.platformUrls = resolvePlatformUrls(options);
 
         this.promptService = createPromptService(prompts);
         this.resourceService = createResourceService({

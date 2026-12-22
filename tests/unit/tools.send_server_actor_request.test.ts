@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import Ajv from 'ajv';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApifyClient, getApiOriginCacheKey } from '../../src/apify_client.js';
+import { ApifyClient } from '../../src/apify_client.js';
 import {
     defaults,
     FAILURE_CATEGORY,
@@ -29,7 +29,6 @@ import type {
     Actor,
     ActorDefinitionPruned,
     HelperTool,
-    PlatformUrls,
     ServerActorToolInfo,
     ToolTelemetryContext,
 } from '../../src/types.js';
@@ -938,18 +937,8 @@ describe('rejecting a call before sending', () => {
     it("accepts a loopback Server Actor URL when the server's apiBaseUrl option is local", async () => {
         const received = recordRequests();
         vi.stubEnv('APIFY_API_BASE_URL', 'https://api.apify.com');
-        const platformUrls: PlatformUrls = {
-            apiBaseUrl: 'http://localhost:3333',
-            apiPublicBaseUrl: 'http://localhost:3333',
-            consoleBaseUrl: 'http://localhost:3000',
-        };
-        // The option scopes the Actor cache to its origin; the seeded entry is under the bare name.
-        actorDefinitionCache.set(
-            getApiOriginCacheKey({ platformUrls }, SERVER_ACTOR),
-            actorDefinitionCache.get(SERVER_ACTOR)!,
-        );
 
-        const result = await dispatchTool({ method: 'GET', path: '/echo' }, { apiBaseUrl: platformUrls.apiBaseUrl });
+        const result = await dispatchTool({ method: 'GET', path: '/echo' }, { apiBaseUrl: 'http://localhost:3333' });
 
         expect(result.isError).toBe(false);
         expect(received).toHaveLength(1);

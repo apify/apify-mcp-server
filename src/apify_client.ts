@@ -171,18 +171,8 @@ export function getApifyAPIBaseUrl(): string {
  */
 export function getApifyAPIPublicBaseUrl(): string {
     if (process.env.APIFY_API_PUBLIC_BASE_URL) return process.env.APIFY_API_PUBLIC_BASE_URL;
-    // @deprecated The HOSTNAME check goes once the hosted server passes `apiPublicBaseUrl` (#797).
+    // TODO(#797): Remove the HOSTNAME check once the hosted server passes `apiPublicBaseUrl`.
     return process.env.HOSTNAME === STAGING_MCP_HOSTNAME ? API_PUBLIC_BASE_URL_STAGING : API_PUBLIC_BASE_URL;
-}
-
-/**
- * `key` for a process-wide cache of API data, scoped to the API origin `apifyClient` sends to. The default origin
- * keeps the bare key; a server given another `apiBaseUrl` gets entries of its own, so it is never served another
- * deployment's data.
- */
-export function getApiOriginCacheKey(apifyClient: Pick<ApifyClient, 'platformUrls'>, key: string): string {
-    const apiBaseUrl = apifyClient.platformUrls?.apiBaseUrl;
-    return !apiBaseUrl || apiBaseUrl === getApifyAPIBaseUrl() ? key : `${apiBaseUrl} ${key}`;
 }
 
 export class ApifyClient extends _ApifyClient {

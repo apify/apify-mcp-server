@@ -11,7 +11,7 @@ import { getUserInfoCached } from './userid_cache.js';
  */
 export function getConsoleBaseUrl(): string {
     if (process.env.APIFY_CONSOLE_BASE_URL) return process.env.APIFY_CONSOLE_BASE_URL;
-    // @deprecated The HOSTNAME check goes once the hosted server passes `consoleBaseUrl` (#797).
+    // TODO(#797): Remove the HOSTNAME check once the hosted server passes `consoleBaseUrl`.
     return process.env.HOSTNAME === STAGING_MCP_HOSTNAME ? CONSOLE_BASE_URL_STAGING : CONSOLE_BASE_URL;
 }
 
