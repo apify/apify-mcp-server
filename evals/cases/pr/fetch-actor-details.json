@@ -60,5 +60,21 @@
       "fetch-actor-details"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/fetch-actor-details/selected-server-actor-unlisted-parameter",
+    "category": "fetch-actor-details",
+    "kind": "tool-call",
+    "query": "Search for 'eu ai act timeline' with https://apify.com/apify/rag-web-browser, one result. Give the page up to 30 seconds to load its dynamic content.",
+    "expectedTools": [
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "apify/rag-web-browser"
+    },
+    "tools": [
+      "actors",
+      "apify/rag-web-browser"
+    ]
   }
 ]

@@ -29,5 +29,15 @@
       "fetch-actor-details"
     ],
     "gate": "blocking"
+  },
+  {
+    "id": "pr/send-server-actor-request/single-lookup-unnamed-interface",
+    "category": "send-server-actor-request",
+    "kind": "tool-call",
+    "query": "What do the 5 newest reviews of https://www.google.com/maps/place/Eiffel+Tower/@48.8583701,2.2919064,782m/data=!4m2!3m1!1s0x47e66e2964e34e2d:0x8ddca9ee380ef7e0 say? Use https://apify.com/compass/Google-Maps-Reviews-Scraper",
+    "expectedTools": [
+      "send-server-actor-request",
+      "fetch-actor-details"
+    ]
   }
 ]

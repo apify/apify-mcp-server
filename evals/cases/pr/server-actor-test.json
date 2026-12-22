@@ -1,0 +1,23 @@
+[
+  {
+    "id": "pr/server-actor-test/json-body-from-description",
+    "category": "server-actor-test",
+    "kind": "tool-call",
+    "query": "Add 48 and 31 with https://apify.com/apify/server-actor-test. Send the numbers as a JSON body.",
+    "expectedTools": [
+      "apify--server-actor-test"
+    ],
+    "expectedArgs": {
+      "method": "POST",
+      "path": "/add",
+      "body": {
+        "firstNumber": 48,
+        "secondNumber": 31
+      }
+    },
+    "tools": [
+      "actors",
+      "apify/server-actor-test"
+    ]
+  }
+]
