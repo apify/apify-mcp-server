@@ -22,9 +22,9 @@
  *     title: string,
  *     description?: string,
  *     priceUsd?: number,
- *     paidPlanPriceUsd?: number,     // simplified only, on the advertised event
+ *     paidPlanPriceUsd?: number,     // simplified only, on the primary event
  *     tieredPricing?: [{ tier: string, priceUsd: number }],
- *     isPrimaryEvent?: boolean,      // the advertised event (only event, API flag, else the default dataset item event)
+ *     isPrimaryEvent?: boolean,      // the event the Store badge prices, see getPrimaryEvent()
  *     isOneTimeEvent?: boolean,
  *   }],
  *   pricingNote?: string,
@@ -125,7 +125,7 @@ export type StructuredPricingInfo = {
         title: string;
         description?: string;
         priceUsd?: number;
-        /** Simplified mode, advertised event only: the Store's "from" price when it is below `priceUsd`. */
+        /** Simplified mode, primary event only: the Store's "from" price when it is below `priceUsd`. */
         paidPlanPriceUsd?: number;
         tieredPricing?: {
             tier: string;
@@ -189,9 +189,9 @@ function buildPricingNote(resolvedTier: string): string | null {
 }
 
 /** Paid tiers below GOLD that a visitor can buy on apify.com/pricing (Starter, Scale). */
-const PUBLIC_FALLBACK_TIERS: PricingTier[] = ['BRONZE', 'SILVER'];
+const PUBLIC_PAID_TIERS_BELOW_GOLD: PricingTier[] = ['BRONZE', 'SILVER'];
 /** Tiers with a public paid plan above them; only these users get a paid-plan price. */
-const UPGRADABLE_TIERS: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE', 'SILVER']);
+const UPGRADABLE_TIER_SET: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE', 'SILVER']);
 
 /**
  * Price the public Store page advertises as "from": GOLD (Business, the best plan on
@@ -199,10 +199,12 @@ const UPGRADABLE_TIERS: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE', 'S
  * enterprise-only and never advertised; with no public paid tier there is no "from" price.
  * See apify/apify-mcp-server#905.
  */
-function resolveAdvertisedPrice(priceByTier: Record<string, number>): number | undefined {
-    if (priceByTier.GOLD > 0) return priceByTier.GOLD;
-    const publicPrices = PUBLIC_FALLBACK_TIERS.map((tier) => priceByTier[tier]).filter((price) => price > 0);
-    return publicPrices.length > 0 ? Math.min(...publicPrices) : undefined;
+function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>): number | undefined {
+    if (pricesUsdByTier.GOLD > 0) return pricesUsdByTier.GOLD;
+    const publicPricesUsd = PUBLIC_PAID_TIERS_BELOW_GOLD.map((tier) => pricesUsdByTier[tier]).filter(
+        (price) => price > 0,
+    );
+    return publicPricesUsd.length > 0 ? Math.min(...publicPricesUsd) : undefined;
 }
 
 /**
@@ -211,53 +213,43 @@ function resolveAdvertisedPrice(priceByTier: Record<string, number>): number | u
  * lower tier below theirs, and not when the Actor has no price for their tier and the Free
  * price is shown instead.
  */
-function resolvePaidPlanPrice(
-    priceByTier: Record<string, number>,
+function resolvePaidPlanPriceUsd(
+    pricesUsdByTier: Record<string, number>,
     userTier: PricingTier,
-    ownPrice: number,
+    userPriceUsd: number,
 ): number | undefined {
-    if (!UPGRADABLE_TIERS.has(userTier)) return undefined;
-    const advertised = resolveAdvertisedPrice(priceByTier);
-    return advertised !== undefined && advertised < ownPrice ? advertised : undefined;
+    if (!UPGRADABLE_TIER_SET.has(userTier)) return undefined;
+    const advertisedPriceUsd = resolveAdvertisedPriceUsd(pricesUsdByTier);
+    return advertisedPriceUsd !== undefined && advertisedPriceUsd < userPriceUsd ? advertisedPriceUsd : undefined;
 }
 
-function getPriceByTier(tieredPricing: TieredPricing): Record<string, number> {
+function getUnitPricesUsdByTier(tieredPricing: TieredPricing): Record<string, number> {
     return Object.fromEntries(
         Object.entries(tieredPricing).map(([tier, entry]) => [tier, entry.tieredPricePerUnitUsd]),
     );
 }
 
-function getEventPriceByTier(tieredMap: Record<string, TieredEventPrice>): Record<string, number> {
+function getEventPricesUsdByTier(tieredMap: Record<string, TieredEventPrice>): Record<string, number> {
     return Object.fromEntries(Object.entries(tieredMap).map(([tier, entry]) => [tier, entry.tieredEventPriceUsd]));
 }
 
 /** The platform event charged at every run start, once per started GB of run memory. */
-const ACTOR_START_EVENT_NAME = 'apify-actor-start';
-const DEFAULT_DATASET_ITEM_EVENT_NAME = 'apify-default-dataset-item';
+const ACTOR_START_SYNTHETIC_EVENT_NAME = 'apify-actor-start';
+const DEFAULT_DATASET_ITEM_SYNTHETIC_EVENT_NAME = 'apify-default-dataset-item';
 
 /**
- * Event whose price the Store badge advertises, by the Store's own rule (`getPrimaryEvent` in apify-core):
- * the only event, else the flagged primary event, else the default dataset item event. Otherwise the
- * Store shows no price. Structured output flags this event `isPrimaryEvent`, so the widget badge picks
- * the same event for every plan.
+ * Event whose price the Store badge shows, by the Store's own rule: the only event, else the one the API
+ * flags primary, else the default dataset item event. Otherwise the Store shows no price.
  */
-function findAdvertisedEvent(actorChargeEvents: Record<string, ActorChargeEvent>): ActorChargeEvent | undefined {
+function getPrimaryEvent(actorChargeEvents: Record<string, ActorChargeEvent>): ActorChargeEvent | undefined {
     const events = Object.values(actorChargeEvents);
     if (events.length === 1) return events[0];
-    return events.find((event) => event.isPrimaryEvent) ?? actorChargeEvents[DEFAULT_DATASET_ITEM_EVENT_NAME];
+    return events.find((event) => event.isPrimaryEvent) ?? actorChargeEvents[DEFAULT_DATASET_ITEM_SYNTHETIC_EVENT_NAME];
 }
 
 /** The platform charges Actor start once per started GB of memory, so the Store treats it as one-time without the flag. */
-function isOneTimeChargeEvent(eventName: string, event: ActorChargeEvent): boolean {
-    return eventName === ACTOR_START_EVENT_NAME || !!event.isOneTimeEvent;
-}
-
-/** Paid-plan price of the advertised event. A flat-priced event has no tiers to compare, so it has none. */
-function resolveEventPaidPlanPrice(event: ActorChargeEvent | undefined, userTier: PricingTier): number | undefined {
-    const tieredMap = event?.eventTieredPricingUsd as Record<string, TieredEventPrice> | undefined;
-    if (!event || typeof event.eventPriceUsd === 'number' || !hasTiers(tieredMap)) return undefined;
-    const ownPrice = resolveTier(tieredMap, userTier).value.tieredEventPriceUsd;
-    return resolvePaidPlanPrice(getEventPriceByTier(tieredMap), userTier, ownPrice);
+function isOneTimeActorEvent(eventKey: string, event: ActorChargeEvent): boolean {
+    return eventKey === ACTOR_START_SYNTHETIC_EVENT_NAME || !!event.isOneTimeEvent;
 }
 
 function getSingleResolvedTier(resolvedTiers: Set<string>): string | null {
@@ -327,7 +319,7 @@ export function getActorStartCostUsd(
     userTier: PricingTier,
 ): number | undefined {
     if (pricingInfo?.pricingModel !== ACTOR_PRICING_MODEL.PAY_PER_EVENT) return undefined;
-    const event = pricingInfo.pricingPerEvent?.actorChargeEvents?.[ACTOR_START_EVENT_NAME];
+    const event = pricingInfo.pricingPerEvent?.actorChargeEvents?.[ACTOR_START_SYNTHETIC_EVENT_NAME];
     const priceUsd = event && resolveEventPrice(event, userTier)?.priceUsd;
     if (priceUsd === undefined) return undefined;
     // Rounding drops floating-point noise (0.1 * 3 is 0.30000000000000004) and keeps every digit a real price has.
@@ -447,9 +439,9 @@ function structurePayPerEventComplete(
 ): Partial<StructuredPricingInfo> {
     if (!pricingPerEvent?.actorChargeEvents) return {};
 
-    const advertisedEvent = findAdvertisedEvent(pricingPerEvent.actorChargeEvents);
+    const primaryEvent = getPrimaryEvent(pricingPerEvent.actorChargeEvents);
     return {
-        events: Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => ({
+        events: Object.entries(pricingPerEvent.actorChargeEvents).map(([eventKey, event]) => ({
             title: event.eventTitle,
             description: event.eventDescription || '',
             priceUsd: typeof event.eventPriceUsd === 'number' ? event.eventPriceUsd : undefined,
@@ -459,8 +451,8 @@ function structurePayPerEventComplete(
                       priceUsd: (price as TieredEventPrice).tieredEventPriceUsd,
                   }))
                 : undefined,
-            ...(event === advertisedEvent ? { isPrimaryEvent: true } : {}),
-            ...(isOneTimeChargeEvent(eventName, event) ? { isOneTimeEvent: true } : {}),
+            ...(event === primaryEvent ? { isPrimaryEvent: true } : {}),
+            ...(isOneTimeActorEvent(eventKey, event) ? { isOneTimeEvent: true } : {}),
         })),
     };
 }
@@ -577,12 +569,12 @@ function structureTieredUnitSimplified(info: DatasetItemLike | RentalLike, userT
         // Simplified mode resolves to one tier; the resolved price lives in `pricePerUnit`,
         // so the 1-element `tieredPricing` array just duplicates it. Drop it.
         patch.pricePerUnit = value.tieredPricePerUnitUsd;
-        const paidPlanPrice = resolvePaidPlanPrice(
-            getPriceByTier(info.tieredPricing),
+        const paidPlanPricePerUnit = resolvePaidPlanPriceUsd(
+            getUnitPricesUsdByTier(info.tieredPricing),
             userTier,
             value.tieredPricePerUnitUsd,
         );
-        if (paidPlanPrice !== undefined) patch.paidPlanPricePerUnit = paidPlanPrice;
+        if (paidPlanPricePerUnit !== undefined) patch.paidPlanPricePerUnit = paidPlanPricePerUnit;
         return { patch, noteTier: hasMultipleTiers(info.tieredPricing) ? tier : null };
     }
     return { patch, noteTier: null };
@@ -596,28 +588,36 @@ function structurePayPerEventSimplified(
 
     const rawEvents = Object.values(pricingPerEvent.actorChargeEvents);
     const omitDescriptions = shouldOmitEventDescriptions(rawEvents.length);
-    const advertisedEvent = findAdvertisedEvent(pricingPerEvent.actorChargeEvents);
-    const paidPlanPrice = resolveEventPaidPlanPrice(advertisedEvent, userTier);
+    const primaryEvent = getPrimaryEvent(pricingPerEvent.actorChargeEvents);
     const resolvedTiers = new Set<string>();
-    const events = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventName, event]) => {
+    const events = Object.entries(pricingPerEvent.actorChargeEvents).map(([eventKey, event]) => {
         const baseEvent = {
             title: event.eventTitle,
             ...(omitDescriptions ? {} : { description: event.eventDescription || '' }),
-            ...(event === advertisedEvent ? { isPrimaryEvent: true as const } : {}),
-            ...(isOneTimeChargeEvent(eventName, event) ? { isOneTimeEvent: true as const } : {}),
+            ...(event === primaryEvent ? { isPrimaryEvent: true as const } : {}),
+            ...(isOneTimeActorEvent(eventKey, event) ? { isOneTimeEvent: true as const } : {}),
         };
 
         const resolved = resolveEventPrice(event, userTier);
         if (!resolved) return baseEvent;
 
         if (resolved.tier) resolvedTiers.add(resolved.tier);
+        // A flat-priced event has no tiers to compare, so it has no paid-plan price.
+        const paidPlanPriceUsd =
+            event === primaryEvent && resolved.tier && event.eventTieredPricingUsd
+                ? resolvePaidPlanPriceUsd(
+                      getEventPricesUsdByTier(event.eventTieredPricingUsd),
+                      userTier,
+                      resolved.priceUsd,
+                  )
+                : undefined;
         // Simplified mode resolves to one tier; `priceUsd` carries the resolved price
         // (the widget reads it — src/web/src/utils/formatting.ts), so the 1-element
         // `tieredPricing` array just duplicates it. Drop it.
         return {
             ...baseEvent,
             priceUsd: resolved.priceUsd,
-            ...(event === advertisedEvent && paidPlanPrice !== undefined ? { paidPlanPriceUsd: paidPlanPrice } : {}),
+            ...(paidPlanPriceUsd !== undefined ? { paidPlanPriceUsd } : {}),
         };
     });
 

@@ -3,7 +3,6 @@ import pluralize from 'pluralize';
 import type { StructuredPricingInfo } from '../types';
 
 const PRICE_DISPLAY_UNIT_SIZE = 1000;
-const PAID_PLAN_HINT_SUFFIX = 'on paid plans';
 
 type FormatPriceUsdOptions = {
     decimals?: number;
@@ -63,7 +62,7 @@ function formatBadgePrice(price: number): string {
  */
 function formatWithPaidPlanHint(badge: string, paidPlanPrice: number | undefined, scale: number): string {
     if (paidPlanPrice === undefined) return badge;
-    return `${badge} · from ${formatBadgePrice(paidPlanPrice * scale)} ${PAID_PLAN_HINT_SUFFIX}`;
+    return `${badge} · from ${formatBadgePrice(paidPlanPrice * scale)} on paid plans`;
 }
 
 function formatFlatPricePerMonth(pricing: StructuredPricingInfo): string {
@@ -98,14 +97,8 @@ export const formatPricing = (pricing: StructuredPricingInfo): string => {
     }
 
     if (pricing.model === 'PAY_PER_EVENT') {
-        if (!pricing.events || pricing.events.length === 0) {
-            return 'Pay per event';
-        }
-
-        // The Store badge shows the advertised event, not a generic label; see apify/apify-mcp-server#905.
-        // The server flags it isPrimaryEvent (the only event, else the API's flag, else the only tiered event).
-        const advertisedEvent = pricing.events.find((event) => event.isPrimaryEvent);
-        return advertisedEvent ? formatPayPerEventPricing(advertisedEvent) : 'Pay per event';
+        const primaryEvent = pricing.events?.find((event) => event.isPrimaryEvent);
+        return primaryEvent ? formatPayPerEventPricing(primaryEvent) : 'Pay per event';
     }
 
     if (pricing.model === 'PRICE_PER_DATASET_ITEM') {

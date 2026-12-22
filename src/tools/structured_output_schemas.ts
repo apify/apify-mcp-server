@@ -91,14 +91,12 @@ const pricingEventsSchema = {
             priceUsd: { type: 'number', description: 'Price in USD' },
             paidPlanPriceUsd: {
                 type: 'number',
-                description:
-                    'Price in USD the public Store page advertises (Business plan, else the cheapest of Starter/Scale), present only when below priceUsd',
+                description: 'Price in USD that Apify Store advertises for paid plans, set only when below priceUsd',
             },
             tieredPricing: eventTieredPricingSchema,
             isPrimaryEvent: {
                 type: 'boolean',
-                description:
-                    'Whether this is the event whose price the public Store pricing badge shows (the primary event, else the only tiered event)',
+                description: 'Whether this is the main event, whose price Apify Store shows',
             },
             isOneTimeEvent: {
                 type: 'boolean',
@@ -144,8 +142,7 @@ export const pricingSchema = {
         pricePerUnit: { type: 'number', description: 'Price per unit (for non-free models)' },
         paidPlanPricePerUnit: {
             type: 'number',
-            description:
-                'Price per unit the public Store page advertises (Business plan, else the cheapest of Starter/Scale), present only when below pricePerUnit',
+            description: 'Price per unit that Apify Store advertises for paid plans, set only when below pricePerUnit',
         },
         unitName: { type: 'string', description: 'Unit name for pricing' },
         trialMinutes: { type: 'number', description: 'Trial period in minutes' },

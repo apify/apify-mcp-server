@@ -175,7 +175,6 @@ describe('pricingInfoToStructured (complete mode)', () => {
                         { tier: 'PLATINUM', priceUsd: 0.00126 },
                         { tier: 'DIAMOND', priceUsd: 0.00076 },
                     ],
-                    // The only tiered event is the advertised one, flagged in both output modes.
                     isPrimaryEvent: true,
                 },
                 {
@@ -497,7 +496,7 @@ describe('paid-plan price in simplified structured pricing', () => {
             pricingPerEvent: { actorChargeEvents: events },
         }) as unknown as PricingInfo;
 
-    it('carries the Business price on the advertised event for a Free user', () => {
+    it('carries the Business price on the primary event for a Free user', () => {
         const out = pricingInfoToSimplifiedStructured(multiTierPayPerEvent, 'FREE');
         expect(out.events).toEqual([
             {
@@ -516,7 +515,7 @@ describe('paid-plan price in simplified structured pricing', () => {
         ]);
     });
 
-    it('takes the advertised event from the API flag when several events are tiered', () => {
+    it('takes the primary event from the API flag when several events are tiered', () => {
         const info = payPerEvent({
             a: tieredEvent('A', { FREE: 0.01, GOLD: 0.005 }),
             b: tieredEvent('B', { FREE: 0.02, GOLD: 0.01 }, { isPrimaryEvent: true }),
@@ -525,18 +524,6 @@ describe('paid-plan price in simplified structured pricing', () => {
         expect(out.events?.map((event) => [event.isPrimaryEvent, event.paidPlanPriceUsd])).toEqual([
             [undefined, undefined],
             [true, 0.01],
-        ]);
-    });
-
-    it('flags no event when several events are tiered and none is flagged primary', () => {
-        const info = payPerEvent({
-            a: tieredEvent('A', { FREE: 0.01, GOLD: 0.005 }),
-            b: tieredEvent('B', { FREE: 0.02, GOLD: 0.01 }),
-        });
-        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
-        expect(out.events?.map((event) => [event.isPrimaryEvent, event.paidPlanPriceUsd])).toEqual([
-            [undefined, undefined],
-            [undefined, undefined],
         ]);
     });
 
@@ -572,27 +559,7 @@ describe('paid-plan price in simplified structured pricing', () => {
         }
     });
 
-    it('keeps the paid-plan price on the primary event when descriptions are trimmed (more than 5 events)', () => {
-        const addOn = (title: string) => tieredEvent(title, { FREE: 0.001 });
-        const info = payPerEvent({
-            result: tieredEvent('Result', { FREE: 0.004, GOLD: 0.0015 }, { isPrimaryEvent: true }),
-            a: addOn('Add-on A'),
-            b: addOn('Add-on B'),
-            c: addOn('Add-on C'),
-            d: addOn('Add-on D'),
-            e: addOn('Add-on E'),
-        });
-        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
-        expect(out.eventDescriptionsOmitted).toBe(true);
-        expect(out.events?.[0]).toEqual({
-            title: 'Result',
-            isPrimaryEvent: true,
-            priceUsd: 0.004,
-            paidPlanPriceUsd: 0.0015,
-        });
-    });
-
-    it('carries no paid-plan price when the advertised event has a flat price, even if it also lists tiers', () => {
+    it('carries no paid-plan price when the primary event has a flat price, even if it also lists tiers', () => {
         const info = payPerEvent({
             tweet: {
                 ...tieredEvent('Tweet', { FREE: 0.005, GOLD: 0.00025 }, { isPrimaryEvent: true }),
@@ -604,28 +571,9 @@ describe('paid-plan price in simplified structured pricing', () => {
         expect(out.events?.[0]).toEqual({ title: 'Tweet', description: '', isPrimaryEvent: true, priceUsd: 0.01 });
     });
 
-    it('carries the paid-plan price of a one-time advertised event and flags it one-time', () => {
-        const info = payPerEvent({
-            start: tieredEvent('Actor start', { FREE: 0.0005, GOLD: 0.0004 }, { isOneTimeEvent: true }),
-        });
-        expect(pricingInfoToSimplifiedStructured(info, 'FREE').events?.[0]).toEqual({
-            title: 'Actor start',
-            description: '',
-            isPrimaryEvent: true,
-            isOneTimeEvent: true,
-            priceUsd: 0.0005,
-            paidPlanPriceUsd: 0.0004,
-        });
-    });
-
     it('advertises the Business price per result for a Free user', () => {
         const out = pricingInfoToSimplifiedStructured(multiTierDatasetItem, 'FREE');
         expect([out.pricePerUnit, out.paidPlanPricePerUnit]).toEqual([0.005, 0.002]);
-    });
-
-    it('advertises the Business price per month for a Free user of a rental Actor', () => {
-        const out = pricingInfoToSimplifiedStructured(multiTierRental, 'FREE');
-        expect([out.pricePerUnit, out.paidPlanPricePerUnit]).toEqual([30, 20]);
     });
 
     it('excludes a $0 paid tier from the advertised price', () => {

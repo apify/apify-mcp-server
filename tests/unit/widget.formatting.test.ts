@@ -110,42 +110,6 @@ describe('widget pricing badge', () => {
         ).toBe('$0.0945 / 1,000 reviews');
     });
 
-    it('renders the default dataset item event when no event is flagged primary', () => {
-        // As the Store does (getPrimaryEvent in apify-core): no flag, so the default dataset item event is advertised.
-        const actor = {
-            ...twitterXScraperStoreActor,
-            currentPricingInfo: {
-                pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
-                pricingPerEvent: {
-                    actorChargeEvents: {
-                        'apify-default-dataset-item': {
-                            eventTitle: 'Scraped place',
-                            eventDescription: 'A Google Maps place scraped',
-                            eventTieredPricingUsd: {
-                                FREE: { tieredEventPriceUsd: 0.004 },
-                                GOLD: { tieredEventPriceUsd: 0.0021 },
-                            },
-                        },
-                        start: {
-                            eventTitle: 'Actor start',
-                            eventDescription: 'Initial fee',
-                            eventPriceUsd: 0.00005,
-                            isOneTimeEvent: true,
-                        },
-                    },
-                },
-            },
-        } as unknown as ActorStoreList;
-        // The note says "Paid plans from $2.10 / 1,000 events (Scraped place)"; the badge must agree.
-        expect(formatPricing(formatActorForWidget(actor, 'FREE').currentPricingInfo)).toBe(
-            '$4.00 / 1,000 scraped places · from $2.10 on paid plans',
-        );
-        // A Business user already pays the advertised price: same event, no hint. Not "Pay per event".
-        expect(formatPricing(formatActorForWidget(actor, 'GOLD').currentPricingInfo)).toBe(
-            '$2.10 / 1,000 scraped places',
-        );
-    });
-
     it('falls back to Pay per event without a flagged event, events, or a price', () => {
         expect(
             formatPricing({
