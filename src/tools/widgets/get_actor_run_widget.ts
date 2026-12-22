@@ -1,11 +1,11 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { logHttpError } from '../../utils/logging.js';
 import { respondAborted } from '../../utils/mcp.js';
 import { fetchActorRunData } from '../actors/actor_run_response.js';
@@ -19,7 +19,7 @@ import { actorRunOutputSchema } from '../structured_output_schemas.js';
  */
 const getActorRunWidgetArgsSchema = z
     .object({
-        runId: z.string().min(1).describe('The ID of the Actor run.'),
+        runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run.'),
     })
     .strict();
 
@@ -36,18 +36,21 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     `;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorRunWidgetArgsSchema);
+
 export const getActorRunWidget: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET,
     title: 'Get Actor run (widget)',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getActorRunWidgetArgsSchema) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorRunWidgetArgsSchema)),
-    paymentRequired: true,
     _meta: {
         ...getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
+        'openai/toolInvocation/invoking': 'Checking Actor run...',
+        'openai/toolInvocation/invoked': 'Actor run status loaded',
     },
     annotations: {
         title: 'Get Actor run (widget)',

@@ -1,0 +1,48 @@
+[
+  {
+    "id": "pr/get-key-value-store-record/input-record",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "Show me the exact input JSON that run Nv7Qe4RbUj2XsK8Cy started with.",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "INPUT",
+      "runId": "Nv7Qe4RbUj2XsK8Cy"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-key-value-store-record/named-record-with-siblings",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "What does the SUMMARY record in my key-value store lead-research say?",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "SUMMARY",
+      "keyValueStoreId": "lead-research"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-key-value-store-record/output-record",
+    "category": "get-key-value-store-record",
+    "kind": "tool-call",
+    "query": "Read the OUTPUT record from this store: https://console.apify.com/storage/key-value-stores/Ea9Tm3WqFh5ZdP2Ln",
+    "expectedTools": [
+      "get-key-value-store-record"
+    ],
+    "expectedArgs": {
+      "recordKey": "OUTPUT",
+      "keyValueStoreId": "Ea9Tm3WqFh5ZdP2Ln"
+    },
+    "gate": "blocking"
+  }
+]

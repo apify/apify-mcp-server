@@ -1,18 +1,25 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import { HELPER_TOOLS, MAX_INLINE_BYTES, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondServerError, respondUserError } from '../../utils/mcp.js';
 import { generateSchemaFromItems } from '../../utils/schema_generation.js';
 import { datasetSchemaOutputSchema } from '../structured_output_schemas.js';
-import { buildStorageResponse, catchNotFound, resolveSiblingNextStep } from './storage_helpers.js';
+import {
+    buildStorageResponse,
+    fetchDatasetItemsUnderCap,
+    fetchStorageByIdOrName,
+    resolveSiblingNextStep,
+    storageIdArgDescription,
+    storageNotFoundText,
+} from './storage_helpers.js';
 
 const getDatasetSchemaArgs = z.object({
-    datasetId: z.string().min(1).describe('Dataset ID or username~dataset-name.'),
+    datasetId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).describe(storageIdArgDescription('dataset')),
     limit: z.number().describe('Maximum number of items to use for schema generation. Default is 5.').default(5),
     clean: z
         .boolean()
@@ -42,6 +49,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Show schema of username~my-dataset (clean items only)`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getDatasetSchemaArgs);
+
 /**
  * Generates a JSON schema from dataset items
  */
@@ -51,10 +60,9 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
     title: 'Get dataset schema',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getDatasetSchemaArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: datasetSchemaOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getDatasetSchemaArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get dataset schema',
         readOnlyHint: true,
@@ -67,12 +75,19 @@ export const getDatasetSchema: ToolEntry = Object.freeze({
         const parsed = getDatasetSchemaArgs.parse(args);
         const datasetId = stripQuoteWrappers(parsed.datasetId);
 
-        const datasetResponse = await catchNotFound(
-            client.dataset(datasetId).listItems({ clean: parsed.clean, limit: parsed.limit }),
-        );
+        const datasetResponse = (
+            await fetchStorageByIdOrName(datasetId, async (safeId) =>
+                fetchDatasetItemsUnderCap(client, safeId, { clean: parsed.clean, limit: parsed.limit }),
+            )
+        )?.result;
 
         if (!datasetResponse) {
-            return respondUserError(`Dataset '${datasetId}' not found.`);
+            return respondUserError(storageNotFoundText('dataset', datasetId));
+        }
+        if (datasetResponse.isOverLimit) {
+            return respondUserError(
+                `The sample from dataset '${datasetId}' is over the ${MAX_INLINE_BYTES}-byte response limit. A lower \`limit\` can reduce the sample size. One item over the limit cannot be sampled.`,
+            );
         }
 
         const datasetItems = datasetResponse.items;

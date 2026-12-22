@@ -6,6 +6,7 @@ import type {
     ActorDefaultRunOptions,
     ActorDefinition,
     ActorRunPricingInfo,
+    ActorStandby,
     ActorStats,
     ActorStoreList as ActorStoreListOutdated,
 } from 'apify-client';
@@ -13,7 +14,8 @@ import type z from 'zod';
 
 import type { ApifyClient } from './apify_client.js';
 import type { FAILURE_CATEGORY, TELEMETRY_ENV, TOOL_STATUS } from './const.js';
-import type { PaymentProvider, PaymentProviderId } from './payments/types.js';
+import type { ApiMethod } from './tools/api/apify_api_spec.js';
+import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
 import type { CATEGORY_NAMES } from './tools/registry.js';
 import type { ToolResponse } from './utils/mcp.js';
 import type { PricingTier, StructuredPricingInfo } from './utils/pricing_info.js';
@@ -26,11 +28,14 @@ export type SchemaProperties = {
     description: string;
 
     enum?: string[]; // Array of string options for the enum
-    enumTitles?: string[]; // Array of string titles for the enum
+    enumTitles?: string[]; // Titles for the `enum` (or `enumSuggestedValues`) values, by position
+    enumSuggestedValues?: string[];
     default?: unknown;
     prefill?: unknown;
+    example?: unknown;
 
     items?: SchemaProperties;
+    minItems?: number;
     editor?: string;
     examples?: unknown[];
     isSecret?: boolean;
@@ -63,6 +68,13 @@ export type ActorDefinitionWithDesc = Omit<ActorDefinition, 'input'> & {
     input?: ActorInputSchema;
 };
 
+/** A build's `actorDefinition` with the server-interface fields apify-client's type omits. */
+export type ActorDefinitionWithServerInterface = ActorDefinition & {
+    webServerMcpPath?: string;
+    /** The Actor's HTTP interface in standby mode: an OpenAPI document as the publisher wrote it, unvalidated. */
+    webServerSchema?: unknown;
+};
+
 /**
  * Pruned Actor definition type.
  * The `id` property is set to Actor ID.
@@ -72,7 +84,41 @@ export type ActorDefinitionPruned = Pick<
     'id' | 'actorFullName' | 'buildTag' | 'readme' | 'readmeSummary' | 'input' | 'description' | 'defaultRunOptions'
 > & {
     webServerMcpPath?: string; // Optional, used for Actorized MCP server tools
+    /** Whether the server-interface build's `webServerSchema` declares at least one operation; the schema itself is not cached. */
+    hasWebServerSchema: boolean;
+    /** The schema's operations with their required inputs, e.g. `GET / (required: query)`, for request recovery text. */
+    webServerOperations?: string[];
+    /** Per operation (`GET /`), the query parameters a list fills comma-joined; absent when none need joining. */
+    webServerCommaJoinedQueryParameters?: Record<string, string[]>;
+    /** What the Actor's own tool is built from when it is served through its server interface. */
+    webServerToolInfo?: ServerActorToolInfo;
     pictureUrl?: string; // Optional, URL to the Actor's icon/picture
+    /**
+     * Names and types of the fields the Actor declares for items of its default dataset (`reduceToFieldNamesAndTypes`),
+     * e.g. `{ url: { type: 'string' } }`; absent when it declares none or they are too large. A direct Actor tool
+     * advertises them in its `outputSchema`.
+     */
+    datasetItemProperties?: Record<string, unknown>;
+};
+
+/** JSON Schema an Actor declares for the items of its default dataset: the `fields` of its dataset schema. */
+export type DatasetItemsSchema = Record<string, unknown> & { properties: Record<string, unknown> };
+
+/** A selected Server Actor's tool, as `buildServerActorToolInfo` renders it from the API schema. */
+export type ServerActorToolInfo = {
+    /** The documented methods, for the tool's input schema. */
+    methods: ApiMethod[];
+    /** Whether an operation takes a JSON request body. */
+    hasRequestBody: boolean;
+    /** Every operation in full; absent when it alone exceeds the description limit. */
+    fullOperations?: string;
+    /** One line per operation, the first ones that can fit the description limit. */
+    operationLines: string[];
+    operationCount: number;
+    /** How `fetch-actor-details` returns one operation in full, for a description that lists every line. */
+    detailsHint: string;
+    /** How `fetch-actor-details` lists every operation, for a description that cuts the lines. */
+    listHint: string;
 };
 
 /**
@@ -81,7 +127,7 @@ export type ActorDefinitionPruned = Pick<
  */
 export type ActorDefinitionWithInfo = {
     definition: ActorDefinitionPruned;
-    info: ActorOutdated;
+    info: Actor;
 };
 
 /**
@@ -105,8 +151,6 @@ export const ALL_TOOLS_PRESENT: ToolDescriptionContext = { hasTool: () => true }
 export type ToolBase = z.infer<typeof ToolSchema> & {
     /** AJV validation function for the input schema */
     ajvValidate: ValidateFunction;
-    /** Whether this tool requires payment validation before execution */
-    paymentRequired?: boolean;
     /**
      * Session-exact description builder for descriptions that reference sibling tools.
      * `description` must hold the {@link ALL_TOOLS_PRESENT} render for consumers without a
@@ -131,6 +175,7 @@ export const TOOL_TYPE = {
     INTERNAL: 'internal',
     ACTOR: 'actor',
     ACTOR_MCP: 'actor-mcp',
+    ACTOR_SERVER: 'actor-server',
 } as const;
 
 /**
@@ -138,13 +183,37 @@ export const TOOL_TYPE = {
  */
 export type TOOL_TYPE = (typeof TOOL_TYPE)[keyof typeof TOOL_TYPE];
 
-/** How an Actor definition maps to the tool surface. */
+/** How an Actor definition maps to the tool surface; `resolveActorToolMode` derives it from {@link ActorInterfaces}. */
 export const ACTOR_TOOL_MODE = {
     RUN: 'RUN',
     MCP: 'MCP',
-    STANDBY_WITHOUT_MCP: 'STANDBY_WITHOUT_MCP',
+    SERVER: 'SERVER',
+    SERVER_ACTOR_WITHOUT_MCP: 'SERVER_ACTOR_WITHOUT_MCP',
 } as const;
 export type ACTOR_TOOL_MODE = (typeof ACTOR_TOOL_MODE)[keyof typeof ACTOR_TOOL_MODE];
+
+/** `actorStandby.tenancy` as the API returns it. */
+export type ActorStandbyTenancy = 'SINGLE_TENANT' | 'MULTI_TENANT';
+
+/** Whose run serves an Actor's server interface; `resolveActorTenancy` reads it off the Actor record. */
+export const ACTOR_TENANCY = {
+    SINGLE_TENANT: 'single-tenant',
+    MULTI_TENANT: 'multi-tenant',
+} as const;
+export type ActorTenancy = (typeof ACTOR_TENANCY)[keyof typeof ACTOR_TENANCY];
+
+/** Which interfaces an Actor has; `resolveActorInterfaces` holds the rule. */
+export type ActorInterfaces = {
+    /** The input schema: a run per call. */
+    input: boolean;
+    /** The MCP server at `webServerMcpPath`. */
+    mcp: boolean;
+    /** The HTTP API described by `webServerSchema`. */
+    server: boolean;
+};
+
+/** One of an Actor's interfaces, e.g. the one a tool call goes through. */
+export type ActorInterfaceName = keyof ActorInterfaces;
 
 /**
  * Type for Actor-based tools - tools that wrap Apify Actors.
@@ -157,15 +226,7 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
-    /** Optional memory limit in MB for the Actor execution */
-    memoryMbytes?: number;
-    /**
-     * Per-Actor dataset row properties (e.g. `{ url: { type: 'string' } }`) from the actorStore.
-     * Stashed at tools/list time and injected by the executor into
-     * `structuredContent.storages.datasets.default.itemsSchema` so the declared outputSchema
-     * matches the response. Stripped before the public tools/list wire output.
-     */
-    datasetItemsSchema?: Record<string, unknown>;
+    actorPropertyNameByServedName?: Map<string, string>;
 };
 
 /**
@@ -173,19 +234,18 @@ export type ActorTool = ToolBase & {
  * no v1 SDK request context or facade reference.
  */
 export type InternalToolArgs = {
-    /** Arguments passed to the tool (payment fields already stripped by the server) */
     args: Record<string, unknown>;
     /** Abort signal for the call: the request signal for sync calls, the cancel-watcher signal for tasks. */
     signal: AbortSignal;
     /** Apify API token */
     apifyToken: string;
-    /** ApifyClient pre-configured with payment headers (if applicable) or standard token. */
     apifyClient: ApifyClient;
-    /** External store for Actor metadata (output schemas); only set in hosted deployments. */
+    /** External store for Actor metadata; only set in hosted deployments. */
     actorStore?: ActorStore;
-    /** Payment provider for agentic payment modes (Skyfire, x402), when configured. */
-    paymentProvider?: PaymentProvider;
-    /** Names of all currently loaded tools. */
+    /**
+     * Gate tool references in results and recovery errors on these names. The cross-tool reference check in
+     * `tools.mode_contract.test.ts` covers descriptions. Test result gates separately and keep recovery guidance.
+     */
     loadedToolNames: readonly string[];
     /** IDs of Actors backing all currently loaded Actor / Actor-MCP tools. */
     loadedActorIds: ReadonlySet<string>;
@@ -212,10 +272,15 @@ export type HelperTool = ToolBase & {
     call: (toolArgs: InternalToolArgs) => Promise<ToolResponse>;
     /**
      * Returns the copy of the arguments that is logged, for a tool whose arguments carry secrets. It runs in
-     * `prepareToolCallContext`, before AJV validation, so it must accept any shape and not mutate the
+     * `prepareToolCallContext` (`mcp/tool_call_context.ts`), before AJV validation, so it must accept any shape and not mutate the
      * arguments; it also sees undeclared keys, so build the copy as an allowlist.
      */
     redactArgs?: (args: Record<string, unknown>) => Record<string, unknown>;
+    /**
+     * The interface of the Actor in `args.actor` that the tool calls through, for telemetry; `extractActorInterface`
+     * reads an `actor:toolName` argument as `mcp`.
+     */
+    actorInterface?: ActorInterfaceName;
 };
 
 /**
@@ -227,11 +292,27 @@ export type ActorMcpTool = ToolBase & {
     type: typeof TOOL_TYPE.ACTOR_MCP;
     /** Origin MCP server tool name is needed for the tool call */
     originToolName: string;
-    /** ID of the Actorized MCP server - for example, apify/example-mcp-server */
+    /** ID of the Actorized MCP server */
     actorId: string;
+    /** Full name of the Actorized MCP server - for example, apify/example-mcp-server */
+    actorFullName: string;
     /** Connection URL of the Actorized MCP server */
     serverUrl: string;
 };
+
+/**
+ * A selected Server Actor's own tool: one HTTP request to the Actor's server interface, sent as
+ * `send-server-actor-request` sends it, with the Actor fixed.
+ * Type discriminator: {@link TOOL_TYPE.ACTOR_SERVER}
+ */
+export type ActorServerTool = ToolBase &
+    Pick<HelperTool, 'call' | 'redactArgs'> & {
+        type: typeof TOOL_TYPE.ACTOR_SERVER;
+        /** Stable Apify Actor ID */
+        actorId: string;
+        /** Full name of the Apify Actor (username/name) */
+        actorFullName: string;
+    };
 
 /**
  * Discriminated union of all tool types.
@@ -240,8 +321,9 @@ export type ActorMcpTool = ToolBase & {
  * - When type is 'internal', tool is guaranteed to be HelperTool
  * - When type is 'actor', tool is guaranteed to be ActorTool
  * - When type is 'actor-mcp', tool is guaranteed to be ActorMcpTool
+ * - When type is 'actor-server', tool is guaranteed to be ActorServerTool
  */
-export type ToolEntry = HelperTool | ActorTool | ActorMcpTool;
+export type ToolEntry = HelperTool | ActorTool | ActorMcpTool | ActorServerTool;
 
 export type ToolCategory = (typeof CATEGORY_NAMES)[number];
 /**
@@ -256,7 +338,6 @@ export type Input = {
      * Otherwise, the specified Actors should be loaded.
      */
     actors?: string[] | string;
-    maxActorMemoryBytes?: number;
     /**
      * Tool selectors to include (category keys or concrete tool names).
      * When `tools` is undefined that means the default tool categories should be loaded.
@@ -276,31 +357,31 @@ export type TelemetryEnv = (typeof TELEMETRY_ENV)[keyof typeof TELEMETRY_ENV];
  * Type representing the Actor information needed in order to turn it into an MCP server tool.
  */
 export type ActorInfo = {
-    webServerMcpPath: string | null; // Declared MCP endpoint; only means MCP when standby is on — see `resolveActorToolMode`
+    /** Declared MCP endpoint; only means MCP when standby is on — see `resolveActorInterfaces`. */
+    webServerMcpPath: string | null;
     definition: ActorDefinitionPruned;
-    actor: ActorOutdated;
+    actor: Actor;
 };
 
 /**
- * How an Actor is exposed as a tool, resolved once from its definition by `resolveActorToolMode`.
- * `mcpServerUrl` is present exactly when `toolMode` is {@link ACTOR_TOOL_MODE.MCP}, so callers
- * connect without a cast and an un-narrowed read is a compile error.
+ * How `call-actor` reaches an Actor, resolved once from its definition: the interface set
+ * (`resolveActorInterfaces`) and the `call-actor` route derived from it (`getActorToolModeFromInterfaces`),
+ * which never takes the server interface. The Actor's own tool is `resolveActorToolMode`'s.
  * `actorFullName` is the platform-canonical `username/name`, not whatever identifier the caller used —
  * messages built from it read the same whether the Actor was addressed by ID or by name.
  */
-export type ActorToolResolutionResult = { actorFullName: string } & (
-    | { toolMode: typeof ACTOR_TOOL_MODE.MCP; mcpServerUrl: string }
-    | { toolMode: typeof ACTOR_TOOL_MODE.RUN | typeof ACTOR_TOOL_MODE.STANDBY_WITHOUT_MCP }
-);
+export type ActorToolResolutionResult = {
+    actorFullName: string;
+    interfaces: ActorInterfaces;
+    toolMode: ACTOR_TOOL_MODE;
+};
 
 export type ActorStoreList = ActorStoreListOutdated & {
     actorReviewCount?: number;
     actorReviewRating?: number;
     badge?: string | null;
-    bookmarkCount?: number;
     categories?: string[];
     currentPricingInfo: ActorRunPricingInfo;
-    isWhiteListedForAgenticPayments?: boolean;
     notice?: string | null;
     userFullName?: string;
     /** Populated when the search call is made with `includeInputSchema=true`. */
@@ -308,7 +389,6 @@ export type ActorStoreList = ActorStoreListOutdated & {
     stats: ActorStats & {
         actorReviewCount?: number;
         actorReviewRating?: number;
-        bookmarkCount?: number;
         publicActorRunStats30Days?: Partial<Record<string, number>> & {
             SUCCEEDED?: number;
             TOTAL?: number;
@@ -318,6 +398,7 @@ export type ActorStoreList = ActorStoreListOutdated & {
 
 export type Actor = ActorOutdated & {
     actorPermissionLevel?: string;
+    actorStandby?: ActorStandby & { tenancy?: ActorStandbyTenancy };
     hasNoDataset?: boolean;
     isCritical?: boolean;
     isGeneric?: boolean;
@@ -331,7 +412,6 @@ export type Actor = ActorOutdated & {
         };
         actorReviewCount?: number;
         actorReviewRating?: number;
-        bookmarkCount?: number;
         lastRunStartedAt?: string | Date | null;
     };
 };
@@ -357,7 +437,7 @@ export type PromptBase = Prompt & {
 /**
  * Apify token type.
  *
- * Can be null or undefined when a payment provider allows unauthenticated access.
+ * Can be null or undefined when the session has no token (e.g. `allowUnauthMode`).
  */
 export type ApifyToken = string | null | undefined;
 
@@ -378,13 +458,13 @@ export type ToolCallTelemetryProperties = {
     mcp_client_version: string;
     mcp_protocol_version: string;
     mcp_client_capabilities: Record<string, unknown> | null;
+    /** `hashSessionId` of the MCP session ID, never the ID itself; empty without a session. */
     mcp_session_id: string;
+    /** Apify AI's thread id, else the same value as `mcp_session_id`. */
     trace_id?: string;
     transport_type: string;
     /** Raw `?client=` URL query-param value, when the connecting request carried one. */
     mcp_url_client: string;
-    /** Payment provider the connection was opened with (`?payment=`), absent without one. Marks the mode, not that this call was paid. */
-    payment_provider?: PaymentProviderId;
     tool_name: string;
     tool_status: ToolStatus;
     tool_exec_time_ms: number;
@@ -397,6 +477,12 @@ export type ToolCallTelemetryProperties = {
     failure_category?: FailureCategory;
     failure_http_status?: number;
     failure_detail?: string;
+    /** The status an Actor's server returned to `send-server-actor-request`, whatever the tool status. */
+    http_status?: number;
+    /** Whose standby run `send-server-actor-request` reached. */
+    actor_tenancy?: ActorTenancy;
+    /** The Actor interface the call went through; absent for a tool that calls no Actor. */
+    actor_interface?: ActorInterfaceName;
     actor_name?: string;
     actor_id?: string;
     /** Run the call touched. `run_status` is the run's own outcome, distinct from `tool_status`. */
@@ -410,10 +496,12 @@ export type ToolCallTelemetryProperties = {
     validation_missing_property?: string;
     validation_additional_property?: string;
     validation_error_count?: number;
+    /** Top-level argument key names of a call that failed validation, never values: the call shape a client sends. */
+    validation_arg_keys?: string;
 };
 
 /**
- * Segment 'MCP Reported Problem' event payload: the `report-problem` submission plus the same
+ * Segment 'MCP Reported Problem' event payload: the `send-feedback` submission plus the same
  * session/client context carried by {@link ToolCallTelemetryProperties}. A downstream Segment
  * destination consumes this event for Slack/GitHub fan-out.
  */
@@ -429,10 +517,26 @@ export type ReportedProblemTelemetryProperties = Pick<
     | 'mcp_url_client'
 > & {
     message: string;
+    source?: z.infer<typeof sendFeedbackArgsSchema>['source'];
     actor_id?: string;
     actor_run_id?: string;
     related_tools?: string[];
 };
+
+/** Properties of the `MCP Usage Limit Hit` event: the session context and the tool the usage limit blocked. */
+export type UsageLimitHitTelemetryProperties = Pick<
+    ToolCallTelemetryProperties,
+    | 'app'
+    | 'app_version'
+    | 'mcp_client_name'
+    | 'mcp_client_version'
+    | 'mcp_protocol_version'
+    | 'mcp_session_id'
+    | 'transport_type'
+    | 'mcp_url_client'
+    | 'tool_name'
+    | 'actor_name'
+>;
 
 export type AjvErrorDetails = Pick<
     ToolCallTelemetryProperties,
@@ -452,6 +556,8 @@ export type ToolTelemetryContext = {
     failureCategory?: FailureCategory;
     failureHttpStatus?: number;
     failureDetail?: string;
+    httpStatus?: number;
+    actorTenancy?: ActorTenancy;
     actorId?: string;
     ajvErrorDetails?: AjvErrorDetails;
 };
@@ -461,6 +567,8 @@ export type CallDiagnostics = Pick<
     | 'failure_category'
     | 'failure_http_status'
     | 'failure_detail'
+    | 'http_status'
+    | 'actor_tenancy'
     | 'actor_name'
     | 'actor_id'
     | 'run_id'
@@ -473,6 +581,7 @@ export type CallDiagnostics = Pick<
     | 'validation_missing_property'
     | 'validation_additional_property'
     | 'validation_error_count'
+    | 'validation_arg_keys'
 >;
 
 /**
@@ -509,20 +618,10 @@ export type ServerModeOption = SERVER_MODE | 'auto';
 export type ActorExecutionParams = {
     /** Full name of the Actor (e.g., "apify/rag-web-browser") */
     actorFullName: string;
-    /** Actor's platform ID — echoed into telemetry on a platform input-validation error. */
+    /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
-    /** Input to pass to the Actor (payment fields already stripped) */
     input: Record<string, unknown>;
-    /** Apify client (may include payment headers) */
     apifyClient: ApifyClient;
-    /** Call options forwarded to apifyClient.actor(...).start(input, callOptions) */
-    callOptions: {
-        memory?: number;
-        timeout?: number;
-        build?: string;
-        maxItems?: number;
-        maxTotalChargeUsd?: number;
-    };
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
     /** Signal for aborting the execution */
@@ -530,18 +629,13 @@ export type ActorExecutionParams = {
     /** MCP session ID for logging */
     mcpSessionId?: string;
     /**
-     * Per-Actor dataset row properties from {@link ActorTool.datasetItemsSchema}. Forwarded
-     * by the request handler so the executor can inject `itemsSchema` into the response.
-     */
-    datasetItemsSchema?: Record<string, unknown>;
-    /**
      * When true, the call is wrapped in an MCP task. The executor ignores the LLM-provided
      * `waitSecs` and waits until the run reaches a terminal status — honoring `waitSecs` in
      * task mode would let the task complete before the Actor has produced output.
      */
     taskMode?: boolean;
-    /** Whether the session serves call-actor; without it, an Actor's tip gets the callability caveat. */
-    hasCallActorTool?: boolean;
+    /** Whether the session can run the Actor a tip recommends; when it cannot, the tip gets the callability caveat. */
+    canRunTipActor?: (recommendedActorId: string) => boolean;
 };
 
 /**
@@ -565,37 +659,8 @@ export type ActorExecutor = {
 
 /**
  * External store for Actor metadata that can be injected by the hosting environment.
- * Provides access to Actor output schemas inferred from historical run data.
- * When not provided, tools use generic output schemas without field-level detail.
  */
 export type ActorStore = {
-    /**
-     * Returns the inferred JSON Schema `properties` object for an Actor's dataset items, e.g.:
-     * `{ url: { type: 'string' }, price: { type: 'number' } }`
-     *
-     * Converts the result of {@link ActorStore.getActorOutputSchemaAsTypeObject} — same source
-     * (historical successful runs) and same null contract.
-     *
-     * @param actorFullName - Full Actor name in "username/name" format (e.g., "apify/rag-web-browser")
-     */
-    getActorOutputSchema(actorFullName: string): Promise<Record<string, unknown> | null>;
-
-    /**
-     * Returns the inferred output schema as a simplified type object for an Actor's dataset items,
-     * based on historical successful runs.
-     *
-     * The returned object uses a compact type representation, e.g.:
-     * `{ url: "string", price: "number", tags: ["string"], user: { name: "string" } }`
-     *
-     * This is the core method that performs cache lookup, API resolution, and MongoDB queries.
-     * Results are cached with TTL to avoid repeated database queries.
-     *
-     * Returns null if no schema is available (e.g., new Actor with no runs).
-     *
-     * @param actorFullName - Full Actor name in "username/name" format (e.g., "apify/rag-web-browser")
-     */
-    getActorOutputSchemaAsTypeObject(actorFullName: string): Promise<Record<string, unknown> | null>;
-
     /** Returns the Actor picture URL via the image proxy (CORS-enabled). Without it, the Store search is used. */
     getProxiedPictureUrl?(pictureUrl: string): string;
 };
@@ -610,21 +675,16 @@ export type TransportType = 'stdio' | 'http';
  */
 export type ActorsMcpServerOptions = {
     /**
-     * Task store for long running tasks support.
+     * HTTP hosts supply a store because the shared server constructs the legacy adapter even for stateless requests.
+     * The legacy adapter defaults to an in-memory store for stdio.
      */
     taskStore?: TaskStore;
     /**
-     * External store for Actor metadata (output schemas).
-     * When provided, Actor tools will have enriched output schemas with field-level detail.
+     * External store for Actor metadata (proxied picture URLs).
      * Only used by the streamable HTTP transport in hosted deployments.
      */
     actorStore?: ActorStore;
     setupSigintHandler?: boolean;
-    /**
-     * Payment provider for agentic payment modes (e.g., Skyfire, x402).
-     * When set, enables payment-gated tool execution.
-     */
-    paymentProvider?: PaymentProvider;
     /**
      * Allow unauthenticated mode - tools can be called without an Apify API token.
      * This is primarily used for making documentation tools available without authentication.
@@ -677,6 +737,11 @@ export type ActorsMcpServerOptions = {
      * @deprecated Use `serverMode` instead.
      */
     uiMode?: string;
+    /**
+     * Serve the server instructions to the client. Default: true.
+     * False leaves the tool descriptions as the only guidance; the evals use it to test them alone.
+     */
+    shouldServeInstructions?: boolean;
 };
 
 /** Compact schema returned by `GET /v2/store?includeInputSchema=true`; produced by apify-core `trimInputSchema`. */
@@ -692,25 +757,28 @@ export type StructuredActorCard = {
     id: string;
     fullName: string;
     pictureUrl?: string;
-    developer: {
+    developer?: {
         username: string;
         isOfficialApify: boolean;
         url: string;
     };
-    description: string;
-    categories: string[];
-    pricing: StructuredPricingInfo;
+    description?: string;
+    categories?: string[];
+    pricing?: StructuredPricingInfo;
+    /** Memory the platform gives a run started without one; only from fetch-actor-details, absent for input-based memory. */
+    defaultMemoryMbytes?: number;
+    /** Cost of starting one run at `defaultMemoryMbytes`, for the user's tier. */
+    actorStartCostAtDefaultMemoryUsd?: number;
     stats?: {
         totalUsers: number;
         monthlyUsers: number;
-        bookmarks?: number;
     };
     rating?: {
         average: number;
         count: number;
     };
     modifiedAt?: string;
-    isDeprecated: boolean;
+    isDeprecated?: boolean;
     inputFields?: ActorStoreInputSchema;
     inputFieldsTruncated?: boolean;
     inputFieldsTotalCount?: number;
@@ -734,7 +802,7 @@ export type ConsoleLinkContext = {
 export type ActorCardOptions = {
     /** Include description text only */
     includeDescription?: boolean;
-    /** Include usage statistics (users, runs, success rate, bookmarks) */
+    /** Include usage statistics (users, runs, success rate) */
     includeStats?: boolean;
     /** Include pricing information */
     includePricing?: boolean;

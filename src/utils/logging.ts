@@ -3,13 +3,12 @@ import { ZodError } from 'zod';
 
 import log from '@apify/log';
 
-import { SchemaTooLargeError } from '../errors.js';
-import { SKYFIRE_PAY_ID_KEY } from '../payments/const.js';
-import { isActorRunLimitError } from './apify_errors.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, SchemaTooLargeError } from '../errors.js';
+import { isActorRunLimitError, isUsageLimitError } from './apify_errors.js';
 
 /**
  * Safely extract HTTP status code from errors.
- * Checks both `statusCode` and `code` properties for compatibility.
+ * Checks the `statusCode`, `code` and `status` properties for compatibility.
  */
 export function getHttpStatusCode(error: unknown): number | undefined {
     if (typeof error !== 'object' || error === null) {
@@ -32,6 +31,14 @@ export function getHttpStatusCode(error: unknown): number | undefined {
         }
     }
 
+    // Check for status property (used by the Algolia client)
+    if ('status' in error) {
+        const { status } = error as { status?: unknown };
+        if (typeof status === 'number' && status >= 100 && status < 600) {
+            return status;
+        }
+    }
+
     return undefined;
 }
 
@@ -44,6 +51,17 @@ export function getHttpStatusCode(error: unknown): number | undefined {
  */
 export function sanitizeMezmoMessage(message: string): string {
     return message.replace(/\berror\b/gi, 'failure');
+}
+
+/**
+ * `sanitizeMezmoMessage` for every string inside a logged value. Mezmo also promotes on data values, so
+ * an info line that logs a tool input such as the search query "proxy error codes" would raise an alert.
+ */
+export function sanitizeMezmoValue(value: unknown): unknown {
+    if (typeof value === 'string') return sanitizeMezmoMessage(value);
+    if (Array.isArray(value)) return value.map(sanitizeMezmoValue);
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sanitizeMezmoValue(item)]));
 }
 
 // Client faults surfaced by the MCP SDK's `onerror` — expected noise, not server bugs.
@@ -61,6 +79,10 @@ const MCP_CLIENT_FAULT_MESSAGES: ReadonlySet<string> = new Set([
     'Parse error: Invalid JSON',
     'Parse error: Invalid JSON-RPC message',
     'Conflict: Only one SSE stream is allowed per session',
+    // A client resumed with Last-Event-ID while its previous stream for that ID is still open (409).
+    'Conflict: Stream already has an active connection',
+    // A client resumed with a Last-Event-ID the event store does not recognise (400).
+    'Invalid event ID format',
     'Not connected',
 ]);
 
@@ -86,7 +108,7 @@ const TRANSIENT_UPSTREAM_MESSAGE_PATTERNS: readonly RegExp[] = [/socket hang up/
  * True when an error is a Zod parse failure (our ZodError, or SDK Zod 4's `$ZodError` shape).
  * Untrusted Actor MCP `tools/list` payloads that omit `inputSchema` land here — Actor bug, not ours.
  */
-function isZodValidationError(error: unknown): boolean {
+export function isZodValidationError(error: unknown): error is ZodError {
     if (error instanceof ZodError) return true;
     if (typeof error !== 'object' || error === null) return false;
     const { name, issues } = error as { name?: unknown; issues?: unknown };
@@ -149,7 +171,7 @@ export function toPlainError(error: unknown, causeDepth = 3): Error {
 /**
  * Logs HTTP or MCP errors at the appropriate level:
  * - Client errors (HTTP < 500, or JSON-RPC client/transient codes) → softFail (no stack).
- * - Zod validation / SchemaTooLarge / Actor run-limit → softFail (untrusted input or billing).
+ * - Zod validation / SchemaTooLarge / Actor run or usage limit → softFail (untrusted input or billing).
  * - Transient upstream (socket hang up, gateway timeout) → softFail.
  * - Server errors (HTTP >= 500, or JSON-RPC server codes) → exception (with stack).
  * - Anything unclassifiable → error.
@@ -160,12 +182,17 @@ export function toPlainError(error: unknown, causeDepth = 3): Error {
  */
 export function logHttpError<T extends object>(error: unknown, message: string, data?: T): void {
     const statusCode = getHttpStatusCode(error);
-    const rawErrorMessage = error instanceof Error ? error.message : String(error);
+    let rawErrorMessage = error instanceof Error ? error.message : String(error);
+    if (error instanceof InvalidRequestPathError) rawErrorMessage = INVALID_REQUEST_PATH_DETAIL;
     const softErrMessage = sanitizeMezmoMessage(rawErrorMessage);
 
     // User concurrent-run / quota limit — arrives wrapped as a 500 but is a user billing condition.
-    if (isActorRunLimitError(error)) {
-        log.softFail(message, { errMessage: softErrMessage, ...data });
+    if (isActorRunLimitError(error) || isUsageLimitError(error)) {
+        log.softFail(message, {
+            errMessage: softErrMessage,
+            ...(statusCode !== undefined ? { statusCode } : {}),
+            ...data,
+        });
         return;
     }
 
@@ -214,29 +241,4 @@ export function logHttpError<T extends object>(error: unknown, message: string, 
 
     // No status code available - log as error
     log.error(message, { error: toPlainError(error), ...data });
-}
-
-const REDACTED_VALUE = '[REDACTED]';
-
-const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-};
-
-/**
- * Sanitizes tool call parameters by redacting the skyfire-pay-id.
- * Used for logging to avoid exposing the Skyfire payment token.
- *
- * @param params - The parameters object to sanitize
- * @returns A new object with skyfire-pay-id replaced with '[REDACTED]'
- */
-export function redactSkyfirePayId(params: unknown): unknown {
-    if (!isPlainRecord(params) || !(SKYFIRE_PAY_ID_KEY in params)) {
-        return params;
-    }
-
-    if (params[SKYFIRE_PAY_ID_KEY] === REDACTED_VALUE) {
-        return params;
-    }
-
-    return { ...params, [SKYFIRE_PAY_ID_KEY]: REDACTED_VALUE };
 }

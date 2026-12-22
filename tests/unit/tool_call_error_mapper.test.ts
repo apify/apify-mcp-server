@@ -1,6 +1,7 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { ApifyApiError } from 'apify-client';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
     APIFY_ERROR_TYPE_CANNOT_PUBLISH_ACTOR_TASK,
@@ -10,13 +11,9 @@ import {
 } from '../../src/const.js';
 import { buildToolCallErrorResult, TOOL_CALL_ERROR_KIND } from '../../src/mcp/tool_call_error_mapper.js';
 import type { CallDiagnostics } from '../../src/types.js';
+import { ACTOR_RUN_LIMIT_MESSAGE } from '../../src/utils/apify_errors.js';
 import { getToolCallErrorUserText } from '../../src/utils/mcp.js';
-import {
-    makePaymentRequiredError,
-    makePermissionApprovalError,
-    PERMISSION_HTTP_STATUS,
-    X402_PAYMENT_DATA,
-} from './helpers/mcp_server.js';
+import { makePaymentRequiredError, makePermissionApprovalError, PERMISSION_HTTP_STATUS } from './helpers/mcp_server.js';
 
 const TOOL_NAME = 'test-tool';
 const ACTOR_NAME = 'apify/web-scraper';
@@ -43,7 +40,7 @@ type Case = {
 
 const CASES: Case[] = [
     {
-        label: '402 payment-required without payment data',
+        label: '402 payment-required',
         makeError: () => makePaymentRequiredError(),
         kind: TOOL_CALL_ERROR_KIND.PAYMENT,
         toolStatus: TOOL_STATUS.SOFT_FAIL,
@@ -54,27 +51,6 @@ const CASES: Case[] = [
             actor_id: ACTOR_ID,
         },
         response: { content: [{ type: 'text', text: 'Payment required' }], isError: true },
-    },
-    {
-        label: '402 payment-required with an x402 payload',
-        makeError: () => makePaymentRequiredError(X402_PAYMENT_DATA),
-        kind: TOOL_CALL_ERROR_KIND.PAYMENT,
-        toolStatus: TOOL_STATUS.SOFT_FAIL,
-        callDiagnostics: {
-            failure_category: FAILURE_CATEGORY.INVALID_INPUT,
-            failure_http_status: 402,
-            actor_name: ACTOR_NAME,
-            actor_id: ACTOR_ID,
-        },
-        // Payment clients parse both carriers — pin the exact x402 shape.
-        response: {
-            content: [
-                { type: 'text', text: JSON.stringify(X402_PAYMENT_DATA) },
-                { type: 'text', text: 'Payment required to run this Actor or access this resource.' },
-            ],
-            isError: true,
-            structuredContent: X402_PAYMENT_DATA,
-        },
     },
     {
         label: 'permission-approval',
@@ -157,6 +133,27 @@ describe('buildToolCallErrorResult()', () => {
         expect('userText' in result && result.userText).not.toMatch(/retry/i);
     });
 
+    it('maps a concurrent-run limit 402 to the run-limit message, not a payment request', () => {
+        const error = Object.assign(new Error('You will exceed your limit of 25 concurrent Actor runs.'), {
+            statusCode: 402,
+            type: 'concurrent-runs-limit-exceeded',
+        });
+        const result = buildToolCallErrorResult(error, {
+            toolName: TOOL_NAME,
+            actorName: ACTOR_NAME,
+            actorId: ACTOR_ID,
+            isAborted: false,
+        });
+
+        expect(result.kind).toBe(TOOL_CALL_ERROR_KIND.EXECUTION);
+        expect(result.toolStatus).toBe(TOOL_STATUS.SOFT_FAIL);
+        expect(result.callDiagnostics).toMatchObject({
+            failure_category: FAILURE_CATEGORY.INVALID_INPUT,
+            failure_http_status: 402,
+        });
+        expect('userText' in result && result.userText).toContain(ACTOR_RUN_LIMIT_MESSAGE);
+    });
+
     it('returns ABORTED toolStatus for an aborted execution error', () => {
         const result = buildToolCallErrorResult(new Error('boom'), {
             toolName: TOOL_NAME,
@@ -166,6 +163,38 @@ describe('buildToolCallErrorResult()', () => {
         });
 
         expect(result.kind).toBe(TOOL_CALL_ERROR_KIND.EXECUTION);
+        expect(result.toolStatus).toBe(TOOL_STATUS.ABORTED);
+    });
+
+    it('explains a thrown Zod argument failure as invalid input', () => {
+        const schema = z.object({ output: z.object({ serverInterface: z.union([z.boolean(), z.string()]) }) });
+        const { error } = schema.safeParse({ output: { serverInterface: ['GET /add'] } });
+
+        const result = buildToolCallErrorResult(error, {
+            toolName: HELPER_TOOLS.ACTOR_GET_DETAILS,
+            actorName: ACTOR_NAME,
+            actorId: ACTOR_ID,
+            isAborted: false,
+        });
+
+        expect(result).toMatchObject({
+            kind: TOOL_CALL_ERROR_KIND.EXECUTION,
+            toolStatus: TOOL_STATUS.SOFT_FAIL,
+            callDiagnostics: {
+                failure_category: FAILURE_CATEGORY.INVALID_INPUT,
+                failure_detail: 'output.serverInterface: expected boolean or string, got array',
+                actor_name: ACTOR_NAME,
+                actor_id: ACTOR_ID,
+            },
+            userText: `Invalid arguments for tool "${HELPER_TOOLS.ACTOR_GET_DETAILS}": output.serverInterface: expected boolean or string, got array.`,
+        });
+    });
+
+    it('keeps ABORTED for an aborted call that failed argument parsing', () => {
+        const { error } = z.object({ actor: z.string() }).safeParse({});
+
+        const result = buildToolCallErrorResult(error, { toolName: TOOL_NAME, isAborted: true });
+
         expect(result.toolStatus).toBe(TOOL_STATUS.ABORTED);
     });
 
@@ -205,5 +234,18 @@ describe('buildToolCallErrorResult()', () => {
         expect(result.kind).toBe(TOOL_CALL_ERROR_KIND.EXECUTION);
         expect(result.callDiagnostics.failure_http_status).toBe(500);
         expect(result.callDiagnostics.failure_detail).toBe('server exploded');
+    });
+
+    it('masks a token echoed in the error text', () => {
+        const secret = 'a1B2'.repeat(9);
+        const result = buildToolCallErrorResult(new Error(`Invalid request for token apify_api_${secret}`), {
+            toolName: TOOL_NAME,
+            actorName: ACTOR_NAME,
+            actorId: ACTOR_ID,
+            isAborted: false,
+        });
+
+        expect('userText' in result && result.userText).toContain('for token apify_api_***');
+        expect('userText' in result && result.userText).not.toContain(secret);
     });
 });

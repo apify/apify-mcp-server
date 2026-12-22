@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pr/create-actor-task/store-link-config",
+    "category": "create-actor-task",
+    "kind": "tool-call",
+    "query": "Save this setup so I can reuse it later: https://apify.com/compass/crawler-google-places searching for \"coffee roasters\" in Portland, Oregon, at most 100 places.",
+    "expectedTools": [
+      "create-actor-task"
+    ],
+    "tools": [
+      "tasks"
+    ]
+  }
+]

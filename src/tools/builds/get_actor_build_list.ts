@@ -2,9 +2,9 @@ import type { Build, BuildCollectionClientListItem } from 'apify-client';
 import { z } from 'zod';
 
 import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getResourceByIdOrName } from '../../utils/apify_resource_id.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
 import { catchNotFound } from '../storage/storage_helpers.js';
@@ -39,7 +39,7 @@ const getActorBuildListArgs = z.object({
  * One build as the list endpoint returns it (OpenAPI `BuildShort`). The client's item type leaves out
  * `actId` and `buildNumber`, which the API does send.
  */
-type BuildListItem = BuildCollectionClientListItem & Pick<Build, 'actId' | 'buildNumber'>;
+export type BuildListItem = BuildCollectionClientListItem & Pick<Build, 'actId' | 'buildNumber'>;
 
 /** Statuses of a build that ended without succeeding; the next step points at the newest one's log. */
 const FAILED_BUILD_STATUSES: ReadonlySet<string> = new Set(['FAILED', 'TIMED-OUT', 'ABORTED']);
@@ -90,6 +90,8 @@ USAGE EXAMPLES:
 - user_input: List the builds of john/my-actor`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorBuildListArgs);
+
 /**
  * https://docs.apify.com/api/v2/actor-builds-get (all builds of the user)
  * https://docs.apify.com/api/v2/act-builds-get (builds of one Actor, when `actorId` is given)
@@ -102,10 +104,9 @@ export const getActorBuildList: ToolEntry = Object.freeze({
     title: 'Get Actor build list',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    // `fixZodSchemaRequired` strips `offset`, `limit` and `desc` from `required` because they have defaults; no field is required.
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(getActorBuildListArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: getActorBuildListToolOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorBuildListArgs)),
     annotations: {
         title: 'Get Actor build list',
         readOnlyHint: true,

@@ -1,18 +1,28 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
-import type { InternalToolArgs, ToolDescriptionContext, ToolEntry, ToolInputSchema } from '../../types.js';
+import { HELPER_TOOLS, RESOURCE_ID_OR_NAME_MAX_LENGTH } from '../../const.js';
+import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
-import { compileSchema } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { buildConsoleKeyValueStoreUrl, getConsoleLinkContext } from '../../utils/console_link.js';
 import { stripQuoteWrappers } from '../../utils/generic.js';
 import { respondUserError } from '../../utils/mcp.js';
 import { keyValueStoreOutputSchema } from '../structured_output_schemas.js';
-import { buildStorageResponse, resolveSiblingNextStep } from './storage_helpers.js';
+import {
+    buildStorageResponse,
+    fetchStorageByIdOrName,
+    resolveSiblingNextStep,
+    storageIdArgDescription,
+    storageNotFoundText,
+} from './storage_helpers.js';
 
 const getKeyValueStoreArgs = z.object({
-    keyValueStoreId: z.string().min(1).describe('Key-value store ID or username~store-name.'),
+    keyValueStoreId: z
+        .string()
+        .min(1)
+        .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
+        .describe(storageIdArgDescription('keyValueStore')),
 });
 
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
@@ -28,6 +38,8 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         - user_input: Get details for store adb123`;
 }
 
+const { inputSchema, ajvValidate } = buildZodToolInput(getKeyValueStoreArgs);
+
 /**
  * https://docs.apify.com/api/v2/key-value-store-get
  */
@@ -37,10 +49,9 @@ export const getKeyValueStore: ToolEntry = Object.freeze({
     title: 'Get key-value store',
     description: buildDescription(ALL_TOOLS_PRESENT),
     buildDescription,
-    inputSchema: z.toJSONSchema(getKeyValueStoreArgs) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: keyValueStoreOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getKeyValueStoreArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get key-value store',
         readOnlyHint: true,
@@ -52,9 +63,11 @@ export const getKeyValueStore: ToolEntry = Object.freeze({
         const { args, apifyClient: client, apifyToken, loadedToolNames } = toolArgs;
         const parsed = getKeyValueStoreArgs.parse(args);
         const keyValueStoreId = stripQuoteWrappers(parsed.keyValueStoreId);
-        const kvStore = await client.keyValueStore(keyValueStoreId).get();
+        const kvStore = (
+            await fetchStorageByIdOrName(keyValueStoreId, async (safeId) => client.keyValueStore(safeId).get())
+        )?.result;
         if (!kvStore) {
-            return respondUserError(`Key-value store '${keyValueStoreId}' not found.`);
+            return respondUserError(storageNotFoundText('keyValueStore', keyValueStoreId));
         }
         const linkContext = await getConsoleLinkContext(apifyToken, client);
         const bytes = (kvStore.stats as { storageBytes?: number } | undefined)?.storageBytes;

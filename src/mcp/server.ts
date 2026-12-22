@@ -29,15 +29,20 @@ import type {
     ToolEntry,
 } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
-import { getRequestOriginForClient, isReportProblemBlockedForClient } from '../utils/mcp_clients.js';
+import {
+    getRequestOriginForClient,
+    isSendFeedbackBlockedForClient,
+    isStoreUseCaseServable,
+} from '../utils/mcp_clients.js';
 import { getServerInstructions } from '../utils/server-instructions/index.js';
 import { parseServerMode, resolveServerMode } from '../utils/server_mode.js';
 import {
     getActors,
     getToolsForServerMode,
-    isReportProblemExplicitlySelected,
+    isSendFeedbackExplicitlySelected,
     resolveToolNamesFromInput,
     toolNamesToInput,
+    withoutUseCaseField,
 } from '../utils/tools_loader.js';
 import { buildMcpClientContext, isUiSupportedByClient } from './client_context.js';
 import type { McpClientContext } from './client_context.js';
@@ -214,7 +219,6 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
 
         this.promptService = createPromptService(prompts);
         this.resourceService = createResourceService({
-            paymentProvider: this.options.paymentProvider,
             getMode: () => this.serverMode,
             getAvailableWidgets: () => this.availableWidgets,
         });
@@ -264,7 +268,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             this.serverModeResolved = true;
         }
 
-        log.info('Resolved server mode for client capabilities', {
+        log.debug('Resolved server mode for client capabilities', {
             serverMode: this.serverMode,
             serverModeOption: this.serverModeOption,
             clientSupportsUi: this.clientSupportsUi,
@@ -281,6 +285,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * Read by the legacy adapter after `applyInitialize`, when the tool set is final.
      */
     public getServerInstructions(): string {
+        if (this.options.shouldServeInstructions === false) return '';
         return getServerInstructions(this.serverMode, {
             hasTool: (name) => this.tools.has(name),
             clientParam: this.options.clientParam,
@@ -293,19 +298,20 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * `initialize` can't leak its mode into stateless requests).
      *
      * `requestUrl`, when given, resolves cross-tool mentions from `?tools=`/`?actors=` with no fetch;
-     * omit it for the same "everything but report-problem" fallback. `report-problem` is always
+     * omit it for the same "everything but send-feedback" fallback. `send-feedback` is always
      * excluded here even when explicitly selected — telemetry state (the other bypass guard) isn't
      * known yet at `server/discover` time, only at request time.
      */
     public getStatelessServerInstructions(requestUrl?: string): string {
+        if (this.options.shouldServeInstructions === false) return '';
         const mode = resolveServerMode(this.serverModeOption, false);
-        const notReportProblem = (name: string) => name !== HELPER_TOOLS.PROBLEM_REPORT;
+        const notSendFeedback = (name: string) => name !== HELPER_TOOLS.FEEDBACK_SEND;
         if (requestUrl === undefined) {
-            return getServerInstructions(mode, { hasTool: notReportProblem });
+            return getServerInstructions(mode, { hasTool: notSendFeedback });
         }
         const toolNames = resolveToolNamesFromInput(parseInputParamsFromUrl(requestUrl), mode);
         return getServerInstructions(mode, {
-            hasTool: (name) => notReportProblem(name) && toolNames.has(name),
+            hasTool: (name) => notSendFeedback(name) && toolNames.has(name),
             clientParam: this.options.clientParam,
         });
     }
@@ -328,8 +334,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         const tools = new Map<string, ToolEntry>();
         for (const source of this.toolSources.values()) {
             for (const tool of this.composeToolsForClient(source, view)) {
-                const stored = this.toStoredTool(tool);
-                tools.set(stored.name, stored);
+                tools.set(tool.name, tool);
             }
         }
 
@@ -339,7 +344,6 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             clientContext,
             tools,
             resourceService: createResourceService({
-                paymentProvider: this.options.paymentProvider,
                 getMode: () => serverMode,
                 getAvailableWidgets: () => availableWidgets,
             }),
@@ -355,32 +359,34 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     }
 
     /**
-     * Compose one source's tool list against `view`: resolve mode-specific tools, then drop
-     * report-problem unless servable for that view ({@link isReportProblemServable}). Load paths
-     * and the initialize flush pass the instance's own {@link servingContext};
-     * {@link createRequestSnapshot} passes a view derived from one stateless request.
-     * An explicit opt-in in `source.input` applies to every request reusing this retained source.
+     * One source's tool list for `view`: the mode's tools, minus send-feedback and the search tools'
+     * `useCase` input where `view`'s client is not served them. Load paths and the initialize flush
+     * pass {@link servingContext}; {@link createRequestSnapshot} passes a per-request view. An explicit
+     * send-feedback opt-in in `source.input` applies to every request reusing the source.
      */
     private composeToolsForClient(source: ToolSource, view: ServingContext): ToolEntry[] {
         const tools = getToolsForServerMode(source.input, source.actorTools, view.serverMode);
-        if (this.isReportProblemServable(view, source.input)) return tools;
-        return tools.filter((tool) => tool.name !== HELPER_TOOLS.PROBLEM_REPORT);
+        const served = this.isSendFeedbackServable(view, source.input)
+            ? tools
+            : tools.filter((tool) => tool.name !== HELPER_TOOLS.FEEDBACK_SEND);
+        if (this.telemetryEnabled && isStoreUseCaseServable(view.clientContext)) return served;
+        return served.map(withoutUseCaseField);
     }
 
     /**
-     * Whether report-problem may be served against `view`. Never without telemetry (submissions
+     * Whether send-feedback may be served against `view`. Never without telemetry (submissions
      * would vanish into the void) and never before a client context exists — on a stateful
      * connection the initialize flush re-adds it once the handshake supplies one.
      *
-     * Explicit selection ({@link isReportProblemExplicitlySelected}) bypasses the blocklist only.
+     * Explicit selection ({@link isSendFeedbackExplicitlySelected}) bypasses the blocklist only.
      *
      * The stateless envelope requires protocol and capability metadata but not `clientInfo`. A
      * request declaring no client name matches no blocked substring and is served the tool by
      * policy.
      */
-    private isReportProblemServable(view: ServingContext, input: Input): boolean {
+    private isSendFeedbackServable(view: ServingContext, input: Input): boolean {
         if (!this.telemetryEnabled || view.clientContext == null) return false;
-        return isReportProblemExplicitlySelected(input) || !isReportProblemBlockedForClient(view.clientContext);
+        return isSendFeedbackExplicitlySelected(input) || !isSendFeedbackBlockedForClient(view.clientContext);
     }
 
     private composePendingToolsForClient(): void {
@@ -393,7 +399,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         this.pendingToolsUntilClientKnown.clear();
 
         // Load paths already upserted the client-agnostic tools pre-init; re-upserting is
-        // idempotent, and this pass adds the client-gated tools (e.g. report-problem) now that the
+        // idempotent, and this pass adds the client-gated tools (e.g. send-feedback) now that the
         // client is known.
         if (tools.length > 0) this.upsertTools(tools);
     }
@@ -419,12 +425,12 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      */
     public listActorToolNames(): string[] {
         return Array.from(this.tools.values())
-            .filter((tool) => tool.type === TOOL_TYPE.ACTOR)
+            .filter((tool) => tool.type === TOOL_TYPE.ACTOR || tool.type === TOOL_TYPE.ACTOR_SERVER)
             .map((tool) => tool.actorFullName);
     }
 
     /**
-     * Returns the unique Actor IDs registered as MCP servers (e.g., 'apify/example-mcp-server').
+     * Returns the unique Actor IDs registered as MCP servers.
      */
     private listActorMcpServerToolIds(): string[] {
         const ids = Array.from(this.tools.values())
@@ -471,10 +477,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         if (missingToolNames.length === 0) return;
 
         const restoreInput = toolNamesToInput(missingToolNames);
-        const actorTools = await getActors(restoreInput, apifyClient, {
-            actorStore: this.actorStore,
-            paymentProvider: this.options.paymentProvider,
-        });
+        const actorTools = await getActors(restoreInput, apifyClient);
 
         this.registerFetchedActorTools(restoreInput, actorTools);
     }
@@ -482,10 +485,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     /** Load tools from URL params. Used by SSE and HTTP entry points. */
     public async loadToolsFromUrl(url: string, apifyClient: ApifyClient) {
         const input = parseInputParamsFromUrl(url);
-        const actorTools = await getActors(input, apifyClient, {
-            actorStore: this.actorStore,
-            paymentProvider: this.options.paymentProvider,
-        });
+        const actorTools = await getActors(input, apifyClient);
 
         log.debug('Loading tools from query parameters');
         this.registerFetchedActorTools(input, actorTools);
@@ -497,10 +497,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * InitializeResult; the queue buffers already-fetched data, not network work. See #721.
      */
     public async loadToolsFromInput(input: Input, apifyClient: ApifyClient): Promise<void> {
-        const actorTools = await getActors(input, apifyClient, {
-            actorStore: this.actorStore,
-            paymentProvider: this.options.paymentProvider,
-        });
+        const actorTools = await getActors(input, apifyClient);
         this.registerFetchedActorTools(input, actorTools);
     }
 
@@ -513,31 +510,24 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         // Client gating happens earlier, in composeToolsForClient. Do not filter here: this is a
         // low-level commit point reached before the client is known too.
         for (const tool of tools) {
-            const stored = this.toStoredTool(tool);
-            this.tools.set(stored.name, stored);
+            this.tools.set(tool.name, tool);
         }
         return tools;
-    }
-
-    private toStoredTool(tool: ToolEntry): ToolEntry {
-        return this.options.paymentProvider ? this.options.paymentProvider.decorateToolSchema(tool) : tool;
     }
 
     /**
      * Token sources in order: per-request `_meta.apifyToken` (stdio inline) > server-instance
      * option (set by the transport from `Authorization` header or stdio env). No env fallback:
-     * dev_server / production must extract the token from request headers so payment
-     * mode (no token) behaves identically to production.
+     * dev_server / production must extract the token from request headers, so a request without
+     * one behaves identically to production.
      */
     public resolveApifyToken(meta?: ApifyRequestParams['_meta']): string | undefined {
         return meta?.apifyToken || this.options.token;
     }
 
     /**
-     * Token-scoped client for resources/read (the API proxy needs auth). Deliberately token-only:
-     * unlike the CallTool path it does NOT forward provider/payment headers, so a payment-only
-     * session (x402/Skyfire, no Apify token) has no client and every read fails by design.
-     * Still carries the request-origin tag from the client context captured by this point.
+     * API resource reads need a token and carry the session's request-origin tag. The resource service
+     * can render widgets without an API client.
      */
     public resolveApifyClient(params: ApifyRequestParams): ApifyClient | undefined {
         return this.createApifyClient(this.resolveApifyToken(params._meta), this.clientContext);

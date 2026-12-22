@@ -1,0 +1,58 @@
+[
+  {
+    "id": "pr/get-dataset-items/filter-rows-named-dataset",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Show me the places saved in my dataset prague-restaurants.",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "prague-restaurants"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-items/first-50-items",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Show me the first 50 rows of this dataset: https://console.apify.com/storage/datasets/Wm8Rt3GzLc6NyA1Fv",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "Wm8Rt3GzLc6NyA1Fv"
+    },
+    "gate": "blocking"
+  },
+  {
+    "id": "pr/get-dataset-items/run-results",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "Show me the rows this run scraped: https://console.apify.com/actors/runs/Jf6Xb2SqDk9VnO4Ze",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "runId": "Jf6Xb2SqDk9VnO4Ze"
+    },
+    "tools": [
+      "storage"
+    ]
+  },
+  {
+    "id": "pr/get-dataset-items/select-title-url-fields",
+    "category": "get-dataset-items",
+    "kind": "tool-call",
+    "query": "From dataset Zc1Pg5HvMr8TwE3Ld I only need the title and url of each item, nothing else.",
+    "expectedTools": [
+      "get-dataset-items"
+    ],
+    "expectedArgs": {
+      "datasetId": "Zc1Pg5HvMr8TwE3Ld"
+    },
+    "gate": "blocking"
+  }
+]

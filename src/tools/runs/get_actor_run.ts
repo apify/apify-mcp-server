@@ -1,15 +1,15 @@
 import dedent from 'dedent';
 import { z } from 'zod';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
-import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry, ToolInputSchema } from '../../types.js';
+import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry } from '../../types.js';
 import { TOOL_TYPE } from '../../types.js';
-import { compileSchema, fixZodSchemaRequired } from '../../utils/ajv.js';
+import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { logHttpError } from '../../utils/logging.js';
 import { buildUsageMeta, respondAborted, respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
-import { ACTOR_TIP_CAVEAT } from '../actor_tool_naming.js';
+import { ACTOR_TIP_CAVEAT, canRunActor } from '../actor_tool_naming.js';
 import {
     applyConsoleLinks,
     type FetchActorRunResult,
@@ -26,7 +26,7 @@ export const WAIT_SECS_DEFAULT = 30;
  * Zod schema for `get-actor-run` arguments — shared between default and widget variants.
  */
 export const getActorRunArgs = z.object({
-    runId: z.string().min(1).describe('The ID of the Actor run.'),
+    runId: z.string().min(1).max(APIFY_RUN_ID_LENGTH).describe('The ID of the Actor run.'),
     waitSecs: z.number().int().min(0).max(WAIT_SECS_MAX).optional().default(WAIT_SECS_DEFAULT).describe(dedent`
             Maximum seconds to wait for the run to reach a terminal state (SUCCEEDED, FAILED, ABORTED, TIMED-OUT).
             0 returns immediately with the current status. Cap: ${WAIT_SECS_MAX}. Default: ${WAIT_SECS_DEFAULT}.
@@ -35,7 +35,7 @@ export const getActorRunArgs = z.object({
 
 const GET_ACTOR_RUN_DESCRIPTION = `Get detailed information about a specific Actor run.
 
-Returns run result: status, storages (datasets/keyValueStores alias map), stats, summary, nextStep.
+Returns run result: status, storages (datasets/keyValueStores alias map), output (links to results, when the Actor defines outputs), stats, summary, nextStep.
 - summary describes the past (e.g. "SUCCEEDED in 22s. 47 items; 3 fields available.").
 - nextStep prescribes one primary follow-up action with identifiers interpolated (e.g. "Use get-dataset-items with datasetId=...").
 - waitSecs (0–${WAIT_SECS_MAX}, default ${WAIT_SECS_DEFAULT}) waits up to that many seconds for terminal status before returning.
@@ -63,13 +63,16 @@ export function buildGetActorRunError(runId: string, error: unknown): ToolRespon
 /**
  * Build the success response. `content[0]` is the JSON-stringified `structuredContent`
  * mirror (per MCP spec); `content[1]` carries an LLM-readable narrative of `summary` + `nextStep`.
- * Without `hasCallActorTool`, `tip.caveat` says the session cannot run the recommended Actor; it is also printed after the tip.
+ * When `canRunTipActor` returns false for the tip's recommended Actor, `tip.caveat` says the session cannot run it; it is also printed after the tip.
  */
 export function buildGetActorRunResponse(
-    params: FetchActorRunResult & { linkContext?: ConsoleLinkContext; hasCallActorTool?: boolean },
+    params: FetchActorRunResult & {
+        linkContext?: ConsoleLinkContext;
+        canRunTipActor?: (recommendedActorId: string) => boolean;
+    },
 ): ToolResponse {
-    const { run, structuredContent, linkContext, hasCallActorTool = true } = params;
-    if (structuredContent.tip && !hasCallActorTool) {
+    const { run, structuredContent, linkContext, canRunTipActor = () => true } = params;
+    if (structuredContent.tip && !canRunTipActor(structuredContent.tip.recommendedActorId ?? '')) {
         structuredContent.tip = { ...structuredContent.tip, caveat: ACTOR_TIP_CAVEAT };
     }
     const { tip } = structuredContent;
@@ -105,11 +108,15 @@ export function buildGetActorRunWidgetResponse(params: FetchActorRunResult): Too
             structuredContent: widgetContent,
             meta: {
                 ...buildActorRunWidgetMeta(structuredContent.actorName ?? structuredContent.runId),
+                'openai/toolInvocation/invoking': 'Checking Actor run...',
+                'openai/toolInvocation/invoked': 'Actor run status loaded',
                 ...(buildUsageMeta(run) ?? {}),
             },
         },
     );
 }
+
+const { inputSchema, ajvValidate } = buildZodToolInput(getActorRunArgs);
 
 /**
  * Default mode `get-actor-run` — returns without any widget metadata.
@@ -119,12 +126,9 @@ export const getActorRun: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.ACTOR_RUNS_GET,
     title: 'Get Actor run',
     description: GET_ACTOR_RUN_DESCRIPTION,
-    // `fixZodSchemaRequired` strips fields with a real `default` from `required` so MCP clients
-    // that read `tools/list` see `waitSecs` as optional (matching its runtime behavior).
-    inputSchema: fixZodSchemaRequired(z.toJSONSchema(getActorRunArgs)) as ToolInputSchema,
+    inputSchema,
+    ajvValidate,
     outputSchema: actorRunOutputSchema,
-    ajvValidate: compileSchema(z.toJSONSchema(getActorRunArgs)),
-    paymentRequired: true,
     annotations: {
         title: 'Get Actor run',
         readOnlyHint: true,
@@ -141,6 +145,7 @@ export const getActorRun: ToolEntry = Object.freeze({
             mcpSessionId,
             signal,
             loadedToolNames,
+            loadedActorIds,
         } = toolArgs;
         const parsed = getActorRunArgs.parse(args);
 
@@ -162,7 +167,8 @@ export const getActorRun: ToolEntry = Object.freeze({
             return buildGetActorRunResponse({
                 ...fetchResult.result,
                 linkContext: await getConsoleLinkContext(apifyToken, client),
-                hasCallActorTool: loadedToolNames.includes(HELPER_TOOLS.ACTOR_CALL),
+                canRunTipActor: (recommendedActorId) =>
+                    canRunActor(recommendedActorId, loadedToolNames, loadedActorIds),
             });
         } catch (error) {
             logHttpError(error, 'Failed to get Actor run', { runId: parsed.runId });

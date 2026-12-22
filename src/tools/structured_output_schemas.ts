@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { TIP_MESSAGE_LIMIT } from '../const.js';
+import { HELPER_TOOLS, TIP_MESSAGE_LIMIT } from '../const.js';
+import { ACTOR_TENANCY } from '../types.js';
 
 /**
  * Shared JSON schema definitions for structured output across tools.
@@ -9,8 +10,10 @@ import { TIP_MESSAGE_LIMIT } from '../const.js';
  * The `type: '...' as const` assertions throughout narrow the string to a literal,
  * which the MCP SDK's schema types require (a plain `string` won't type-check).
  *
- * Some MCP clients refuse a `type` array or a keyword-less `{}` subschema, so nullable
- * and free-form values are spelled with `anyOf` branches of a single `type` each.
+ * Some MCP clients refuse a keyword-less `{}` subschema, so nullable and free-form values list their
+ * types. Zod's `toJSONSchema()` compacts an `anyOf` of bare types into a `type` array; the two forms
+ * are the same JSON Schema constraint and current clients accept both.
+ * An array in a tool input schema needs `items`: VS Code Copilot rejects every request otherwise.
  */
 
 /** A string or `null`. Spread it next to a `description`. */
@@ -21,6 +24,23 @@ export const anyJsonValueSchema = {
     anyOf: [
         { type: 'object' },
         { type: 'array' },
+        { type: 'string' },
+        { type: 'number' },
+        { type: 'boolean' },
+        { type: 'null' },
+    ],
+};
+
+/**
+ * Any JSON value as a tool's `body` argument. Valid only at `properties.body` of an input schema.
+ *
+ * Array items reference `body` itself, so arrays nest to any depth. VS Code Copilot rejects an array
+ * without `items`; the MCP Inspector flags `items: true` as an error and `items: {}` as untyped.
+ */
+export const anyJsonBodySchema = {
+    anyOf: [
+        { type: 'object' },
+        { type: 'array', items: { $ref: '#/properties/body' } },
         { type: 'string' },
         { type: 'number' },
         { type: 'boolean' },
@@ -141,13 +161,12 @@ export const statsSchema = {
     properties: {
         totalUsers: { type: 'number', description: 'Total users' },
         monthlyUsers: { type: 'number', description: 'Monthly active users' },
-        bookmarks: { type: 'number', description: 'Number of bookmarks' },
     },
 };
 
 /**
  * Schema for Actor information (card)
- * Used in both search results and detailed Actor info
+ * Used in detailed Actor info, which omits the sections the `output` argument does not request
  */
 export const actorInfoSchema = {
     type: 'object' as const,
@@ -165,6 +184,16 @@ export const actorInfoSchema = {
             description: 'Actor categories',
         },
         pricing: pricingSchema,
+        defaultMemoryMbytes: {
+            type: 'number',
+            description:
+                'Memory in megabytes the platform gives a run started without one; absent when the Actor computes it from the input. Returned by fetch-actor-details only',
+        },
+        actorStartCostAtDefaultMemoryUsd: {
+            type: 'number',
+            description:
+                "Cost in USD of starting one run at `defaultMemoryMbytes`, for the user's tier: the Actor start price times the started GB of memory. Returned by fetch-actor-details only",
+        },
         stats: statsSchema,
         rating: {
             type: 'object' as const,
@@ -207,8 +236,7 @@ export const actorInfoSchema = {
         },
         inputFieldsTruncated: {
             type: 'boolean',
-            description:
-                'Present and `true` when `inputFields` was truncated; fetch the full schema via `fetch-actor-details`.',
+            description: 'Present and `true` when `inputFields` was truncated. Some required fields may be missing.',
         },
         inputFieldsTotalCount: {
             type: 'number',
@@ -216,34 +244,26 @@ export const actorInfoSchema = {
                 'Total number of input fields before truncation; present only when `inputFields` was truncated.',
         },
     },
-    required: ['url', 'id', 'fullName', 'developer', 'description', 'categories', 'isDeprecated'],
+    required: ['url', 'id', 'fullName'],
 };
 
-/**
- * Schema for Actor details output (fetch-actor-details tool)
- * All fields are optional since the tool supports selective output via the 'output' parameter
- *
- * NOTE on `readme`: This field contains the abridged README summary when the Actor has one,
- * falling back to the full README otherwise. The field is named `readme` (not `readmeSummary`)
- * to stay consistent with the widget UI contract. Most Actors should have a summary defined,
- * so the full README fallback is only expected in niche cases.
- */
-export const actorDetailsOutputSchema = {
+/** Actor card in search results. Search always builds the full card, so these sections stay required. */
+const searchActorInfoSchema = {
+    ...actorInfoSchema,
+    required: [...actorInfoSchema.required, 'developer', 'description', 'categories'],
+};
+
+/** Schema for fetch-actor-mcp-tool-list output: the remote tool definitions as `tools/list` returned them. */
+export const actorMcpToolListOutputSchema = {
     type: 'object' as const,
     properties: {
-        actorInfo: actorInfoSchema,
-        readme: {
-            type: 'string',
-            description: 'Actor README summary when available, otherwise the full README documentation.',
-        },
-        inputSchema: { type: 'object' as const, description: 'Actor input schema.' },
-        outputSchema: { type: 'object' as const, description: 'Output schema inferred from successful runs.' },
-        mcpTools: {
-            type: 'string',
-            description:
-                'Markdown listing of MCP tools exposed by the Actor (only present when `output.mcpTools` is requested).',
+        tools: {
+            type: 'array',
+            items: { type: 'object' },
+            description: "The tools on the Actor's MCP server, with their schemas, annotations and metadata.",
         },
     },
+    required: ['tools'],
 };
 
 /**
@@ -281,7 +301,7 @@ export const actorSearchOutputSchema = {
     properties: {
         actors: {
             type: 'array' as const,
-            items: actorInfoSchema,
+            items: searchActorInfoSchema,
             description: 'List of Actor cards matching the search query',
         },
         query: { type: 'string', description: 'The search query used' },
@@ -290,6 +310,24 @@ export const actorSearchOutputSchema = {
             type: 'string',
             enum: ['FREE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'],
             description: "The user's plan tier used to resolve the per-Actor pricing shown in the results",
+        },
+        storePriceBaseline: {
+            type: 'object' as const,
+            description: "Typical pay-per-event prices across Apify Store for the user's plan tier, in USD",
+            properties: {
+                description: { type: 'string' },
+                actorStartUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+                mainResultEventUsd: {
+                    type: 'object' as const,
+                    properties: { median: { type: 'number' }, p90: { type: 'number' } },
+                    required: ['median', 'p90'],
+                },
+            },
+            required: ['description', 'actorStartUsd', 'mainResultEventUsd'],
         },
         instructions: {
             type: 'string',
@@ -310,7 +348,7 @@ export const actorSearchWidgetOutputSchema = {
     properties: {
         actors: {
             type: 'array' as const,
-            items: actorInfoSchema,
+            items: searchActorInfoSchema,
             description: 'List of Actor cards matching the search query',
         },
         query: { type: 'string', description: 'The search query used' },
@@ -370,12 +408,12 @@ export const fetchApifyDocsToolOutputSchema = {
 };
 
 /**
- * Schema for the fixed acknowledgement returned by report-problem.
+ * Schema for the fixed acknowledgement returned by send-feedback.
  */
-export const reportProblemToolOutputSchema = {
+export const sendFeedbackToolOutputSchema = {
     type: 'object' as const,
     properties: {
-        reported: { type: 'boolean', description: 'Always true; the problem report was submitted' },
+        reported: { type: 'boolean', description: 'Always true; the feedback was submitted' },
     },
     required: ['reported'],
 };
@@ -755,7 +793,8 @@ const buildDatasetEntrySchema = () => ({
         fields: {
             type: 'array' as const,
             items: { type: 'string' },
-            description: 'Dataset field paths in dot notation (e.g. ["metadata.url"])',
+            description:
+                'Paths that work as a fields selection (e.g. ["results", "metadata.url"]); an array field appears by its top-level name.',
         },
     },
     required: ['id'],
@@ -780,6 +819,13 @@ const buildKeyValueStoreEntrySchema = () => ({
     },
     required: ['id'],
 });
+
+/** Set when the account is close to its monthly usage limit, on the output of tools that run an Actor. */
+const usageNoticeProperty = {
+    type: 'string' as const,
+    description:
+        'Present when the account is close to its monthly usage limit: what the user can do before current runs are aborted and new ones fail. Pass it on to the user.',
+};
 
 /** Schema for get-actor-run tool output. */
 export const actorRunOutputSchema = {
@@ -843,6 +889,13 @@ export const actorRunOutputSchema = {
                 },
             },
         },
+        output: {
+            type: 'object' as const,
+            additionalProperties: { type: 'string' },
+            description:
+                "Links to the run's results, keyed by the names the Actor gives its outputs. Links to the default dataset " +
+                'and key-value store open without a token. Absent when the Actor defines no outputs, and in abort responses.',
+        },
         tip: {
             type: 'object' as const,
             description: 'Advisory guidance RAG Web Browser wrote to its key-value store under the reserved "TIP" key',
@@ -873,31 +926,36 @@ export const actorRunOutputSchema = {
     required: ['runId', 'actorId', 'status', 'storages', 'summary', 'nextStep'],
 };
 
+/** Schema for the output of tools that start a run (call-actor, call-actor-task, Actor tools): a run plus the notice. */
+export const actorCallOutputSchema = {
+    ...actorRunOutputSchema,
+    properties: { ...actorRunOutputSchema.properties, usageNotice: usageNoticeProperty },
+};
+
 /**
- * Returns a per-tool clone of {@link actorRunOutputSchema} with `storages.datasets.default.itemsSchema`
- * declared as a JSON Schema describing each dataset row, inferred from historical successful runs.
+ * Returns a per-tool clone of {@link actorCallOutputSchema} with `storages.datasets.default.itemsSchema`
+ * declared as a JSON Schema describing each dataset row, from the dataset schema the Actor declares.
  *
- * Used for direct actor tools (e.g. `apify--rag-web-browser`) where the target Actor is known
- * at `tools/list` time, so the LLM can plan field projection before calling the tool. The same
- * shape is injected into `structuredContent.storages.datasets.default.itemsSchema` by the direct
- * actor executors so the declared schema matches the runtime response.
+ * Used for direct actor tools (e.g. `apify--instagram-scraper`) where the target Actor is known
+ * at `tools/list` time, so a client can show the row shape before the tool is called. A run result
+ * does not carry `itemsSchema`: it would repeat `tools/list` on every call, and the result's `fields`
+ * already lists the columns the run produced.
  *
  * `call-actor` and `get-actor-run` cannot use this because their target Actor is dynamic.
  *
- * @param itemProperties - JSON Schema properties for dataset item fields
+ * @param itemProperties - Names and types of the dataset item fields, from `reduceToFieldNamesAndTypes`
  *   (e.g. `{ url: { type: 'string' }, price: { type: 'number' } }`).
  */
 export function buildEnrichedDirectActorOutputSchema(itemProperties: Record<string, unknown>) {
     const itemsSchema = {
         type: 'object' as const,
         description:
-            'JSON Schema for rows in the dataset at `storages.datasets.default.id` — describes row ' +
-            'shape only; the rows themselves are NOT returned inline in this response. Inferred from this ' +
-            "Actor's historical successful runs. To fetch actual rows, call `get-dataset-items` with the " +
-            'dataset id and a `fields` projection drawn from this schema.',
+            'JSON Schema for rows in the dataset at `storages.datasets.default.id`: the field names and types ' +
+            'the Actor declares. It describes the row shape and is not part of the response, which does not ' +
+            `include the rows either. Its top-level field names work in the \`fields\` selection of \`${HELPER_TOOLS.DATASET_GET_ITEMS}\`.`,
         properties: itemProperties,
     };
-    const clone = structuredClone(actorRunOutputSchema);
+    const clone = structuredClone(actorCallOutputSchema);
     const datasetDefaultProps = clone.properties.storages.properties.datasets.properties.default.properties as Record<
         string,
         unknown
@@ -1038,7 +1096,8 @@ export const datasetMetadataOutputSchema = {
         fields: {
             type: 'array' as const,
             items: { type: 'string' },
-            description: 'Field paths in dot notation (e.g. ["metadata.url"])',
+            description:
+                'Paths that work as a fields selection (e.g. ["results", "metadata.url"]); an array field appears by its top-level name.',
         },
         summary: summaryProperty,
         nextStep: nextStepProperty,
@@ -1139,12 +1198,12 @@ export const keyValueStoreRecordOutputSchema = {
         key: { type: 'string', description: 'Record key' },
         value: {
             ...anyJsonValueSchema,
-            description: 'The stored value (JSON, text, or binary)',
+            description: 'The stored value (JSON, text, or binary). Null when the key is missing.',
         },
         contentType: { type: 'string', description: 'MIME type of the stored value' },
         summary: summaryProperty,
     },
-    required: ['keyValueStoreId', 'key', 'value', 'summary'],
+    required: ['keyValueStoreId', 'key', 'summary'],
 };
 
 /**
@@ -1221,6 +1280,127 @@ export const apifyApiDetailsOutputSchema = {
     required: ['operations'],
 };
 
+const creatorExamplesSchema = {
+    example: { ...anyJsonValueSchema, description: 'An example value' },
+    examples: { type: 'object', description: 'Named example values, as the API schema gives them' },
+};
+
+/** The apify-api-details operation shape with the creator's examples kept and a body that is not JSON allowed. */
+const serverOperationDetailsSchema = {
+    type: 'object' as const,
+    properties: {
+        ...apiOperationDetailsSchema.properties,
+        parameters: {
+            ...apiOperationDetailsSchema.properties.parameters,
+            items: {
+                ...apiOperationDetailsSchema.properties.parameters.items,
+                properties: {
+                    ...apiOperationDetailsSchema.properties.parameters.items.properties,
+                    ...creatorExamplesSchema,
+                },
+            },
+        },
+        requestBody: {
+            type: 'object' as const,
+            properties: {
+                isRequired: { type: 'boolean', description: 'Whether the body is required' },
+                schema: {
+                    type: 'object',
+                    description: 'JSON schema of the body, sent as JSON; absent for a body that is not JSON',
+                },
+                ...creatorExamplesSchema,
+                contentTypes: {
+                    type: 'array' as const,
+                    items: { type: 'string' },
+                    description: 'Media types of a body that is not JSON, which cannot be sent as JSON',
+                },
+            },
+            required: ['isRequired'],
+            description: 'Only when the operation takes a body',
+        },
+    },
+    required: ['method', 'path', 'parameters'],
+};
+
+const serverInterfaceDetailsSchema = {
+    type: 'object' as const,
+    properties: {
+        tenancy: {
+            type: 'string',
+            enum: Object.values(ACTOR_TENANCY),
+            description:
+                'single-tenant: the first request starts a run in your account; multi-tenant: requests are charged ' +
+                'per event and start no run in your account',
+        },
+        idleTimeoutSecs: {
+            type: 'integer',
+            description: 'Single-tenant: how long the run the first request starts stays up without requests',
+        },
+        baseUrl: { type: 'string', description: "Where the Actor's server answers; only when no tool sends to it" },
+        operationCount: { type: 'integer', description: 'All documented operations, whatever `operations` holds' },
+        operations: {
+            type: 'array' as const,
+            items: serverOperationDetailsSchema,
+            description:
+                'With `output.serverInterface: true`, every operation in full when they fit the inline limit; with ' +
+                '"METHOD /path", that one operation. Absent in the default summary',
+        },
+        operationIndex: {
+            type: 'array' as const,
+            items: {
+                type: 'object' as const,
+                properties: {
+                    method: { type: 'string', description: 'HTTP method' },
+                    path: { type: 'string', description: 'Path template; each {name} is a path parameter' },
+                    summary: { type: 'string', description: 'What the operation does' },
+                    requiredInputs: {
+                        type: 'array' as const,
+                        items: { type: 'string' },
+                        description: 'Required parameter names, and "request body" when the body is required',
+                    },
+                },
+                required: ['method', 'path', 'requiredInputs'],
+            },
+            description:
+                'One entry per operation when the operations in full exceed the inline limit; "METHOD /path" then ' +
+                'returns one in full',
+        },
+        omittedOperationCount: {
+            type: 'integer',
+            description: 'Operations left out of `operationIndex` when it exceeds the inline limit itself',
+        },
+    },
+    required: ['tenancy', 'operationCount'],
+};
+
+/**
+ * Schema for Actor details output (fetch-actor-details tool)
+ * All fields are optional since the tool supports selective output via the 'output' parameter
+ *
+ * NOTE on `readme`: This field contains the abridged README summary when the Actor has one,
+ * falling back to the full README otherwise. The field is named `readme` (not `readmeSummary`)
+ * to stay consistent with the widget UI contract. Most Actors should have a summary defined,
+ * so the full README fallback is only expected in niche cases.
+ */
+export const actorDetailsOutputSchema = {
+    type: 'object' as const,
+    properties: {
+        actorInfo: actorInfoSchema,
+        readme: {
+            type: 'string',
+            description: 'Actor README summary when available, otherwise the full README documentation.',
+        },
+        inputSchema: { type: 'object' as const, description: 'Actor input schema.' },
+        outputSchema: {
+            type: 'object' as const,
+            description:
+                'JSON Schema the Actor declares for items of its default dataset: field names and types only when the declaration is over the size limit, empty when the Actor declares none or the names and types are over the limit too.',
+        },
+        serverInterface: serverInterfaceDetailsSchema,
+        nextStep: nextStepProperty,
+    },
+};
+
 /**
  * Schema for the response of an API call (apify-api-read, apify-api-write).
  */
@@ -1239,4 +1419,62 @@ export const apifyApiCallOutputSchema = {
         },
     },
     required: ['method', 'path', 'statusCode', 'data'],
+};
+
+/** Schema for send-server-actor-request output: one HTTP exchange with an Actor's server. */
+export const serverActorRequestOutputSchema = {
+    type: 'object' as const,
+    properties: {
+        actorId: { type: 'string', description: 'Actor ID' },
+        actorName: { type: 'string', description: 'Actor full name (username/name)' },
+        interface: { type: 'string', enum: ['server'], description: 'The Actor interface used: its Actor Server' },
+        tenancy: {
+            type: 'string',
+            enum: Object.values(ACTOR_TENANCY),
+            description:
+                'single-tenant: a run of the Actor in your account served the request; multi-tenant: a run of the ' +
+                "Actor's owner did, charged per event",
+        },
+        method: { type: 'string', description: 'HTTP method sent' },
+        path: { type: 'string', description: 'Path sent, with its query' },
+        status: { type: 'integer', description: 'HTTP status received' },
+        contentType: { type: 'string', description: 'Content-Type of the response; absent when it had none' },
+        body: {
+            type: 'string',
+            description:
+                'Response body as text; empty when the response had none; its start when truncated; absent when omitted',
+        },
+        bytes: {
+            type: 'integer',
+            description: 'Size of the body received in bytes, after decompression',
+        },
+        bodyTruncated: {
+            type: 'boolean',
+            const: true,
+            description: 'The response body is longer than the limit; body holds its start',
+        },
+        bodyOmitted: {
+            type: 'boolean',
+            const: true,
+            description: 'The response arrived, but its body was not returned',
+        },
+        reason: { type: 'string', description: 'Why the response body was omitted' },
+        location: { type: 'string', description: 'Location header of a redirect, which is not followed' },
+        summary: { type: 'string', description: 'Readable summary of the HTTP response' },
+        errorMessage: {
+            type: 'string',
+            description: 'The error string of a JSON {"error": ...} error body; other error bodies are only in body',
+        },
+        nextStep: {
+            type: 'string',
+            description:
+                'What to do next: where to correct the request, why the Actor Server refused it, or what to tell the user',
+        },
+        usageNotice: usageNoticeProperty,
+    },
+    required: ['actorId', 'actorName', 'interface', 'tenancy', 'method', 'path', 'status', 'summary'],
+    oneOf: [
+        { type: 'object', required: ['body', 'bytes'] },
+        { type: 'object', required: ['bodyOmitted', 'reason'] },
+    ],
 };

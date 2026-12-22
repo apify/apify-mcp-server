@@ -1,17 +1,18 @@
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { AxiosError, AxiosHeaders } from 'axios';
+import { ApifyApiError } from 'apify-client';
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 
 import log, { LoggerJson } from '@apify/log';
 
-import { SchemaTooLargeError } from '../../src/errors.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, SchemaTooLargeError } from '../../src/errors.js';
 import { MAX_UNTRUSTED_SCHEMA_BYTES } from '../../src/tools/actor_input_schema.js';
 import {
     isMcpClientFaultMessage,
     logHttpError,
-    redactSkyfirePayId,
     sanitizeMezmoMessage,
+    sanitizeMezmoValue,
 } from '../../src/utils/logging.js';
 
 describe('isMcpClientFaultMessage', () => {
@@ -25,6 +26,8 @@ describe('isMcpClientFaultMessage', () => {
             'Parse error: Invalid JSON',
             'Parse error: Invalid JSON-RPC message',
             'Conflict: Only one SSE stream is allowed per session',
+            'Conflict: Stream already has an active connection',
+            'Invalid event ID format',
             'Not connected',
         ]) {
             expect(isMcpClientFaultMessage(message)).toBe(true);
@@ -79,15 +82,49 @@ describe('sanitizeMezmoMessage', () => {
 describe('logHttpError', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('soft-fails the run-limit condition even though it arrives wrapped as a 500', () => {
+    it.each([
+        ['the run-limit condition', 'Streamable HTTP error: cannot-start-actor-runs'],
+        [
+            'a usage-limit block',
+            'Streamable HTTP error: Error POSTing to endpoint: {"error":{"type":"cannot-start-actor-runs",' +
+                `"message":"Cannot start new Actor runs. Underlying error: You've reached your monthly usage limit of $49.00"}}`,
+        ],
+    ])('soft-fails %s even though it arrives wrapped as a 500', (_label, message) => {
         const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
         const exception = vi.spyOn(log, 'exception').mockImplementation(() => log);
-        const error = Object.assign(new Error('Streamable HTTP error: cannot-start-actor-runs'), { statusCode: 500 });
+        const error = Object.assign(new Error(message), { statusCode: 500 });
 
         logHttpError(error, 'Failed to load tools from MCP server');
 
         expect(exception).not.toHaveBeenCalled();
         expect(softFail).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the HTTP status of a usage-limit block in the log', () => {
+        const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
+        const error = new ApifyApiError(
+            {
+                data: { error: { type: 'platform-feature-disabled', message: 'blocked' } },
+                status: 403,
+            } as AxiosResponse,
+            1,
+        );
+
+        logHttpError(error, 'Failed to call Actor');
+
+        expect(softFail).toHaveBeenCalledWith('Failed to call Actor', expect.objectContaining({ statusCode: 403 }));
+    });
+
+    // The message of this error quotes the identifier the caller sent, which can be a pasted secret.
+    it('logs a fixed message for an invalid identifier or request path', () => {
+        const softFail = vi.spyOn(log, 'softFail').mockImplementation(() => log);
+
+        logHttpError(new InvalidRequestPathError('Invalid Actor ID or name "Bearer secret-value"'), 'Failed to fetch');
+
+        expect(softFail).toHaveBeenCalledWith('Failed to fetch', {
+            errMessage: INVALID_REQUEST_PATH_DETAIL,
+            statusCode: 400,
+        });
     });
 
     it('soft-fails an oversized input schema (SchemaTooLargeError), not a server error', () => {
@@ -259,30 +296,14 @@ describe('logHttpError', () => {
     });
 });
 
-describe('redactSkyfirePayId', () => {
-    it('passes through non-record values unchanged', () => {
-        expect(redactSkyfirePayId(null)).toBeNull();
-        expect(redactSkyfirePayId(undefined)).toBeUndefined();
-        expect(redactSkyfirePayId('string')).toBe('string');
-        expect(redactSkyfirePayId(42)).toBe(42);
-        const arr = [1, 2, 3];
-        expect(redactSkyfirePayId(arr)).toBe(arr);
-    });
+describe('sanitizeMezmoValue', () => {
+    it('replaces the standalone word in every nested string and leaves other values as they are', () => {
+        const input = { query: 'proxy error status code 597', limit: 5, tags: ['Error handling', 'INTERNAL_ERROR'] };
 
-    it('returns object as-is when skyfire-pay-id is absent', () => {
-        const params = { actor: 'apify/web-scraper', url: 'https://example.com' };
-        expect(redactSkyfirePayId(params)).toBe(params);
-    });
-
-    it('redacts skyfire-pay-id without mutating the original', () => {
-        const params = { 'skyfire-pay-id': 'secret-token-123', actor: 'apify/web-scraper' };
-        const result = redactSkyfirePayId(params);
-        expect(result).toEqual({ 'skyfire-pay-id': '[REDACTED]', actor: 'apify/web-scraper' });
-        expect(params['skyfire-pay-id']).toBe('secret-token-123');
-    });
-
-    it('skips redaction if already redacted', () => {
-        const params = { 'skyfire-pay-id': '[REDACTED]', other: 'value' };
-        expect(redactSkyfirePayId(params)).toBe(params);
+        expect(sanitizeMezmoValue(input)).toEqual({
+            query: 'proxy failure status code 597',
+            limit: 5,
+            tags: ['failure handling', 'INTERNAL_ERROR'],
+        });
     });
 });

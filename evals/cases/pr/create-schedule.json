@@ -1,0 +1,34 @@
+[
+  {
+    "id": "pr/create-schedule/actor-weekday-morning",
+    "category": "create-schedule",
+    "kind": "tool-call",
+    "query": "Crawl https://crawlee.dev with https://apify.com/apify/website-content-crawler every weekday at 6:30 in the morning, New York time.",
+    "expectedTools": [
+      "create-schedule"
+    ],
+    "expectedArgs": {
+      "timezone": "America/New_York"
+    },
+    "tools": [
+      "schedules"
+    ]
+  },
+  {
+    "id": "pr/create-schedule/existing-task-daily",
+    "category": "create-schedule",
+    "kind": "tool-call",
+    "query": "Create a schedule that runs my task competitor-prices every day at 5:15 am Singapore time.",
+    "expectedTools": [
+      "create-schedule"
+    ],
+    "expectedArgs": {
+      "timezone": "Asia/Singapore",
+      "cronExpression": "15 5 * * *"
+    },
+    "tools": [
+      "schedules",
+      "tasks"
+    ]
+  }
+]
