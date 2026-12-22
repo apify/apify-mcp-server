@@ -4,6 +4,7 @@ import log from '@apify/log';
 
 import { ACTOR_LOAD_ERROR_KIND } from '../../src/errors.js';
 import { MAX_UNTRUSTED_SCHEMA_BYTES } from '../../src/tools/actor_input_schema.js';
+import { WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
 import { getActorsAsTools, getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import type { ActorInfo, SchemaProperties } from '../../src/types.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
@@ -118,14 +119,20 @@ describe('getNormalActorsAsTools()', () => {
             expect(args).toEqual({ maxItems: '5', tags: null, unknown: 1 });
         });
 
-        it('loads the other Actors when an input schema is invalid or too large', async () => {
+        it('rejects waitSecs above the cap', async () => {
+            const [tool] = (await getNormalActorsAsTools([createMockActorInfo('someone/strict')])).tools;
+
+            expect(tool.ajvValidate({ waitSecs: WAIT_SECS_MAX })).toBe(true);
+            expect(tool.ajvValidate({ waitSecs: WAIT_SECS_MAX + 1 })).toBe(false);
+        });
+
+        it('loads the other Actors when an input schema is malformed or too large', async () => {
             const { tools, errors } = await getNormalActorsAsTools([
                 createMockActorInfo('someone/good'),
                 // Every field must have a description.
                 createMockActorInfo('someone/malformed', {
                     inputProperties: { choice: { type: 'string', description: undefined } },
                 }),
-                createMockActorInfo('someone/invalid-type', { inputProperties: { choice: { type: 'nonsense' } } }),
                 createMockActorInfo('someone/too-large', {
                     inputProperties: { choice: { type: 'string', default: 'x'.repeat(MAX_UNTRUSTED_SCHEMA_BYTES) } },
                 }),
@@ -135,7 +142,6 @@ describe('getNormalActorsAsTools()', () => {
             expect(tools.map((tool) => tool.name)).toEqual(['someone--good', 'someone--other']);
             expect(errors).toMatchObject([
                 { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/malformed' },
-                { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/invalid-type' },
                 { kind: ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA, actorName: 'someone/too-large' },
             ]);
         });

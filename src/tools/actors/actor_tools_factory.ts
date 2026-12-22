@@ -91,8 +91,8 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
     );
 }
 
-// The platform validates Actor input, against the build that runs. A local check knows only the default build.
-const acceptAnyInput = createAjv().compile({});
+// The platform validates Actor input, against the build that runs. `waitSecs` never reaches it.
+const validateWaitSecs = createAjv().compile({ properties: { waitSecs: WAIT_SECS_INPUT_PROPERTY } });
 
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
@@ -164,7 +164,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
                 isDirectTool && definition.datasetItemProperties
                     ? buildEnrichedDirectActorOutputSchema(definition.datasetItemProperties)
                     : actorCallOutputSchema,
-            ajvValidate: acceptAnyInput,
+            ajvValidate: validateWaitSecs,
             icons: definition.pictureUrl ? [{ src: definition.pictureUrl, mimeType: 'image/png' }] : undefined,
             annotations: {
                 title: definition.actorFullName,

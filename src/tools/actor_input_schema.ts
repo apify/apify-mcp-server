@@ -23,8 +23,8 @@ import { buildCappedName } from './actor_tool_naming.js';
 type ActorInputSchemaProperties = Record<string, SchemaProperties>;
 
 // Real Apify Actor input schemas run up to ~140 KB post-transform; cap at 256 KB so a pathological
-// untrusted schema can't freeze the event loop. The work on it is synchronous: the meta-schema check for
-// an Actor, AJV codegen for a proxied MCP tool. Trusted compileSchema() is intentionally uncapped.
+// untrusted schema can't freeze the event loop: the work on it is synchronous, AJV codegen for a proxied
+// MCP tool included. Trusted compileSchema() is intentionally uncapped.
 export const MAX_UNTRUSTED_SCHEMA_BYTES = 262_144;
 
 // Ajv compile time does not follow schema size, so a proxied MCP tool's schema over any of these limits is
@@ -90,8 +90,6 @@ function findExceededCompileLimit(schema: object, serializedBytes: number): Exce
 }
 
 const actorSchemaCache = new LruCache<object>(UNTRUSTED_VALIDATOR_CACHE_MAX_SIZE);
-// Shared because it compiles only the JSON Schema meta-schema, never an Actor's schema.
-const metaSchemaAjv = createAjv();
 
 // Validators are called synchronously, so a schema is used without Ajv's root `$async`.
 // Below the root Ajv ignores the keyword or fails the compile.
@@ -107,17 +105,12 @@ function prepareUntrustedSchema<T extends object>(schema: T): { schema: T; seria
     return { schema: syncSchema, serializedBytes, cacheKey: createHash('sha256').update(serialized).digest('base64') };
 }
 
-/**
- * Checks that an Actor input schema is valid JSON Schema, without compiling it: the platform validates the input.
- * Returns one object per schema content, so sessions that load the same Actor share it.
- */
+/** Returns one object per schema content, so sessions that load the same Actor share it. */
 export function shareActorInputSchema<T extends object>(schema: T): T {
     const { schema: servedSchema, cacheKey } = prepareUntrustedSchema(schema);
     const cached = actorSchemaCache.get(cacheKey);
     // A hit holds a schema with the same content, so it is still a T.
     if (cached) return cached as T;
-    // One invalid schema can make a client refuse the whole tool list.
-    if (!metaSchemaAjv.validateSchema(servedSchema)) throw new Error(metaSchemaAjv.errorsText());
     actorSchemaCache.set(cacheKey, servedSchema);
     return servedSchema;
 }
@@ -333,7 +326,7 @@ function shortenDescription(description: string): string {
 
 /** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */
 function applyEnumLimits(holder: SchemaProperties, descriptionHost: SchemaProperties): void {
-    // An `enum` that is not a list is left for AJV to reject.
+    // An `enum` that is not a list is served as is.
     if (Array.isArray(holder.enum) && !isWithinEnumLimit(holder.enum)) {
         descriptionHost.description += buildEnumDroppedNote(holder.enum);
         delete holder.enum;
