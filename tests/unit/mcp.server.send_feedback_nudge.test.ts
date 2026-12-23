@@ -1,6 +1,8 @@
+import { ApifyApiError, ApifyClient } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HELPER_TOOLS } from '../../src/const.js';
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, HELPER_TOOLS, HTTP_PAYMENT_REQUIRED } from '../../src/const.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import {
     SEND_FEEDBACK_INVALID_INPUT_NUDGE,
@@ -8,8 +10,9 @@ import {
     sendFeedback,
 } from '../../src/tools/dev/send_feedback.js';
 import type { ToolEntry } from '../../src/types.js';
+import { buildMemoryLimitText } from '../../src/utils/apify_errors.js';
 import { respondServerError, respondUserError, type ToolResponse } from '../../src/utils/mcp.js';
-import { getRequestHandler, makeActorTool, makePaymentRequiredError, withServer } from './helpers/mcp_server.js';
+import { getRequestHandler, makeActorTool, withServer } from './helpers/mcp_server.js';
 
 const ACTOR_TOOL = makeActorTool({ name: 'apify--web-search', actorFullName: 'apify/web-search' });
 
@@ -42,6 +45,17 @@ function mockActorResponse(actorResponse: ToolResponse): void {
     );
 }
 
+/** Makes the Apify API refuse the run start with HTTP 402, as it does over an account limit. */
+function mockRefusedRunStart(type: string, message: string): void {
+    const error = new ApifyApiError(
+        { data: { error: { type, message } }, status: HTTP_PAYMENT_REQUIRED } as AxiosResponse,
+        1,
+    );
+    vi.spyOn(ApifyClient.prototype, 'actor').mockReturnValue({
+        start: vi.fn().mockRejectedValue(error),
+    } as unknown as ReturnType<ApifyClient['actor']>);
+}
+
 describe('send-feedback nudge on a failed tool call', () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -61,21 +75,21 @@ describe('send-feedback nudge on a failed tool call', () => {
         expect(responseTexts).toEqual(['Input is not valid.', SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
     });
 
-    it('is left out when an Actor tool throws a payment error', async () => {
-        vi.spyOn(actorExecutor, 'executeActorTool').mockRejectedValue(makePaymentRequiredError());
+    it('is left out when the account has not enough remaining usage for the run', async () => {
+        mockRefusedRunStart('not-enough-usage-to-run-paid-actor', 'Not enough remaining usage.');
 
         const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['Payment required']);
+        expect(responseTexts).toEqual(['Not enough remaining usage.']);
     });
 
-    // The API sends this limit as a 402 too, but the Actor tool returns the failure instead of throwing it.
-    it('is left out when an Actor tool hits the account memory limit', async () => {
-        mockActorResponse(respondServerError('Memory limit exceeded.', { error: makePaymentRequiredError() }));
+    // Unlike the usage limit, the Actor tool returns this failure instead of throwing it.
+    it('is left out when the run would exceed the account memory limit', async () => {
+        mockRefusedRunStart(APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, 'Memory limit exceeded.');
 
         const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['Memory limit exceeded.']);
+        expect(responseTexts).toEqual([expect.stringContaining('Memory limit exceeded.'), buildMemoryLimitText()]);
     });
 
     it('is left out when the session does not serve send-feedback', async () => {
