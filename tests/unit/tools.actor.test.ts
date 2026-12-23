@@ -219,6 +219,13 @@ describe('getOwnServerRemedy()', () => {
         }
     });
 
+    it('names the ChatGPT custom MCP server only for ?client=openai and ?client=chatgpt', () => {
+        for (const clientParam of ['openai', 'chatgpt']) {
+            expect(getOwnServerRemedy(clientParam)).toContain('add it to ChatGPT as a custom MCP server.');
+        }
+        expect(getOwnServerRemedy('openai-codex')).toContain('add it to your agent.');
+    });
+
     it('names the Claude custom connector for any ?client= tag containing claude except claude-code', () => {
         for (const clientParam of ['apify-web-hero-claude', 'claude-desktop', 'apify-claude-ai']) {
             expect(getOwnServerRemedy(clientParam)).toContain('add it to Claude as a custom connector.');
