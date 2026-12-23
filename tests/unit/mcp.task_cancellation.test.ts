@@ -21,10 +21,12 @@ import {
 /**
  * Pins the cancel-during-execution guard (`skipIfTaskCancelled`, `src/mcp/task_execution.ts`). The
  * MCP tasks spec requires a cancelled task to stay cancelled, so no storage path may write a result
- * once `tasks/cancel` has landed.
+ * once `tasks/cancel` has landed. Also covers a task that expires before its tool starts, which must
+ * not run the tool.
  */
 
 const SESSION_ID = 's1';
+const TASK_TTL_MS = 60_000;
 
 function silenceLogs(): void {
     vi.spyOn(log, 'error').mockImplementation(() => log);
@@ -42,7 +44,7 @@ async function startTask(server: unknown, toolName: string): Promise<string> {
                 name: toolName,
                 arguments: {},
                 _meta: { mcpSessionId: SESSION_ID },
-                task: { ttl: 60_000 },
+                task: { ttl: TASK_TTL_MS },
             },
         },
         { signal: { aborted: false }, sendNotification: vi.fn() },
@@ -138,22 +140,24 @@ describe('executeToolAndUpdateTask()', () => {
 });
 
 describe('a task that expires before its tool starts', () => {
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
 
     it('ends as a soft failure without running the tool or storing a result', async () => {
+        silenceLogs();
+        // The store expires tasks with setTimeout. setImmediate stays real because it starts the execution.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
         await withServer(
             async (server) => {
                 const { tool, received } = makeRecorderTool('expired-task-tool', { taskSupport: 'optional' });
                 server.upsertTools([tool]);
-                const taskStore = getTaskStore(server);
-                const storeResultSpy = vi.spyOn(taskStore, 'storeTaskResult');
-                // What the store throws once the task's TTL has elapsed.
-                vi.spyOn(taskStore, 'updateTaskStatus').mockImplementation(async (taskId) => {
-                    throw new Error(`Task with ID ${taskId} not found`);
-                });
+                const storeResultSpy = vi.spyOn(getTaskStore(server), 'storeTaskResult');
 
                 await startTask(server, tool.name);
+                vi.advanceTimersByTime(TASK_TTL_MS);
                 // The task is gone from the store, so telemetry is the only sign that its execution ended.
                 await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledOnce());
 
