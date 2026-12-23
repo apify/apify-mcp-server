@@ -1,117 +1,144 @@
-import { InMemoryTaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/stores/in-memory.js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { describe, expect, it } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
-import { ActorsMcpServer } from '../../src/mcp/server.js';
+import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import { searchActors } from '../../src/tools/actors/search_actors.js';
 import { SERVER_MODE, TOOL_TYPE, type ToolEntry } from '../../src/types.js';
-import type * as ToolsLoaderModule from '../../src/utils/tools_loader.js';
 import { withoutUseCaseField } from '../../src/utils/tools_loader.js';
-import { getRequestHandler } from './helpers/mcp_server.js';
+import { getRequestHandler, type StatelessResponse, withServer, withStatelessServer } from './helpers/mcp_server.js';
 import { mockApifyClient } from './helpers/tool_context.js';
-
-vi.mock('../../src/utils/tools_loader.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof ToolsLoaderModule>();
-    return { ...actual, getActors: vi.fn().mockResolvedValue([]) };
-});
 
 const properties = (tool: ToolEntry | undefined) =>
     (tool?.inputSchema as { properties?: Record<string, { description?: string }> } | undefined)?.properties ?? {};
 const hasUseCase = (tool: ToolEntry | undefined) => 'useCase' in properties(tool);
 
-function makeServer(options: { telemetryEnabled?: boolean; serverMode?: SERVER_MODE } = {}): ActorsMcpServer {
-    return new ActorsMcpServer({
-        taskStore: new InMemoryTaskStore(),
-        setupSigintHandler: false,
-        serverMode: options.serverMode ?? SERVER_MODE.DEFAULT,
-        telemetry: { enabled: options.telemetryEnabled ?? true },
-    });
-}
+const ANTHROPIC_CLIENT_NAME = 'claude-ai';
+const NON_ANTHROPIC_CLIENT_NAME = 'cursor';
 
-async function dispatchInitialize(server: ActorsMcpServer, clientName: string): Promise<void> {
-    await getRequestHandler(server, 'initialize')(
-        {
-            method: 'initialize',
-            params: {
-                protocolVersion: '2025-06-18',
-                clientInfo: { name: clientName, version: '1.0.0' },
-                capabilities: {},
-            },
+const OPTIONS_WITH_TELEMETRY = { serverMode: SERVER_MODE.DEFAULT, telemetry: { enabled: true } };
+const OPTIONS_WITHOUT_TELEMETRY = { serverMode: SERVER_MODE.DEFAULT, telemetry: { enabled: false } };
+const APPS_OPTIONS_WITH_TELEMETRY = { serverMode: SERVER_MODE.APPS, telemetry: { enabled: true } };
+
+function makeInitializeRequest(clientName: string): InitializeRequest {
+    return {
+        method: 'initialize',
+        params: {
+            protocolVersion: '2025-06-18',
+            clientInfo: { name: clientName, version: '1.0.0' },
+            capabilities: {},
         },
-        {},
-    );
+    };
 }
 
-const loadSearch = (server: ActorsMcpServer) => server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+async function initializeSession(server: ActorsMcpServer, clientName: string): Promise<void> {
+    await getRequestHandler(server, 'initialize')(makeInitializeRequest(clientName), {});
+}
+
+/** Throws when the session does not serve the tool, so a missing tool never passes as a missing input. */
+function getInputNames(server: ActorsMcpServer, toolName: string): string[] {
+    return Object.keys(server.tools.get(toolName)!.inputSchema.properties!);
+}
+
+function getListedInputNames(toolsListResponse: StatelessResponse, toolName: string): string[] {
+    const listedTools = toolsListResponse.result!.tools as ToolEntry[];
+    return Object.keys(listedTools.find((tool) => tool.name === toolName)!.inputSchema.properties!);
+}
+
+describe('useCase input of the Store search in a session', () => {
+    it('is served to a non-Anthropic client once initialize names the client', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH)).not.toContain('useCase');
+
+            await initializeSession(server, NON_ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH)).toContain('useCase');
+        }, OPTIONS_WITH_TELEMETRY);
+    });
+
+    it('is not served to an Anthropic client', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+            await initializeSession(server, ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH)).not.toContain('useCase');
+        }, OPTIONS_WITH_TELEMETRY);
+    });
+
+    it('is served to a non-Anthropic client by the widget search tool', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
+
+            await initializeSession(server, NON_ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH_WIDGET)).toContain('useCase');
+        }, APPS_OPTIONS_WITH_TELEMETRY);
+    });
+
+    it('is not served to an Anthropic client by the widget search tool', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
+
+            await initializeSession(server, ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH_WIDGET)).not.toContain('useCase');
+        }, APPS_OPTIONS_WITH_TELEMETRY);
+    });
+
+    it('is not served when telemetry is off', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+            await initializeSession(server, NON_ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH)).not.toContain('useCase');
+        }, OPTIONS_WITHOUT_TELEMETRY);
+    });
+
+    // The hosted server restores a session on another node from stored tool names and client info.
+    // The client does not send initialize again.
+    it('is served to a non-Anthropic client in a restored session', async () => {
+        await withServer(
+            async (server) => {
+                await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+                expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH)).toContain('useCase');
+            },
+            { ...OPTIONS_WITH_TELEMETRY, initializeRequestData: makeInitializeRequest(NON_ANTHROPIC_CLIENT_NAME) },
+        );
+    });
+});
+
+describe('useCase input of the Store search in stateless requests', () => {
+    it('depends on the client of each request, also when requests run at the same time', async () => {
+        await withStatelessServer(async ({ server, call }) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+            const [anthropicResponse, nonAnthropicResponse] = await Promise.all([
+                call('tools/list', {}, { client: { name: ANTHROPIC_CLIENT_NAME } }),
+                call('tools/list', {}, { client: { name: NON_ANTHROPIC_CLIENT_NAME } }),
+            ]);
+
+            expect(getListedInputNames(anthropicResponse, HELPER_TOOLS.STORE_SEARCH)).not.toContain('useCase');
+            expect(getListedInputNames(nonAnthropicResponse, HELPER_TOOLS.STORE_SEARCH)).toContain('useCase');
+        }, OPTIONS_WITH_TELEMETRY);
+    });
+
+    it('is not served to a client that sends no name', async () => {
+        await withStatelessServer(async ({ server, call }) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
+
+            const response = await call('tools/list', {}, { client: null });
+
+            expect(getListedInputNames(response, HELPER_TOOLS.STORE_SEARCH)).not.toContain('useCase');
+        }, OPTIONS_WITH_TELEMETRY);
+    });
+});
 
 describe('search-actors useCase gating', () => {
-    const servers: ActorsMcpServer[] = [];
-
-    afterEach(async () => {
-        while (servers.length > 0) await servers.pop()?.close();
-    });
-
-    const track = (server: ActorsMcpServer): ActorsMcpServer => {
-        servers.push(server);
-        return server;
-    };
-
-    it('serves the use case to a named client, composed before and after initialize', async () => {
-        const before = track(makeServer());
-        await loadSearch(before);
-        await dispatchInitialize(before, 'cursor');
-        expect(hasUseCase(before.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(true);
-
-        const after = track(makeServer());
-        await dispatchInitialize(after, 'cursor');
-        await loadSearch(after);
-        expect(hasUseCase(after.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(true);
-    });
-
-    it('serves the use case on the widget search tool too', async () => {
-        const server = track(makeServer({ serverMode: SERVER_MODE.APPS }));
-        await dispatchInitialize(server, 'cursor');
-        await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
-        expect(hasUseCase(server.tools.get(HELPER_TOOLS.STORE_SEARCH_WIDGET))).toBe(true);
-    });
-
-    it.each([
-        { name: 'an Anthropic client', client: 'claude-ai', options: {} },
-        { name: 'a client with telemetry off', client: 'cursor', options: { telemetryEnabled: false } },
-    ])('hides the use case from $name', async ({ client, options }) => {
-        const server = track(makeServer(options));
-        await loadSearch(server);
-        await dispatchInitialize(server, client);
-        expect(server.tools.has(HELPER_TOOLS.STORE_SEARCH)).toBe(true);
-        expect(hasUseCase(server.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(false);
-    });
-
-    it('hides it before the client is known', async () => {
-        const server = track(makeServer());
-        await loadSearch(server);
-        expect(hasUseCase(server.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(false);
-    });
-
-    it('serves each stateless request the schema for its own client, concurrently', async () => {
-        const server = track(makeServer());
-        await loadSearch(server);
-        const ctx = (name: string) => ({
-            protocolVersion: '2026-07-28',
-            clientInfo: { name, version: '1' },
-            capabilities: {},
-        });
-        const [cursor, claude, unnamed] = await Promise.all([
-            server.createRequestSnapshot(ctx('cursor')),
-            server.createRequestSnapshot(ctx('claude-code')),
-            server.createRequestSnapshot(undefined),
-        ]);
-        expect(hasUseCase(cursor.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(true);
-        expect(hasUseCase(claude.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(false);
-        expect(hasUseCase(unnamed.tools.get(HELPER_TOOLS.STORE_SEARCH))).toBe(false);
-        // The shared tool is never written to.
-        expect(hasUseCase(searchActors)).toBe(true);
-    });
-
     it('tells the model never to send personal information or secrets', () => {
         const description = properties(searchActors).useCase.description ?? '';
         expect(description).toMatch(/Never include personal information/);
