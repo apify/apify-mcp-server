@@ -3,18 +3,15 @@ import { describe, expect, it } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
 import { searchActors } from '../../src/tools/actors/search_actors.js';
-import { SERVER_MODE, type ToolEntry } from '../../src/types.js';
+import { SERVER_MODE, TOOL_TYPE, type ToolEntry } from '../../src/types.js';
 import { withoutUseCaseField } from '../../src/utils/tools_loader.js';
-import {
-    getRequestHandler,
-    makeActorTool,
-    type StatelessResponse,
-    withServer,
-    withStatelessServer,
-} from './helpers/mcp_server.js';
+import { getRequestHandler, type StatelessResponse, withServer, withStatelessServer } from './helpers/mcp_server.js';
 import { mockApifyClient } from './helpers/tool_context.js';
+
+const properties = (tool: ToolEntry | undefined) =>
+    (tool?.inputSchema as { properties?: Record<string, { description?: string }> } | undefined)?.properties ?? {};
+const hasUseCase = (tool: ToolEntry | undefined) => 'useCase' in properties(tool);
 
 const ANTHROPIC_CLIENT_NAME = 'claude-ai';
 const NON_ANTHROPIC_CLIENT_NAME = 'cursor';
@@ -131,54 +128,55 @@ describe('useCase input of the Store search in stateless requests', () => {
     });
 });
 
-describe('useCase argument that a client sends', () => {
-    it('is kept when the search tool has the input', () => {
-        const searchArguments = { keywords: 'online shops', useCase: 'compare competitor prices' };
-
-        const isValid = searchActors.ajvValidate(searchArguments);
-
-        expect(isValid).toBe(true);
-        expect(searchArguments).toEqual({ keywords: 'online shops', useCase: 'compare competitor prices' });
+describe('search-actors useCase gating', () => {
+    it('tells the model never to send personal information or secrets', () => {
+        const description = properties(searchActors).useCase.description ?? '';
+        expect(description).toMatch(/Never include personal information/);
+        expect(description).toMatch(/secrets, API tokens or credentials/);
+        expect(description).toMatch(/Respect the user's privacy/);
     });
 
-    it('is dropped when the search tool is served without the input', () => {
-        const searchArguments = { keywords: 'online shops', useCase: 'compare competitor prices' };
+    it('removes only the use case from the served schema and validator, once per tool, and leaves a tool without one as is', () => {
+        const tool = {
+            ...searchActors,
+            inputSchema: {
+                type: 'object',
+                properties: { keywords: { type: 'string' }, useCase: { type: 'string' } },
+                required: ['keywords'],
+                additionalProperties: false,
+            },
+        } as ToolEntry;
+        const served = withoutUseCaseField(tool);
+        expect(served.inputSchema).toEqual({
+            type: 'object',
+            properties: { keywords: { type: 'string' } },
+            required: ['keywords'],
+            additionalProperties: false,
+        });
+        const args = { keywords: 'shops', useCase: 'compare prices' };
+        expect(served.ajvValidate(args)).toBe(true);
+        expect(args).not.toHaveProperty('useCase');
+        expect(withoutUseCaseField(tool)).toBe(served);
+        expect(hasUseCase(tool)).toBe(true);
 
-        const isValid = withoutUseCaseField(searchActors).ajvValidate(searchArguments);
-
-        expect(isValid).toBe(true);
-        expect(searchArguments).toEqual({ keywords: 'online shops' });
-    });
-});
-
-describe('removal of the useCase input', () => {
-    it('keeps the rest of the input schema', () => {
-        const { useCase, ...otherProperties } = searchActors.inputSchema.properties!;
-
-        const { inputSchema } = withoutUseCaseField(searchActors);
-
-        expect(inputSchema).toEqual({ ...searchActors.inputSchema, properties: otherProperties });
-    });
-
-    // Every stateless request composes its tools again and must not compile the schema again.
-    it('happens once per tool', () => {
-        const firstTool = withoutUseCaseField(searchActors);
-        const secondTool = withoutUseCaseField(searchActors);
-
-        expect(secondTool).toBe(firstTool);
-    });
-
-    it('leaves a tool without the input as it is', () => {
-        expect(withoutUseCaseField(fetchActorDetails)).toBe(fetchActorDetails);
+        const other = { ...tool, inputSchema: { type: 'object', properties: { id: { type: 'string' } } } } as ToolEntry;
+        expect(withoutUseCaseField(other)).toBe(other);
     });
 
-    // The Actor defines this input, and `compileSchema` is not safe for a schema that we do not control.
-    it('leaves an Actor tool with its own useCase input as it is', () => {
-        const actorTool: ToolEntry = {
-            ...makeActorTool(),
+    it('leaves the useCase input of an Actor tool as is', () => {
+        // An Actor's own input, and its schema must not reach the uncapped `compileSchema`.
+        const actorTool = {
+            ...searchActors,
+            type: TOOL_TYPE.ACTOR,
             inputSchema: { type: 'object', properties: { useCase: { type: 'string' } } },
-        };
+        } as ToolEntry;
 
         expect(withoutUseCaseField(actorTool)).toBe(actorTool);
+    });
+
+    it('validates the use case with the one shared validator', () => {
+        const args = { keywords: 'shops', useCase: 'compare prices' };
+        expect(searchActors.ajvValidate(args)).toBe(true);
+        expect(args).toHaveProperty('useCase', 'compare prices');
     });
 });
