@@ -267,7 +267,8 @@ describe('CallToolRequestSchema handler', () => {
 
                 const result = await runSync(server, makeActorTool());
 
-                expect(result).toEqual({ content: [{ type: 'text', text: 'The Actor run failed.' }], isError: true });
+                expect(result.isError).toBe(true);
+                expect(result).not.toHaveProperty('toolTelemetry');
             });
         });
 

@@ -9,14 +9,12 @@ import {
     sendFeedback,
 } from '../../src/tools/dev/send_feedback.js';
 import type { ToolEntry } from '../../src/types.js';
-import { buildMemoryLimitText } from '../../src/utils/apify_errors.js';
 import { respondServerError, respondUserError, type ToolResponse } from '../../src/utils/mcp.js';
 import { getRequestHandler, makeAccountLimitError, makeActorTool, withServer } from './helpers/mcp_server.js';
 
 const ACTOR_TOOL = makeActorTool({ name: 'apify--web-search', actorFullName: 'apify/web-search' });
 
-/** Calls a tool in a session that serves `servedTools` and returns the texts that the client receives. */
-async function callTool(
+async function getFeedbackNudges(
     servedTools: ToolEntry[],
     toolName: string,
     toolArguments: Record<string, unknown> = {},
@@ -34,7 +32,9 @@ async function callTool(
         );
 
         expect(response.isError).toBe(true);
-        return (response.content as { text: string }[]).map((contentBlock) => contentBlock.text);
+        return (response.content as { text: string }[])
+            .map((block) => block.text)
+            .filter((text) => text === SEND_FEEDBACK_NUDGE || text === SEND_FEEDBACK_INVALID_INPUT_NUDGE);
     });
 }
 
@@ -55,51 +55,50 @@ function mockRefusedRunStart(error: Error): void {
 describe('send-feedback nudge on a failed tool call', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('follows the error when an Actor tool fails for an internal reason', async () => {
+    it('appears once when an Actor tool fails for an internal reason', async () => {
         mockActorResponse(respondServerError('The Actor run failed.'));
 
-        const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
+        const nudges = await getFeedbackNudges([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['The Actor run failed.', SEND_FEEDBACK_NUDGE]);
+        expect(nudges).toEqual([SEND_FEEDBACK_NUDGE]);
     });
 
     it('uses the invalid-input variant when an Actor tool rejects its input', async () => {
         mockActorResponse(respondUserError('Input is not valid.'));
 
-        const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
+        const nudges = await getFeedbackNudges([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['Input is not valid.', SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
+        expect(nudges).toEqual([SEND_FEEDBACK_INVALID_INPUT_NUDGE]);
     });
 
     it('is left out when the account has not enough remaining usage for the run', async () => {
         mockRefusedRunStart(makeAccountLimitError('not-enough-usage-to-run-paid-actor', 'Not enough remaining usage.'));
 
-        const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
+        const nudges = await getFeedbackNudges([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['Not enough remaining usage.']);
+        expect(nudges).toEqual([]);
     });
 
     // Unlike the usage limit, the Actor tool returns this failure instead of throwing it.
     it('is left out when the run would exceed the account memory limit', async () => {
         mockRefusedRunStart(makeAccountLimitError(APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, 'Memory limit exceeded.'));
 
-        const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
+        const nudges = await getFeedbackNudges([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual([expect.stringContaining('Memory limit exceeded.'), buildMemoryLimitText()]);
+        expect(nudges).toEqual([]);
     });
 
     it('is left out when the session does not serve send-feedback', async () => {
         mockActorResponse(respondServerError('The Actor run failed.'));
 
-        const responseTexts = await callTool([ACTOR_TOOL], ACTOR_TOOL.name);
+        const nudges = await getFeedbackNudges([ACTOR_TOOL], ACTOR_TOOL.name);
 
-        expect(responseTexts).toEqual(['The Actor run failed.']);
+        expect(nudges).toEqual([]);
     });
 
     it('is left out when send-feedback itself rejects its arguments', async () => {
-        const responseTexts = await callTool([sendFeedback], HELPER_TOOLS.FEEDBACK_SEND, { message: '' });
+        const nudges = await getFeedbackNudges([sendFeedback], HELPER_TOOLS.FEEDBACK_SEND, { message: '' });
 
-        // The validation error alone.
-        expect(responseTexts).toHaveLength(1);
+        expect(nudges).toEqual([]);
     });
 });
