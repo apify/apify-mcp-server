@@ -95,11 +95,12 @@ describe('restored session', () => {
         );
     });
 
-    it('keeps tools that every client is served when no client info was stored', async () => {
+    it('restores get-actor-run and withholds send-feedback without stored client info', async () => {
         await withServer(async (server) => {
-            await server.loadToolsByName([HELPER_TOOLS.ACTOR_RUNS_GET], mockApifyClient());
+            await server.loadToolsByName([HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.FEEDBACK_SEND], mockApifyClient());
 
             expect(server.tools.has(HELPER_TOOLS.ACTOR_RUNS_GET)).toBe(true);
+            expect(server.tools.has(HELPER_TOOLS.FEEDBACK_SEND)).toBe(false);
         }, OPTIONS_WITH_TELEMETRY);
     });
 });
