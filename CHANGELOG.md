@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.25.3 - **not yet released**
+
+### 🐛 Bug Fixes
+
+- Keep csp off widget tool metadata, test MCP Apps rules ([#1965](https://github.com/apify/apify-mcp-server/pull/1965)) ([4bfeeda](https://github.com/apify/apify-mcp-server/commit/4bfeeda314e89077a0b61fc2848d3b8852ace600)) by [@RobertCrupa](https://github.com/RobertCrupa), closes [#1188](https://github.com/apify/apify-mcp-server/issues/1188), [#1201](https://github.com/apify/apify-mcp-server/issues/1201)
+
+
+<!-- git-cliff-unreleased-end -->
 ## [0.25.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.2) (2026-12-22)
 
 ### 🚀 Features
