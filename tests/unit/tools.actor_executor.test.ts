@@ -9,7 +9,6 @@ import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { RunResponse } from '../../src/tools/actors/actor_run_response.js';
 import { CALL_ACTOR_WAIT_SECS_DEFAULT, WAIT_SECS_MAX } from '../../src/tools/actors/actor_run_response.js';
-import { getDirectActorPolicy } from '../../src/tools/actors/actor_tool_contract.js';
 import { buildEnrichedDirectActorOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { ActorExecutionParams } from '../../src/types.js';
 import { expectSchemaConformingStructuredContent, mockApifyClient, textOf } from './helpers/tool_context.js';
@@ -176,25 +175,10 @@ describe('actorExecutor', () => {
         });
     });
 
-    describe('direct Actor defaults', () => {
-        it.each([
-            [{}, true],
-            [{ respectRobotsTxtFile: false }, false],
-            [{ respectRobotsTxtFile: true }, true],
-        ])('prepares WCC input %j with robots.txt %s', async (input, expected) => {
-            const { params, spies } = buildParams(
-                { url: 'https://example.com', ...input },
-                { directInputPolicy: getDirectActorPolicy('apify/website-content-crawler') },
-            );
-            await actorExecutor.executeActorTool(params);
-            expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
-        });
-
-        it('starts the run without run options, so the platform picks the memory', async () => {
-            const { params, spies } = buildParams({ query: 'foo' });
-            await actorExecutor.executeActorTool(params);
-            expect(spies.startOptions).toBeUndefined();
-        });
+    it('starts the run without run options, so the platform picks the memory', async () => {
+        const { params, spies } = buildParams({ query: 'foo' });
+        await actorExecutor.executeActorTool(params);
+        expect(spies.startOptions).toBeUndefined();
     });
 
     describe('platform input-validation error', () => {

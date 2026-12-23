@@ -106,11 +106,10 @@ export async function getNormalActorsAsTools(
         const { actorFullName, description: actorDescription } = definition;
         const contract = isDirectTool
             ? buildDirectActorContract(actorFullName, definition.input, clientParam)
-            : { input: definition.input, description: '', policy: undefined };
+            : { input: definition.input, description: '', actorInputRules: undefined };
         const isReadOnly = isReadOnlyActor({ ...actorInfo, definition: { ...definition, input: contract.input } });
         // Capturing `contract` would retain a per-call input schema for the life of the session.
         const contractDescription = contract.description;
-        const directInputPolicy = contract.policy;
         const buildDescription = ({ hasTool }: ToolDescriptionContext): string => {
             let description = `This tool calls the Actor "${actorFullName}" and retrieves its output results.
 ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_CALL}" if user requests this specific Actor.\n` : ''}Actor description: ${actorDescription}`;
@@ -156,7 +155,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             title: definition.actorFullName,
             actorId: definition.id,
             actorFullName: definition.actorFullName,
-            directInputPolicy,
+            actorInputRules: contract.actorInputRules,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
             // Validation uses the full schema, hidden fields included.
@@ -315,7 +314,7 @@ export async function getActorsAsTools(
         clientParam?: string;
     },
 ): Promise<ActorsAsToolsResult> {
-    const { mcpSessionId, isDirectTool = true, clientParam } = options ?? {};
+    const { mcpSessionId, isDirectTool = true } = options ?? {};
     log.debug('Fetching Actors as tools', {
         actorCount: actorIdsOrNames.length,
         mcpSessionId,
@@ -407,7 +406,7 @@ export async function getActorsAsTools(
     }
 
     const [normal, mcpServerTools] = await Promise.all([
-        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool, clientParam }),
+        getNormalActorsAsTools(normalActorsInfo, options),
         getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 

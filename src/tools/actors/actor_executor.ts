@@ -16,7 +16,6 @@ import {
     fetchActorRunData,
     WAIT_SECS_MAX,
 } from './actor_run_response.js';
-import { buildDirectActorRunInput } from './actor_tool_contract.js';
 
 // AJV coerces a numeric string on a validated schema; a schema that skips AJV gets the same here.
 const waitSecsSchema = z
@@ -76,9 +75,7 @@ export const actorExecutor: ActorExecutor = {
 
         let actorRun;
         try {
-            actorRun = await apifyClient
-                .actor(actorFullName)
-                .start(buildDirectActorRunInput(params.directInputPolicy, actorInput));
+            actorRun = await apifyClient.actor(actorFullName).start(actorInput);
         } catch (error) {
             if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).

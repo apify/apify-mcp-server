@@ -236,8 +236,8 @@ export async function dispatchToolCall(params: {
                 const executorResult = await actorExecutor.executeActorTool({
                     actorFullName: tool.actorFullName,
                     actorId: tool.actorId,
-                    input: toolArgs,
-                    directInputPolicy: tool.directInputPolicy,
+                    // AJV does not fill schema defaults.
+                    input: { ...tool.actorInputRules?.defaults, ...toolArgs },
                     apifyClient,
                     progressTracker,
                     abortSignal: signal,

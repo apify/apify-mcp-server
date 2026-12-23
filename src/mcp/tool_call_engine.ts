@@ -365,7 +365,7 @@ export async function prepareToolCall(params: {
     // Actor details describe the Actor's own schema; restricted and renamed direct tools publish theirs in tools/list.
     const schemaHint =
         tool.type === TOOL_TYPE.ACTOR &&
-        !tool.directInputPolicy &&
+        !tool.actorInputRules &&
         !actorPropertyNameByServedName &&
         tools.has(HELPER_TOOLS.ACTOR_GET_DETAILS)
             ? `using ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool`
@@ -413,11 +413,11 @@ export async function prepareToolCall(params: {
             input: logSafeArgs,
         });
         const deniedInputs =
-            tool.type === TOOL_TYPE.ACTOR ? getDeniedDirectActorInputs(tool.directInputPolicy, toolArgs) : [];
+            tool.type === TOOL_TYPE.ACTOR ? getDeniedDirectActorInputs(tool.actorInputRules, toolArgs) : [];
         if (tool.type === TOOL_TYPE.ACTOR && deniedInputs.length) {
             return {
                 kind: PREPARATION_KIND.INVALID,
-                message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.directInputPolicy, deniedInputs)}`,
+                message: `Invalid arguments for tool "${tool.name}": ${buildDeniedInputsNote(tool.actorInputRules, deniedInputs)}`,
                 isToolExecutionError: true,
                 toolStatus: TOOL_STATUS.SOFT_FAIL,
                 callDiagnostics: {

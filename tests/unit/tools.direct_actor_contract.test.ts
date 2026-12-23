@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
-import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
+import { PREPARATION_KIND, prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import { callActor } from '../../src/tools/actors/call_actor.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
@@ -117,14 +117,13 @@ describe.each([
     });
 });
 
-describe('session of a client=chatgpt URL', () => {
+describe('direct crawler run input', () => {
     const apifyClient = new ApifyClient({ token: 'test-token' });
-    // Every way a server loads an Actor tool: an HTTP connection, stdio options and a session restore.
-    it.each<[string, (server: ActorsMcpServer) => Promise<void>]>([
-        ['its URL', async (server) => server.loadToolsFromUrl(`/?tools=${ACTOR_FULL_NAME}`, apifyClient)],
-        ['an input', async (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient)],
-        ['tool names', async (server) => server.loadToolsByName([ACTOR_FULL_NAME], apifyClient)],
-    ])('starts the crawler with no retry or session rotation when tools load from %s', async (_label, loadTools) => {
+    async function startCrawler(
+        loadTools: (server: ActorsMcpServer) => Promise<void>,
+        clientParam?: string,
+        input = {},
+    ) {
         const start = vi.fn().mockRejectedValue(new Error('stop after the start request'));
         vi.spyOn(ApifyClientBase.prototype, 'actor').mockReturnValue({ start } as unknown as ReturnType<
             ApifyClientBase['actor']
@@ -138,23 +137,49 @@ describe('session of a client=chatgpt URL', () => {
                         method: 'tools/call',
                         params: {
                             name: 'apify--website-content-crawler',
-                            arguments: { url: 'https://example.com' },
+                            arguments: { url: 'https://example.com', ...input },
                             _meta: { mcpSessionId: 'test-session' },
                         },
                     },
                     { signal: new AbortController().signal, sendNotification: vi.fn() },
                 );
             },
-            { clientParam: 'chatgpt' },
+            { clientParam },
         );
 
-        expect(start).toHaveBeenCalledWith({
-            url: 'https://example.com',
-            respectRobotsTxtFile: true,
-            maxSessionRotations: 0,
-            maxRequestRetries: 0,
-        });
+        return start;
+    }
+
+    it.each([
+        [{}, true],
+        [{ respectRobotsTxtFile: false }, false],
+        [{ respectRobotsTxtFile: true }, true],
+    ] as const)('applies the robots.txt default only when omitted in %j', async (input, expected) => {
+        const start = await startCrawler(
+            (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient),
+            undefined,
+            input,
+        );
+        expect(start).toHaveBeenCalledWith({ url: 'https://example.com', respectRobotsTxtFile: expected });
     });
+
+    // Every way a server loads an Actor tool: an HTTP connection, stdio options and a session restore.
+    it.each<[string, string, (server: ActorsMcpServer) => Promise<void>]>([
+        ['its URL', 'openai', async (server) => server.loadToolsFromUrl(`/?tools=${ACTOR_FULL_NAME}`, apifyClient)],
+        ['an input', 'chatgpt', async (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient)],
+        ['tool names', 'openai', async (server) => server.loadToolsByName([ACTOR_FULL_NAME], apifyClient)],
+    ])(
+        'starts the crawler with no retry or session rotation when tools load from %s',
+        async (_label, clientParam, loadTools) => {
+            const start = await startCrawler(loadTools, clientParam);
+            expect(start).toHaveBeenCalledWith({
+                url: 'https://example.com',
+                respectRobotsTxtFile: true,
+                maxSessionRotations: 0,
+                maxRequestRetries: 0,
+            });
+        },
+    );
 });
 
 describe('direct tool call', () => {
@@ -199,15 +224,10 @@ describe('direct tool call', () => {
         },
     );
 
-    it('rejects a session rotation override only from a client=chatgpt tool', async () => {
+    it('rejects a session rotation override only when retries are disabled', async () => {
         const args = { url: 'https://example.com', maxSessionRotations: 10 };
-
-        const result = await prepareDirectToolCall(args, true);
-        const chatGptResult = await prepareDirectToolCall(args, true, 'chatgpt');
-
-        if (!('toolArgs' in result)) throw new Error('Valid input was rejected');
-        if (!('message' in chatGptResult)) throw new Error('Denied input passed validation');
-        expect(chatGptResult.message).toContain('"maxSessionRotations" is not accepted by this tool');
+        expect((await prepareDirectToolCall(args, true)).kind).toBe(PREPARATION_KIND.PREPARED);
+        expect((await prepareDirectToolCall(args, true, 'chatgpt')).kind).toBe(PREPARATION_KIND.INVALID);
     });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {

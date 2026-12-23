@@ -14,7 +14,6 @@ import type z from 'zod';
 
 import type { ApifyClient } from './apify_client.js';
 import type { FAILURE_CATEGORY, TELEMETRY_ENV, TOOL_STATUS } from './const.js';
-import type { DirectActorPolicyConfig } from './tools/actors/actor_tool_contract.js';
 import type { ApiMethod } from './tools/api/apify_api_spec.js';
 import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
 import type { CATEGORY_NAMES } from './tools/registry.js';
@@ -216,6 +215,15 @@ export type ActorInterfaces = {
 /** One of an Actor's interfaces, e.g. the one a tool call goes through. */
 export type ActorInterfaceName = keyof ActorInterfaces;
 
+export type ActorInputRules = {
+    /** Sent with the run input when the caller omits the field; the served schema shows it as the default. */
+    defaults?: Readonly<Record<string, unknown>>;
+    /** Left out of the served schema and refused by the call engine when sent. */
+    deniedInputs?: readonly string[];
+    /** Why, as served to the agent in the description and the refusal. */
+    deniedInputsReason?: string;
+};
+
 /**
  * Type for Actor-based tools - tools that wrap Apify Actors.
  * Type discriminator: {@link TOOL_TYPE.ACTOR}
@@ -228,7 +236,7 @@ export type ActorTool = ToolBase & {
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
     /** Input rules of the direct tool, chosen when the tool was built for the session. */
-    directInputPolicy?: DirectActorPolicyConfig;
+    actorInputRules?: ActorInputRules;
     actorPropertyNameByServedName?: Map<string, string>;
 };
 
@@ -624,8 +632,6 @@ export type ActorExecutionParams = {
     /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
     input: Record<string, unknown>;
-    /** Input rules of the direct tool; its defaults go to the run when the caller omits the field. */
-    directInputPolicy?: DirectActorPolicyConfig;
     apifyClient: ApifyClient;
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;

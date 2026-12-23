@@ -130,9 +130,9 @@ export function isClaudeClient(clientParam?: string): boolean {
     return !!clientParam?.includes('claude') && !clientParam.includes('claude-code');
 }
 
-/** Whether the `?client=` tag marks the ChatGPT listing. */
+/** The ChatGPT listing uses `openai` in its existing URL. */
 export function isChatGptClient(clientParam?: string): boolean {
-    return !!clientParam?.includes('chatgpt');
+    return clientParam === 'openai' || clientParam === 'chatgpt';
 }
 
 /** How to get an Actor this session cannot run. Tool results use the neutral wording; descriptions and instructions see `clientParam`. */

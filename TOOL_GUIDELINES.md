@@ -53,7 +53,7 @@ sentence can block a listing. Every configuration of this server must pass them.
   A new auto-injected tool changes every pinned URL, so don't add one.
 - `tools.listChanged` is neither declared nor emitted.
 - Exception: `search-actors` and its widget have an optional `useCase` argument (not a tool) that `withoutUseCaseField` removes from the served schema for clients `isStoreUseCaseServable` does not allow.
-- Exception: for a `?client=` tag containing `chatgpt`, the `apify/website-content-crawler` tool leaves out `maxSessionRotations` and `maxRequestRetries`, and sends 0 for both (`chatGptDirectInput` in [the Actor tool contract](./src/tools/actors/actor_tool_contract.ts)).
+- Exception: for `?client=openai` or `?client=chatgpt`, the `apify/website-content-crawler` tool leaves out `maxSessionRotations` and `maxRequestRetries`, and sends 0 for both (`getInputRules` in [the Actor tool contract](./src/tools/actors/actor_tool_contract.ts)).
 - Read and write operations are separate tools; a generic write tool stays out of every selectable
   category. A tool that takes freeform paths or bodies names the target API in its description.
 - Exception: `send-server-actor-request` sends any method to a Server Actor's API and is in the `actors` category.
