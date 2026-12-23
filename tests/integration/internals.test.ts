@@ -28,7 +28,7 @@ describe('MCP server internals integration tests', () => {
                 tools: ['call-actor'],
             },
             apifyClient,
-            'default',
+            { mode: 'default' },
         );
         actorsMcpServer.upsertTools(initialTools);
 

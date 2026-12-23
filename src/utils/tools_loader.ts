@@ -341,8 +341,8 @@ export function resolveToolNamesFromInput(input: Input, mode: SERVER_MODE = SERV
 export async function loadToolsFromInput(
     input: Input,
     apifyClient: ApifyClient,
-    mode: SERVER_MODE = SERVER_MODE.DEFAULT,
+    { mode = SERVER_MODE.DEFAULT, clientParam }: { mode?: SERVER_MODE; clientParam?: string } = {},
 ): Promise<ToolEntry[]> {
-    const actorTools = await getActors(input, apifyClient);
+    const actorTools = await getActors(input, apifyClient, clientParam);
     return getToolsForServerMode(input, actorTools, mode);
 }

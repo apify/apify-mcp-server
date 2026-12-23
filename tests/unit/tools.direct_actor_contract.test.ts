@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
+import { processParamsGetTools } from '../../src/index_internals.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import { PREPARATION_KIND, prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
@@ -43,6 +44,8 @@ const actorInfo: ActorInfo = {
             properties: {
                 url: { type: 'string', title: 'URL', description: 'URL' },
                 respectRobotsTxtFile: { type: 'boolean', title: 'Robots', description: 'Robots', default: false },
+                maxSessionRotations: { type: 'integer', title: 'Rotations', description: 'Rotations', default: 10 },
+                maxRequestRetries: { type: 'integer', title: 'Retries', description: 'Retries', default: 3 },
                 pageFunction: { type: 'string', title: 'Code', description: 'Code', editor: 'hidden', default: '' },
                 initialCookies: {
                     type: 'array',
@@ -114,6 +117,20 @@ describe.each([
         // `initialCookies` is denied to the direct tool; `pageFunction` is hidden in the Console, so no agent sees it.
         expect(text).toContain('initialCookies');
         expect(text).not.toContain('pageFunction');
+    });
+});
+
+describe('debug crawler schema', () => {
+    it.each([
+        ['ChatGPT', '&client=openai', []],
+        ['an untagged client', '', ['maxSessionRotations', 'maxRequestRetries']],
+    ])('lists the crawler retry fields available to %s', async (_label, query, expectedFields) => {
+        const [tool] = await processParamsGetTools(`/debug?tools=${ACTOR_FULL_NAME}${query}`, mockApifyClient());
+        const properties = tool.inputSchema.properties ?? {};
+        const retryFields = ['maxSessionRotations', 'maxRequestRetries'].filter((name) =>
+            Object.hasOwn(properties, name),
+        );
+        expect(retryFields).toEqual(expectedFields);
     });
 });
 
