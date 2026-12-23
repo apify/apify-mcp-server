@@ -191,18 +191,20 @@ async function callStatelessMethod(
  * Constructs a real `ActorsMcpServer` and drives 2026-07-28 requests against it through the SDK's
  * own serving entry — the same wiring the dev server and the hosted server use, so the envelope
  * lift, era validation and result projection are all exercised. Nothing leaves the process.
+ * `requestUrl` is the URL that the HTTP server passes on, with the client's tool selection.
  */
 export async function withStatelessServer<T>(
     run: (probe: StatelessProbe) => Promise<T>,
     options?: Partial<ActorsMcpServerOptions>,
+    requestUrl?: string,
 ): Promise<T> {
     return await withServer(async (server) => {
-        const handler = createMcpHandler(() => createStatelessServer(server), { legacy: 'reject' });
+        const handler = createMcpHandler(() => createStatelessServer(server, requestUrl), { legacy: 'reject' });
         try {
             return await run({
                 server,
                 call: (method, params, callOptions) => callStatelessMethod(handler, method, params, callOptions),
-                buildServer: () => createStatelessServer(server),
+                buildServer: () => createStatelessServer(server, requestUrl),
             });
         } finally {
             await handler.close();
