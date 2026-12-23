@@ -2,8 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-<!-- git-cliff-unreleased-start -->
-## 0.25.3 - **not yet released**
+## [0.25.3](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.3) (2026-12-23)
 
 ### 🚀 Features
 
@@ -15,7 +14,6 @@ All notable changes to this project will be documented in this file.
 - Drop fetch-actor-details hints from pricing notes ([#1544](https://github.com/apify/apify-mcp-server/pull/1544)) ([e11c479](https://github.com/apify/apify-mcp-server/commit/e11c47983faafeb9f56a0f3c6e51cbdf35b3ba50)) by [@jirispilka](https://github.com/jirispilka), closes [#1543](https://github.com/apify/apify-mcp-server/issues/1543)
 
 
-<!-- git-cliff-unreleased-end -->
 ## [0.25.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.2) (2026-12-22)
 
 ### 🚀 Features
