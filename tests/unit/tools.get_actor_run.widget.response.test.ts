@@ -80,6 +80,17 @@ describe('get-actor-run-widget response', () => {
         });
     });
 
+    it('rethrows a failed run request', async () => {
+        const networkError = new Error('socket hang up');
+        const client = mockApifyClient({
+            run: (_id: string) => ({ get: async () => Promise.reject(networkError) }),
+        });
+
+        await expect(
+            (getActorRunWidget as HelperTool).call(stubToolCallContext({ runId: 'run-widget-1' }, client)),
+        ).rejects.toBe(networkError);
+    });
+
     it('carries widget _meta on the tool definition', () => {
         const tool = getActorRunWidget as HelperTool;
         // MCP Apps puts `csp` and `prefersBorder` on the UI resource only, so the tool carries neither.
