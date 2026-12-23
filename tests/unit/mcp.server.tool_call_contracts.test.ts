@@ -38,10 +38,10 @@ import {
     makePermissionApprovalError,
     makeRecorderTool,
     makeThrowingTool,
-    mockRefusedRunStart,
     PERMISSION_HTTP_STATUS,
     withServer,
 } from './helpers/mcp_server.js';
+import { mockRefusedRunStart } from './helpers/tool_context.js';
 
 /**
  * Pins the handler-level behavior contracts for the two catch paths (the sync

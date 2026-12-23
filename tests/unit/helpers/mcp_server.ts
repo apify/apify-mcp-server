@@ -8,9 +8,8 @@ import {
     createMcpHandler,
     PROTOCOL_VERSION_META_KEY,
 } from '@modelcontextprotocol/server';
-import { ActorClient, ApifyApiError } from 'apify-client';
+import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
-import { vi } from 'vitest';
 
 import type { ALLOWED_TASK_TOOL_EXECUTION_MODES } from '../../../src/const.js';
 import { APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED } from '../../../src/const.js';
@@ -226,11 +225,6 @@ export const PERMISSION_HTTP_STATUS = 403;
 
 export function makePaymentRequiredError(): Error {
     return Object.assign(new Error('Payment required'), { statusCode: 402 });
-}
-
-export function mockRefusedRunStart(status: number, type: string, message: string): void {
-    const error = new ApifyApiError({ data: { error: { type, message } }, status } as AxiosResponse, 1);
-    vi.spyOn(ActorClient.prototype, 'start').mockRejectedValue(error);
 }
 
 /** A real full-permission-not-approved `ApifyApiError`, built against the src/const.ts type constant. */

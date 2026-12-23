@@ -12,7 +12,8 @@ import {
     sendFeedback,
 } from '../../src/tools/dev/send_feedback.js';
 import type { ToolEntry } from '../../src/types.js';
-import { getRequestHandler, makeActorTool, mockRefusedRunStart, withServer } from './helpers/mcp_server.js';
+import { getRequestHandler, makeActorTool, withServer } from './helpers/mcp_server.js';
+import { mockRefusedRunStart } from './helpers/tool_context.js';
 
 const ACTOR_TOOL = makeActorTool({ name: 'apify--web-search', actorFullName: 'apify/web-search' });
 
