@@ -253,7 +253,7 @@ describe('pricingInfoToString (complete mode)', () => {
 // ─── Simplified mode: search-actors ───────────────────────────────────────────
 
 describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
-    it('E2: user on GOLD — resolved price reflects GOLD, pricingNote names GOLD', () => {
+    it('E2: user on GOLD — resolved price reflects GOLD, pricingNote names Business', () => {
         expect(pricingInfoToSimplifiedStructured(multiTierPayPerEvent, 'GOLD')).toEqual({
             model: 'PAY_PER_EVENT',
             events: [
@@ -270,11 +270,11 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
                     priceUsd: 0.00005,
                 },
             ],
-            pricingNote: expect.stringContaining('GOLD'),
+            pricingNote: expect.stringContaining('Business'),
         });
     });
 
-    it('E3: user on DIAMOND, actor offers only FREE — resolves to FREE price, note names FREE', () => {
+    it('E3: user on DIAMOND, actor offers only FREE — resolves to FREE price, note names Free', () => {
         const info = {
             pricingModel: ACTOR_PRICING_MODEL.PRICE_PER_DATASET_ITEM,
             pricePerUnitUsd: 0.005,
@@ -288,7 +288,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'PRICE_PER_DATASET_ITEM',
             pricePerUnit: 0.005,
             unitName: 'result',
-            pricingNote: expect.stringContaining('FREE'),
+            pricingNote: expect.stringContaining('Free'),
         });
     });
 
@@ -304,12 +304,12 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
         } as unknown as PricingInfo;
         const out = pricingInfoToSimplifiedStructured(info, 'DIAMOND');
         expect(out.pricePerUnit).toBe(0.004);
-        expect(out.pricingNote).toContain('BRONZE');
+        expect(out.pricingNote).toContain('Starter');
         expect(out.tieredPricing).toBeUndefined();
         expect(out.userTier).toBeUndefined();
     });
 
-    it('E4: single-tier actor — no pricingNote (the "higher tiers" promise is vacuous)', () => {
+    it('E4: single-tier actor — no pricingNote (every plan pays the same)', () => {
         expect(pricingInfoToSimplifiedStructured(singleTierPayPerEvent, 'GOLD')).toEqual({
             model: 'PAY_PER_EVENT',
             events: [
@@ -328,7 +328,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'PRICE_PER_DATASET_ITEM',
             pricePerUnit: 0.002,
             unitName: 'result',
-            pricingNote: expect.stringContaining('GOLD'),
+            pricingNote: expect.stringContaining('Business'),
         });
     });
 
@@ -354,7 +354,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'FLAT_PRICE_PER_MONTH',
             pricePerUnit: 20,
             trialMinutes: 60 * 24 * 7,
-            pricingNote: expect.stringContaining('GOLD'),
+            pricingNote: expect.stringContaining('Business'),
         });
     });
 
@@ -407,7 +407,7 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
                 `  - **Scraped place**: A Google Maps place scraped ($0.0021 per event)\n` +
                 `  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)`,
         );
-        expect(text).toContain('GOLD');
+        expect(text).toContain('Business');
     });
 
     it('E4: single-tier actor — flat price, no pricingNote', () => {
@@ -419,13 +419,13 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
     it('E6: PRICE_PER_DATASET_ITEM simplified — single price + note', () => {
         const text = pricingInfoToSimplifiedString(multiTierDatasetItem, 'GOLD');
         expect(text).toContain(`This Actor costs $2 per 1000 results.`);
-        expect(text).toContain('GOLD');
+        expect(text).toContain('Business');
     });
 
     it('E7: FLAT_PRICE_PER_MONTH simplified — rental price + trial + note', () => {
         const text = pricingInfoToSimplifiedString(multiTierRental, 'GOLD');
         expect(text).toContain(`This Actor is rental and costs $20 per month, with a trial period of 7 days.`);
-        expect(text).toContain('GOLD');
+        expect(text).toContain('Business');
     });
 
     it('user on DIAMOND — resolved tier is DIAMOND, pricingNote is suppressed (top tier)', () => {
@@ -473,6 +473,20 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
             expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         },
     );
+});
+
+describe('higher-plan price in the pricing note', () => {
+    it.each([
+        ['per event, with the event it applies to', multiTierPayPerEvent, '$0.0021 per event (Scraped place)'],
+        ['per 1000 results', multiTierDatasetItem, '$2 per 1000 results'],
+        ['per month', multiTierRental, '$20 per month'],
+    ])('is quoted %s', (_unit, info, higherPlanPrice) => {
+        expect(pricingInfoToSimplifiedStructured(info, 'FREE').pricingNote).toContain(higherPlanPrice);
+    });
+
+    it('is left out for a Business user, whose price no public plan undercuts', () => {
+        expect(pricingInfoToSimplifiedStructured(multiTierPayPerEvent, 'GOLD').pricingNote).not.toContain('$');
+    });
 });
 
 describe('paid-plan price in simplified structured pricing', () => {
