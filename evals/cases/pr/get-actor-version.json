@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/get-actor-version/read-file",
+    "category": "get-actor-version",
+    "kind": "tool-call",
+    "query": "Which base image does the Dockerfile of my Actor invoice-parser use?",
+    "expectedTools": [
+      "get-actor-version"
+    ],
+    "tools": [
+      "actors",
+      "versions"
+    ]
+  }
+]

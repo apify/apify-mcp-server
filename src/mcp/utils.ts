@@ -25,7 +25,8 @@ export async function processParamsGetTools(
     mode: SERVER_MODE = SERVER_MODE.DEFAULT,
 ) {
     const input = parseInputParamsFromUrl(url);
-    return await loadToolsFromInput(input, apifyClient, mode);
+    const clientParam = new URL(url, 'http://localhost').searchParams.get('client') ?? undefined;
+    return await loadToolsFromInput(input, apifyClient, { mode, clientParam });
 }
 
 export function parseInputParamsFromUrl(url: string): Input {

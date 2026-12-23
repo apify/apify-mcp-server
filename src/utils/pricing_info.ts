@@ -160,9 +160,7 @@ export const FREE_ACTOR_TEXT = 'Runs are charged for Apify platform usage.';
 const UNKNOWN_PRICING_TEXT = 'Pricing information is not available.';
 const EVENTS_UNAVAILABLE_TEXT = 'Pricing information for events is not available.';
 const EVENT_DESCRIPTION_LIMIT = 5;
-const EVENT_DESCRIPTIONS_OMITTED_NOTE =
-    'Event descriptions were omitted because this actor has many pricing events. ' +
-    'Use fetch-actor-details for full pricing details.';
+const EVENT_DESCRIPTIONS_OMITTED_NOTE = 'Event descriptions were omitted because this Actor has many pricing events.';
 
 function resolveTier<T>(map: Record<string, T>, userTier: PricingTier): { tier: string; value: T } {
     if (map[userTier]) return { tier: userTier, value: map[userTier] };
@@ -182,10 +180,7 @@ function resolveTier<T>(map: Record<string, T>, userTier: PricingTier): { tier: 
  */
 function buildPricingNote(resolvedTier: string): string | null {
     if (resolvedTier === 'DIAMOND') return null;
-    return (
-        `Prices shown are for ${resolvedTier} tier. ` +
-        `Higher tiers may offer lower prices — use fetch-actor-details to see the full pricing table.`
-    );
+    return `Prices shown are for ${resolvedTier} tier. Higher tiers may offer lower prices.`;
 }
 
 /** Paid tiers below GOLD that a visitor can buy on apify.com/pricing (Starter, Scale). */

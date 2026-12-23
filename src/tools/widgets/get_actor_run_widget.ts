@@ -2,7 +2,7 @@ import dedent from 'dedent';
 import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
-import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
@@ -48,7 +48,7 @@ export const getActorRunWidget: ToolEntry = Object.freeze({
     ajvValidate,
     outputSchema: actorRunOutputSchema,
     _meta: {
-        ...getWidgetConfig(WIDGET_URIS.ACTOR_RUN)?.meta,
+        ...getWidgetToolMeta(WIDGET_URIS.ACTOR_RUN),
         'openai/toolInvocation/invoking': 'Checking Actor run...',
         'openai/toolInvocation/invoked': 'Actor run status loaded',
     },

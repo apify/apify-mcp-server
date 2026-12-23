@@ -1,0 +1,14 @@
+[
+  {
+    "id": "pr/apify-api-search/creator-earnings",
+    "category": "apify-api-search",
+    "kind": "tool-call",
+    "query": "How much did my published Actors earn this month?",
+    "expectedTools": [
+      "apify-api-search"
+    ],
+    "tools": [
+      "api"
+    ]
+  }
+]

@@ -47,7 +47,7 @@ export async function dispatchToolCall(params: {
     taskMode: boolean;
     // Caller-supplied log decoration (task mode: ' for task' suffix + taskId field), applied
     // mechanically to the per-branch "Calling …" lines — no effect on dispatch behavior.
-    logContext?: { messageSuffix: string; fields: Record<string, unknown> };
+    logContext?: { messageSuffix?: string; fields: Record<string, unknown> };
 }): Promise<{ result: Record<string, unknown>; toolStatus: ToolStatus; callDiagnostics: CallDiagnostics }> {
     const {
         tool,
@@ -236,7 +236,8 @@ export async function dispatchToolCall(params: {
                 const executorResult = await actorExecutor.executeActorTool({
                     actorFullName: tool.actorFullName,
                     actorId: tool.actorId,
-                    input: toolArgs,
+                    // AJV does not fill schema defaults.
+                    input: { ...tool.actorInputRules?.defaults, ...toolArgs },
                     apifyClient,
                     progressTracker,
                     abortSignal: signal,

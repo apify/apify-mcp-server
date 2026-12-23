@@ -1,9 +1,38 @@
+import { McpUiResourceMetaSchema, McpUiToolMetaSchema } from '@modelcontextprotocol/ext-apps';
 import { expect } from 'vitest';
 
 import { RESOURCE_MIME_TYPE, SERVER_MODE_AUTO_DETECTION_ENABLED } from '@apify/actors-mcp-server/internals/test-kit.js';
 
 import { ACTOR_NORMAL_MODE, expectWidgetToolMeta, getToolNames, withClient } from '../helpers.js';
 import type { Case } from '../types.js';
+
+// The default tool set serves only search-actors-widget and fetch-actor-details-widget.
+const WIDGET_TOOL_NAMES = [
+    'call-actor-widget',
+    'get-actor-run-widget',
+    'search-actors-widget',
+    'fetch-actor-details-widget',
+];
+const WIDGET_RESOURCE_URIS = ['ui://widget/search-actors.html', 'ui://widget/actor-run.html'];
+const UI_RESOURCE_PERMISSIONS = ['camera', 'microphone', 'geolocation', 'clipboardWrite'];
+
+/**
+ * Asserts a widget resource's `_meta.ui` against the MCP Apps spec. `McpUiResourceMetaSchema` checks
+ * value types but strips unknown keys and accepts empty strings, so those rules are asserted here.
+ */
+function expectValidUiResourceMeta(ui: unknown, uri: string): void {
+    expect(McpUiResourceMetaSchema.safeParse(ui).error, uri).toBeUndefined();
+    const { csp, permissions, domain } = ui as {
+        csp?: Record<string, string[]>;
+        permissions?: Record<string, unknown>;
+        domain?: string;
+    };
+    for (const domains of Object.values(csp ?? {})) {
+        for (const cspDomain of domains) expect(cspDomain, uri).not.toBe('');
+    }
+    for (const permission of Object.keys(permissions ?? {})) expect(UI_RESOURCE_PERMISSIONS).toContain(permission);
+    if (domain !== undefined) expect(domain, uri).not.toBe('');
+}
 
 /** Apps-mode widgets + auto server-mode from client capabilities. */
 export const appsCases: Case[] = [
@@ -204,7 +233,7 @@ export const appsCases: Case[] = [
         run: withClient({ tools: ['actors'], serverMode: 'apps' }, async (client) => {
             const { resources } = await client.listResources();
 
-            for (const uri of ['ui://widget/search-actors.html', 'ui://widget/actor-run.html']) {
+            for (const uri of WIDGET_RESOURCE_URIS) {
                 const resource = resources.find((r) => r.uri === uri);
 
                 expect(resource, `missing widget resource ${uri}`).toBeDefined();
@@ -225,20 +254,48 @@ export const appsCases: Case[] = [
         }),
     },
     {
-        name: 'reads widget HTML via resources/read in apps mode',
-        isDeploymentTest: false,
-        run: withClient({ tools: ['actors'], serverMode: 'apps' }, async (client) => {
-            const uri = 'ui://widget/search-actors.html';
-            const result = await client.readResource({ uri });
-            const contents = result.contents[0] as {
-                mimeType?: string;
-                text?: string;
-                _meta?: { ui?: { resourceUri?: string } };
-            };
+        // MCP Apps spec rules for tools/list, after `mcpjam apps conformance` (see apify-mcp-server#1201).
+        name: 'serves every widget tool with valid MCP Apps tool metadata in apps mode',
+        isDeploymentTest: true,
+        run: withClient({ tools: WIDGET_TOOL_NAMES, serverMode: 'apps' }, async (client) => {
+            const { tools } = await client.listTools();
 
-            expect(contents.mimeType).toBe(RESOURCE_MIME_TYPE);
-            expect(contents.text).toContain('<!DOCTYPE html>');
-            expect(contents._meta?.ui?.resourceUri).toBe(uri);
+            for (const toolName of WIDGET_TOOL_NAMES) {
+                const tool = tools.find((t) => t.name === toolName);
+                expect(tool, `missing widget tool ${toolName}`).toBeDefined();
+                expect(tool?.inputSchema.type).toBe('object');
+
+                // The schema rejects wrong types, but accepts any resourceUri and an empty visibility array.
+                const ui = tool?._meta?.ui as { resourceUri?: string; visibility?: string[] } | undefined;
+                expect(McpUiToolMetaSchema.safeParse(ui).error, toolName).toBeUndefined();
+                expect(WIDGET_RESOURCE_URIS, toolName).toContain(ui?.resourceUri);
+                if (ui?.visibility !== undefined) expect(ui.visibility.length, toolName).toBeGreaterThan(0);
+            }
+        }),
+    },
+    {
+        // MCP Apps spec rules for resources/read, after `mcpjam apps conformance` (see apify-mcp-server#1201).
+        name: 'reads every widget resource as one MCP Apps HTML content in apps mode',
+        isDeploymentTest: true,
+        run: withClient({ tools: ['actors'], serverMode: 'apps' }, async (client) => {
+            for (const uri of WIDGET_RESOURCE_URIS) {
+                const { contents } = await client.readResource({ uri });
+                expect(contents, uri).toHaveLength(1);
+                const content = contents[0] as {
+                    uri: string;
+                    mimeType?: string;
+                    text?: string;
+                    blob?: string;
+                    _meta?: { ui?: { resourceUri?: string } };
+                };
+
+                expect(content.uri).toBe(uri);
+                expect(content.mimeType).toBe(RESOURCE_MIME_TYPE);
+                expect(content.blob, uri).toBeUndefined();
+                expect(content.text, uri).toMatch(/^<!DOCTYPE html>/);
+                expect(content._meta?.ui?.resourceUri).toBe(uri);
+                expectValidUiResourceMeta(content._meta?.ui, uri);
+            }
         }),
     },
 ];

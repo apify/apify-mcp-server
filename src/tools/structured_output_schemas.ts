@@ -160,8 +160,7 @@ export const pricingSchema = {
         },
         eventDescriptionsNote: {
             type: 'string',
-            description:
-                'Note explaining that event descriptions were omitted and full details are available via fetch-actor-details',
+            description: 'Note explaining that event descriptions were omitted',
         },
     },
     // `userTier` is optional: `search-actors` returns it once at the response top level
@@ -841,7 +840,7 @@ const buildKeyValueStoreEntrySchema = () => ({
 const usageNoticeProperty = {
     type: 'string' as const,
     description:
-        'Present when the account is close to its monthly usage limit: what the user can do before runs get blocked. Pass it on to the user.',
+        'Present when the account is close to its monthly usage limit: what the user can do before current runs are aborted and new ones fail. Pass it on to the user.',
 };
 
 /** Schema for get-actor-run tool output. */

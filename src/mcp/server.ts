@@ -268,7 +268,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             this.serverModeResolved = true;
         }
 
-        log.info('Resolved server mode for client capabilities', {
+        log.debug('Resolved server mode for client capabilities', {
             serverMode: this.serverMode,
             serverModeOption: this.serverModeOption,
             clientSupportsUi: this.clientSupportsUi,
@@ -477,7 +477,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         if (missingToolNames.length === 0) return;
 
         const restoreInput = toolNamesToInput(missingToolNames);
-        const actorTools = await getActors(restoreInput, apifyClient);
+        const actorTools = await getActors(restoreInput, apifyClient, this.options.clientParam);
 
         this.registerFetchedActorTools(restoreInput, actorTools);
     }
@@ -485,7 +485,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     /** Load tools from URL params. Used by SSE and HTTP entry points. */
     public async loadToolsFromUrl(url: string, apifyClient: ApifyClient) {
         const input = parseInputParamsFromUrl(url);
-        const actorTools = await getActors(input, apifyClient);
+        const actorTools = await getActors(input, apifyClient, this.options.clientParam);
 
         log.debug('Loading tools from query parameters');
         this.registerFetchedActorTools(input, actorTools);
@@ -497,7 +497,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      * InitializeResult; the queue buffers already-fetched data, not network work. See #721.
      */
     public async loadToolsFromInput(input: Input, apifyClient: ApifyClient): Promise<void> {
-        const actorTools = await getActors(input, apifyClient);
+        const actorTools = await getActors(input, apifyClient, this.options.clientParam);
         this.registerFetchedActorTools(input, actorTools);
     }
 

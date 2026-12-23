@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/get-actor-list/my-actors",
+    "category": "get-actor-list",
+    "kind": "tool-call",
+    "query": "What have I built on Apify so far? I lost track of my own Actors.",
+    "expectedTools": [
+      "get-actor-list"
+    ],
+    "tools": [
+      "actors",
+      "get-actor-list"
+    ]
+  }
+]

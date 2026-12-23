@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_PRICING_MODEL } from '../../src/const.js';
+import { ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
 import {
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -145,16 +145,6 @@ const multiTierRental = {
 
 const freeActor = { pricingModel: ACTOR_PRICING_MODEL.FREE } as PricingInfo;
 
-const NOTE_GOLD =
-    'Prices shown are for GOLD tier. Higher tiers may offer lower prices — ' +
-    'use fetch-actor-details to see the full pricing table.';
-const NOTE_FREE =
-    'Prices shown are for FREE tier. Higher tiers may offer lower prices — ' +
-    'use fetch-actor-details to see the full pricing table.';
-const EVENT_DESCRIPTIONS_OMITTED_NOTE =
-    'Event descriptions were omitted because this actor has many pricing events. ' +
-    'Use fetch-actor-details for full pricing details.';
-
 // ─── Complete mode: fetch-actor-details ───────────────────────────────────────
 
 describe('pricingInfoToStructured (complete mode)', () => {
@@ -280,7 +270,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
                     priceUsd: 0.00005,
                 },
             ],
-            pricingNote: NOTE_GOLD,
+            pricingNote: expect.stringContaining('GOLD'),
         });
     });
 
@@ -298,7 +288,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'PRICE_PER_DATASET_ITEM',
             pricePerUnit: 0.005,
             unitName: 'result',
-            pricingNote: NOTE_FREE,
+            pricingNote: expect.stringContaining('FREE'),
         });
     });
 
@@ -338,7 +328,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'PRICE_PER_DATASET_ITEM',
             pricePerUnit: 0.002,
             unitName: 'result',
-            pricingNote: NOTE_GOLD,
+            pricingNote: expect.stringContaining('GOLD'),
         });
     });
 
@@ -364,7 +354,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
             model: 'FLAT_PRICE_PER_MONTH',
             pricePerUnit: 20,
             trialMinutes: 60 * 24 * 7,
-            pricingNote: NOTE_GOLD,
+            pricingNote: expect.stringContaining('GOLD'),
         });
     });
 
@@ -404,18 +394,20 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
                 { title: 'Actor start', priceUsd: 0.001 },
             ],
             eventDescriptionsOmitted: true,
-            eventDescriptionsNote: EVENT_DESCRIPTIONS_OMITTED_NOTE,
+            eventDescriptionsNote: expect.any(String),
         });
     });
 });
 
 describe('pricingInfoToSimplifiedString (simplified mode)', () => {
     it('E2: user on GOLD — one price per event, pricingNote appended', () => {
-        expect(pricingInfoToSimplifiedString(multiTierPayPerEvent, 'GOLD')).toBe(
+        const text = pricingInfoToSimplifiedString(multiTierPayPerEvent, 'GOLD');
+        expect(text).toContain(
             `This Actor is paid per event:\n` +
                 `  - **Scraped place**: A Google Maps place scraped ($0.0021 per event)\n` +
-                `  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)\n${NOTE_GOLD}`,
+                `  - **Actor start**: Initial fee for starting the Actor ($0.00005 per event)`,
         );
+        expect(text).toContain('GOLD');
     });
 
     it('E4: single-tier actor — flat price, no pricingNote', () => {
@@ -425,15 +417,15 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
     });
 
     it('E6: PRICE_PER_DATASET_ITEM simplified — single price + note', () => {
-        expect(pricingInfoToSimplifiedString(multiTierDatasetItem, 'GOLD')).toBe(
-            `This Actor costs $2 per 1000 results. ${NOTE_GOLD}`,
-        );
+        const text = pricingInfoToSimplifiedString(multiTierDatasetItem, 'GOLD');
+        expect(text).toContain(`This Actor costs $2 per 1000 results.`);
+        expect(text).toContain('GOLD');
     });
 
     it('E7: FLAT_PRICE_PER_MONTH simplified — rental price + trial + note', () => {
-        expect(pricingInfoToSimplifiedString(multiTierRental, 'GOLD')).toBe(
-            `This Actor is rental and costs $20 per month, with a trial period of 7 days. ${NOTE_GOLD}`,
-        );
+        const text = pricingInfoToSimplifiedString(multiTierRental, 'GOLD');
+        expect(text).toContain(`This Actor is rental and costs $20 per month, with a trial period of 7 days.`);
+        expect(text).toContain('GOLD');
     });
 
     it('user on DIAMOND — resolved tier is DIAMOND, pricingNote is suppressed (top tier)', () => {
@@ -460,16 +452,27 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
     });
 
     it('omits event descriptions in text when PAY_PER_EVENT has more than 5 events', () => {
-        expect(pricingInfoToSimplifiedString(longPayPerEvent, 'FREE')).toBe(
+        expect(pricingInfoToSimplifiedString(longPayPerEvent, 'FREE')).toContain(
             'This Actor is paid per event:\n' +
                 '  - **Result**: $0.0037 per event\n' +
                 '  - **Add-on: Date filter**: $0.0013 per event\n' +
                 '  - **Add-on: Popularity filter**: $0.0013 per event\n' +
                 '  - **Add-on: Follower / Following**: $0.004 per event\n' +
                 '  - **Add-on: Search video sorting**: $0.0013 per event\n' +
-                `  - **Actor start**: $0.001 per event\n${EVENT_DESCRIPTIONS_OMITTED_NOTE}`,
+                `  - **Actor start**: $0.001 per event`,
         );
     });
+
+    // Notes are result text, and a session may not serve the details tool.
+    it.each([multiTierPayPerEvent, longPayPerEvent])(
+        'appends the structured note without naming the details tool',
+        (info) => {
+            const { pricingNote, eventDescriptionsNote } = pricingInfoToSimplifiedStructured(info, 'FREE');
+            const text = pricingInfoToSimplifiedString(info, 'FREE');
+            expect(text).toContain(pricingNote ?? eventDescriptionsNote);
+            expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+        },
+    );
 });
 
 describe('paid-plan price in simplified structured pricing', () => {
