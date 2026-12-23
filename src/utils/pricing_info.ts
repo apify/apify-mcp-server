@@ -41,13 +41,13 @@
  * resolved tier makes them redundant) and omits `userTier` (a session constant
  * returned once at the search-response top level). It emits `pricingNote` only when
  * the Actor actually has multiple tiers *and* they resolve consistently. The
- * note is omitted for single-tier Actors (the note's "higher tiers may offer
- * lower prices" promise is vacuous) and when PAY_PER_EVENT events resolve
- * to different tiers (no truthful single label).
+ * note is omitted for single-tier Actors (every plan pays the same) and when
+ * PAY_PER_EVENT events resolve to different tiers (no truthful single label).
  *
  * Simplified mode also carries the price the Store page advertises as "from"
  * (`paidPlanPricePerUnit` / event `paidPlanPriceUsd`) when a paid plan is cheaper than
- * what the user pays, so the widget badge only renders it (src/web/src/utils/formatting.ts).
+ * what the user pays. The widget badge renders it (src/web/src/utils/formatting.ts) and
+ * `pricingNote` quotes it.
  *
  * Simplified `PAY_PER_EVENT` also trims long event lists:
  * - `events.length <= 5`: keep event descriptions
@@ -72,6 +72,16 @@ type TieredEventPrice = {
 
 export const PRICING_TIERS = ['FREE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND'] as const;
 export type PricingTier = (typeof PRICING_TIERS)[number];
+
+/** Plan names as Apify Console shows them for each tier. */
+const PLAN_NAME_BY_TIER: Record<string, string> = {
+    FREE: 'Free',
+    BRONZE: 'Starter',
+    SILVER: 'Scale',
+    GOLD: 'Business',
+    PLATINUM: 'Platinum',
+    DIAMOND: 'Diamond',
+} satisfies Record<PricingTier, string>;
 
 export type ActorChargeEvent = {
     eventTitle: string;
@@ -173,14 +183,33 @@ function resolveTier<T>(map: Record<string, T>, userTier: PricingTier): { tier: 
     return { tier: firstTier, value: firstValue };
 }
 
+/** The cheaper higher-plan price, in the unit the simplified text uses for this pricing model. */
+function formatHigherPlanPrice(pricing: Partial<StructuredPricingInfo>): string | null {
+    const primaryEvent = pricing.events?.find((event) => event.isPrimaryEvent);
+    if (primaryEvent?.paidPlanPriceUsd !== undefined) {
+        return `$${primaryEvent.paidPlanPriceUsd} per event (${primaryEvent.title})`;
+    }
+
+    const { paidPlanPricePerUnit, unitName } = pricing;
+    if (paidPlanPricePerUnit === undefined) return null;
+    // Only dataset item pricing has a unit name; the other per-unit model is monthly rental.
+    if (!unitName) return `$${paidPlanPricePerUnit} per month`;
+    // Rounding drops floating-point noise (0.00007 * 1000 is 0.06999999999999999).
+    const pricePer1000Units = Number((paidPlanPricePerUnit * 1000).toFixed(10));
+    return `$${pricePer1000Units} per 1000 ${unitName}s`;
+}
+
 /**
- * Builds the simplified-mode pricing note, or returns null when no note should be shown.
- * DIAMOND is the top tier — "higher tiers may offer lower prices" is vacuous, so we skip
- * the note for DIAMOND users.
+ * Names the plan the prices are for and, when the patch carries one, the paid-plan price.
+ * Returns null when there is no single tier to name, and for DIAMOND, the top tier.
  */
-function buildPricingNote(resolvedTier: string): string | null {
-    if (resolvedTier === 'DIAMOND') return null;
-    return `Prices shown are for ${resolvedTier} tier. Higher tiers may offer lower prices.`;
+function buildPricingNote({ patch, noteTier }: SimplifiedResult, userTier: PricingTier): string | null {
+    if (!noteTier || noteTier === 'DIAMOND') return null;
+    const planNote = `Prices shown are for the ${PLAN_NAME_BY_TIER[noteTier] ?? noteTier} plan.`;
+    const higherPlanPrice = formatHigherPlanPrice(patch);
+    if (higherPlanPrice) return `${planNote} Higher plans from ${higherPlanPrice}.`;
+    // Store search returns no PLATINUM/DIAMOND prices, so enterprise users are shown the FREE price.
+    return noteTier === userTier ? planNote : `${planNote} The price on your plan may differ.`;
 }
 
 /** Paid tiers below GOLD that a visitor can buy on apify.com/pricing (Starter, Scale). */
@@ -190,14 +219,16 @@ const UPGRADABLE_TIER_SET: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE',
 
 /**
  * Price the public Store page advertises as "from": GOLD (Business, the best plan on
- * apify.com/pricing), else the cheapest priced Starter/Scale tier. PLATINUM/DIAMOND are
- * enterprise-only and never advertised; with no public paid tier there is no "from" price.
+ * apify.com/pricing), else the cheapest priced Starter/Scale tier above the user's own.
+ * PLATINUM/DIAMOND are enterprise-only and never advertised; with no public paid tier there
+ * is no "from" price.
  */
-function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>): number | undefined {
+function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>, userTier: PricingTier): number | undefined {
     if (pricesUsdByTier.GOLD > 0) return pricesUsdByTier.GOLD;
-    const publicPricesUsd = PUBLIC_PAID_TIERS_BELOW_GOLD.map((tier) => pricesUsdByTier[tier]).filter(
-        (price) => price > 0,
-    );
+    const userTierRank = PRICING_TIERS.indexOf(userTier);
+    const publicPricesUsd = PUBLIC_PAID_TIERS_BELOW_GOLD.filter((tier) => PRICING_TIERS.indexOf(tier) > userTierRank)
+        .map((tier) => pricesUsdByTier[tier])
+        .filter((price) => price > 0);
     return publicPricesUsd.length > 0 ? Math.min(...publicPricesUsd) : undefined;
 }
 
@@ -213,7 +244,7 @@ function resolvePaidPlanPriceUsd(
     userPriceUsd: number,
 ): number | undefined {
     if (!UPGRADABLE_TIER_SET.has(userTier)) return undefined;
-    const advertisedPriceUsd = resolveAdvertisedPriceUsd(pricesUsdByTier);
+    const advertisedPriceUsd = resolveAdvertisedPriceUsd(pricesUsdByTier, userTier);
     return advertisedPriceUsd !== undefined && advertisedPriceUsd < userPriceUsd ? advertisedPriceUsd : undefined;
 }
 
@@ -455,38 +486,37 @@ function structurePayPerEventComplete(
 export function pricingInfoToSimplifiedString(pricingInfo: PricingInfo | null, userTier: PricingTier): string {
     if (isFreeActor(pricingInfo)) return FREE_ACTOR_TEXT;
 
+    const pricingNote = buildPricingNote(resolveSimplifiedPatch(pricingInfo, userTier), userTier);
     switch (pricingInfo.pricingModel) {
         case ACTOR_PRICING_MODEL.PRICE_PER_DATASET_ITEM:
-            return formatDatasetItemSimplified(pricingInfo, userTier);
+            return formatDatasetItemSimplified(pricingInfo, userTier, pricingNote);
         case ACTOR_PRICING_MODEL.FLAT_PRICE_PER_MONTH:
-            return formatRentalSimplified(pricingInfo, userTier);
+            return formatRentalSimplified(pricingInfo, userTier, pricingNote);
         case ACTOR_PRICING_MODEL.PAY_PER_EVENT:
-            return formatPayPerEventSimplified(pricingInfo.pricingPerEvent, userTier);
+            return formatPayPerEventSimplified(pricingInfo.pricingPerEvent, userTier, pricingNote);
         default:
             return UNKNOWN_PRICING_TEXT;
     }
 }
 
-function formatDatasetItemSimplified(info: DatasetItemLike, userTier: PricingTier): string {
+function formatDatasetItemSimplified(info: DatasetItemLike, userTier: PricingTier, pricingNote: string | null): string {
     const unitLabel = info.unitName ? `${info.unitName}s` : 'results';
     if (hasTiers(info.tieredPricing)) {
-        const { tier, value } = resolveTier(info.tieredPricing, userTier);
+        const { value } = resolveTier(info.tieredPricing, userTier);
         const base = `This Actor costs $${value.tieredPricePerUnitUsd * 1000} per 1000 ${unitLabel}.`;
-        const note = hasMultipleTiers(info.tieredPricing) ? buildPricingNote(tier) : null;
-        return note ? `${base} ${note}` : base;
+        return pricingNote ? `${base} ${pricingNote}` : base;
     }
     return `This Actor costs $${(info.pricePerUnitUsd ?? 0) * 1000} per 1000 ${unitLabel}.`;
 }
 
-function formatRentalSimplified(info: RentalLike, userTier: PricingTier): string {
+function formatRentalSimplified(info: RentalLike, userTier: PricingTier, pricingNote: string | null): string {
     const { value, unit } = convertMinutesToGreatestUnit(info.trialMinutes || 0);
     if (hasTiers(info.tieredPricing)) {
-        const { tier, value: entry } = resolveTier(info.tieredPricing, userTier);
+        const { value: entry } = resolveTier(info.tieredPricing, userTier);
         const base =
             `This Actor is rental and costs $${entry.tieredPricePerUnitUsd} per month, ` +
             `with a trial period of ${value} ${unit}.`;
-        const note = hasMultipleTiers(info.tieredPricing) ? buildPricingNote(tier) : null;
-        return note ? `${base} ${note}` : base;
+        return pricingNote ? `${base} ${pricingNote}` : base;
     }
     return `This Actor is rental and costs $${info.pricePerUnitUsd ?? 0} per month, with a trial period of ${value} ${unit}.`;
 }
@@ -494,26 +524,20 @@ function formatRentalSimplified(info: RentalLike, userTier: PricingTier): string
 function formatPayPerEventSimplified(
     pricingPerEvent: { actorChargeEvents: Record<string, ActorChargeEvent> } | undefined,
     userTier: PricingTier,
+    pricingNote: string | null,
 ): string {
     if (!pricingPerEvent?.actorChargeEvents) return EVENTS_UNAVAILABLE_TEXT;
 
     const events = Object.values(pricingPerEvent.actorChargeEvents);
     const omitDescriptions = shouldOmitEventDescriptions(events.length);
-    const resolvedTiers = new Set<string>();
     const eventLines = events.map((event) => {
-        const resolved = resolveEventPrice(event, userTier);
-        if (resolved?.tier) resolvedTiers.add(resolved.tier);
-        const price = resolved?.priceUsd;
-
+        const price = resolveEventPrice(event, userTier)?.priceUsd;
         const detail = typeof price === 'number' ? `$${price} per event` : 'No price info';
         if (omitDescriptions) return `  - **${event.eventTitle}**: ${detail}`;
         return `  - **${event.eventTitle}**: ${event.eventDescription ?? ''} (${detail})`;
     });
 
     const body = `This Actor is paid per event:\n${eventLines.join('\n')}`;
-    const anyMultiTier = events.some((event) => hasMultipleTiers(event.eventTieredPricingUsd));
-    const noteTier = anyMultiTier ? getSingleResolvedTier(resolvedTiers) : null;
-    const pricingNote = noteTier ? buildPricingNote(noteTier) : null;
     const tail = [pricingNote, omitDescriptions ? EVENT_DESCRIPTIONS_OMITTED_NOTE : null]
         .filter((n): n is string => !!n)
         .join('\n');
@@ -530,11 +554,11 @@ export function pricingInfoToSimplifiedStructured(
     const base: StructuredPricingInfo = { model: pricingInfo?.pricingModel || ACTOR_PRICING_MODEL.FREE };
     if (isFreeActor(pricingInfo)) return base;
 
-    const { patch, noteTier } = resolveSimplifiedPatch(pricingInfo, userTier);
-    const pricingNote = noteTier ? buildPricingNote(noteTier) : null;
+    const simplified = resolveSimplifiedPatch(pricingInfo, userTier);
+    const pricingNote = buildPricingNote(simplified, userTier);
     return {
         ...base,
-        ...patch,
+        ...simplified.patch,
         ...(pricingNote ? { pricingNote } : {}),
     };
 }
