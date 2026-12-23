@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApifyClient as ApifyClientBase } from 'apify-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
-import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
+import { processParamsGetTools } from '../../src/index_internals.js';
+import type { ActorsMcpServer } from '../../src/mcp/server.js';
+import { PREPARATION_KIND, prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import { callActor } from '../../src/tools/actors/call_actor.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
@@ -9,6 +13,7 @@ import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { ActorDefinitionWithInfo, ActorInfo, HelperTool } from '../../src/types.js';
 import { ACTOR_TOOL_MODE } from '../../src/types.js';
 import { getActorDefinitionCached, getActorToolResolutionCached } from '../../src/utils/actor.js';
+import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import { mockApifyClient, stubToolCallContext } from './helpers/tool_context.js';
 
 vi.mock('../../src/utils/actor.js', () => ({
@@ -39,6 +44,8 @@ const actorInfo: ActorInfo = {
             properties: {
                 url: { type: 'string', title: 'URL', description: 'URL' },
                 respectRobotsTxtFile: { type: 'boolean', title: 'Robots', description: 'Robots', default: false },
+                maxSessionRotations: { type: 'integer', title: 'Rotations', description: 'Rotations', default: 10 },
+                maxRequestRetries: { type: 'integer', title: 'Retries', description: 'Retries', default: 3 },
                 pageFunction: { type: 'string', title: 'Code', description: 'Code', editor: 'hidden', default: '' },
                 initialCookies: {
                     type: 'array',
@@ -64,6 +71,10 @@ beforeEach(() => {
         actorFullName: ACTOR_FULL_NAME,
         interfaces: { input: true, mcp: false, server: false },
     });
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
 });
 
 describe.each([
@@ -109,11 +120,94 @@ describe.each([
     });
 });
 
+describe('debug crawler schema', () => {
+    it.each([
+        ['ChatGPT', '&client=openai', []],
+        ['an untagged client', '', ['maxSessionRotations', 'maxRequestRetries']],
+    ])('lists the crawler retry fields available to %s', async (_label, query, expectedFields) => {
+        const [tool] = await processParamsGetTools(`/debug?tools=${ACTOR_FULL_NAME}${query}`, mockApifyClient());
+        const properties = tool.inputSchema.properties ?? {};
+        const retryFields = ['maxSessionRotations', 'maxRequestRetries'].filter((name) =>
+            Object.hasOwn(properties, name),
+        );
+        expect(retryFields).toEqual(expectedFields);
+    });
+});
+
+describe('direct crawler run input', () => {
+    const apifyClient = new ApifyClient({ token: 'test-token' });
+    async function startCrawler(
+        loadTools: (server: ActorsMcpServer) => Promise<void>,
+        clientParam?: string,
+        input = {},
+    ) {
+        const start = vi.fn().mockRejectedValue(new Error('stop after the start request'));
+        vi.spyOn(ApifyClientBase.prototype, 'actor').mockReturnValue({ start } as unknown as ReturnType<
+            ApifyClientBase['actor']
+        >);
+
+        await withServer(
+            async (server) => {
+                await loadTools(server);
+                await getRequestHandler(server, 'tools/call')(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: 'apify--website-content-crawler',
+                            arguments: { url: 'https://example.com', ...input },
+                            _meta: { mcpSessionId: 'test-session' },
+                        },
+                    },
+                    { signal: new AbortController().signal, sendNotification: vi.fn() },
+                );
+            },
+            { clientParam },
+        );
+
+        return start;
+    }
+
+    it.each([
+        [{}, true],
+        [{ respectRobotsTxtFile: false }, false],
+        [{ respectRobotsTxtFile: true }, true],
+    ] as const)('applies the robots.txt default only when omitted in %j', async (input, expected) => {
+        const start = await startCrawler(
+            (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient),
+            undefined,
+            input,
+        );
+        expect(start).toHaveBeenCalledWith({ url: 'https://example.com', respectRobotsTxtFile: expected });
+    });
+
+    // Every way a server loads an Actor tool: an HTTP connection, stdio options and a session restore.
+    it.each<[string, string, (server: ActorsMcpServer) => Promise<void>]>([
+        ['its URL', 'openai', async (server) => server.loadToolsFromUrl(`/?tools=${ACTOR_FULL_NAME}`, apifyClient)],
+        ['an input', 'chatgpt', async (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient)],
+        ['tool names', 'openai', async (server) => server.loadToolsByName([ACTOR_FULL_NAME], apifyClient)],
+    ])(
+        'starts the crawler with no retry or session rotation when tools load from %s',
+        async (_label, clientParam, loadTools) => {
+            const start = await startCrawler(loadTools, clientParam);
+            expect(start).toHaveBeenCalledWith({
+                url: 'https://example.com',
+                respectRobotsTxtFile: true,
+                maxSessionRotations: 0,
+                maxRequestRetries: 0,
+            });
+        },
+    );
+});
+
 describe('direct tool call', () => {
-    async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
+    async function prepareDirectToolCall(
+        args: Record<string, unknown>,
+        additionalProperties?: boolean,
+        clientParam?: string,
+    ) {
         const info = structuredClone(actorInfo);
         if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = (await getNormalActorsAsTools([info])).tools;
+        const [tool] = (await getNormalActorsAsTools([info], { clientParam })).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],
@@ -146,6 +240,12 @@ describe('direct tool call', () => {
             }
         },
     );
+
+    it('rejects a session rotation override only when retries are disabled', async () => {
+        const args = { url: 'https://example.com', maxSessionRotations: 10 };
+        expect((await prepareDirectToolCall(args, true)).kind).toBe(PREPARATION_KIND.PREPARED);
+        expect((await prepareDirectToolCall(args, true, 'chatgpt')).kind).toBe(PREPARATION_KIND.INVALID);
+    });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {
         const result = await prepareDirectToolCall({});

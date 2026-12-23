@@ -215,6 +215,15 @@ export type ActorInterfaces = {
 /** One of an Actor's interfaces, e.g. the one a tool call goes through. */
 export type ActorInterfaceName = keyof ActorInterfaces;
 
+export type ActorInputRules = {
+    /** Sent with the run input when the caller omits the field; the served schema shows it as the default. */
+    defaults?: Readonly<Record<string, unknown>>;
+    /** Left out of the served schema and refused by the call engine when sent. */
+    deniedInputs?: readonly string[];
+    /** Why, as served to the agent in the description and the refusal. */
+    deniedInputsReason?: string;
+};
+
 /**
  * Type for Actor-based tools - tools that wrap Apify Actors.
  * Type discriminator: {@link TOOL_TYPE.ACTOR}
@@ -226,6 +235,8 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
+    /** Input rules of the direct tool, chosen when the tool was built for the session. */
+    actorInputRules?: ActorInputRules;
     actorPropertyNameByServedName?: Map<string, string>;
 };
 
@@ -718,7 +729,7 @@ export type ActorsMcpServerOptions = {
      * - 'http': Remote HTTP streamable connection
      */
     transportType?: TransportType;
-    /** Raw `?client=` value from the connecting URL, for Segment attribution and tool wording; independent of `clientInfo.name`, HTTP-only (undefined on stdio). */
+    /** Raw `?client=` value from the connecting URL, for Segment attribution, tool wording and the input rules of direct Actor tools; independent of `clientInfo.name`, HTTP-only (undefined on stdio). */
     clientParam?: string;
     /**
      * Apify API token for authentication

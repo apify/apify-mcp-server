@@ -315,6 +315,20 @@ describe('getNormalActorsAsTools()', () => {
             expect(tool.ajvValidate({ url: 'https://example.com' })).toBe(true);
         });
 
+        it.each(['openai', 'chatgpt'])('hides retry inputs for client=%s only on exact match', async (clientParam) => {
+            const info = structuredClone(actorInfo);
+            Object.assign(info.definition.input!.properties, {
+                maxSessionRotations: { type: 'integer', title: 'Rotations', description: 'Rotations', default: 10 },
+                maxRequestRetries: { type: 'integer', title: 'Retries', description: 'Retries', default: 3 },
+            });
+            const [tool] = (await getNormalActorsAsTools([info], { clientParam: 'chatgpt-other' })).tools;
+            const [restrictedTool] = (await getNormalActorsAsTools([info], { clientParam })).tools;
+            for (const name of ['maxSessionRotations', 'maxRequestRetries']) {
+                expect(tool.inputSchema.properties).toHaveProperty(name);
+                expect(restrictedTool.inputSchema.properties).not.toHaveProperty(name);
+            }
+        });
+
         it('retains permission checks and other secret inputs', async () => {
             const fullPermissions = structuredClone(actorInfo);
             fullPermissions.actor.actorPermissionLevel = 'FULL_PERMISSIONS';
