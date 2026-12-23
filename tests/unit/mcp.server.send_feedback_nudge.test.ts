@@ -33,6 +33,7 @@ async function callTool(
             { signal: new AbortController().signal, sendNotification: vi.fn() },
         );
 
+        expect(response.isError).toBe(true);
         return (response.content as { text: string }[]).map((contentBlock) => contentBlock.text);
     });
 }
