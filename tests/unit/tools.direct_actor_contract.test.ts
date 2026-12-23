@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApifyClient as ApifyClientBase } from 'apify-client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
+import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import { prepareToolCall } from '../../src/mcp/tool_call_engine.js';
 import { getNormalActorsAsTools } from '../../src/tools/actors/actor_tools_factory.js';
 import { callActor } from '../../src/tools/actors/call_actor.js';
@@ -9,6 +12,7 @@ import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { ActorDefinitionWithInfo, ActorInfo, HelperTool } from '../../src/types.js';
 import { ACTOR_TOOL_MODE } from '../../src/types.js';
 import { getActorDefinitionCached, getActorToolResolutionCached } from '../../src/utils/actor.js';
+import { getRequestHandler, withServer } from './helpers/mcp_server.js';
 import { mockApifyClient, stubToolCallContext } from './helpers/tool_context.js';
 
 vi.mock('../../src/utils/actor.js', () => ({
@@ -66,6 +70,10 @@ beforeEach(() => {
     });
 });
 
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
 describe.each([
     ['call-actor', callActor, { waitSecs: 0 }],
     ['call-actor-widget', callActorWidget, {}],
@@ -106,6 +114,46 @@ describe.each([
         // `initialCookies` is denied to the direct tool; `pageFunction` is hidden in the Console, so no agent sees it.
         expect(text).toContain('initialCookies');
         expect(text).not.toContain('pageFunction');
+    });
+});
+
+describe('session of a client=chatgpt URL', () => {
+    const apifyClient = new ApifyClient({ token: 'test-token' });
+    // Every way a server loads an Actor tool: an HTTP connection, stdio options and a session restore.
+    it.each<[string, (server: ActorsMcpServer) => Promise<void>]>([
+        ['its URL', async (server) => server.loadToolsFromUrl(`/?tools=${ACTOR_FULL_NAME}`, apifyClient)],
+        ['an input', async (server) => server.loadToolsFromInput({ tools: [ACTOR_FULL_NAME] }, apifyClient)],
+        ['tool names', async (server) => server.loadToolsByName([ACTOR_FULL_NAME], apifyClient)],
+    ])('starts the crawler with no retry or session rotation when tools load from %s', async (_label, loadTools) => {
+        const start = vi.fn().mockRejectedValue(new Error('stop after the start request'));
+        vi.spyOn(ApifyClientBase.prototype, 'actor').mockReturnValue({ start } as unknown as ReturnType<
+            ApifyClientBase['actor']
+        >);
+
+        await withServer(
+            async (server) => {
+                await loadTools(server);
+                await getRequestHandler(server, 'tools/call')(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: 'apify--website-content-crawler',
+                            arguments: { url: 'https://example.com' },
+                            _meta: { mcpSessionId: 'test-session' },
+                        },
+                    },
+                    { signal: new AbortController().signal, sendNotification: vi.fn() },
+                );
+            },
+            { clientParam: 'chatgpt' },
+        );
+
+        expect(start).toHaveBeenCalledWith({
+            url: 'https://example.com',
+            respectRobotsTxtFile: true,
+            maxSessionRotations: 0,
+            maxRequestRetries: 0,
+        });
     });
 });
 
@@ -151,15 +199,15 @@ describe('direct tool call', () => {
         },
     );
 
-    it('rejects a robots.txt override only from a client=chatgpt tool', async () => {
-        const args = { url: 'https://example.com', respectRobotsTxtFile: false };
+    it('rejects a session rotation override only from a client=chatgpt tool', async () => {
+        const args = { url: 'https://example.com', maxSessionRotations: 10 };
 
-        const result = await prepareDirectToolCall(args);
-        const chatGptResult = await prepareDirectToolCall(args, undefined, 'chatgpt');
+        const result = await prepareDirectToolCall(args, true);
+        const chatGptResult = await prepareDirectToolCall(args, true, 'chatgpt');
 
         if (!('toolArgs' in result)) throw new Error('Valid input was rejected');
         if (!('message' in chatGptResult)) throw new Error('Denied input passed validation');
-        expect(chatGptResult.message).toContain('"respectRobotsTxtFile" is not accepted by this tool');
+        expect(chatGptResult.message).toContain('"maxSessionRotations" is not accepted by this tool');
     });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {

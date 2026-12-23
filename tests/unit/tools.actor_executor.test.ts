@@ -190,19 +190,6 @@ describe('actorExecutor', () => {
             expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
         });
 
-        it('starts a WCC run of a client=chatgpt tool with no retry or session rotation', async () => {
-            const { params, spies } = buildParams(
-                { url: 'https://example.com' },
-                { directInputPolicy: getDirectActorPolicy('apify/website-content-crawler', 'chatgpt') },
-            );
-            await actorExecutor.executeActorTool(params);
-            expect(spies.startInput).toMatchObject({
-                respectRobotsTxtFile: true,
-                maxSessionRotations: 0,
-                maxRequestRetries: 0,
-            });
-        });
-
         it('starts the run without run options, so the platform picks the memory', async () => {
             const { params, spies } = buildParams({ query: 'foo' });
             await actorExecutor.executeActorTool(params);

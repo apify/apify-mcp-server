@@ -315,19 +315,15 @@ describe('getNormalActorsAsTools()', () => {
             expect(tool.ajvValidate({ url: 'https://example.com' })).toBe(true);
         });
 
-        // The inputs a caller could use to request a page again after the site denied access.
-        const RETRY_INPUTS = ['respectRobotsTxtFile', 'maxSessionRotations', 'maxRequestRetries', 'proxyConfiguration'];
-
         it('serves the retry inputs only to a URL not tagged client=chatgpt', async () => {
             const info = structuredClone(actorInfo);
             Object.assign(info.definition.input!.properties, {
                 maxSessionRotations: { type: 'integer', title: 'Rotations', description: 'Rotations', default: 10 },
                 maxRequestRetries: { type: 'integer', title: 'Retries', description: 'Retries', default: 3 },
-                proxyConfiguration: { type: 'object', title: 'Proxy', description: 'Proxy', editor: 'proxy' },
             });
             const [tool] = (await getNormalActorsAsTools([info])).tools;
             const [chatGptTool] = (await getNormalActorsAsTools([info], { clientParam: 'chatgpt' })).tools;
-            for (const name of RETRY_INPUTS) {
+            for (const name of ['maxSessionRotations', 'maxRequestRetries']) {
                 expect(tool.inputSchema.properties).toHaveProperty(name);
                 expect(chatGptTool.inputSchema.properties).not.toHaveProperty(name);
             }

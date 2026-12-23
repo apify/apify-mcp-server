@@ -106,21 +106,13 @@ const ACTOR_TOOL_POLICIES: Readonly<Record<string, ActorToolPolicyConfig>> = {
             deniedInputsReason:
                 'page code can act on the crawled sites and session cookies can give access to accounts, which a read-only tool must not allow',
         },
-        // One request per page: the crawler must not ask again after a site denied access. A field in both lists
-        // is fixed: the caller cannot send it, so the default always reaches the run. Without `proxyConfiguration`
-        // the Actor uses its default proxy and the caller cannot pick another proxy group.
+        // The crawler must not retry a page after a site denied access. A field in both lists is fixed: the caller
+        // cannot send it, so the default always reaches the run.
         chatGptDirectInput: {
             defaults: { respectRobotsTxtFile: true, maxSessionRotations: 0, maxRequestRetries: 0 },
-            deniedInputs: [
-                'pageFunction',
-                'initialCookies',
-                'respectRobotsTxtFile',
-                'maxSessionRotations',
-                'maxRequestRetries',
-                'proxyConfiguration',
-            ],
+            deniedInputs: ['pageFunction', 'initialCookies', 'maxSessionRotations', 'maxRequestRetries'],
             deniedInputsReason:
-                'this tool follows robots.txt, requests each page once with no retry or session change, and does not run page code or send session cookies',
+                'this tool keeps page retries and session changes off, and does not run page code or send session cookies',
         },
     },
     [RAG_WEB_BROWSER]: {
