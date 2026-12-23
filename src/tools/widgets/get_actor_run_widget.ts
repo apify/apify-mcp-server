@@ -6,10 +6,9 @@ import { getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
-import { logHttpError } from '../../utils/logging.js';
 import { respondAborted } from '../../utils/mcp.js';
 import { fetchActorRunData } from '../actors/actor_run_response.js';
-import { buildGetActorRunError, buildGetActorRunWidgetResponse } from '../runs/get_actor_run.js';
+import { buildGetActorRunWidgetResponse } from '../runs/get_actor_run.js';
 import { actorRunOutputSchema } from '../structured_output_schemas.js';
 
 /**
@@ -63,23 +62,18 @@ export const getActorRunWidget: ToolEntry = Object.freeze({
         const { args, apifyClient: client, mcpSessionId } = toolArgs;
         const parsed = getActorRunWidgetArgsSchema.parse(args);
 
-        try {
-            const fetchResult = await fetchActorRunData({
-                runId: parsed.runId,
-                waitSecs: 0,
-                client,
-                mcpSessionId,
-            });
+        const fetchResult = await fetchActorRunData({
+            runId: parsed.runId,
+            waitSecs: 0,
+            client,
+            mcpSessionId,
+        });
 
-            // Widget always passes waitSecs=0 with no abort signal, so 'aborted' is unreachable
-            // here — the discriminator just keeps the type-checker happy.
-            if ('aborted' in fetchResult) return respondAborted();
-            if ('error' in fetchResult) return fetchResult.error;
+        // Widget always passes waitSecs=0 with no abort signal, so 'aborted' is unreachable
+        // here — the discriminator just keeps the type-checker happy.
+        if ('aborted' in fetchResult) return respondAborted();
+        if ('error' in fetchResult) return fetchResult.error;
 
-            return buildGetActorRunWidgetResponse({ ...fetchResult.result });
-        } catch (error) {
-            logHttpError(error, 'Failed to get Actor run (widget)', { runId: parsed.runId });
-            return buildGetActorRunError(parsed.runId, error);
-        }
+        return buildGetActorRunWidgetResponse({ ...fetchResult.result });
     },
 } as const);

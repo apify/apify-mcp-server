@@ -7,8 +7,7 @@ import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry } from
 import { TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
-import { logHttpError } from '../../utils/logging.js';
-import { buildUsageMeta, respondAborted, respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
+import { buildUsageMeta, respondAborted, respondOk, type ToolResponse } from '../../utils/mcp.js';
 import { ACTOR_TIP_CAVEAT, canRunActor } from '../actor_tool_naming.js';
 import {
     applyConsoleLinks,
@@ -51,14 +50,6 @@ USAGE EXAMPLES:
 // -----------------------------------------------------------------------------
 // Response builders
 // -----------------------------------------------------------------------------
-
-export function buildGetActorRunError(runId: string, error: unknown): ToolResponse {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    return respondUserError(dedent`
-        Failed to get Actor run '${runId}': ${errMsg}.
-        Please verify the run ID and ensure that the run exists.
-    `);
-}
 
 /**
  * Build the success response. `content[0]` is the JSON-stringified `structuredContent`
@@ -149,30 +140,24 @@ export const getActorRun: ToolEntry = Object.freeze({
         } = toolArgs;
         const parsed = getActorRunArgs.parse(args);
 
-        try {
-            const fetchResult = await fetchActorRunData({
-                runId: parsed.runId,
-                waitSecs: parsed.waitSecs,
-                client,
-                progressTracker,
-                abortSignal: signal,
-                mcpSessionId,
-            });
+        const fetchResult = await fetchActorRunData({
+            runId: parsed.runId,
+            waitSecs: parsed.waitSecs,
+            client,
+            progressTracker,
+            abortSignal: signal,
+            mcpSessionId,
+        });
 
-            // Per MCP spec, receivers SHOULD NOT send a response for a cancelled request:
-            // https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation
-            if ('aborted' in fetchResult) return respondAborted();
-            if ('error' in fetchResult) return fetchResult.error;
+        // Per MCP spec, receivers SHOULD NOT send a response for a cancelled request:
+        // https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation
+        if ('aborted' in fetchResult) return respondAborted();
+        if ('error' in fetchResult) return fetchResult.error;
 
-            return buildGetActorRunResponse({
-                ...fetchResult.result,
-                linkContext: await getConsoleLinkContext(apifyToken, client),
-                canRunTipActor: (recommendedActorId) =>
-                    canRunActor(recommendedActorId, loadedToolNames, loadedActorIds),
-            });
-        } catch (error) {
-            logHttpError(error, 'Failed to get Actor run', { runId: parsed.runId });
-            return buildGetActorRunError(parsed.runId, error);
-        }
+        return buildGetActorRunResponse({
+            ...fetchResult.result,
+            linkContext: await getConsoleLinkContext(apifyToken, client),
+            canRunTipActor: (recommendedActorId) => canRunActor(recommendedActorId, loadedToolNames, loadedActorIds),
+        });
     },
 } as const satisfies HelperTool);

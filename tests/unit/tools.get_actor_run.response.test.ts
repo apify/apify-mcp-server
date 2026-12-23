@@ -978,6 +978,17 @@ describe('get-actor-run default response', () => {
         expect(result.content[0].text).toContain('not found');
     });
 
+    it('rethrows a failed run request', async () => {
+        const networkError = new Error('socket hang up');
+        const client = mockApifyClient({
+            run: (_id: string) => ({ get: async () => Promise.reject(networkError) }),
+        });
+
+        await expect(
+            (getActorRun as HelperTool).call(stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, client)),
+        ).rejects.toBe(networkError);
+    });
+
     describe('Console UI token sessions (personalized Console links)', () => {
         beforeEach(() => {
             vi.mocked(getUserInfoCached).mockReset();
