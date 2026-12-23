@@ -34,7 +34,7 @@ async function callTool(server: ActorsMcpServer, task?: { ttl: number }): Promis
     const callSpy = vi.spyOn(tool as HelperTool, 'call');
     server.upsertTools([tool]);
 
-    await getRequestHandler(server, 'tools/call')(
+    const response = await getRequestHandler(server, 'tools/call')(
         {
             method: 'tools/call',
             params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 'session-1' }, task },
@@ -42,6 +42,7 @@ async function callTool(server: ActorsMcpServer, task?: { ttl: number }): Promis
         { signal: new AbortController().signal, sendNotification: vi.fn() },
     );
 
+    if (task) expect(response).toHaveProperty('task.taskId', expect.stringMatching(/\S/));
     // A task runs the tool after the call has returned.
     await vi.waitFor(() => expect(callSpy).toHaveBeenCalledOnce());
     return callSpy.mock.calls[0][0].apifyClient.requestOrigin;
