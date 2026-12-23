@@ -1,8 +1,7 @@
-import { ApifyApiError, ApifyClient } from 'apify-client';
-import type { AxiosResponse } from 'axios';
+import { ApifyClient } from 'apify-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, HELPER_TOOLS, HTTP_PAYMENT_REQUIRED } from '../../src/const.js';
+import { APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, HELPER_TOOLS } from '../../src/const.js';
 import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import {
     SEND_FEEDBACK_INVALID_INPUT_NUDGE,
@@ -12,7 +11,7 @@ import {
 import type { ToolEntry } from '../../src/types.js';
 import { buildMemoryLimitText } from '../../src/utils/apify_errors.js';
 import { respondServerError, respondUserError, type ToolResponse } from '../../src/utils/mcp.js';
-import { getRequestHandler, makeActorTool, withServer } from './helpers/mcp_server.js';
+import { getRequestHandler, makeAccountLimitError, makeActorTool, withServer } from './helpers/mcp_server.js';
 
 const ACTOR_TOOL = makeActorTool({ name: 'apify--web-search', actorFullName: 'apify/web-search' });
 
@@ -45,12 +44,8 @@ function mockActorResponse(actorResponse: ToolResponse): void {
     );
 }
 
-/** Makes the Apify API refuse the run start with HTTP 402, as it does over an account limit. */
-function mockRefusedRunStart(type: string, message: string): void {
-    const error = new ApifyApiError(
-        { data: { error: { type, message } }, status: HTTP_PAYMENT_REQUIRED } as AxiosResponse,
-        1,
-    );
+/** Makes the Apify API refuse to start the Actor run. */
+function mockRefusedRunStart(error: Error): void {
     vi.spyOn(ApifyClient.prototype, 'actor').mockReturnValue({
         start: vi.fn().mockRejectedValue(error),
     } as unknown as ReturnType<ApifyClient['actor']>);
@@ -76,7 +71,7 @@ describe('send-feedback nudge on a failed tool call', () => {
     });
 
     it('is left out when the account has not enough remaining usage for the run', async () => {
-        mockRefusedRunStart('not-enough-usage-to-run-paid-actor', 'Not enough remaining usage.');
+        mockRefusedRunStart(makeAccountLimitError('not-enough-usage-to-run-paid-actor', 'Not enough remaining usage.'));
 
         const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
@@ -85,7 +80,7 @@ describe('send-feedback nudge on a failed tool call', () => {
 
     // Unlike the usage limit, the Actor tool returns this failure instead of throwing it.
     it('is left out when the run would exceed the account memory limit', async () => {
-        mockRefusedRunStart(APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, 'Memory limit exceeded.');
+        mockRefusedRunStart(makeAccountLimitError(APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED, 'Memory limit exceeded.'));
 
         const responseTexts = await callTool([ACTOR_TOOL, sendFeedback], ACTOR_TOOL.name);
 
