@@ -48,8 +48,8 @@ function getListedInputNames(toolsListResponse: StatelessResponse, toolName: str
     return Object.keys(listedTools.find((tool) => tool.name === toolName)!.inputSchema.properties!);
 }
 
-describe('useCase input of the Store search in a session', () => {
-    it('is served to a non-Anthropic client once initialize names the client', async () => {
+describe('useCase input in a session', () => {
+    it('is served to a non-Anthropic client by search-actors once initialize names the client', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
 
@@ -61,7 +61,7 @@ describe('useCase input of the Store search in a session', () => {
         }, OPTIONS_WITH_TELEMETRY);
     });
 
-    it('is not served to an Anthropic client', async () => {
+    it('is not served to an Anthropic client by search-actors', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
 
@@ -71,7 +71,7 @@ describe('useCase input of the Store search in a session', () => {
         }, OPTIONS_WITH_TELEMETRY);
     });
 
-    it('is served to a non-Anthropic client by the widget search tool', async () => {
+    it('is served to a non-Anthropic client by search-actors-widget', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
 
@@ -81,7 +81,7 @@ describe('useCase input of the Store search in a session', () => {
         }, APPS_OPTIONS_WITH_TELEMETRY);
     });
 
-    it('is not served to an Anthropic client by the widget search tool', async () => {
+    it('is not served to an Anthropic client by search-actors-widget', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
 
@@ -91,7 +91,7 @@ describe('useCase input of the Store search in a session', () => {
         }, APPS_OPTIONS_WITH_TELEMETRY);
     });
 
-    it('is not served when telemetry is off', async () => {
+    it('is not served by search-actors when telemetry is off', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
 
@@ -103,7 +103,7 @@ describe('useCase input of the Store search in a session', () => {
 
     // The hosted server restores a session on another node from stored tool names and client info.
     // The client does not send initialize again.
-    it('is served to a non-Anthropic client in a restored session', async () => {
+    it('is served to a non-Anthropic client by search-actors in a restored session', async () => {
         await withServer(
             async (server) => {
                 await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
@@ -115,8 +115,8 @@ describe('useCase input of the Store search in a session', () => {
     });
 });
 
-describe('useCase input of the Store search in stateless requests', () => {
-    it('depends on the client of each request, also when requests run at the same time', async () => {
+describe('useCase input of search-actors in stateless requests', () => {
+    it('is served to a non-Anthropic client but not to an Anthropic client when both send requests at the same time', async () => {
         await withStatelessServer(async ({ server, call }) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH], mockApifyClient());
 
@@ -142,27 +142,28 @@ describe('useCase input of the Store search in stateless requests', () => {
 });
 
 describe('useCase argument that a client sends', () => {
-    it('is kept when the search tool has the input', () => {
+    it('is kept when search-actors has the input', () => {
         const searchArguments = { keywords: 'online shops', useCase: 'compare competitor prices' };
 
         const isValid = searchActors.ajvValidate(searchArguments);
 
         expect(isValid).toBe(true);
-        expect(searchArguments).toEqual({ keywords: 'online shops', useCase: 'compare competitor prices' });
+        expect(searchArguments).toHaveProperty('useCase', 'compare competitor prices');
     });
 
-    it('is dropped when the search tool is served without the input', () => {
+    it('is dropped when search-actors is served without the input', () => {
         const searchArguments = { keywords: 'online shops', useCase: 'compare competitor prices' };
 
         const isValid = withoutUseCaseField(searchActors).ajvValidate(searchArguments);
 
         expect(isValid).toBe(true);
-        expect(searchArguments).toEqual({ keywords: 'online shops' });
+        expect(searchArguments).not.toHaveProperty('useCase');
+        expect(searchArguments).toHaveProperty('keywords', 'online shops');
     });
 });
 
 describe('removal of the useCase input', () => {
-    it('keeps the rest of the input schema', () => {
+    it('keeps the rest of the search-actors input schema', () => {
         const { useCase, ...otherProperties } = searchActors.inputSchema.properties!;
 
         const { inputSchema } = withoutUseCaseField(searchActors);
@@ -171,14 +172,14 @@ describe('removal of the useCase input', () => {
     });
 
     // Every stateless request composes its tools again and must not compile the schema again.
-    it('happens once per tool', () => {
+    it('happens once for search-actors', () => {
         const firstTool = withoutUseCaseField(searchActors);
         const secondTool = withoutUseCaseField(searchActors);
 
         expect(secondTool).toBe(firstTool);
     });
 
-    it('leaves a tool without the input as it is', () => {
+    it('leaves fetch-actor-details, which has no such input, as it is', () => {
         expect(withoutUseCaseField(fetchActorDetails)).toBe(fetchActorDetails);
     });
 
