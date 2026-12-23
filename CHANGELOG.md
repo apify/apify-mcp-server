@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 <!-- git-cliff-unreleased-start -->
 ## 0.25.3 - **not yet released**
 
+### 🚀 Features
+
+- Stop Website Content Crawler retries for client=openai ([#2109](https://github.com/apify/apify-mcp-server/pull/2109)) ([e2f9606](https://github.com/apify/apify-mcp-server/commit/e2f9606827476037368923a932fd4ce8dd1a80d9)) by [@jirispilka](https://github.com/jirispilka)
+
 ### 🐛 Bug Fixes
 
 - Keep csp off widget tool metadata, test MCP Apps rules ([#1965](https://github.com/apify/apify-mcp-server/pull/1965)) ([4bfeeda](https://github.com/apify/apify-mcp-server/commit/4bfeeda314e89077a0b61fc2848d3b8852ace600)) by [@RobertCrupa](https://github.com/RobertCrupa), closes [#1188](https://github.com/apify/apify-mcp-server/issues/1188), [#1201](https://github.com/apify/apify-mcp-server/issues/1201)
