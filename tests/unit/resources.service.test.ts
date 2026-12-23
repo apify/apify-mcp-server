@@ -121,6 +121,24 @@ describe('createResourceService()', () => {
             expect(firstContent(result).html).toContain('<script type="module">console.log("widget");</script>');
         });
 
+        it('keeps csp and prefersBorder on the widget resource', async () => {
+            const fs = await import('node:fs');
+            vi.mocked(fs.readFileSync).mockReturnValue('console.log("widget");');
+            const service = createResourceService({
+                getMode: () => 'apps',
+                getAvailableWidgets: () =>
+                    new Map([[WIDGET_URIS.SEARCH_ACTORS, buildAvailableWidget(WIDGET_URIS.SEARCH_ACTORS, true)]]),
+            });
+
+            const result = await service.readResource(WIDGET_URIS.SEARCH_ACTORS);
+
+            // Hosts read these from `resources/read` only. Without `csp` the host sandbox blocks the widget's requests.
+            expect(result.contents[0]._meta?.ui).toMatchObject({
+                prefersBorder: true,
+                csp: { connectDomains: ['https://api.apify.com'] },
+            });
+        });
+
         it('throws InternalError without the server path when the widget file cannot be read', async () => {
             const fs = await import('node:fs');
             const widget = buildAvailableWidget(WIDGET_URIS.SEARCH_ACTORS, true);

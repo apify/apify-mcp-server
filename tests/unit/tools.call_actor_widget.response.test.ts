@@ -92,7 +92,7 @@ describe('call-actor-widget response', () => {
             };
             content: { type: string; text: string }[];
             _meta?: {
-                ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown };
+                ui?: { resourceUri?: string; visibility?: readonly string[] };
                 'openai/widgetDescription'?: string;
             };
         };
@@ -119,18 +119,14 @@ describe('call-actor-widget response', () => {
         // Widget: no poll hint in the LLM-visible narrative either.
         expect(content[1].text).not.toContain('actor-runs-get');
 
-        expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.ACTOR_RUN);
-        expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
-        expect(_meta?.ui?.csp).toBeDefined();
+        expect(_meta?.ui).toEqual({ resourceUri: WIDGET_URIS.ACTOR_RUN, visibility: ['model', 'app'] });
         expect(_meta?.['openai/widgetDescription']).toContain('apify/rag-web-browser');
     });
 
     it('carries widget _meta on the tool definition', () => {
         const tool = callActorWidget as HelperTool;
-        const meta = tool._meta as { ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown } };
-        expect(meta.ui?.resourceUri).toBe(WIDGET_URIS.ACTOR_RUN);
-        expect(meta.ui?.visibility).toEqual(['model', 'app']);
-        expect(meta.ui?.csp).toBeDefined();
+        // MCP Apps puts `csp` and `prefersBorder` on the UI resource only, so the tool carries neither.
+        expect(tool._meta?.ui).toEqual({ resourceUri: WIDGET_URIS.ACTOR_RUN, visibility: ['model', 'app'] });
     });
 
     it('declares a strict input schema that silently strips stray keys like async/previewOutput', () => {
