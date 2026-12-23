@@ -54,6 +54,8 @@ import {
     resolveToolEntry,
 } from './tool_call_engine.js';
 import { logToolCallAndTelemetry, prepareTelemetryData } from './tool_call_telemetry.js';
+import { UnifiedMcpServer } from './unified_server.js';
+import type { UnifiedMcpServerHost } from './unified_server.js';
 
 /**
  * Everything one 2026-07-28 request is served from, derived once from the shared facade and never
@@ -419,5 +421,9 @@ async function emitLogServerSide(msg: { level: string; data?: unknown }): Promis
  * they have no session ID on this path: with it, a call can be matched to the host's request log.
  */
 export function createStatelessServer(host: StatelessMcpServerHost, requestUrl?: string, requestId?: string): Server {
+    // SPIKE: MCP_SPIKE_UNIFIED=1 serves this era from the adapter shared with the 2025-11-25 era.
+    if (process.env.MCP_SPIKE_UNIFIED) {
+        return new UnifiedMcpServer(host as UnifiedMcpServerHost, { isSession: false, requestUrl, requestId }).server;
+    }
     return new StatelessMcpServer(host, requestUrl, requestId).server;
 }

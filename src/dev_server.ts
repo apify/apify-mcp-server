@@ -391,6 +391,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         log.info('SPIKE adapters', {
             highLevel: process.env.MCP_SPIKE_HIGH_LEVEL ?? 'off',
             legacyV2: process.env.MCP_SPIKE_LEGACY_V2 ?? 'off',
+            unified: process.env.MCP_SPIKE_UNIFIED ?? 'off',
         });
     });
 

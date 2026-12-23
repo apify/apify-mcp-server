@@ -58,7 +58,7 @@ export function getRequestHandler(server: unknown, method: string): HandlerFn {
     )._requestHandlers.get(method);
     if (!handler) throw new Error(`Handler "${method}" not registered`);
     // SPIKE: these tests hand a v1 `extra`; the v2 port reads the same values from a v2 `ctx`.
-    if (process.env.MCP_SPIKE_LEGACY_V2) {
+    if (process.env.MCP_SPIKE_LEGACY_V2 || process.env.MCP_SPIKE_UNIFIED) {
         return async (req, extra) =>
             await handler(req, {
                 ...extra,

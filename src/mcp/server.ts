@@ -50,6 +50,7 @@ import { LegacyMcpServer } from './legacy_server.js';
 import type { LegacyMcpServerHost } from './legacy_server.js';
 import { LegacyMcpServerV2 } from './legacy_server_v2.js';
 import type { StatelessMcpServerHost, StatelessRequestSnapshot } from './stateless_server.js';
+import { UnifiedMcpServer } from './unified_server.js';
 import { parseInputParamsFromUrl } from './utils.js';
 
 /** An actor-tool fetch retained with the exact input it was fetched for, so it can be re-composed. */
@@ -224,10 +225,15 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             getAvailableWidgets: () => this.availableWidgets,
         });
 
-        // SPIKE: MCP_SPIKE_LEGACY_V2=1 serves the 2025-11-25 era from the v2 SDK port.
-        this.legacyServer = process.env.MCP_SPIKE_LEGACY_V2
-            ? (new LegacyMcpServerV2(this) as unknown as LegacyMcpServer)
-            : new LegacyMcpServer(this);
+        // SPIKE: MCP_SPIKE_LEGACY_V2=1 serves the 2025-11-25 era from the v2 SDK port;
+        // MCP_SPIKE_UNIFIED=1 serves it from the adapter shared with the 2026-07-28 era.
+        if (process.env.MCP_SPIKE_UNIFIED) {
+            this.legacyServer = new UnifiedMcpServer(this, { isSession: true }) as unknown as LegacyMcpServer;
+        } else if (process.env.MCP_SPIKE_LEGACY_V2) {
+            this.legacyServer = new LegacyMcpServerV2(this) as unknown as LegacyMcpServer;
+        } else {
+            this.legacyServer = new LegacyMcpServer(this);
+        }
     }
 
     /**
