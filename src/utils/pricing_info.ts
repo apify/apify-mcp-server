@@ -219,14 +219,16 @@ const UPGRADABLE_TIER_SET: ReadonlySet<PricingTier> = new Set(['FREE', 'BRONZE',
 
 /**
  * Price the public Store page advertises as "from": GOLD (Business, the best plan on
- * apify.com/pricing), else the cheapest priced Starter/Scale tier. PLATINUM/DIAMOND are
- * enterprise-only and never advertised; with no public paid tier there is no "from" price.
+ * apify.com/pricing), else the cheapest priced Starter/Scale tier above the user's own.
+ * PLATINUM/DIAMOND are enterprise-only and never advertised; with no public paid tier there
+ * is no "from" price.
  */
-function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>): number | undefined {
+function resolveAdvertisedPriceUsd(pricesUsdByTier: Record<string, number>, userTier: PricingTier): number | undefined {
     if (pricesUsdByTier.GOLD > 0) return pricesUsdByTier.GOLD;
-    const publicPricesUsd = PUBLIC_PAID_TIERS_BELOW_GOLD.map((tier) => pricesUsdByTier[tier]).filter(
-        (price) => price > 0,
-    );
+    const userTierRank = PRICING_TIERS.indexOf(userTier);
+    const publicPricesUsd = PUBLIC_PAID_TIERS_BELOW_GOLD.filter((tier) => PRICING_TIERS.indexOf(tier) > userTierRank)
+        .map((tier) => pricesUsdByTier[tier])
+        .filter((price) => price > 0);
     return publicPricesUsd.length > 0 ? Math.min(...publicPricesUsd) : undefined;
 }
 
@@ -242,7 +244,7 @@ function resolvePaidPlanPriceUsd(
     userPriceUsd: number,
 ): number | undefined {
     if (!UPGRADABLE_TIER_SET.has(userTier)) return undefined;
-    const advertisedPriceUsd = resolveAdvertisedPriceUsd(pricesUsdByTier);
+    const advertisedPriceUsd = resolveAdvertisedPriceUsd(pricesUsdByTier, userTier);
     return advertisedPriceUsd !== undefined && advertisedPriceUsd < userPriceUsd ? advertisedPriceUsd : undefined;
 }
 

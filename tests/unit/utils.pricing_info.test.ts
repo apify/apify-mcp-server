@@ -635,6 +635,11 @@ describe('paid-plan price in simplified structured pricing', () => {
         expect(out.paidPlanPricePerUnit).toBe(0.003);
     });
 
+    it('never advertises the price of a plan below the one the user is on', () => {
+        const info = datasetItem({ FREE: 0.005, BRONZE: 0.003, SILVER: 0.004 });
+        expect(pricingInfoToSimplifiedStructured(info, 'SILVER').paidPlanPricePerUnit).toBeUndefined();
+    });
+
     it('carries no paid-plan price when the only paid tiers are enterprise', () => {
         const out = pricingInfoToSimplifiedStructured(
             datasetItem({ FREE: 0.004, PLATINUM: 0.0006, DIAMOND: 0.0005 }),
