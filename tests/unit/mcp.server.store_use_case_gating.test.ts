@@ -151,14 +151,11 @@ describe('useCase argument that a client sends', () => {
         expect(searchArguments).toHaveProperty('useCase', 'compare competitor prices');
     });
 
-    it('is dropped when search-actors is served without the input', () => {
-        const searchArguments = { keywords: 'online shops', useCase: 'compare competitor prices' };
+    it('drops useCase and keeps the search arguments', () => {
+        const args = { keywords: 'online shops', useCase: 'compare prices' };
 
-        const isValid = withoutUseCaseField(searchActors).ajvValidate(searchArguments);
-
-        expect(isValid).toBe(true);
-        expect(searchArguments).not.toHaveProperty('useCase');
-        expect(searchArguments).toHaveProperty('keywords', 'online shops');
+        expect(withoutUseCaseField(searchActors).ajvValidate(args)).toBe(true);
+        expect(args).toStrictEqual({ keywords: 'online shops' });
     });
 });
 
@@ -179,12 +176,12 @@ describe('removal of the useCase input', () => {
         expect(secondTool).toBe(firstTool);
     });
 
-    it('leaves fetch-actor-details, which has no such input, as it is', () => {
+    it('leaves tools without useCase unchanged', () => {
         expect(withoutUseCaseField(fetchActorDetails)).toBe(fetchActorDetails);
     });
 
     // The Actor defines this input, and `compileSchema` is not safe for a schema that we do not control.
-    it('leaves an Actor tool with its own useCase input as it is', () => {
+    it('preserves an Actor’s own useCase input', () => {
         const actorTool: ToolEntry = {
             ...makeActorTool(),
             inputSchema: { type: 'object', properties: { useCase: { type: 'string' } } },
