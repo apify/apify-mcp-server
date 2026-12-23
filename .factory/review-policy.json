@@ -1,6 +1,10 @@
 {
+  "allowedExtensions": [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".scss", ".md", ".py", ".json"],
   "denyGlobs": [
     "src/utils/auth.ts",
-    "src/tools/api/apify_api_blocklist.ts"
+    "src/tools/api/apify_api_blocklist.ts",
+    "*.json",
+    "**/tsconfig.json",
+    ".vscode/**"
   ]
 }
