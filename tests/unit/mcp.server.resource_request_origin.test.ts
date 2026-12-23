@@ -1,119 +1,122 @@
-/**
- * Regression guard: `resources/read` (the widget HTML / API-resource proxy) must tag its
- * ApifyClient with the same request-origin the `tools/call` path uses, not silently default
- * to MCP. `resolveApifyClient()` builds this client fresh per request from `initializeRequestData`,
- * which is already populated by the time `resources/read` can be reached (set synchronously in the
- * `initialize` handler, which completes before `notifications/initialized`/`resources/read` fire).
- */
-import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type * as ApifyClientModule from '../../src/apify_client.js';
+import { REQUEST_ORIGIN } from '../../src/apify_client.js';
 import { APIFY_AI_CLIENT_NAME } from '../../src/const.js';
-import { getRequestHandler, getTaskStore, makeRecorderTool, withServer } from './helpers/mcp_server.js';
+import type { ActorsMcpServer } from '../../src/mcp/server.js';
+import type * as ApiResourcesModule from '../../src/resources/api_resources.js';
+import { readApiResource } from '../../src/resources/api_resources.js';
+import type { HelperTool } from '../../src/types.js';
+import { getRequestHandler, makeRecorderTool, withServer, withStatelessServer } from './helpers/mcp_server.js';
 
-const { capturedClientOptions } = vi.hoisted(() => ({ capturedClientOptions: [] as unknown[] }));
-
-vi.mock('../../src/apify_client.js', async (importOriginal) => {
-    const actual = await importOriginal<typeof ApifyClientModule>();
+// Reading an API resource would call the Apify API.
+vi.mock('../../src/resources/api_resources.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof ApiResourcesModule>();
     return {
         ...actual,
-        ApifyClient: class {
-            constructor(options: unknown) {
-                capturedClientOptions.push(options);
-            }
-        },
+        readApiResource: vi.fn(async () => ({ contents: [] })),
     };
 });
 
-function makeInitializeRequest(clientName: string): InitializeRequest {
-    return {
-        method: 'initialize',
-        params: {
-            protocolVersion: '2025-06-18',
-            clientInfo: { name: clientName, version: '1.0.0' },
-            capabilities: {},
-        },
-    } as InitializeRequest;
+const OTHER_CLIENT_NAME = 'claude-code';
+const DATASET_ITEMS_URI = 'https://api.apify.com/v2/datasets/dataset-1/items';
+
+async function initializeSession(server: ActorsMcpServer, clientName: string): Promise<void> {
+    const clientInfo = { name: clientName, version: '1.0.0' };
+    await getRequestHandler(server, 'initialize')(
+        { method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo, capabilities: {} } },
+        {},
+    );
 }
 
-beforeEach(() => {
-    capturedClientOptions.length = 0;
-});
+/** Calls a tool and returns the request origin of the API client that the tool receives. */
+async function callTool(server: ActorsMcpServer, task?: { ttl: number }): Promise<REQUEST_ORIGIN | undefined> {
+    const { tool } = makeRecorderTool('get-dataset-items', { taskSupport: 'optional' });
+    const callSpy = vi.spyOn(tool as HelperTool, 'call');
+    server.upsertTools([tool]);
 
-describe('ActorsMcpServer resources/read — request-origin tagging', () => {
-    it('tags the client APIFY_AI for an Apify AI client', async () => {
+    await getRequestHandler(server, 'tools/call')(
+        {
+            method: 'tools/call',
+            params: { name: tool.name, arguments: {}, _meta: { mcpSessionId: 'session-1' }, task },
+        },
+        { signal: new AbortController().signal, sendNotification: vi.fn() },
+    );
+
+    // A task runs the tool after the call has returned.
+    await vi.waitFor(() => expect(callSpy).toHaveBeenCalledOnce());
+    return callSpy.mock.calls[0][0].apifyClient.requestOrigin;
+}
+
+/** Reads an API resource and returns the request origin of the API client that reads it. */
+async function readDatasetItems(server: ActorsMcpServer): Promise<REQUEST_ORIGIN | undefined> {
+    await getRequestHandler(server, 'resources/read')(
+        { method: 'resources/read', params: { uri: DATASET_ITEMS_URI } },
+        {},
+    );
+
+    return vi.mocked(readApiResource).mock.lastCall?.[1]?.requestOrigin;
+}
+
+// The Apify API uses the origin to attribute a request to Apify AI or to the MCP server.
+describe('origin of Apify API requests', () => {
+    afterEach(() => vi.clearAllMocks());
+
+    it('is APIFY_AI when Apify AI calls a tool', async () => {
         await withServer(async (server) => {
-            await getRequestHandler(server, 'initialize')(
-                makeInitializeRequest(APIFY_AI_CLIENT_NAME) as unknown as Record<string, unknown>,
-                {},
-            );
+            await initializeSession(server, APIFY_AI_CLIENT_NAME);
 
-            await expect(
-                getRequestHandler(server, 'resources/read')(
-                    { method: 'resources/read', params: { uri: 'ui://widget/unknown.html' } },
-                    {},
-                ),
-            ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+            const requestOrigin = await callTool(server);
 
-            expect(capturedClientOptions.at(-1)).toMatchObject({ requestOrigin: 'APIFY_AI' });
+            expect(requestOrigin).toBe(REQUEST_ORIGIN.APIFY_AI);
         });
     });
 
-    it('tags the client MCP for any other client', async () => {
+    it('is APIFY_AI when Apify AI calls a tool as a task', async () => {
         await withServer(async (server) => {
-            await getRequestHandler(server, 'initialize')(
-                makeInitializeRequest('some-other-client') as unknown as Record<string, unknown>,
-                {},
-            );
+            await initializeSession(server, APIFY_AI_CLIENT_NAME);
 
-            await expect(
-                getRequestHandler(server, 'resources/read')(
-                    { method: 'resources/read', params: { uri: 'ui://widget/unknown.html' } },
-                    {},
-                ),
-            ).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+            const requestOrigin = await callTool(server, { ttl: 60_000 });
 
-            expect(capturedClientOptions.at(-1)).toMatchObject({ requestOrigin: 'MCP' });
+            expect(requestOrigin).toBe(REQUEST_ORIGIN.APIFY_AI);
         });
     });
-});
 
-describe('ActorsMcpServer tools/call — request-origin tagging', () => {
-    it.each([
-        { isTaskRequest: false, toolName: 'sync-origin-tool' },
-        { isTaskRequest: true, toolName: 'task-origin-tool' },
-    ])('tags a $toolName client APIFY_AI', async ({ isTaskRequest, toolName }) => {
-        await withServer(
-            async (server) => {
-                const { tool } = makeRecorderTool(toolName, {
-                    taskSupport: isTaskRequest ? 'optional' : undefined,
-                });
-                server.upsertTools([tool]);
+    it('is MCP when another client calls a tool', async () => {
+        await withServer(async (server) => {
+            await initializeSession(server, OTHER_CLIENT_NAME);
 
-                const result = await getRequestHandler(server, 'tools/call')(
-                    {
-                        method: 'tools/call',
-                        params: {
-                            name: toolName,
-                            arguments: {},
-                            _meta: { mcpSessionId: 'session-id' },
-                            ...(isTaskRequest && { task: { ttl: 60_000 } }),
-                        },
-                    },
-                    { signal: { aborted: false }, sendNotification: vi.fn() },
-                );
+            const requestOrigin = await callTool(server);
 
-                expect(capturedClientOptions.at(-1)).toMatchObject({ requestOrigin: 'APIFY_AI' });
-                if (isTaskRequest) {
-                    await vi.waitFor(async () => {
-                        const task = await getTaskStore(server).getTask((result.task as { taskId: string }).taskId);
-                        if (task?.status !== 'completed') throw new Error('task did not complete');
-                    });
-                }
-            },
-            { initializeRequestData: makeInitializeRequest(APIFY_AI_CLIENT_NAME) },
-        );
+            expect(requestOrigin).toBe(REQUEST_ORIGIN.MCP);
+        });
+    });
+
+    it('is APIFY_AI when Apify AI reads an API resource', async () => {
+        await withServer(async (server) => {
+            await initializeSession(server, APIFY_AI_CLIENT_NAME);
+
+            const requestOrigin = await readDatasetItems(server);
+
+            expect(requestOrigin).toBe(REQUEST_ORIGIN.APIFY_AI);
+        });
+    });
+
+    it('is MCP when another client reads an API resource', async () => {
+        await withServer(async (server) => {
+            await initializeSession(server, OTHER_CLIENT_NAME);
+
+            const requestOrigin = await readDatasetItems(server);
+
+            expect(requestOrigin).toBe(REQUEST_ORIGIN.MCP);
+        });
+    });
+
+    // The origin of a stateless tool call is covered in mcp.stateless.tool_call.test.ts.
+    it('is APIFY_AI when Apify AI reads an API resource in a stateless request', async () => {
+        await withStatelessServer(async ({ call }) => {
+            await call('resources/read', { uri: DATASET_ITEMS_URI }, { client: { name: APIFY_AI_CLIENT_NAME } });
+
+            expect(vi.mocked(readApiResource).mock.lastCall?.[1]?.requestOrigin).toBe(REQUEST_ORIGIN.APIFY_AI);
+        });
     });
 });
