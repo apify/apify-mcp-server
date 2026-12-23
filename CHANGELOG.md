@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 ### 🐛 Bug Fixes
 
 - Keep csp off widget tool metadata, test MCP Apps rules ([#1965](https://github.com/apify/apify-mcp-server/pull/1965)) ([4bfeeda](https://github.com/apify/apify-mcp-server/commit/4bfeeda314e89077a0b61fc2848d3b8852ace600)) by [@RobertCrupa](https://github.com/RobertCrupa), closes [#1188](https://github.com/apify/apify-mcp-server/issues/1188), [#1201](https://github.com/apify/apify-mcp-server/issues/1201)
+- Drop fetch-actor-details hints from pricing notes ([#1544](https://github.com/apify/apify-mcp-server/pull/1544)) ([e11c479](https://github.com/apify/apify-mcp-server/commit/e11c47983faafeb9f56a0f3c6e51cbdf35b3ba50)) by [@jirispilka](https://github.com/jirispilka), closes [#1543](https://github.com/apify/apify-mcp-server/issues/1543)
 
 
 <!-- git-cliff-unreleased-end -->
