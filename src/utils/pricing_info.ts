@@ -200,14 +200,16 @@ function formatHigherPlanPrice(pricing: Partial<StructuredPricingInfo>): string 
 }
 
 /**
- * Names the plan the prices are for and, when a higher plan is cheaper, its price.
+ * Names the plan the prices are for and, when the patch carries one, the paid-plan price.
  * Returns null when there is no single tier to name, and for DIAMOND, the top tier.
  */
-function buildPricingNote({ patch, noteTier }: SimplifiedResult): string | null {
+function buildPricingNote({ patch, noteTier }: SimplifiedResult, userTier: PricingTier): string | null {
     if (!noteTier || noteTier === 'DIAMOND') return null;
     const planNote = `Prices shown are for the ${PLAN_NAME_BY_TIER[noteTier] ?? noteTier} plan.`;
     const higherPlanPrice = formatHigherPlanPrice(patch);
-    return higherPlanPrice ? `${planNote} Higher plans from ${higherPlanPrice}.` : planNote;
+    if (higherPlanPrice) return `${planNote} Higher plans from ${higherPlanPrice}.`;
+    // Store search returns no PLATINUM/DIAMOND prices, so enterprise users are shown the FREE price.
+    return noteTier === userTier ? planNote : `${planNote} The price on your plan may differ.`;
 }
 
 /** Paid tiers below GOLD that a visitor can buy on apify.com/pricing (Starter, Scale). */
@@ -482,7 +484,7 @@ function structurePayPerEventComplete(
 export function pricingInfoToSimplifiedString(pricingInfo: PricingInfo | null, userTier: PricingTier): string {
     if (isFreeActor(pricingInfo)) return FREE_ACTOR_TEXT;
 
-    const pricingNote = buildPricingNote(resolveSimplifiedPatch(pricingInfo, userTier));
+    const pricingNote = buildPricingNote(resolveSimplifiedPatch(pricingInfo, userTier), userTier);
     switch (pricingInfo.pricingModel) {
         case ACTOR_PRICING_MODEL.PRICE_PER_DATASET_ITEM:
             return formatDatasetItemSimplified(pricingInfo, userTier, pricingNote);
@@ -551,7 +553,7 @@ export function pricingInfoToSimplifiedStructured(
     if (isFreeActor(pricingInfo)) return base;
 
     const simplified = resolveSimplifiedPatch(pricingInfo, userTier);
-    const pricingNote = buildPricingNote(simplified);
+    const pricingNote = buildPricingNote(simplified, userTier);
     return {
         ...base,
         ...simplified.patch,

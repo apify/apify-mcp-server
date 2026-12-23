@@ -479,9 +479,24 @@ describe('higher-plan price in the pricing note', () => {
     it.each([
         ['per event, with the event it applies to', multiTierPayPerEvent, '$0.0021 per event (Scraped place)'],
         ['per 1000 results', multiTierDatasetItem, '$2 per 1000 results'],
+        [
+            'per 1000 results without floating-point noise',
+            {
+                ...multiTierDatasetItem,
+                tieredPricing: { FREE: { tieredPricePerUnitUsd: 0.0001 }, GOLD: { tieredPricePerUnitUsd: 0.00007 } },
+            } as PricingInfo,
+            '$0.07 per 1000 results',
+        ],
         ['per month', multiTierRental, '$20 per month'],
     ])('is quoted %s', (_unit, info, higherPlanPrice) => {
         expect(pricingInfoToSimplifiedStructured(info, 'FREE').pricingNote).toContain(higherPlanPrice);
+    });
+
+    // Store search returns no enterprise prices, so these users are shown the Free price.
+    it('is replaced by a caveat for an enterprise user, whose own price the Store does not list', () => {
+        const { pricingNote } = pricingInfoToSimplifiedStructured(multiTierDatasetItem, 'PLATINUM');
+        expect(pricingNote).toContain('Free');
+        expect(pricingNote).toMatch(/your plan/i);
     });
 
     it('is left out for a Business user, whose price no public plan undercuts', () => {

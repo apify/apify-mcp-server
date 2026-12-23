@@ -151,7 +151,7 @@ export const pricingSchema = {
         pricingNote: {
             type: 'string',
             description:
-                'Note naming the plan the prices are for and, when a higher plan is cheaper, its price; ' +
+                'Note naming the plan the prices are for and, when known, the higher-plan price; ' +
                 'only emitted in simplified mode when the actor has multiple tiers and they resolve consistently',
         },
         eventDescriptionsOmitted: {
