@@ -68,6 +68,16 @@ describe('useCase input of the Store search in a session', () => {
         }, OPTIONS_WITH_TELEMETRY);
     });
 
+    it('is served to a non-Anthropic client by the widget search tool', async () => {
+        await withServer(async (server) => {
+            await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
+
+            await initializeSession(server, NON_ANTHROPIC_CLIENT_NAME);
+
+            expect(getInputNames(server, HELPER_TOOLS.STORE_SEARCH_WIDGET)).toContain('useCase');
+        }, APPS_OPTIONS_WITH_TELEMETRY);
+    });
+
     it('is not served to an Anthropic client by the widget search tool', async () => {
         await withServer(async (server) => {
             await server.loadToolsByName([HELPER_TOOLS.STORE_SEARCH_WIDGET], mockApifyClient());
