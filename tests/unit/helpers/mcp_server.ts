@@ -8,11 +8,12 @@ import {
     createMcpHandler,
     PROTOCOL_VERSION_META_KEY,
 } from '@modelcontextprotocol/server';
-import { ApifyApiError } from 'apify-client';
+import { ActorClient, ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
+import { vi } from 'vitest';
 
 import type { ALLOWED_TASK_TOOL_EXECUTION_MODES } from '../../../src/const.js';
-import { APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED, HTTP_PAYMENT_REQUIRED } from '../../../src/const.js';
+import { APIFY_ERROR_TYPE_FULL_PERMISSION_NOT_APPROVED } from '../../../src/const.js';
 import { ActorsMcpServer } from '../../../src/mcp/server.js';
 import { createStatelessServer } from '../../../src/mcp/stateless_server.js';
 import { RESOURCE_MIME_TYPE } from '../../../src/resources/widgets.js';
@@ -227,9 +228,9 @@ export function makePaymentRequiredError(): Error {
     return Object.assign(new Error('Payment required'), { statusCode: 402 });
 }
 
-/** The `ApifyApiError` for a run that the Apify API refuses because the account is over a limit. */
-export function makeAccountLimitError(type: string, message: string): ApifyApiError {
-    return new ApifyApiError({ data: { error: { type, message } }, status: HTTP_PAYMENT_REQUIRED } as AxiosResponse, 1);
+export function mockRefusedRunStart(status: number, type: string, message: string): void {
+    const error = new ApifyApiError({ data: { error: { type, message } }, status } as AxiosResponse, 1);
+    vi.spyOn(ActorClient.prototype, 'start').mockRejectedValue(error);
 }
 
 /** A real full-permission-not-approved `ApifyApiError`, built against the src/const.ts type constant. */

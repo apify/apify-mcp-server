@@ -9,13 +9,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
+import { APIFY_ERROR_TYPE_INVALID_INPUT, FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import * as mcpClient from '../../src/mcp/client.js';
 import type { McpClientContext } from '../../src/mcp/client_context.js';
 import { getMCPServerTools } from '../../src/mcp/proxy.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import * as telemetry from '../../src/telemetry.js';
-import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
 import {
     SEND_FEEDBACK_INVALID_INPUT_NUDGE,
@@ -29,7 +28,7 @@ import type { ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import * as logging from '../../src/utils/logging.js';
-import { hashSessionId, respondServerError } from '../../src/utils/mcp.js';
+import { hashSessionId } from '../../src/utils/mcp.js';
 import {
     getLegacyServer,
     getRequestHandler,
@@ -39,6 +38,7 @@ import {
     makePermissionApprovalError,
     makeRecorderTool,
     makeThrowingTool,
+    mockRefusedRunStart,
     PERMISSION_HTTP_STATUS,
     withServer,
 } from './helpers/mcp_server.js';
@@ -260,10 +260,7 @@ describe('CallToolRequestSchema handler', () => {
         it('returns an Actor tool failure without its internal telemetry', async () => {
             await withServer(async (server) => {
                 silenceLogs();
-                const actorResponse = respondServerError('The Actor run failed.');
-                vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(
-                    actorResponse as Awaited<ReturnType<typeof actorExecutor.executeActorTool>>,
-                );
+                mockRefusedRunStart(400, APIFY_ERROR_TYPE_INVALID_INPUT, 'Input is not valid.');
 
                 const result = await runSync(server, makeActorTool());
 
