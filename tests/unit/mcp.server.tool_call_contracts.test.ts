@@ -15,6 +15,7 @@ import type { McpClientContext } from '../../src/mcp/client_context.js';
 import { getMCPServerTools } from '../../src/mcp/proxy.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import * as telemetry from '../../src/telemetry.js';
+import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import * as callActor from '../../src/tools/actors/call_actor.js';
 import {
     SEND_FEEDBACK_INVALID_INPUT_NUDGE,
@@ -28,7 +29,7 @@ import type { ToolEntry, ToolInputSchema } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { compileSchema } from '../../src/utils/ajv.js';
 import * as logging from '../../src/utils/logging.js';
-import { hashSessionId } from '../../src/utils/mcp.js';
+import { hashSessionId, respondServerError } from '../../src/utils/mcp.js';
 import {
     getLegacyServer,
     getRequestHandler,
@@ -253,6 +254,20 @@ describe('CallToolRequestSchema handler', () => {
                 expect(result.content).toEqual([{ type: 'text', text: 'needs approval' }]);
                 expect(result.toolTelemetry).toBeUndefined();
                 expect('internalToolStatus' in result).toBe(false);
+            });
+        });
+
+        it('returns an Actor tool failure without its internal telemetry', async () => {
+            await withServer(async (server) => {
+                silenceLogs();
+                const actorResponse = respondServerError('The Actor run failed.');
+                vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(
+                    actorResponse as Awaited<ReturnType<typeof actorExecutor.executeActorTool>>,
+                );
+
+                const result = await runSync(server, makeActorTool());
+
+                expect(result).toEqual({ content: [{ type: 'text', text: 'The Actor run failed.' }], isError: true });
             });
         });
 
