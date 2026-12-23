@@ -78,7 +78,7 @@ export const actorExecutor: ActorExecutor = {
         try {
             actorRun = await apifyClient
                 .actor(actorFullName)
-                .start(buildDirectActorRunInput(actorFullName, actorInput));
+                .start(buildDirectActorRunInput(params.directInputPolicy, actorInput));
         } catch (error) {
             if (isMemoryQuotaError(error)) return respondMemoryLimitExceeded(error, params);
             // Platform can reject input our own AJV gate passed (see isActorInputValidationError).

@@ -133,10 +133,10 @@ export function resolveActorsToLoad(input: Input): string[] {
 /**
  * Fetch Actor tool entries for all Actor names in `input`.
  */
-export async function getActors(input: Input, apifyClient: ApifyClient): Promise<ToolEntry[]> {
+export async function getActors(input: Input, apifyClient: ApifyClient, clientParam?: string): Promise<ToolEntry[]> {
     const actorNames = resolveActorsToLoad(input);
     if (actorNames.length === 0) return [];
-    const { tools } = await getActorsAsTools(actorNames, apifyClient);
+    const { tools } = await getActorsAsTools(actorNames, apifyClient, { clientParam });
     return tools;
 }
 

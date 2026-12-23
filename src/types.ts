@@ -14,6 +14,7 @@ import type z from 'zod';
 
 import type { ApifyClient } from './apify_client.js';
 import type { FAILURE_CATEGORY, TELEMETRY_ENV, TOOL_STATUS } from './const.js';
+import type { DirectActorPolicyConfig } from './tools/actors/actor_tool_contract.js';
 import type { ApiMethod } from './tools/api/apify_api_spec.js';
 import type { sendFeedbackArgsSchema } from './tools/dev/send_feedback.js';
 import type { CATEGORY_NAMES } from './tools/registry.js';
@@ -226,6 +227,8 @@ export type ActorTool = ToolBase & {
     actorId: string;
     /** Full name of the Apify Actor (username/name) */
     actorFullName: string;
+    /** Input rules of the direct tool, chosen when the tool was built for the session. */
+    directInputPolicy?: DirectActorPolicyConfig;
     actorPropertyNameByServedName?: Map<string, string>;
 };
 
@@ -621,6 +624,8 @@ export type ActorExecutionParams = {
     /** Actor's platform ID, echoed into telemetry when the platform rejects the run start. */
     actorId?: string;
     input: Record<string, unknown>;
+    /** Input rules of the direct tool; its defaults go to the run when the caller omits the field. */
+    directInputPolicy?: DirectActorPolicyConfig;
     apifyClient: ApifyClient;
     /** Progress tracker for sending progress notifications */
     progressTracker?: ProgressTracker | null;
@@ -718,7 +723,7 @@ export type ActorsMcpServerOptions = {
      * - 'http': Remote HTTP streamable connection
      */
     transportType?: TransportType;
-    /** Raw `?client=` value from the connecting URL, for Segment attribution and tool wording; independent of `clientInfo.name`, HTTP-only (undefined on stdio). */
+    /** Raw `?client=` value from the connecting URL, for Segment attribution, tool wording and the input rules of direct Actor tools; independent of `clientInfo.name`, HTTP-only (undefined on stdio). */
     clientParam?: string;
     /**
      * Apify API token for authentication

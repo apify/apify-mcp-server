@@ -92,9 +92,9 @@ function isReadOnlyActor({ actor, definition }: ActorInfo): boolean {
 
 export async function getNormalActorsAsTools(
     actorsInfo: ActorInfo[],
-    options?: { mcpSessionId?: string; isDirectTool?: boolean },
+    options?: { mcpSessionId?: string; isDirectTool?: boolean; clientParam?: string },
 ): Promise<{ tools: ToolEntry[]; errors: ActorLoadError[] }> {
-    const { mcpSessionId, isDirectTool = true } = options ?? {};
+    const { mcpSessionId, isDirectTool = true, clientParam } = options ?? {};
     const tools: ToolEntry[] = [];
     const errors: ActorLoadError[] = [];
 
@@ -105,11 +105,12 @@ export async function getNormalActorsAsTools(
 
         const { actorFullName, description: actorDescription } = definition;
         const contract = isDirectTool
-            ? buildDirectActorContract(actorFullName, definition.input)
-            : { input: definition.input, description: '' };
+            ? buildDirectActorContract(actorFullName, definition.input, clientParam)
+            : { input: definition.input, description: '', policy: undefined };
         const isReadOnly = isReadOnlyActor({ ...actorInfo, definition: { ...definition, input: contract.input } });
         // Capturing `contract` would retain a per-call input schema for the life of the session.
         const contractDescription = contract.description;
+        const directInputPolicy = contract.policy;
         const buildDescription = ({ hasTool }: ToolDescriptionContext): string => {
             let description = `This tool calls the Actor "${actorFullName}" and retrieves its output results.
 ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_CALL}" if user requests this specific Actor.\n` : ''}Actor description: ${actorDescription}`;
@@ -155,6 +156,7 @@ ${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOO
             title: definition.actorFullName,
             actorId: definition.id,
             actorFullName: definition.actorFullName,
+            directInputPolicy,
             description: buildDescription(ALL_TOOLS_PRESENT),
             buildDescription,
             // Validation uses the full schema, hidden fields included.
@@ -310,9 +312,10 @@ export async function getActorsAsTools(
     options?: {
         mcpSessionId?: string;
         isDirectTool?: boolean;
+        clientParam?: string;
     },
 ): Promise<ActorsAsToolsResult> {
-    const { mcpSessionId, isDirectTool = true } = options ?? {};
+    const { mcpSessionId, isDirectTool = true, clientParam } = options ?? {};
     log.debug('Fetching Actors as tools', {
         actorCount: actorIdsOrNames.length,
         mcpSessionId,
@@ -404,7 +407,7 @@ export async function getActorsAsTools(
     }
 
     const [normal, mcpServerTools] = await Promise.all([
-        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool }),
+        getNormalActorsAsTools(normalActorsInfo, { mcpSessionId, isDirectTool, clientParam }),
         getMCPServersAsTools(actorMCPServersInfo, apifyClient, mcpSessionId),
     ]);
 

@@ -19,6 +19,7 @@ import {
     prepareToolCall,
 } from '../../src/mcp/tool_call_engine.js';
 import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
+import { getDirectActorPolicy } from '../../src/tools/actors/actor_tool_contract.js';
 import { fetchActorDetails } from '../../src/tools/actors/fetch_actor_details.js';
 import { sendServerActorRequest } from '../../src/tools/actors/send_server_actor_request.js';
 import {
@@ -135,6 +136,7 @@ describe('prepareToolCall()', () => {
             ajvValidate: compileSchema(schema),
             actorId: 'actor-id-1',
             actorFullName: 'apify/website-content-crawler',
+            directInputPolicy: getDirectActorPolicy('apify/website-content-crawler'),
         };
         const result = await prepareToolCall({
             tools: new Map([[tool.name, tool]]),

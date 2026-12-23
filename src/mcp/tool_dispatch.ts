@@ -237,6 +237,7 @@ export async function dispatchToolCall(params: {
                     actorFullName: tool.actorFullName,
                     actorId: tool.actorId,
                     input: toolArgs,
+                    directInputPolicy: tool.directInputPolicy,
                     apifyClient,
                     progressTracker,
                     abortSignal: signal,

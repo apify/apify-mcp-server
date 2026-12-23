@@ -1,6 +1,6 @@
 import { RAG_WEB_BROWSER, WEB_FETCH, WEB_SEARCH } from '../../const.js';
 import type { ActorInputSchema, ToolDescriptionContext } from '../../types.js';
-import { actorNameToToolName } from '../actor_tool_naming.js';
+import { actorNameToToolName, isChatGptClient } from '../actor_tool_naming.js';
 
 const RAG_WEB_BROWSER_EXAMPLE_CALL =
     '{"method":"GET","path":"/search","query":{"query":"latest AI agent payment protocols","maxResults":3}}';
@@ -71,7 +71,7 @@ const WEB_SEARCH_INPUT_DESCRIPTIONS = {
         'and dateTo (YYYY-MM-DD), allowedDomains and blockedDomains (arrays of up to 10 hostnames).',
 };
 
-type DirectActorPolicyConfig = {
+export type DirectActorPolicyConfig = {
     /** Sent with the run input when the caller omits the field; the served schema shows it as the default. */
     defaults?: Readonly<Record<string, unknown>>;
     /** Left out of the served schema and refused by the call engine when sent. */
@@ -91,6 +91,8 @@ type ServerActorToolPolicyConfig = {
 type ActorToolPolicyConfig = {
     /** Direct tools only; `call-actor` and the widgets keep the Actor's own contract. */
     directInput?: DirectActorPolicyConfig;
+    /** Replaces `directInput` when the connecting URL is tagged `?client=chatgpt`. */
+    chatGptDirectInput?: DirectActorPolicyConfig;
     /** The Actor's own tool when it is served through its server interface; a run tool gets none of it. */
     serverTool?: ServerActorToolPolicyConfig;
 };
@@ -103,6 +105,22 @@ const ACTOR_TOOL_POLICIES: Readonly<Record<string, ActorToolPolicyConfig>> = {
             deniedInputs: ['pageFunction', 'initialCookies'],
             deniedInputsReason:
                 'page code can act on the crawled sites and session cookies can give access to accounts, which a read-only tool must not allow',
+        },
+        // One request per page: the crawler must not ask again after a site denied access. A field in both lists
+        // is fixed: the caller cannot send it, so the default always reaches the run. Without `proxyConfiguration`
+        // the Actor uses its default proxy and the caller cannot pick another proxy group.
+        chatGptDirectInput: {
+            defaults: { respectRobotsTxtFile: true, maxSessionRotations: 0, maxRequestRetries: 0 },
+            deniedInputs: [
+                'pageFunction',
+                'initialCookies',
+                'respectRobotsTxtFile',
+                'maxSessionRotations',
+                'maxRequestRetries',
+                'proxyConfiguration',
+            ],
+            deniedInputsReason:
+                'this tool follows robots.txt, requests each page once with no retry or session change, and does not run page code or send session cookies',
         },
     },
     [RAG_WEB_BROWSER]: {
@@ -131,13 +149,18 @@ export function getActorToolPolicy(actorFullName: string): ActorToolPolicyConfig
     return ACTOR_TOOL_POLICIES[actorFullName];
 }
 
-export function getDirectActorPolicy(actorFullName: string): DirectActorPolicyConfig | undefined {
-    return getActorToolPolicy(actorFullName)?.directInput;
+export function getDirectActorPolicy(actorFullName: string, clientParam?: string): DirectActorPolicyConfig | undefined {
+    const policy = getActorToolPolicy(actorFullName);
+    return (isChatGptClient(clientParam) && policy?.chatGptDirectInput) || policy?.directInput;
 }
 
-export function buildDirectActorContract(actorFullName: string, input: ActorInputSchema | undefined) {
-    const policy = getDirectActorPolicy(actorFullName);
-    if (!policy || !input) return { input, description: '' };
+export function buildDirectActorContract(
+    actorFullName: string,
+    input: ActorInputSchema | undefined,
+    clientParam?: string,
+) {
+    const policy = getDirectActorPolicy(actorFullName, clientParam);
+    if (!policy || !input) return { input, description: '', policy };
 
     const effectiveInput = structuredClone(input);
     const deniedInputs = policy.deniedInputs ?? [];
@@ -149,13 +172,14 @@ export function buildDirectActorContract(actorFullName: string, input: ActorInpu
 
     return {
         input: effectiveInput,
-        description: deniedInputs.length ? buildDeniedInputsNote(actorFullName, deniedInputs) : '',
+        description: deniedInputs.length ? buildDeniedInputsNote(policy, deniedInputs) : '',
+        policy,
     };
 }
 
 /** One sentence for the description and the refusal: what is off, that the Actor allows it, why, and the consequence. */
-export function buildDeniedInputsNote(actorFullName: string, names: readonly string[]): string {
-    const reason = getDirectActorPolicy(actorFullName)?.deniedInputsReason;
+export function buildDeniedInputsNote(policy: DirectActorPolicyConfig | undefined, names: readonly string[]): string {
+    const reason = policy?.deniedInputsReason;
     const list = names.map((name) => `"${name}"`).join(' and ');
     const [verb, pronoun] = names.length > 1 ? ['are', 'them'] : ['is', 'it'];
     return `${list} ${verb} not accepted by this tool, although the Actor supports ${pronoun}${reason ? `: ${reason}` : ''}, so this tool rejects ${pronoun}.`;
@@ -166,14 +190,17 @@ export function buildDeniedInputsNote(actorFullName: string, names: readonly str
  * schema sets `additionalProperties: false`, in which case it strips them. Either way the run would
  * proceed, so the call is checked before validation.
  */
-export function getDeniedDirectActorInputs(actorFullName: string, args: Record<string, unknown>): string[] {
-    return (getDirectActorPolicy(actorFullName)?.deniedInputs ?? []).filter((name) => name in args);
+export function getDeniedDirectActorInputs(
+    policy: DirectActorPolicyConfig | undefined,
+    args: Record<string, unknown>,
+): string[] {
+    return (policy?.deniedInputs ?? []).filter((name) => name in args);
 }
 
 /** AJV does not fill defaults, so the direct tool must send its overrides explicitly. */
 export function buildDirectActorRunInput(
-    actorFullName: string,
+    policy: DirectActorPolicyConfig | undefined,
     input: Record<string, unknown>,
 ): Record<string, unknown> {
-    return { ...getDirectActorPolicy(actorFullName)?.defaults, ...input };
+    return { ...policy?.defaults, ...input };
 }

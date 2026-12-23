@@ -130,6 +130,11 @@ export function isClaudeClient(clientParam?: string): boolean {
     return !!clientParam?.includes('claude') && !clientParam.includes('claude-code');
 }
 
+/** Whether the `?client=` tag marks the ChatGPT listing. */
+export function isChatGptClient(clientParam?: string): boolean {
+    return !!clientParam?.includes('chatgpt');
+}
+
 /** How to get an Actor this session cannot run. Tool results use the neutral wording; descriptions and instructions see `clientParam`. */
 export function getOwnServerRemedy(clientParam?: string): string {
     const target = isClaudeClient(clientParam) ? 'Claude as a custom connector' : 'your agent';

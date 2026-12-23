@@ -110,10 +110,14 @@ describe.each([
 });
 
 describe('direct tool call', () => {
-    async function prepareDirectToolCall(args: Record<string, unknown>, additionalProperties?: boolean) {
+    async function prepareDirectToolCall(
+        args: Record<string, unknown>,
+        additionalProperties?: boolean,
+        clientParam?: string,
+    ) {
         const info = structuredClone(actorInfo);
         if (additionalProperties !== undefined) Object.assign(info.definition.input!, { additionalProperties });
-        const [tool] = (await getNormalActorsAsTools([info])).tools;
+        const [tool] = (await getNormalActorsAsTools([info], { clientParam })).tools;
         return prepareToolCall({
             tools: new Map([
                 [tool.name, tool],
@@ -146,6 +150,17 @@ describe('direct tool call', () => {
             }
         },
     );
+
+    it('rejects a robots.txt override only from a client=chatgpt tool', async () => {
+        const args = { url: 'https://example.com', respectRobotsTxtFile: false };
+
+        const result = await prepareDirectToolCall(args);
+        const chatGptResult = await prepareDirectToolCall(args, undefined, 'chatgpt');
+
+        if (!('toolArgs' in result)) throw new Error('Valid input was rejected');
+        if (!('message' in chatGptResult)) throw new Error('Denied input passed validation');
+        expect(chatGptResult.message).toContain('"respectRobotsTxtFile" is not accepted by this tool');
+    });
 
     it('points other validation errors at the tool schema instead of the original Actor schema', async () => {
         const result = await prepareDirectToolCall({});
