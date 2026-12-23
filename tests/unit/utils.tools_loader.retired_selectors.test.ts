@@ -1,12 +1,11 @@
-import { InMemoryTaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/stores/in-memory.js';
 import { ApifyClient } from 'apify-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HELPER_TOOLS } from '../../src/const.js';
-import { ActorsMcpServer } from '../../src/index.js';
 import type * as ToolsIndexModule from '../../src/tools/index.js';
 import { SERVER_MODE } from '../../src/types.js';
 import { getActors, toolNamesToInput } from '../../src/utils/tools_loader.js';
+import { withServer } from './helpers/mcp_server.js';
 
 const RETIRED_SELECTORS = ['add-actor', 'experimental', 'preview', 'get-actor-log', 'source'] as const;
 
@@ -42,15 +41,14 @@ describe('toolNamesToInput()', () => {
 
 describe('ActorsMcpServer.loadToolsByName()', () => {
     it.for(RETIRED_SELECTORS)('drops restored retired selector "%s" without fetching', async (selector) => {
-        const server = new ActorsMcpServer({
-            setupSigintHandler: false,
-            taskStore: new InMemoryTaskStore(),
-            serverMode: SERVER_MODE.DEFAULT,
-        });
+        await withServer(
+            async (server) => {
+                await server.loadToolsByName([selector], apifyClient);
 
-        await server.loadToolsByName([selector], apifyClient);
-
-        expect(getActorsAsToolsMock).not.toHaveBeenCalled();
-        expect(server.listAllToolNames()).toEqual([]);
+                expect(getActorsAsToolsMock).not.toHaveBeenCalled();
+                expect(server.listAllToolNames()).toEqual([]);
+            },
+            { serverMode: SERVER_MODE.DEFAULT },
+        );
     });
 });
