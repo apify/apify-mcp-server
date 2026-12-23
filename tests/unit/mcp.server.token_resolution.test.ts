@@ -1,52 +1,147 @@
-import { InMemoryTaskStore } from '@modelcontextprotocol/sdk/experimental/tasks/stores/in-memory.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ActorsMcpServer } from '../../src/mcp/server.js';
+import { readApiResource } from '../../src/resources/api_resources.js';
+import type * as ApiResourcesModule from '../../src/resources/api_resources.js';
+import type { HelperTool } from '../../src/types.js';
+import { getRequestHandler, makeArgsRecorderTool, withServer, withStatelessServer } from './helpers/mcp_server.js';
 
-/**
- * End-to-end coverage stops at the `_meta` override (`tools.cases.ts`): HTTP
- * rejects a tokenless connection before `_meta` is parsed, and stdio refuses
- * to start without a token.
- */
-describe('ActorsMcpServer', () => {
-    const servers: ActorsMcpServer[] = [];
+// Reading an API resource would call the Apify API.
+vi.mock('../../src/resources/api_resources.js', async (importOriginal) => {
+    const actual = await importOriginal<typeof ApiResourcesModule>();
+    return { ...actual, readApiResource: vi.fn(async () => ({ contents: [] })) };
+});
 
-    function makeServer(token?: string): ActorsMcpServer {
-        const server = new ActorsMcpServer({
-            taskStore: new InMemoryTaskStore(),
-            setupSigintHandler: false,
-            telemetry: { enabled: false },
-            token,
-        });
-        servers.push(server);
-        return server;
-    }
+const REQUEST_TOKEN = 'request-token';
+const SERVER_TOKEN = 'server-token';
+const VALIDATED_TOKEN = 'validated-token';
 
-    afterEach(async () => {
-        await Promise.all(servers.splice(0).map(async (server) => server.close()));
+const DATASET_ITEMS_URI = 'https://api.apify.com/v2/datasets/dataset-1/items';
+
+describe('request without its own Apify token', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('uses the server token when the request token is empty', async () => {
+        await withServer(
+            async (server) => {
+                expect(server.resolveApifyToken({ apifyToken: '' })).toBe(SERVER_TOKEN);
+            },
+            { token: SERVER_TOKEN },
+        );
     });
 
-    describe('resolveApifyToken()', () => {
-        it('prefers the token the request carried in _meta', () => {
-            expect(makeServer('configured-token').resolveApifyToken({ apifyToken: 'client-supplied-token' })).toBe(
-                'client-supplied-token',
-            );
-        });
+    it('uses the server token when the request has no _meta', async () => {
+        await withServer(
+            async (server) => {
+                expect(server.resolveApifyToken()).toBe(SERVER_TOKEN);
+            },
+            { token: SERVER_TOKEN },
+        );
+    });
 
-        it('falls back to the configured token when the request carries none', () => {
-            expect(makeServer('configured-token').resolveApifyToken({})).toBe('configured-token');
-        });
+    it('does not fall back to APIFY_TOKEN from the environment', async () => {
+        // On a hosted server, that token would let a request without one act on somebody else's account.
+        vi.stubEnv('APIFY_TOKEN', 'environment-token');
 
-        it('falls back to the configured token when the request has no _meta at all', () => {
-            expect(makeServer('configured-token').resolveApifyToken()).toBe('configured-token');
-        });
+        await withServer(
+            async (server) => {
+                expect(server.resolveApifyToken({})).toBeUndefined();
+            },
+            { token: undefined },
+        );
+    });
+});
 
-        it('resolves to undefined when neither source supplies one', () => {
-            expect(makeServer().resolveApifyToken({})).toBeUndefined();
-        });
+// A request that acts with the server token instead of its own reaches another account.
+describe('request token in a stateful session', () => {
+    afterEach(() => vi.clearAllMocks());
 
-        it('ignores an empty _meta token rather than treating it as a value', () => {
-            expect(makeServer('configured-token').resolveApifyToken({ apifyToken: '' })).toBe('configured-token');
-        });
+    it('is the token that a called tool and its API client receive', async () => {
+        await withServer(
+            async (server) => {
+                const { tool } = makeArgsRecorderTool();
+                const callSpy = vi.spyOn(tool as HelperTool, 'call');
+                server.upsertTools([tool]);
+
+                await getRequestHandler(server, 'tools/call')(
+                    {
+                        method: 'tools/call',
+                        params: {
+                            name: tool.name,
+                            arguments: {},
+                            _meta: { mcpSessionId: 'session-1', apifyToken: REQUEST_TOKEN },
+                        },
+                    },
+                    { signal: new AbortController().signal, sendNotification: vi.fn() },
+                );
+
+                expect(callSpy).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        apifyToken: REQUEST_TOKEN,
+                        apifyClient: expect.objectContaining({ token: REQUEST_TOKEN }),
+                    }),
+                );
+            },
+            { token: SERVER_TOKEN },
+        );
+    });
+
+    it('is the token that reads an API resource', async () => {
+        await withServer(
+            async (server) => {
+                await getRequestHandler(server, 'resources/read')(
+                    {
+                        method: 'resources/read',
+                        params: { uri: DATASET_ITEMS_URI, _meta: { apifyToken: REQUEST_TOKEN } },
+                    },
+                    {},
+                );
+
+                expect(readApiResource).toHaveBeenCalledWith(
+                    DATASET_ITEMS_URI,
+                    expect.objectContaining({ token: REQUEST_TOKEN }),
+                );
+            },
+            { token: SERVER_TOKEN },
+        );
+    });
+});
+
+// The token choice of a stateless tools/call is covered in mcp.stateless.tool_call.test.ts.
+describe('API resource read in a stateless request', () => {
+    afterEach(() => vi.clearAllMocks());
+
+    it('uses the token the HTTP server validated, not the request token', async () => {
+        await withStatelessServer(
+            async ({ call }) => {
+                await call(
+                    'resources/read',
+                    { uri: DATASET_ITEMS_URI },
+                    {
+                        authInfo: { token: VALIDATED_TOKEN, clientId: '', scopes: [] },
+                        meta: { apifyToken: REQUEST_TOKEN },
+                    },
+                );
+
+                expect(readApiResource).toHaveBeenCalledWith(
+                    DATASET_ITEMS_URI,
+                    expect.objectContaining({ token: VALIDATED_TOKEN }),
+                );
+            },
+            { token: SERVER_TOKEN },
+        );
+    });
+
+    it('uses the request token when no token was validated', async () => {
+        await withStatelessServer(
+            async ({ call }) => {
+                await call('resources/read', { uri: DATASET_ITEMS_URI }, { meta: { apifyToken: REQUEST_TOKEN } });
+
+                expect(readApiResource).toHaveBeenCalledWith(
+                    DATASET_ITEMS_URI,
+                    expect.objectContaining({ token: REQUEST_TOKEN }),
+                );
+            },
+            { token: SERVER_TOKEN },
+        );
     });
 });
