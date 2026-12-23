@@ -14,6 +14,7 @@ import {
     makeBlockingTool,
     makePaymentRequiredError,
     makePermissionApprovalError,
+    makeRecorderTool,
     withServer,
 } from './helpers/mcp_server.js';
 
@@ -133,6 +134,35 @@ describe('executeToolAndUpdateTask()', () => {
         // is abort-aware: the cancel watcher polls every 500 ms and flips it to ABORTED once it
         // ticks. Both outcomes are correct here, so pin the pair rather than one side of a race.
         expect([TOOL_STATUS.FAILED, TOOL_STATUS.ABORTED]).toContain(properties.tool_status);
+    });
+});
+
+describe('a task that expires before its tool starts', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('ends as a soft failure without running the tool or storing a result', async () => {
+        const trackSpy = vi.spyOn(telemetry, 'trackToolCall').mockImplementation(() => {});
+        await withServer(
+            async (server) => {
+                const { tool, received } = makeRecorderTool('expired-task-tool', { taskSupport: 'optional' });
+                server.upsertTools([tool]);
+                const taskStore = getTaskStore(server);
+                const storeResultSpy = vi.spyOn(taskStore, 'storeTaskResult');
+                // What the store throws once the task's TTL has elapsed.
+                vi.spyOn(taskStore, 'updateTaskStatus').mockImplementation(async (taskId) => {
+                    throw new Error(`Task with ID ${taskId} not found`);
+                });
+
+                await startTask(server, tool.name);
+                // The task is gone from the store, so telemetry is the only sign that its execution ended.
+                await vi.waitFor(() => expect(trackSpy).toHaveBeenCalledOnce());
+
+                expect(received.called).toBe(false);
+                expect(storeResultSpy).not.toHaveBeenCalled();
+                expect(trackSpy.mock.calls[0][2].tool_status).toBe(TOOL_STATUS.SOFT_FAIL);
+            },
+            { token: undefined, telemetry: { enabled: true }, allowUnauthMode: true },
+        );
     });
 });
 

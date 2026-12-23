@@ -978,6 +978,19 @@ describe('get-actor-run default response', () => {
         expect(result.content[0].text).toContain('not found');
     });
 
+    it('returns an error result that names the run when the API request fails', async () => {
+        const client = mockApifyClient({
+            run: () => ({ get: vi.fn().mockRejectedValue(new Error('socket hang up')) }),
+        });
+
+        const result = (await (getActorRun as HelperTool).call(
+            stubToolCallContext({ runId: 'run-1', waitSecs: 0 }, client),
+        )) as TextToolResult;
+
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain('run-1');
+    });
+
     describe('Console UI token sessions (personalized Console links)', () => {
         beforeEach(() => {
             vi.mocked(getUserInfoCached).mockReset();
