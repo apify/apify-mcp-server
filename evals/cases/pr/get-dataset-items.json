@@ -18,7 +18,7 @@
     "id": "pr/get-dataset-items/first-50-items",
     "category": "get-dataset-items",
     "kind": "tool-call",
-    "query": "Show me the first 50 rows of this dataset: https://console.apify.com/storage/datasets/Wm8Rt3GzLc6NyA1Fv",
+    "query": "i want to check if the scrape went ok, show me a few rows https://console.apify.com/storage/datasets/Wm8Rt3GzLc6NyA1Fv",
     "expectedTools": [
       "get-dataset-items"
     ],
@@ -46,7 +46,7 @@
     "id": "pr/get-dataset-items/select-title-url-fields",
     "category": "get-dataset-items",
     "kind": "tool-call",
-    "query": "From dataset Zc1Pg5HvMr8TwE3Ld I only need the title and url of each item, nothing else.",
+    "query": "Make me a reading list from dataset Zc1Pg5HvMr8TwE3Ld: only titles and links, skip the other columns.",
     "expectedTools": [
       "get-dataset-items"
     ],

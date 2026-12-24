@@ -3,7 +3,7 @@
     "id": "pr/get-dataset-schema/field-types",
     "category": "get-dataset-schema",
     "kind": "tool-call",
-    "query": "Which fields in dataset Lp9Wd3FhYz6KcT1Mv hold numbers and which hold text?",
+    "query": "i want to load dataset Lp9Wd3FhYz6KcT1Mv into postgres, what type should each column be?",
     "expectedTools": [
       "get-dataset-schema"
     ],

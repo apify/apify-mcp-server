@@ -3,7 +3,7 @@
     "id": "pr/get-key-value-store-keys/list-keys",
     "category": "get-key-value-store-keys",
     "kind": "tool-call",
-    "query": "Which records are in this store? https://console.apify.com/storage/key-value-stores/Hn3Qz7RwXe5UbD9Ka",
+    "query": "i need the file names of all screenshots saved in here https://console.apify.com/storage/key-value-stores/Hn3Qz7RwXe5UbD9Ka",
     "expectedTools": [
       "get-key-value-store-keys"
     ],
