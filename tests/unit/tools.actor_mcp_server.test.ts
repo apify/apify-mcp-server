@@ -446,6 +446,75 @@ describe('call-actor-mcp-tool', () => {
         expectSoftFailInvalidInput(result);
     });
 
+    it('retries with the bare tool name when the remote rejects a proxied tool name as unknown', async () => {
+        const callToolSpy = vi
+            .spyOn(Client.prototype, 'callTool')
+            .mockRejectedValueOnce(
+                new McpError(ErrorCode.InternalError, 'Unknown tool: apify--example-mcp-server--add'),
+            );
+
+        const result = await execute(executeCallActorMcpTool, {
+            actor: MCP_ACTOR,
+            tool: 'apify--example-mcp-server--add',
+            arguments: { a: 2, b: 3 },
+        });
+
+        expect(result).toEqual({ ...REMOTE_RESULTS.add, toolTelemetry: { actorId: 'example-mcp-server-id' } });
+        expect(callToolSpy).toHaveBeenCalledTimes(2);
+        expect(remoteCalls).toEqual([{ name: 'add', arguments: { a: 2, b: 3 } }]);
+    });
+
+    it('returns a user error naming the requested tool when both proxied and bare names are unknown', async () => {
+        const callToolSpy = vi
+            .spyOn(Client.prototype, 'callTool')
+            .mockRejectedValueOnce(
+                new McpError(ErrorCode.InternalError, 'Unknown tool: apify--example-mcp-server--missing'),
+            )
+            .mockRejectedValueOnce(new McpError(ErrorCode.InternalError, 'Unknown tool: missing'));
+
+        const result = await execute(executeCallActorMcpTool, {
+            actor: MCP_ACTOR,
+            tool: 'apify--example-mcp-server--missing',
+        });
+
+        expectSoftFailInvalidInput(result);
+        expect(callToolSpy).toHaveBeenCalledTimes(2);
+        expect(JSON.stringify(result.content)).toContain(
+            `Actor '${MCP_ACTOR}' has no MCP tool named 'apify--example-mcp-server--missing'.`,
+        );
+    });
+
+    it('strips the proxied prefix derived from actorFullName even when called by Actor ID', async () => {
+        actorDefinitionCache.set('example-mcp-server-id', actorDefinitionCache.get(MCP_ACTOR)!);
+        vi.spyOn(Client.prototype, 'callTool').mockRejectedValueOnce(
+            new McpError(ErrorCode.InternalError, 'Unknown tool: apify--example-mcp-server--add'),
+        );
+
+        const result = await execute(executeCallActorMcpTool, {
+            actor: 'example-mcp-server-id',
+            tool: 'apify--example-mcp-server--add',
+            arguments: { a: 2, b: 3 },
+        });
+
+        expect(result).toEqual({ ...REMOTE_RESULTS.add, toolTelemetry: { actorId: 'example-mcp-server-id' } });
+        expect(remoteCalls).toEqual([{ name: 'add', arguments: { a: 2, b: 3 } }]);
+    });
+
+    it('does not strip the proxied prefix if the remote accepts the prefixed name directly', async () => {
+        const prefixed = 'apify--example-mcp-server--add';
+        const callToolSpy = vi.spyOn(Client.prototype, 'callTool').mockResolvedValueOnce(REMOTE_RESULTS.add);
+
+        const result = await execute(executeCallActorMcpTool, {
+            actor: MCP_ACTOR,
+            tool: prefixed,
+            arguments: { a: 2, b: 3 },
+        });
+
+        expect(result).toEqual({ ...REMOTE_RESULTS.add, toolTelemetry: { actorId: 'example-mcp-server-id' } });
+        expect(callToolSpy).toHaveBeenCalledTimes(1);
+        expect(callToolSpy.mock.calls[0][0]).toEqual({ name: prefixed, arguments: { a: 2, b: 3 } });
+    });
+
     it.each(['Backend failed with unknown tool: add', 'Unknown tool: backend-search'])(
         'preserves a remote failure that does not reject the requested tool: %s',
         async (message) => {

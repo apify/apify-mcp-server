@@ -18,7 +18,7 @@ import { remoteMcpFailureDetail } from '../../utils/apify_errors.js';
 import { logHttpError } from '../../utils/logging.js';
 import type { ToolResponse } from '../../utils/mcp.js';
 import { respondAborted, respondRaw, respondServerError, respondUserError } from '../../utils/mcp.js';
-import { findServerTool, resolveActorInterfaces } from '../actor_tool_naming.js';
+import { findServerTool, parseActorFullName, resolveActorInterfaces } from '../actor_tool_naming.js';
 import { anyJsonObjectSchema } from '../structured_output_schemas.js';
 import { EMPTY_ACTOR_NAME_MESSAGE } from './actor_tools_factory.js';
 import { buildActorNotFoundResponse } from './fetch_actor_details.js';
@@ -79,7 +79,7 @@ function buildNotMcpServerText(
  */
 export async function runOnActorMcpServer(
     toolArgs: InternalToolArgs,
-    params: { actor: string; operation: string; run: (client: Client) => Promise<ToolResponse> },
+    params: { actor: string; operation: string; run: (client: Client, actorFullName: string) => Promise<ToolResponse> },
 ): Promise<ToolResponse> {
     const { apifyToken, apifyClient, mcpSessionId, loadedToolNames, signal } = toolArgs;
     if (!apifyToken) {
@@ -123,7 +123,7 @@ export async function runOnActorMcpServer(
         { token: apifyToken, requestOrigin: apifyClient.requestOrigin },
         mcpSessionId,
         signal,
-        params.run,
+        async (client) => params.run(client, actorFullName),
     );
     switch (outcome.outcome) {
         case 'connect-failed':
@@ -156,26 +156,54 @@ function isUnknownRemoteToolError(error: unknown, toolName: string): boolean {
     );
 }
 
+/**
+ * Strips this server's proxied MCP tool prefix (`<escapedUsername>--<actorName>--`) when a caller passes a
+ * proxied tool name instead of the Actor's bare tool name. Returns null when the name does not carry that prefix.
+ */
+function stripProxyToolPrefix(actorFullName: string, toolName: string): string | null {
+    const { escapedUsername, actorName } = parseActorFullName(actorFullName);
+    const prefix = escapedUsername === null ? `${actorName}--` : `${escapedUsername}--${actorName}--`;
+    if (!toolName.startsWith(prefix)) return null;
+    const bareName = toolName.slice(prefix.length);
+    return bareName.length > 0 ? bareName : null;
+}
+
+function buildUnknownToolResponse(actor: string, tool: string, loadedToolNames: readonly string[]): ToolResponse {
+    // A wrong tool name is the caller's to fix, e.g. one of this server's own tool names.
+    const hint = loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
+        ? ` ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools.`
+        : '';
+    return respondUserError(`Actor '${actor}' has no MCP tool named '${tool}'.${hint}`);
+}
+
 export async function executeCallActorMcpTool(toolArgs: InternalToolArgs): Promise<ToolResponse> {
     const parsed = callActorMcpToolArgs.parse(toolArgs.args);
     return runOnActorMcpServer(toolArgs, {
         actor: parsed.actor,
         operation: `call MCP tool '${parsed.tool}'`,
-        run: async (client) => {
+        run: async (client, actorFullName) => {
+            const callRemote = async (name: string) =>
+                client.callTool({ name, arguments: parsed.arguments ?? {} }, CallToolResultSchema, {
+                    timeout: EXTERNAL_TOOL_CALL_TIMEOUT_MSEC,
+                    signal: toolArgs.signal,
+                });
             let remoteResult: Awaited<ReturnType<Client['callTool']>>;
             try {
-                remoteResult = await client.callTool(
-                    { name: parsed.tool, arguments: parsed.arguments ?? {} },
-                    CallToolResultSchema,
-                    { timeout: EXTERNAL_TOOL_CALL_TIMEOUT_MSEC, signal: toolArgs.signal },
-                );
+                remoteResult = await callRemote(parsed.tool);
             } catch (error) {
                 if (!isUnknownRemoteToolError(error, parsed.tool)) throw error;
-                // A wrong tool name is the caller's to fix, e.g. one of this server's own tool names.
-                const hint = toolArgs.loadedToolNames.includes(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
-                    ? ` ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its tools.`
-                    : '';
-                return respondUserError(`Actor '${parsed.actor}' has no MCP tool named '${parsed.tool}'.${hint}`);
+                // Callers that copy a proxied tool name from tools/list include `<owner>--<actor>--`.
+                // Retry once with the bare tool name only after the Actor rejects the prefixed name.
+                const bareToolName = stripProxyToolPrefix(actorFullName, parsed.tool);
+                if (!bareToolName) {
+                    return buildUnknownToolResponse(parsed.actor, parsed.tool, toolArgs.loadedToolNames);
+                }
+                try {
+                    remoteResult = await callRemote(bareToolName);
+                } catch (retryError) {
+                    if (!isUnknownRemoteToolError(retryError, bareToolName)) throw retryError;
+                    return buildUnknownToolResponse(parsed.actor, parsed.tool, toolArgs.loadedToolNames);
+                }
             }
             // `toolTelemetry` is this server's internal channel, so a remote result must not set it.
             const { toolTelemetry: _remoteTelemetry, ...result } = remoteResult;
