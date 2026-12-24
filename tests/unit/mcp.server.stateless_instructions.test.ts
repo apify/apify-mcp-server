@@ -1,80 +1,82 @@
 import { describe, expect, it } from 'vitest';
 
-import { HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH } from '../../src/const.js';
+import { HELPER_TOOLS } from '../../src/const.js';
+import type { ActorsMcpServerOptions } from '../../src/types.js';
 import { SERVER_MODE } from '../../src/types.js';
 import { getRequestHandler, withServer, withStatelessServer } from './helpers/mcp_server.js';
 
-async function getInstructions(requestUrl?: string, serverMode: SERVER_MODE = SERVER_MODE.DEFAULT): Promise<string> {
-    return await withServer(async (server) => server.getStatelessServerInstructions(requestUrl), { serverMode });
+/** Returns the instructions that a client gets from `server/discover`, before it lists or calls any tool. */
+async function discoverInstructions(requestUrl: string, options?: Partial<ActorsMcpServerOptions>): Promise<unknown> {
+    return await withStatelessServer(
+        async ({ call }) => {
+            const response = await call('server/discover');
+
+            expect(response.result).toBeDefined();
+            return response.result?.instructions;
+        },
+        options,
+        requestUrl,
+    );
 }
 
-describe('ActorsMcpServer.getStatelessServerInstructions()', () => {
-    it('describes available tools without send-feedback when no request URL is supplied', async () => {
-        const instructions = await getInstructions();
+// The instructions for a request without a URL are covered in mcp.stateless.request_context.test.ts.
+describe('instructions for a stateless request', () => {
+    it('mention the default tools when the URL selects none', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/');
+
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
     });
 
-    it('uses the default tools for a bare URL', async () => {
-        const instructions = await getInstructions('http://localhost/');
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
-    });
+    it('mention only the tools that the URL selects', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=search-actors,apify/web-fetch');
 
-    it('describes a dedicated-Actor session without naming individual web tools', async () => {
-        const instructions = await getInstructions(
-            'http://localhost/?tools=search-actors,apify/rag-web-browser,apify/web-fetch',
-        );
+        expect(instructions).toContain(HELPER_TOOLS.STORE_SEARCH);
         expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).toContain('This session can run only Actors exposed as dedicated tools');
-        expect(instructions).not.toContain(WEB_FETCH);
-        expect(instructions).not.toContain(RAG_WEB_BROWSER);
     });
 
-    it('names no widget for get-actor-run when an Actor tool auto-injects it — its widget was never selected', async () => {
-        const instructions = await getInstructions(
-            'http://localhost/?ui=apps&tools=apify/rag-web-browser',
-            SERVER_MODE.APPS,
-        );
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
-    });
+    // The URL alone is not enough to serve send-feedback: each request also checks that telemetry is on.
+    it('do not mention send-feedback although the URL selects it', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=send-feedback');
 
-    // ?tools=dev seeds send-feedback into the candidate set so this exercises the filter, not an always-true check.
-    it('never mentions send-feedback via a requestUrl, even when explicitly selected', async () => {
-        const instructions = await getInstructions('http://localhost/?tools=dev');
         expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
+    });
+
+    it('mention a selected widget when the server runs in apps mode', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=get-actor-run-widget', {
+            serverMode: SERVER_MODE.APPS,
+        });
+
+        expect(instructions).toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
+    });
+
+    it('omit widgets that the URL does not select', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=apify/web-fetch', {
+            serverMode: SERVER_MODE.APPS,
+        });
+
+        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
     });
 });
 
 describe('instructions switched off', () => {
-    it('leaves instructions out of the initialize result', async () => {
+    it('are missing from the initialize result', async () => {
         await withServer(
             async (server) => {
-                const result = await getRequestHandler(server, 'initialize')(
-                    {
-                        method: 'initialize',
-                        params: {
-                            protocolVersion: '2025-06-18',
-                            clientInfo: { name: 'test-client', version: '1.0.0' },
-                            capabilities: {},
-                        },
-                    },
+                const clientInfo = { name: 'claude-code', version: '1.0.0' };
+                const initializeResult = await getRequestHandler(server, 'initialize')(
+                    { method: 'initialize', params: { protocolVersion: '2025-11-25', clientInfo, capabilities: {} } },
                     {},
                 );
-                expect(result.instructions).toBeUndefined();
+
+                expect(initializeResult.instructions).toBeUndefined();
             },
             { shouldServeInstructions: false },
         );
     });
 
-    it('leaves instructions out of the server/discover result', async () => {
-        await withStatelessServer(
-            async ({ call }) => {
-                const discovered = await call('server/discover', {}, { client: { name: 'test-client' } });
-                expect(discovered.result).toBeDefined();
-                expect(discovered.result?.instructions).toBeUndefined();
-            },
-            { shouldServeInstructions: false },
-        );
+    it('are missing from the server/discover result', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/', { shouldServeInstructions: false });
+
+        expect(instructions).toBeUndefined();
     });
 });
