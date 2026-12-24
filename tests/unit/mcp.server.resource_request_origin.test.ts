@@ -37,6 +37,12 @@ async function getOriginInSession(clientName: string, method: string, params: Re
 describe('origin header of Apify API requests', () => {
     const toolCall = { name: 'apify--web-search', arguments: {}, _meta: { mcpSessionId: 'session-1' } };
 
+    it('is MCP when another client calls an Actor tool', async () => {
+        const origin = await getOriginInSession(OTHER_CLIENT_NAME, 'tools/call', toolCall);
+
+        expect(origin).toBe(REQUEST_ORIGIN.MCP);
+    });
+
     it('is APIFY_AI when Apify AI calls an Actor tool', async () => {
         const origin = await getOriginInSession(APIFY_AI_CLIENT_NAME, 'tools/call', toolCall);
 
@@ -51,8 +57,8 @@ describe('origin header of Apify API requests', () => {
         expect(origin).toBe(REQUEST_ORIGIN.APIFY_AI);
     });
 
-    it('is MCP when another client calls an Actor tool', async () => {
-        const origin = await getOriginInSession(OTHER_CLIENT_NAME, 'tools/call', toolCall);
+    it('is MCP when another client reads an API resource', async () => {
+        const origin = await getOriginInSession(OTHER_CLIENT_NAME, 'resources/read', { uri: DATASET_ITEMS_URI });
 
         expect(origin).toBe(REQUEST_ORIGIN.MCP);
     });
@@ -61,12 +67,6 @@ describe('origin header of Apify API requests', () => {
         const origin = await getOriginInSession(APIFY_AI_CLIENT_NAME, 'resources/read', { uri: DATASET_ITEMS_URI });
 
         expect(origin).toBe(REQUEST_ORIGIN.APIFY_AI);
-    });
-
-    it('is MCP when another client reads an API resource', async () => {
-        const origin = await getOriginInSession(OTHER_CLIENT_NAME, 'resources/read', { uri: DATASET_ITEMS_URI });
-
-        expect(origin).toBe(REQUEST_ORIGIN.MCP);
     });
 
     // The origin of a stateless tool call is covered in mcp.stateless.tool_call.test.ts.
