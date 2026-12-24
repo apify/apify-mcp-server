@@ -278,6 +278,7 @@ Legend for the **Enabled by default** column:
 | `call-actor-task` | tasks | Run a saved Actor task, optionally overriding input fields and run options. | |
 | `publish-actor-task` | tasks | Publish a task on its public landing page. | |
 | `unpublish-actor-task` | tasks | Unpublish a task from its public landing page. | |
+| `delete-actor-task` | tasks | Delete a saved Actor task. | |
 | `create-schedule` | schedules | Create a schedule that runs Actors or tasks on a cron expression. | |
 | `get-schedule` | schedules | Get a schedule, its cron expression, state, and the actions it runs. | |
 | `update-schedule` | schedules | Update a schedule's cron expression, time zone, enabled state, or actions. | |
