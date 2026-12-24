@@ -20,7 +20,6 @@ export async function withApiServer<T>(run: (apiRequests: IncomingMessage[]) => 
         response.end(JSON.stringify(isGet ? [] : NOT_FOUND_BODY));
     });
     await once(server.listen(0, '127.0.0.1'), 'listening');
-    vi.stubEnv('APIFY_IS_AT_HOME', '');
     vi.stubEnv('APIFY_API_BASE_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
     try {
         return await run(apiRequests);
