@@ -49,7 +49,7 @@ describe('instructions for a stateless request', () => {
         expect(instructions).toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
     });
 
-    it('do not mention the widget of get-actor-run when an Actor adds only get-actor-run', async () => {
+    it('omit widgets that the URL does not select', async () => {
         const instructions = await discoverInstructions('https://mcp.apify.com/?tools=apify/web-fetch', {
             serverMode: SERVER_MODE.APPS,
         });
