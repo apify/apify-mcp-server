@@ -34,6 +34,13 @@ describe('instructions for a stateless request', () => {
         expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
     });
 
+    // The URL alone is not enough to serve send-feedback: each request also checks that telemetry is on.
+    it('do not mention send-feedback although the URL selects it', async () => {
+        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=send-feedback');
+
+        expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
+    });
+
     it('mention a selected widget when the server runs in apps mode', async () => {
         const instructions = await discoverInstructions('https://mcp.apify.com/?tools=get-actor-run-widget', {
             serverMode: SERVER_MODE.APPS,
@@ -48,13 +55,6 @@ describe('instructions for a stateless request', () => {
         });
 
         expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
-    });
-
-    // The URL alone is not enough to serve send-feedback: each request also checks that telemetry is on.
-    it('do not mention send-feedback although the URL selects it', async () => {
-        const instructions = await discoverInstructions('https://mcp.apify.com/?tools=send-feedback');
-
-        expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
     });
 });
 
