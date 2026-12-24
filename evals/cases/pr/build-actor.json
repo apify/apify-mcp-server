@@ -3,7 +3,7 @@
     "id": "pr/build-actor/version-and-tag",
     "category": "build-actor",
     "kind": "tool-call",
-    "query": "https://console.apify.com/actors/Kq7vTn2RmXw9aLp4Z i changed version 1.3, can you build it as beta so i can try it first?",
+    "query": "I pushed changes to my Actor price-watcher. Can you make a beta build from version 1.3?",
     "expectedTools": [
       "build-actor"
     ],

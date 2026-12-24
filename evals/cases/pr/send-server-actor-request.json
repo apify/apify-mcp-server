@@ -13,7 +13,7 @@
     "id": "pr/send-server-actor-request/single-result-no-endpoint",
     "category": "send-server-actor-request",
     "kind": "tool-call",
-    "query": "https://apify.com/apify/rag-web-browser whats the latest on the eu ai act timeline, i only need the first result",
+    "query": "I need just one quick result from https://apify.com/apify/rag-web-browser for 'eu ai act timeline', straight from its HTTP API, no batch run.",
     "expectedTools": [
       "send-server-actor-request",
       "fetch-actor-details"

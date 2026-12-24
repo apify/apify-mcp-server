@@ -3,7 +3,7 @@
     "id": "pr/get-actor-build-list/latest-by-actor",
     "category": "get-actor-build-list",
     "kind": "tool-call",
-    "query": "I pushed a fix to my Actor price-watcher this morning. Did it build okay?",
+    "query": "Did the last build of my Actor price-watcher go through?",
     "expectedTools": [
       "get-actor-build-list"
     ],

@@ -3,7 +3,7 @@
     "id": "pr/get-key-value-store/details",
     "category": "get-key-value-store",
     "kind": "tool-call",
-    "query": "my storage costs went up, how big is this one and is it still used? https://console.apify.com/storage/key-value-stores/Qm2Xd8ZbLr5HwT7Ke",
+    "query": "How much space is this key-value store taking up, and when was it last modified? https://console.apify.com/storage/key-value-stores/Qm2Xd8ZbLr5HwT7Ke",
     "expectedTools": [
       "get-key-value-store"
     ],

@@ -3,7 +3,7 @@
     "id": "pr/get-key-value-store-list/account-stores",
     "category": "get-key-value-store-list",
     "kind": "tool-call",
-    "query": "i saved my page screenshots in one of my key-value stores but forgot which one, can you find it?",
+    "query": "What key-value stores do I have in my account?",
     "expectedTools": [
       "get-key-value-store-list"
     ],
