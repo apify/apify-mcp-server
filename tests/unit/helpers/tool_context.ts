@@ -1,7 +1,8 @@
 import type { CallToolResult, ContentBlock } from '@modelcontextprotocol/sdk/types.js';
 import Ajv from 'ajv';
-import { AxiosError } from 'axios';
-import { expect } from 'vitest';
+import { ActorClient, ApifyApiError } from 'apify-client';
+import { AxiosError, type AxiosResponse } from 'axios';
+import { expect, vi } from 'vitest';
 
 import type { ApifyClient } from '../../../src/apify_client.js';
 import { FAILURE_CATEGORY, HELPER_TOOLS, MAX_INLINE_BYTES, TOOL_STATUS } from '../../../src/const.js';
@@ -41,6 +42,11 @@ export type ToolTelemetrySnapshot = {
 /** The one unsafe `ApifyClient` cast: tests pass whatever client methods they stub. */
 export function mockApifyClient(methods: Record<string, unknown> = {}): ApifyClient {
     return methods as unknown as ApifyClient;
+}
+
+export function mockRefusedRunStart(status: number, type: string, message: string): void {
+    const error = new ApifyApiError({ data: { error: { type, message } }, status } as AxiosResponse, 1);
+    vi.spyOn(ActorClient.prototype, 'start').mockRejectedValue(error);
 }
 
 /** A page of dataset items, an error status, or a body over `MAX_INLINE_BYTES`. */
