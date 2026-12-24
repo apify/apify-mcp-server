@@ -129,6 +129,7 @@ describe('"## Widget workflow" section', () => {
         [[HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
         [[HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
         [[HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET]],
+        [[HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
         [[HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET]],
     ])('mentions exactly %j when the session has them', (servedToolNames) => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(...servedToolNames));
