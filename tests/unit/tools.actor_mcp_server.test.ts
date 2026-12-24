@@ -225,7 +225,6 @@ afterEach(() => {
 beforeEach(() => {
     // A loopback Server Actor URL is accepted only with a local API, as in local development.
     vi.stubEnv('APIFY_API_BASE_URL', 'http://localhost:3333');
-    vi.stubEnv('APIFY_IS_AT_HOME', '');
     requestHeaders = [];
     remoteCalls = [];
     listCursors = [];
