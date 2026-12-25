@@ -21,6 +21,7 @@ const DETAILS = `${HELPER_TOOLS.ACTOR_GET_DETAILS} with {"actor":"${ACTOR_FULL_N
 const SUMMARY = 'Server interface: enabled, single-tenant, 3 documented operations: GET /add, POST /add, GET /empty.';
 const LISTS_THEM = `${DETAILS}{"serverInterface":true}} lists them.`;
 const SIZE_ERROR = `Actor '${ACTOR_FULL_NAME}' server-interface output exceeds the ${MAX_INLINE_BYTES}-byte limit and was not returned. A smaller operation may fit.`;
+const INTERFACE_CHOICE = `The server interface fits a single lookup, one page, or one object; if the Actor has an input, ${HELPER_TOOLS.ACTOR_CALL} fits many items, crawling, or a dataset.\n`;
 const SINGLE_TENANT_NOTICE =
     'single-tenant: the first request starts a run in your account, kept for its idle timeout of 300 s.\n';
 
@@ -267,6 +268,7 @@ describe('the operations in full', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
+                INTERFACE_CHOICE +
                 `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${WEB_FETCH}","method":"GET","path":"/"}\n`,
         );
     });
@@ -359,6 +361,7 @@ describe('the operation index, when the operations in full exceed the byte limit
         expect(text).toBe(
             `# Server interface of ${ACTOR_FULL_NAME}\n` +
                 SINGLE_TENANT_NOTICE +
+                INTERFACE_CHOICE +
                 `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends a request to one of them: {"actor":"${ACTOR_FULL_NAME}","method":"GET","path":"/add"}\n` +
                 `The operations in full exceed the ${MAX_INLINE_BYTES}-byte limit. ` +
                 `${DETAILS}{"serverInterface":"GET /add"}} returns one operation in full.\n`,
@@ -494,6 +497,7 @@ describe('one operation', () => {
         expect(text).toBe(
             `# Server interface of ${WEB_FETCH}: POST /\n` +
                 'multi-tenant: requests are charged per event and start no run in your account.\n' +
+                INTERFACE_CHOICE +
                 `${HELPER_TOOLS.ACTOR_SERVER_REQUEST} sends this request: {"actor":"${WEB_FETCH}","method":"POST","path":"/"}\n`,
         );
     });
@@ -508,6 +512,20 @@ describe('one operation', () => {
             schema: (SCHEMA.components as Record<string, Record<string, unknown>>).schemas.AddRequest,
         });
     });
+});
+
+describe('choosing between the server interface and a run', () => {
+    it.each([true, 'GET /add'])('says once when each fits, with serverInterface %j', (serverInterface) => {
+        const { text } = sectionOf({ serverInterface });
+        expect(text.split(INTERFACE_CHOICE)).toHaveLength(2);
+    });
+
+    it.each([HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_SERVER_REQUEST])(
+        'is left out when the session has only %s, so there is no choice',
+        (toolName) => {
+            expect(sectionOf({ loadedToolNames: [toolName] }).text).not.toContain(INTERFACE_CHOICE);
+        },
+    );
 });
 
 describe('a selection that cannot be returned', () => {

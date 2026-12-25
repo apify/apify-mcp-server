@@ -314,6 +314,48 @@ describe('getServerInstructions()', () => {
             const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_RUNS_GET));
             expect(instructions).not.toContain(HEADING);
         });
+
+        const RUN_CHOICE = 'Prefer the input interface, a run, for many items';
+        const SERVER_CHOICE = 'Prefer the server interface for a single lookup';
+        const MCP_CHOICE = 'exposes MCP tools, use those for what they cover';
+
+        it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
+            'explains when each interface fits, within the first 2,048 characters, in %s mode',
+            (mode) => {
+                // Claude Code before v2.1.296 keeps only this much.
+                const start = getServerInstructions(mode, ALL_TOOLS_PRESENT).slice(0, 2048);
+                for (const text of [
+                    RUN_CHOICE,
+                    SERVER_CHOICE,
+                    MCP_CHOICE,
+                    HELPER_TOOLS.ACTOR_SERVER_REQUEST,
+                    HELPER_TOOLS.ACTOR_MCP_TOOL_CALL,
+                    HELPER_TOOLS.ACTOR_MCP_TOOL_LIST,
+                ]) {
+                    expect(start).toContain(text);
+                }
+            },
+        );
+
+        it('explains only the interfaces the session has a tool for', () => {
+            const instructions = getServerInstructions(
+                SERVER_MODE.DEFAULT,
+                only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_MCP_TOOL_CALL),
+            );
+            expect(instructions).toContain(RUN_CHOICE);
+            expect(instructions).toContain(MCP_CHOICE);
+            expect(instructions).not.toContain(SERVER_CHOICE);
+            expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_SERVER_REQUEST);
+            expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST);
+        });
+
+        it.each([HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_SERVER_REQUEST, HELPER_TOOLS.ACTOR_MCP_TOOL_CALL])(
+            'leaves the choice out when %s is the only interface tool',
+            (toolName) => {
+                const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(toolName));
+                for (const text of [RUN_CHOICE, SERVER_CHOICE, MCP_CHOICE]) expect(instructions).not.toContain(text);
+            },
+        );
     });
 
     describe('run limitation without call-actor', () => {
