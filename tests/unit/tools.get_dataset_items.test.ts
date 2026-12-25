@@ -248,7 +248,7 @@ describe('get-dataset-items', () => {
     it.each([
         ['empty objects', { fields: 'titel' }, [{}]],
         ['an empty page with clean=true', { fields: 'titel', clean: true }, []],
-    ])('says that the requested fields are missing when the API returns %s', async (_label, args, items) => {
+    ])('says that no requested field was returned when the API returns %s', async (_label, args, items) => {
         const result = await (getDatasetItems as HelperTool).call(
             stubToolCallContext(
                 { datasetId: 'DsWkzbQMuFYuam3YF', ...args },
@@ -261,7 +261,7 @@ describe('get-dataset-items', () => {
         };
 
         expect(structuredContent).toMatchObject({ items, itemCount: items.length, totalItemCount: 1 });
-        expect(structuredContent.summary).toContain('none of the requested fields');
+        expect(structuredContent.summary).toContain('None of the requested fields');
         expect(structuredContent.nextStep).toContain('without `fields`');
         expect(content[1].text).toBe(`${structuredContent.summary}\n${structuredContent.nextStep}`);
     });

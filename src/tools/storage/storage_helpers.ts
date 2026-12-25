@@ -210,7 +210,7 @@ export function buildStorageListSummaryNextStep(params: {
  * content, so the text does not repeat them. More pages remain while `offset + limit < totalItemCount`:
  * with `clean`, the API pages before it drops empty items, so `itemCount` can fall short of the page size.
  * An empty page counts as past the end only when its offset is, because `totalItemCount` lags new pushes.
- * A page with none of the requested fields says so in the summary. Its nextStep still points at the next
+ * A page that returned none of the requested fields says so in the summary. Its nextStep still points at the next
  * page while more remain, because a sparse field can first appear there.
  */
 export function buildDatasetItemsSummaryNextStep(params: {
@@ -235,10 +235,10 @@ export function buildDatasetItemsSummaryNextStep(params: {
     }
     const isDatasetEmpty = itemCount === 0 && totalItemCount === 0;
     const hasNoRequestedField = fields.length > 0 && hasOnlyEmptyItems && !isDatasetEmpty;
-    const arrayPathNote = fields.some((field) => field.includes('.'))
-        ? ' A dotted path to or through an array selects nothing; its top-level field returns every element.'
+    const dottedPathNote = fields.some((field) => field.includes('.'))
+        ? ' A dotted path to a whole object or array, or to a field of every array element, selects nothing; its top-level field returns all of it.'
         : '';
-    const fieldsNote = hasNoRequestedField ? ` This page has none of the requested fields.${arrayPathNote}` : '';
+    const fieldsNote = hasNoRequestedField ? ` None of the requested fields were returned.${dottedPathNote}` : '';
     if (offset + limit < totalItemCount) {
         return {
             summary: `Fetched one page; more items remain.${fieldsNote}`,

@@ -74,7 +74,7 @@ describe('dataset items requested past the last item', () => {
     });
 });
 
-describe('dataset items page with none of the requested fields', () => {
+describe('dataset items page that returned none of the requested fields', () => {
     const NO_MATCH = { fields: ['titel'], hasOnlyEmptyItems: true };
 
     // A sparse field can first appear on a later page.
@@ -89,9 +89,9 @@ describe('dataset items page with none of the requested fields', () => {
         expect(summarizeDatasetItems(NO_MATCH).nextStep).toBe(LAST_PAGE.nextStep);
     });
 
-    it('explains paths through an array only when a dotted path was requested', () => {
-        expect(summarizeDatasetItems({ ...NO_MATCH, fields: ['reviews.text'] }).summary).toContain('array');
-        expect(summarizeDatasetItems(NO_MATCH).summary).not.toContain('array');
+    it('explains dotted paths only when one was requested', () => {
+        expect(summarizeDatasetItems({ ...NO_MATCH, fields: ['reviews.text'] }).summary).toContain('dotted path');
+        expect(summarizeDatasetItems(NO_MATCH).summary).not.toContain('dotted path');
     });
 
     it('does not blame the fields for items that are empty without a field selection', () => {
