@@ -45,7 +45,8 @@ describe('request without its own Apify token', () => {
     });
 
     it('does not fall back to APIFY_TOKEN from the environment', async () => {
-        // On a hosted server, that token would let a request without one act on somebody else's account.
+        // Only stdio.ts reads APIFY_TOKEN, and passes it as the server token. If the server read it too,
+        // an HTTP request without a token would act on that account.
         vi.stubEnv('APIFY_TOKEN', 'environment-token');
 
         await withServer(async (server) => {
@@ -54,7 +55,7 @@ describe('request without its own Apify token', () => {
     });
 });
 
-// A request that acts with the server token instead of its own reaches another account.
+// If the server has its own token too, a request that uses it by mistake reaches another account.
 describe('request with its own Apify token in a stateful session', () => {
     // Some tools, such as call-actor-mcp-tool, connect with this token instead of the API client.
     it('passes its token to the tool that it calls', async () => {

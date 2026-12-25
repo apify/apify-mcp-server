@@ -732,9 +732,9 @@ export type ActorsMcpServerOptions = {
     /** Raw `?client=` value from the connecting URL, for Segment attribution, tool wording and the input rules of direct Actor tools; independent of `clientInfo.name`, HTTP-only (undefined on stdio). */
     clientParam?: string;
     /**
-     * Apify API token for authentication
-     * Primarily used by stdio transport when token is read from ~/.apify/auth.json file
-     * instead of APIFY_TOKEN environment variable, so it can be passed to the server
+     * The server's own Apify API token, used when a request carries none.
+     * stdio passes `APIFY_TOKEN` or the token saved by `apify login`. The dev server passes the client's
+     * token. The hosted server leaves it unset.
      */
     token?: string;
     /**
