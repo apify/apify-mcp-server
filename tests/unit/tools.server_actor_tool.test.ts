@@ -951,7 +951,7 @@ describe('a call to web-fetch by its old name apify--web-fetch--web-fetch', () =
             clientContext: undefined,
         });
 
-    it('prepares the same request as the current name, from the same old arguments', async () => {
+    it('prepares the same request as the current name, from the same run input', async () => {
         const webFetch = await loadServerTool(SCHEMA, { username: 'apify', name: 'web-fetch' });
         const current = (await call(webFetch.name, [webFetch])) as PreparedCall;
         const old = (await call(OLD_NAME, [webFetch])) as PreparedCall;

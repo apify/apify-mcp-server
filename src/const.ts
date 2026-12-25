@@ -112,9 +112,7 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'source',
 ]);
 
-export const RAG_WEB_BROWSER = 'apify/rag-web-browser';
 export const WEB_FETCH = 'apify/web-fetch';
-export const WEB_SEARCH = 'apify/web-search';
 
 /**
  * Old tool names mapped to the tool's current name. `report-problem` became `send-feedback`, but
@@ -142,6 +140,8 @@ export const ANTHROPIC_CLIENT_NAMES: string[] = ['claude', 'anthropic', 'local-a
  */
 export const APIFY_AI_CLIENT_NAME = 'apify-ai';
 
+export const RAG_WEB_BROWSER = 'apify/rag-web-browser';
+export const WEB_SEARCH = 'apify/web-search';
 export const defaults = {
     actors: [WEB_SEARCH, WEB_FETCH],
 };
