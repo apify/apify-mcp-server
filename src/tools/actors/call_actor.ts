@@ -32,6 +32,7 @@ import {
     isActorRunLimitError,
     isMemoryQuotaError,
     isPermissionApprovalError,
+    isPublicActorDisabledError,
     isUsageLimitError,
 } from '../../utils/apify_errors.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
@@ -239,6 +240,15 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
         return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
             error,
             detail: getApifyErrorType(error) ?? APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+            actorId,
+        });
+    }
+
+    // The API message says why the account cannot run the Actor; its name and input are fine.
+    if (isPublicActorDisabledError(error)) {
+        return respondServerError(`Failed to call Actor '${actorName}': ${errMsg}`, {
+            error,
+            detail: errMsg.slice(0, 200),
             actorId,
         });
     }

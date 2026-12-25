@@ -303,6 +303,19 @@ describe('getToolCallErrorUserText()', () => {
         expect(text).not.toContain(accessHint);
     });
 
+    it('passes a public-actor-disabled block through without the 403 hint', () => {
+        const message = 'You cannot run this public Actor. Your current plan does not support running public Actors.';
+        const error = new ApifyApiError(
+            { data: { error: { type: 'public-actor-disabled', message } }, status: 403 } as never,
+            1,
+        );
+
+        const text = getToolCallErrorUserText('apify--instagram-scraper', error);
+
+        expect(text).toContain(message);
+        expect(text).not.toContain(getHttpErrorHint(403));
+    });
+
     it('sources the 401 hint from getHttpErrorHint', () => {
         const error = Object.assign(new Error('Unauthorized'), { statusCode: 401 });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
