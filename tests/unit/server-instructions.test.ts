@@ -13,15 +13,16 @@ const RUN_LIMITATION_LINE =
     '- This session can run only Actors exposed as dedicated tools, not other Apify Store Actors. To use another Actor, create your own Apify MCP server configuration at https://mcp.apify.com and add it to your agent.\n';
 
 const HELPER_TOOL_NAMES = Object.values(HELPER_TOOLS);
+const TOOL_NAMES = [...HELPER_TOOL_NAMES, RAG_WEB_BROWSER, WEB_FETCH];
+const TOOL_NAME_PATTERN = new RegExp(`(?<![\\w-])(?:${TOOL_NAMES.join('|')})(?![\\w-])`, 'g');
 
 /** Explains when to use each widget. `## Widget workflow` can name the same widgets, so the tests read this section only. */
 const WIDGET_USAGE_HEADING = '## Tool dependencies and disambiguation';
 
 /** Returns the helper tools and web Actors that `text` names. `call-actor-task` does not count as `call-actor`. */
 function getMentionedTools(text: string): string[] {
-    return [...HELPER_TOOL_NAMES, RAG_WEB_BROWSER, WEB_FETCH].filter((toolName) =>
-        new RegExp(`(?<![\\w-])${toolName}(?![\\w-])`).test(text),
-    );
+    const mentions = new Set(text.match(TOOL_NAME_PATTERN));
+    return TOOL_NAMES.filter((name) => mentions.has(name));
 }
 
 /** Returns the section from its `## ` heading up to the next one, or an empty string when it is missing. */
@@ -33,6 +34,13 @@ function getSection(instructions: string, heading: string): string {
 }
 
 describe('tools mentioned in the instructions', () => {
+    it('default to the same tools as a session with all tools available', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT);
+        const allTools = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
+
+        expect(getMentionedTools(instructions)).toEqual(getMentionedTools(allTools));
+    });
+
     it.each([
         HELPER_TOOLS.STORE_SEARCH,
         HELPER_TOOLS.ACTOR_GET_DETAILS,
@@ -52,6 +60,15 @@ describe('tools mentioned in the instructions', () => {
         expect(getMentionedTools(instructions)).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
     });
 
+    it('omit apify-api-read when only API search and details are served', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.DEFAULT,
+            only(HELPER_TOOLS.API_SEARCH, HELPER_TOOLS.API_DETAILS),
+        );
+
+        expect(getMentionedTools(instructions)).not.toContain(HELPER_TOOLS.API_READ);
+    });
+
     it('include no tool that the session does not serve', () => {
         for (const toolName of HELPER_TOOL_NAMES) {
             // The tools loader adds get-dataset-items to every session with call-actor, so its mention is not gated.
@@ -68,6 +85,14 @@ describe('tools mentioned in the instructions', () => {
 });
 
 describe('widgets mentioned in the instructions', () => {
+    it('include both run widgets when all tools are served', () => {
+        const instructions = getServerInstructions(SERVER_MODE.APPS, ALL_TOOLS_PRESENT);
+
+        expect(getMentionedTools(instructions)).toEqual(
+            expect.arrayContaining([HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]),
+        );
+    });
+
     it('include no widget in default mode', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
 
