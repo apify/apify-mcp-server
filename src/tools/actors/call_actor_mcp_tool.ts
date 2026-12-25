@@ -77,6 +77,7 @@ function buildNotMcpServerText(
 async function resolveActorMcpEndpoint(
     { definition, info }: ActorDefinitionWithInfo,
     loadedToolNames: readonly string[],
+    apiBaseUrl: string | undefined,
 ): Promise<{ serverUrl: string } | { error: ToolResponse }> {
     const actorId = info.id;
     const webServerMcpPath = getActorMCPServerPath(definition);
@@ -87,7 +88,7 @@ async function resolveActorMcpEndpoint(
     }
 
     try {
-        return { serverUrl: await getActorMCPServerURL(info, webServerMcpPath) };
+        return { serverUrl: await getActorMCPServerURL(info, webServerMcpPath, apiBaseUrl) };
     } catch (error) {
         return { error: respondServerError((error as Error).message, { actorId }) };
     }
@@ -109,7 +110,11 @@ export async function runOnActorMcpServer(
     const resolvedActor = await resolveActorForServerTool(toolArgs, params);
     if ('error' in resolvedActor) return resolvedActor.error;
 
-    const endpoint = await resolveActorMcpEndpoint(resolvedActor, loadedToolNames);
+    const endpoint = await resolveActorMcpEndpoint(
+        resolvedActor,
+        loadedToolNames,
+        apifyClient.platformUrls?.apiBaseUrl,
+    );
     if ('error' in endpoint) return endpoint.error;
     if (signal.aborted) return respondAborted();
 

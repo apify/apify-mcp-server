@@ -89,7 +89,7 @@ export async function appendUsageNotice(
 
     try {
         const response = await sendApifyApiRequest(check.apifyClient, {
-            url: `${getApifyAPIBaseUrl()}${USAGE_NOTICE_PATH}`,
+            url: `${check.apifyClient.platformUrls?.apiBaseUrl ?? getApifyAPIBaseUrl()}${USAGE_NOTICE_PATH}`,
             method: 'POST',
             data: { toolName: check.toolName, mcpClientName: check.mcpClientName },
             signal: AbortSignal.any([check.signal, AbortSignal.timeout(USAGE_NOTICE_TIMEOUT_MS)]),

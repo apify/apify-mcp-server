@@ -11,7 +11,7 @@ import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import log from '@apify/log';
 import { parseBooleanOrNull } from '@apify/utilities';
 
-import { ApifyClient } from '../apify_client.js';
+import { ApifyClient, getApifyAPIBaseUrl, getApifyAPIPublicBaseUrl } from '../apify_client.js';
 import { DEFAULT_TELEMETRY_ENABLED, DEFAULT_TELEMETRY_ENV, HELPER_TOOLS } from '../const.js';
 import { prompts } from '../prompts/index.js';
 import { createPromptService } from '../prompts/prompt_service.js';
@@ -24,11 +24,13 @@ import type {
     ActorStore,
     ApifyRequestParams,
     Input,
+    PlatformUrls,
     ServerModeOption,
     TelemetryEnv,
     ToolEntry,
 } from '../types.js';
 import { SERVER_MODE, TOOL_TYPE } from '../types.js';
+import { getConsoleBaseUrl } from '../utils/console_link.js';
 import {
     getRequestOriginForClient,
     isSendFeedbackBlockedForClient,
@@ -62,6 +64,31 @@ type ToolSource = { input: Input; actorTools: ToolEntry[] };
  */
 function toolSourceKey(input: Input): string {
     return JSON.stringify(input, Object.keys(input).sort());
+}
+
+/**
+ * Throws unless `origin` is an http(s) origin. URLs are built as `<origin><path>`, so a path or a trailing slash
+ * would produce wrong links.
+ */
+function assertHttpOrigin(optionName: keyof PlatformUrls, origin: string): void {
+    const isHttpUrl = /^https?:/.test(origin) && URL.canParse(origin);
+    if (isHttpUrl && new URL(origin).origin === origin) return;
+    // The value is not echoed: a URL can carry credentials.
+    throw new Error(`The ${optionName} option must be an http or https origin, such as https://api.apify.com.`);
+}
+
+/** Each origin comes from its option, then its env var, then the production default. Only options are checked. */
+function resolvePlatformUrls(options: ActorsMcpServerOptions): PlatformUrls {
+    const { apiBaseUrl, apiPublicBaseUrl, consoleBaseUrl } = options;
+    if (apiBaseUrl !== undefined) assertHttpOrigin('apiBaseUrl', apiBaseUrl);
+    if (apiPublicBaseUrl !== undefined) assertHttpOrigin('apiPublicBaseUrl', apiPublicBaseUrl);
+    if (consoleBaseUrl !== undefined) assertHttpOrigin('consoleBaseUrl', consoleBaseUrl);
+
+    return {
+        apiBaseUrl: apiBaseUrl ?? getApifyAPIBaseUrl(),
+        apiPublicBaseUrl: apiPublicBaseUrl ?? getApifyAPIPublicBaseUrl(),
+        consoleBaseUrl: consoleBaseUrl ?? getConsoleBaseUrl(),
+    };
 }
 
 /**
@@ -162,6 +189,9 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     public readonly telemetryEnabled: boolean;
     public readonly telemetryEnv: TelemetryEnv;
 
+    /** Resolved once here: option, then env var, then default. Every consumer reads these, not the env. */
+    public readonly platformUrls: PlatformUrls;
+
     // Neutral prompt/resource services; the legacy adapter wires SDK handlers to these.
     public readonly promptService: ReturnType<typeof createPromptService>;
     public readonly resourceService: ReturnType<typeof createResourceService>;
@@ -216,9 +246,11 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         this.telemetryEnabled = telemetryEnabled;
         this.telemetryEnv = telemetryEnv;
         this.tools = new Map();
+        this.platformUrls = resolvePlatformUrls(options);
 
         this.promptService = createPromptService(prompts);
         this.resourceService = createResourceService({
+            platformUrls: this.platformUrls,
             getMode: () => this.serverMode,
             getAvailableWidgets: () => this.availableWidgets,
         });
@@ -286,10 +318,11 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
      */
     public getServerInstructions(): string {
         if (this.options.shouldServeInstructions === false) return '';
-        return getServerInstructions(this.serverMode, {
-            hasTool: (name) => this.tools.has(name),
-            clientParam: this.options.clientParam,
-        });
+        return getServerInstructions(
+            this.serverMode,
+            { hasTool: (name) => this.tools.has(name), clientParam: this.options.clientParam },
+            this.platformUrls.apiPublicBaseUrl,
+        );
     }
 
     /**
@@ -307,13 +340,14 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         const mode = resolveServerMode(this.serverModeOption, false);
         const notSendFeedback = (name: string) => name !== HELPER_TOOLS.FEEDBACK_SEND;
         if (requestUrl === undefined) {
-            return getServerInstructions(mode, { hasTool: notSendFeedback });
+            return getServerInstructions(mode, { hasTool: notSendFeedback }, this.platformUrls.apiPublicBaseUrl);
         }
         const toolNames = resolveToolNamesFromInput(parseInputParamsFromUrl(requestUrl), mode);
-        return getServerInstructions(mode, {
-            hasTool: (name) => notSendFeedback(name) && toolNames.has(name),
-            clientParam: this.options.clientParam,
-        });
+        return getServerInstructions(
+            mode,
+            { hasTool: (name) => notSendFeedback(name) && toolNames.has(name), clientParam: this.options.clientParam },
+            this.platformUrls.apiPublicBaseUrl,
+        );
     }
 
     /**
@@ -344,6 +378,7 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
             clientContext,
             tools,
             resourceService: createResourceService({
+                platformUrls: this.platformUrls,
                 getMode: () => serverMode,
                 getAvailableWidgets: () => availableWidgets,
             }),
@@ -538,7 +573,12 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
         token: string | undefined,
         clientContext: McpClientContext | undefined,
     ): ApifyClient | undefined {
-        return token ? new ApifyClient({ token, requestOrigin: getRequestOriginForClient(clientContext) }) : undefined;
+        if (!token) return undefined;
+        return new ApifyClient({
+            token,
+            requestOrigin: getRequestOriginForClient(clientContext),
+            platformUrls: this.platformUrls,
+        });
     }
 
     /**
