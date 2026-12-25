@@ -1,17 +1,16 @@
 import type { InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
-import { ActorClient } from 'apify-client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { ApifyClient } from '../../src/apify_client.js';
 import { HELPER_TOOLS } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import { SERVER_MODE } from '../../src/types.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
+import { mockApifyClient } from './helpers/tool_context.js';
 
 const ANTHROPIC_CLIENT_NAME = 'claude-ai';
 const NON_ANTHROPIC_CLIENT_NAME = 'cursor';
 
-const APIFY_CLIENT = new ApifyClient({ token: 'fake-token' });
+const APIFY_CLIENT = mockApifyClient({ actor: () => ({ get: async () => undefined }) });
 
 const OPTIONS_WITH_TELEMETRY = { serverMode: SERVER_MODE.DEFAULT, telemetry: { enabled: true } };
 const OPTIONS_WITHOUT_TELEMETRY = { serverMode: SERVER_MODE.DEFAULT, telemetry: { enabled: false } };
@@ -31,17 +30,8 @@ async function initializeSession(server: ActorsMcpServer, clientName: string): P
     await getRequestHandler(server, 'initialize')(makeInitializeRequest(clientName), {});
 }
 
-/** The default tools include Actors, which the server looks up in the Apify API. Makes the API find none. */
-function mockMissingActors(): void {
-    vi.spyOn(ActorClient.prototype, 'get').mockResolvedValue(undefined);
-}
-
-afterEach(() => vi.restoreAllMocks());
-
 describe('send-feedback availability in a new session', () => {
     it('is in the default tools of a non-Anthropic client once initialize names the client', async () => {
-        mockMissingActors();
-
         await withServer(async (server) => {
             await server.loadToolsFromInput({}, APIFY_CLIENT);
 
@@ -54,8 +44,6 @@ describe('send-feedback availability in a new session', () => {
     });
 
     it('is not in the default tools of an Anthropic client', async () => {
-        mockMissingActors();
-
         await withServer(async (server) => {
             await server.loadToolsFromInput({}, APIFY_CLIENT);
 
