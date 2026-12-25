@@ -19,6 +19,7 @@ import type { Actor, ServerActorToolInfo, ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { resolveToolNamesFromInput } from '../../src/utils/tools_loader.js';
 import { mockActor, mockActorBuildClient, mockDefaultBuild } from './helpers/actor_build_client.js';
+import { makeRecorderTool } from './helpers/mcp_server.js';
 import { only } from './helpers/tool_context.js';
 
 /** Shaped like apify/server-actor-test: query parameters, a JSON body behind a reference, and a templated path. */
@@ -931,5 +932,47 @@ describe('a call to the removed default apify--rag-web-browser', () => {
         expect((result as InvalidToolCall).message).toContain(
             `Tool "${actorNameToToolName(RAG_WEB_BROWSER)}" was not found`,
         );
+    });
+});
+
+// The tool's name while apify/web-fetch was served as an MCP server Actor. Clients still send it.
+describe('a call to web-fetch by its old name apify--web-fetch--web-fetch', () => {
+    const OLD_NAME = 'apify--web-fetch--web-fetch';
+    const call = async (name: string, tools: ToolEntry[]) =>
+        prepareToolCall({
+            tools: new Map(tools.map((tool) => [tool.name, tool])),
+            apifyToken: 'fake-token',
+            name,
+            args: { url: 'https://example.com', formats: ['markdown'], waitSecs: 30 },
+            meta: undefined,
+            isTaskRequest: false,
+            mcpSessionId: 's1',
+            telemetryData: null,
+            clientContext: undefined,
+        });
+
+    it('prepares the same request as the current name, from the same run input', async () => {
+        const webFetch = await loadServerTool(SCHEMA, { username: 'apify', name: 'web-fetch' });
+        const current = (await call(webFetch.name, [webFetch])) as PreparedCall;
+        const old = (await call(OLD_NAME, [webFetch])) as PreparedCall;
+
+        expect(old.tool).toBe(webFetch);
+        expect(old.toolArgs).toEqual(current.toolArgs);
+        expect(old.compatibilityNote).toBe(current.compatibilityNote);
+    });
+
+    it('is not found in a session that does not serve web-fetch', async () => {
+        const webSearch = await loadServerTool(SCHEMA, { username: 'apify', name: 'web-search' });
+        const result = (await call(OLD_NAME, [webSearch])) as InvalidToolCall;
+
+        expect(result.message).toContain(`Tool "${OLD_NAME}" was not found`);
+    });
+
+    it('leaves the tool of an MCP server Actor under its own three-part name', async () => {
+        const webFetch = await loadServerTool(SCHEMA, { username: 'apify', name: 'web-fetch' });
+        const { tool: mcpTool } = makeRecorderTool('apify--example-mcp-server--web-fetch');
+        const prepared = (await call(mcpTool.name, [webFetch, mcpTool])) as PreparedCall;
+
+        expect(prepared.tool).toBe(mcpTool);
     });
 });
