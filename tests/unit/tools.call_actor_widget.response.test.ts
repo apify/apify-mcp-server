@@ -57,18 +57,18 @@ function stubApifyClient(startSpy: (input: unknown, opts: unknown) => Promise<ty
     });
 }
 
-beforeEach(() => {
-    vi.mocked(getActorToolResolutionCached).mockReset();
-    vi.mocked(getActorToolResolutionCached).mockResolvedValue({
-        toolMode: ACTOR_TOOL_MODE.RUN,
-        actorFullName: 'apify/rag-web-browser',
-        interfaces: { input: true, mcp: false, server: false },
-    });
-    vi.mocked(getActorsAsTools).mockReset();
-    vi.mocked(getActorsAsTools).mockResolvedValue({ tools: [MOCK_ACTOR_TOOL], errors: [] });
-});
-
 describe('call-actor-widget response', () => {
+    beforeEach(() => {
+        vi.mocked(getActorToolResolutionCached).mockReset();
+        vi.mocked(getActorToolResolutionCached).mockResolvedValue({
+            toolMode: ACTOR_TOOL_MODE.RUN,
+            actorFullName: 'apify/rag-web-browser',
+            interfaces: { input: true, mcp: false, server: false },
+        });
+        vi.mocked(getActorsAsTools).mockReset();
+        vi.mocked(getActorsAsTools).mockResolvedValue({ tools: [MOCK_ACTOR_TOOL], errors: [] });
+    });
+
     // This tool always starts the run and returns — it never waits, so it must not copy
     // call-actor's waitSecs > 0 field-metadata promise (asserted in tools.call_actor_common.test.ts).
     it('does not promise field metadata for silent background starts', () => {
@@ -164,62 +164,65 @@ describe('call-actor-widget response', () => {
         const ok = tool.ajvValidate({ actor: 'apify/rag-web-browser', input: { query: 'test' } });
         expect(ok).toBe(true);
     });
-});
 
-describe('a run start rejected because the build does not exist', () => {
-    async function callWithRejectedBuild(
-        tool: ToolEntry,
-        { type, message, build }: { type: string; message: string; build?: string },
-    ) {
-        const error = new ApifyApiError({ data: { error: { type, message } }, status: 403 } as AxiosResponse, 1);
-        const args = {
-            actor: 'apify/rag-web-browser',
-            input: { query: 'test' },
-            ...(build !== undefined && { callOptions: { build } }),
-        };
-        const result = (await (tool as HelperTool).call(
-            stubToolCallContext(args, stubApifyClient(vi.fn().mockRejectedValue(error))),
-        )) as TextToolResult & { toolTelemetry?: Record<string, unknown> };
-        return { result, text: result.content.map(textOf).join('\n') };
-    }
+    describe('a run start rejected because the build does not exist', () => {
+        async function callWithRejectedBuild(
+            tool: ToolEntry,
+            { type, message, build }: { type: string; message: string; build?: string },
+        ) {
+            const error = new ApifyApiError({ data: { error: { type, message } }, status: 403 } as AxiosResponse, 1);
+            const args = {
+                actor: 'apify/rag-web-browser',
+                input: { query: 'test' },
+                ...(build !== undefined && { callOptions: { build } }),
+            };
+            const result = (await (tool as HelperTool).call(
+                stubToolCallContext(args, stubApifyClient(vi.fn().mockRejectedValue(error))),
+            )) as TextToolResult & { toolTelemetry?: Record<string, unknown> };
+            return { result, text: result.content.map(textOf).join('\n') };
+        }
 
-    it.each([
-        {
-            tool: callActor,
-            build: 'no-such-tag',
-            type: 'unknown-build-tag',
-            message: 'Build with tag "no-such-tag" was not found. Has the Actor been built already?',
-        },
-        {
-            tool: callActorWidget,
-            build: '99.99.99999',
-            type: 'build-not-found',
-            message: 'Build with number "99.99.99999" was not found.',
-        },
-    ])('$tool.name blames callOptions.build for $type, not the Actor or its input', async ({ tool, ...rejection }) => {
-        const { result, text } = await callWithRejectedBuild(tool, rejection);
+        it.each([
+            {
+                tool: callActor,
+                build: 'no-such-tag',
+                type: 'unknown-build-tag',
+                message: 'Build with tag "no-such-tag" was not found. Has the Actor been built already?',
+            },
+            {
+                tool: callActorWidget,
+                build: '99.99.99999',
+                type: 'build-not-found',
+                message: 'Build with number "99.99.99999" was not found.',
+            },
+        ])(
+            '$tool.name blames callOptions.build for $type, not the Actor or its input',
+            async ({ tool, ...rejection }) => {
+                const { result, text } = await callWithRejectedBuild(tool, rejection);
 
-        expect(result.isError).toBe(true);
-        expect(text).toContain(rejection.message);
-        expect(text).toContain('callOptions.build');
-        expect(text).not.toContain('verify the Actor name');
-        expect(text).not.toContain(HELPER_TOOLS.STORE_SEARCH);
-        // The API answers 403, which would otherwise count as an AUTH failure.
-        expect(result.toolTelemetry).toMatchObject({
-            toolStatus: TOOL_STATUS.SOFT_FAIL,
-            failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
-            failureHttpStatus: 403,
-            actorId: 'actor-id-rag',
+                expect(result.isError).toBe(true);
+                expect(text).toContain(rejection.message);
+                expect(text).toContain('callOptions.build');
+                expect(text).not.toContain('verify the Actor name');
+                expect(text).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+                // The API answers 403, which would otherwise count as an AUTH failure.
+                expect(result.toolTelemetry).toMatchObject({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+                    failureHttpStatus: 403,
+                    actorId: 'actor-id-rag',
+                });
+            },
+        );
+
+        it('does not blame callOptions.build when the caller set no build', async () => {
+            const { text } = await callWithRejectedBuild(callActor, {
+                type: 'unknown-build-tag',
+                message: 'Build with tag "latest" was not found. Has the Actor been built already?',
+            });
+
+            expect(text).toContain('Build with tag "latest" was not found');
+            expect(text).not.toContain('callOptions.build');
         });
-    });
-
-    it('does not blame callOptions.build when the caller set no build', async () => {
-        const { text } = await callWithRejectedBuild(callActor, {
-            type: 'unknown-build-tag',
-            message: 'Build with tag "latest" was not found. Has the Actor been built already?',
-        });
-
-        expect(text).toContain('Build with tag "latest" was not found');
-        expect(text).not.toContain('callOptions.build');
     });
 });
