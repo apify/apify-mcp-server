@@ -1,11 +1,15 @@
+import { ApifyApiError } from 'apify-client';
+import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import { WIDGET_URIS } from '../../src/resources/widgets.js';
+import { callActor } from '../../src/tools/actors/call_actor.js';
 import { callActorWidget } from '../../src/tools/widgets/call_actor_widget.js';
 import type { HelperTool, ToolEntry } from '../../src/types.js';
 import { ACTOR_TOOL_MODE, TOOL_TYPE } from '../../src/types.js';
 import { getActorToolResolutionCached } from '../../src/utils/actor.js';
-import { mockApifyClient, stubToolCallContext } from './helpers/tool_context.js';
+import { mockApifyClient, stubToolCallContext, textOf, type TextToolResult } from './helpers/tool_context.js';
 
 /**
  * Apps / UI mode: call-actor-widget starts the run and renders an interactive UI element
@@ -159,5 +163,66 @@ describe('call-actor-widget response', () => {
         const tool = callActorWidget as HelperTool;
         const ok = tool.ajvValidate({ actor: 'apify/rag-web-browser', input: { query: 'test' } });
         expect(ok).toBe(true);
+    });
+
+    describe('a run start rejected because the build does not exist', () => {
+        async function callWithRejectedBuild(
+            tool: ToolEntry,
+            { type, message, build }: { type: string; message: string; build?: string },
+        ) {
+            const error = new ApifyApiError({ data: { error: { type, message } }, status: 403 } as AxiosResponse, 1);
+            const args = {
+                actor: 'apify/rag-web-browser',
+                input: { query: 'test' },
+                ...(build !== undefined && { callOptions: { build } }),
+            };
+            const result = (await (tool as HelperTool).call(
+                stubToolCallContext(args, stubApifyClient(vi.fn().mockRejectedValue(error))),
+            )) as TextToolResult & { toolTelemetry?: Record<string, unknown> };
+            return { result, text: result.content.map(textOf).join('\n') };
+        }
+
+        it.each([
+            {
+                tool: callActor,
+                build: 'no-such-tag',
+                type: 'unknown-build-tag',
+                message: 'Build with tag "no-such-tag" was not found. Has the Actor been built already?',
+            },
+            {
+                tool: callActorWidget,
+                build: '99.99.99999',
+                type: 'build-not-found',
+                message: 'Build with number "99.99.99999" was not found.',
+            },
+        ])(
+            '$tool.name blames callOptions.build for $type, not the Actor or its input',
+            async ({ tool, ...rejection }) => {
+                const { result, text } = await callWithRejectedBuild(tool, rejection);
+
+                expect(result.isError).toBe(true);
+                expect(text).toContain(rejection.message);
+                expect(text).toContain('callOptions.build');
+                expect(text).not.toContain('verify the Actor name');
+                expect(text).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+                // The API answers 403, which would otherwise count as an AUTH failure.
+                expect(result.toolTelemetry).toMatchObject({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+                    failureHttpStatus: 403,
+                    actorId: 'actor-id-rag',
+                });
+            },
+        );
+
+        it('does not blame callOptions.build when the caller set no build', async () => {
+            const { text } = await callWithRejectedBuild(callActor, {
+                type: 'unknown-build-tag',
+                message: 'Build with tag "latest" was not found. Has the Actor been built already?',
+            });
+
+            expect(text).toContain('Build with tag "latest" was not found');
+            expect(text).not.toContain('callOptions.build');
+        });
     });
 });
