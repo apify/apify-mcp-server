@@ -3,7 +3,7 @@
     "id": "pr/apify-api-read/account-plan",
     "category": "apify-api-read",
     "kind": "tool-call",
-    "query": "Which plan is my account on, and whats my user name?",
+    "query": "how much credit do i have left this month? am i still on the free plan",
     "expectedTools": [
       "apify-api-read"
     ],

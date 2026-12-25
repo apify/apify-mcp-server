@@ -14,7 +14,7 @@
     "id": "pr/web-search/official-website",
     "category": "web-search",
     "kind": "tool-call",
-    "query": "Search the web for the official Scrapy website and give me the link",
+    "query": "whats the website of the praktika bakery in prague?",
     "expectedTools": [
       "apify--web-search"
     ],
@@ -44,7 +44,7 @@
     "id": "pr/web-search/scraping-libraries",
     "category": "web-search",
     "kind": "tool-call",
-    "query": "Look up the best open-source web scraping libraries this year",
+    "query": "i want to build my own scraper, which open source libraries are people using this year?",
     "expectedTools": [
       "apify--web-search"
     ],

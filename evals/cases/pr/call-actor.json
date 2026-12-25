@@ -3,7 +3,7 @@
     "id": "pr/call-actor/batch-for-actor-with-dedicated-tool",
     "category": "call-actor",
     "kind": "tool-call",
-    "query": "Start a run of https://apify.com/apify/web-search for 'heat pump subsidy' and keep the results in a dataset I can export later.",
+    "query": "run https://apify.com/apify/web-search for 'heat pump subsidy', i need the results as a csv for my boss",
     "expectedTools": [
       "call-actor",
       "fetch-actor-details"

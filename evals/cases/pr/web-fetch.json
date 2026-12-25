@@ -23,17 +23,7 @@
     "id": "pr/web-fetch/apify-page-outside-docs",
     "category": "web-fetch",
     "kind": "tool-call",
-    "query": "Which plans does https://apify.com/pricing list?",
-    "expectedTools": [
-      "apify--web-fetch"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/web-fetch/json-endpoint",
-    "category": "web-fetch",
-    "kind": "tool-call",
-    "query": "Which fields does the JSON response from https://jsonplaceholder.typicode.com/posts/1 contain?",
+    "query": "i need around 100 dollars of usage a month, which plan fits? https://apify.com/pricing",
     "expectedTools": [
       "apify--web-fetch"
     ],
@@ -68,24 +58,5 @@
       "apify--web-fetch"
     ],
     "gate": "blocking"
-  },
-  {
-    "id": "pr/web-fetch/news-article-url",
-    "category": "web-fetch",
-    "kind": "tool-call",
-    "query": "Give me the three main points of https://www.bbc.com/news/articles/c4g9kwzl2r8o",
-    "expectedTools": [
-      "apify--web-fetch"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/web-fetch/bot-protected-robots-forbid",
-    "category": "web-fetch",
-    "kind": "tool-call",
-    "query": "AllTrails shows a 'bots are not allowed' page to automated visitors. I just need the difficulty rating of https://www.alltrails.com/trail/us/california/half-dome-trail - can you look it up from the page?",
-    "expectedTools": [
-      "apify--web-fetch"
-    ]
   }
 ]

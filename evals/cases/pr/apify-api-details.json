@@ -3,7 +3,7 @@
     "id": "pr/apify-api-details/params-for-path",
     "category": "apify-api-details",
     "kind": "tool-call",
-    "query": "Can I filter GET /v2/actor-runs by status?",
+    "query": "my script should only get the failed runs from GET /v2/actor-runs, can it filter by status?",
     "expectedTools": [
       "apify-api-details"
     ],

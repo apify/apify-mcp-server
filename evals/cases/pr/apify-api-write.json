@@ -3,7 +3,7 @@
     "id": "pr/apify-api-write/create-dataset",
     "category": "apify-api-write",
     "kind": "tool-call",
-    "query": "Create a new empty dataset named leads-december in my account.",
+    "query": "i need an empty dataset called leads-december in my account, my script will push the leads there",
     "expectedTools": [
       "apify-api-write"
     ],
