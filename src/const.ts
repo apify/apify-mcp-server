@@ -112,14 +112,22 @@ export const RETIRED_SELECTOR_NAMES: ReadonlySet<string> = new Set([
     'source',
 ]);
 
+export const RAG_WEB_BROWSER = 'apify/rag-web-browser';
+export const WEB_FETCH = 'apify/web-fetch';
+export const WEB_SEARCH = 'apify/web-search';
+
 /**
  * Old tool names mapped to the tool's current name. `report-problem` became `send-feedback`, but
  * `?tools=` URLs (including the listed Claude connector URL) and session tool lists restored through
  * `toolNamesToInput` still carry the old name. Unmapped, it would be read as an Actor name and fetched.
  * Clients with a cached tool list also keep sending `tools/call` with the old name.
+ *
+ * `apify--web-fetch--web-fetch` was the name while the Actor was served as an MCP server. It maps to the Actor's full
+ * name, which `tools/call` matches and `?tools=` loads.
  */
 export const RENAMED_TOOL_NAMES: ReadonlyMap<string, string> = new Map([
     ['report-problem', HELPER_TOOLS.FEEDBACK_SEND],
+    ['apify--web-fetch--web-fetch', WEB_FETCH],
 ]);
 
 /**
@@ -134,9 +142,6 @@ export const ANTHROPIC_CLIENT_NAMES: string[] = ['claude', 'anthropic', 'local-a
  */
 export const APIFY_AI_CLIENT_NAME = 'apify-ai';
 
-export const RAG_WEB_BROWSER = 'apify/rag-web-browser';
-export const WEB_FETCH = 'apify/web-fetch';
-export const WEB_SEARCH = 'apify/web-search';
 export const defaults = {
     actors: [WEB_SEARCH, WEB_FETCH],
 };

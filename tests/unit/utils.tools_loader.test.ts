@@ -1,7 +1,7 @@
 import { ApifyClient } from 'apify-client';
 import { describe, expect, it } from 'vitest';
 
-import { HELPER_TOOLS } from '../../src/const.js';
+import { HELPER_TOOLS, WEB_FETCH } from '../../src/const.js';
 import type { ToolEntry } from '../../src/types.js';
 import { TOOL_TYPE } from '../../src/types.js';
 import { getToolPublicFieldOnly } from '../../src/utils/tools.js';
@@ -265,6 +265,12 @@ describe('selectors that match no category or tool', () => {
             const expected = resolveToolNamesFromInput({ tools: ['docs', 'my-scraper'] }, mode);
             expect(resolveToolNamesFromInput({ tools: ['docs', selector] }, mode)).toEqual(expected);
         });
+    });
+});
+
+describe('resolveActorsToLoad()', () => {
+    it('reads the old web-fetch tool name in tools= as the Actor, not as an unknown Actor', () => {
+        expect(resolveActorsToLoad({ tools: ['apify--web-fetch--web-fetch'] })).toEqual([WEB_FETCH]);
     });
 });
 
