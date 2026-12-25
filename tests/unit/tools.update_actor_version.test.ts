@@ -1991,12 +1991,19 @@ describe('update-actor-version', () => {
 
         it.each([
             [write('a.js', 'a', { content: undefined }), 'content'],
-            [{ type: 'edit', path: 'a.js' }, 'edits'],
             [{ type: 'delete', path: 'a.js' }, 'expectedHash'],
         ])('refuses %j without the field its type needs', async (operation, field) => {
             const text = await callToolExpectingUserError({ operations: [operation] });
 
             expect(text).toBe(`operations[0] (${operation.type} a.js) needs ${field}.`);
+        });
+
+        it('names the shape of edits when an edit has oldText and newText on the operation itself', async () => {
+            const text = await callToolExpectingUserError({
+                operations: [{ type: 'edit', path: 'src/main.js', oldText: 'const a = 1;', newText: 'const a = 2;' }],
+            });
+
+            expect(text).toContain('operations[0] (edit src/main.js) needs edits: [{ oldText, newText }]');
         });
 
         it('writes nothing when the third operation fails', async () => {
