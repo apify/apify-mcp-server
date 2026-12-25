@@ -3,7 +3,12 @@ import { ZodError } from 'zod';
 
 import log from '@apify/log';
 
-import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, SchemaTooLargeError } from '../errors.js';
+import {
+    INVALID_REQUEST_PATH_DETAIL,
+    InvalidRequestPathError,
+    McpResponseTooLargeError,
+    SchemaTooLargeError,
+} from '../errors.js';
 import { isActorRunLimitError, isUsageLimitError } from './apify_errors.js';
 
 /**
@@ -196,8 +201,8 @@ export function logHttpError<T extends object>(error: unknown, message: string, 
         return;
     }
 
-    // Oversized untrusted input schema — a property of the Actor's schema, not a server fault.
-    if (error instanceof SchemaTooLargeError) {
+    // Oversized untrusted input schema or MCP response: a property of the Actor, not a server fault.
+    if (error instanceof SchemaTooLargeError || error instanceof McpResponseTooLargeError) {
         log.softFail(message, { errMessage: softErrMessage, ...data });
         return;
     }

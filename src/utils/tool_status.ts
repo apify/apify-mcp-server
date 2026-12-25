@@ -10,7 +10,7 @@ import {
     RESOURCE_ID_OR_NAME_MAX_LENGTH,
     TOOL_STATUS,
 } from '../const.js';
-import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError } from '../errors.js';
+import { INVALID_REQUEST_PATH_DETAIL, InvalidRequestPathError, McpResponseTooLargeError } from '../errors.js';
 import type { RunResponse } from '../tools/actors/actor_run_response.js';
 import type {
     AjvErrorDetails,
@@ -104,6 +104,11 @@ export function getToolStatusFromError(error: unknown, isAborted: boolean): Tool
 
     // MCP InvalidParams errors are also user errors
     if (error instanceof McpError && error.code === ErrorCode.InvalidParams) {
+        return TOOL_STATUS.SOFT_FAIL;
+    }
+
+    // The Actor's fault, like an error its MCP tool returns.
+    if (error instanceof McpResponseTooLargeError) {
         return TOOL_STATUS.SOFT_FAIL;
     }
 

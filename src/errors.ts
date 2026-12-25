@@ -1,3 +1,7 @@
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+
+import { MAX_ACTOR_MCP_RESPONSE_BYTES } from './mcp/const.js';
+
 export class TimeoutError extends Error {
     override readonly name = 'TimeoutError';
 }
@@ -31,6 +35,19 @@ export class SchemaTooLargeError extends Error {
 
     constructor(public readonly limitBytes: number) {
         super(`Input schema exceeds ${limitBytes}-byte safety limit`);
+    }
+}
+
+/**
+ * One HTTP response of an Actor's MCP server is over `MAX_ACTOR_MCP_RESPONSE_BYTES`. It is a property of the Actor, not
+ * a server fault. The SDK client replaces an abort reason that is not an `McpError` with a timeout error.
+ */
+export class McpResponseTooLargeError extends McpError {
+    constructor() {
+        super(
+            ErrorCode.InternalError,
+            `A response of the Actor's MCP server is over the ${MAX_ACTOR_MCP_RESPONSE_BYTES}-byte limit`,
+        );
     }
 }
 
