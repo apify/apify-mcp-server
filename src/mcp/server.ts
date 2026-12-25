@@ -516,10 +516,10 @@ export class ActorsMcpServer implements LegacyMcpServerHost, StatelessMcpServerH
     }
 
     /**
-     * Token sources in order: per-request `_meta.apifyToken` (stdio inline) > server-instance
-     * option (set by the transport from `Authorization` header or stdio env). No env fallback:
-     * dev_server / production must extract the token from request headers, so a request without
-     * one behaves identically to production.
+     * Token sources in order: `_meta.apifyToken` (from the client, or set by the hosted server on stateful
+     * requests that need a token), then the server's own `options.token`. `APIFY_TOKEN` is not a source: only
+     * `stdio.ts` reads it, and passes it as `options.token`. Reading it here would let an HTTP request without
+     * a token act on that account.
      */
     public resolveApifyToken(meta?: ApifyRequestParams['_meta']): string | undefined {
         return meta?.apifyToken || this.options.token;
