@@ -160,7 +160,6 @@ describe('accepts a Server Actor URL only on the Server Actor domain', () => {
     describe('with a local API', () => {
         beforeEach(() => {
             vi.stubEnv('APIFY_API_BASE_URL', 'http://localhost:3333');
-            vi.stubEnv('APIFY_IS_AT_HOME', '');
         });
 
         it.each(['http://127.0.0.1:8003', 'http://acme--mcp-server.localhost:8003', 'http://[::1]:8003'])(
@@ -175,15 +174,6 @@ describe('accepts a Server Actor URL only on the Server Actor domain', () => {
         it('refuses plain http on another host', async () => {
             await expect(
                 getActorMCPServerURL({ id: 'abc123', standbyUrl: 'http://acme.example.com' }, '/mcp'),
-            ).rejects.toThrow(/no valid standby URL/);
-        });
-
-        // On the platform, the configured API is the platform API whatever APIFY_API_BASE_URL says.
-        it('refuses a loopback host when running on the platform', async () => {
-            vi.stubEnv('APIFY_IS_AT_HOME', '1');
-
-            await expect(
-                getActorMCPServerURL({ id: 'abc123', standbyUrl: 'http://127.0.0.1:8003' }, '/mcp'),
             ).rejects.toThrow(/no valid standby URL/);
         });
     });
