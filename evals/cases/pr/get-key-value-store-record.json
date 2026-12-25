@@ -3,7 +3,7 @@
     "id": "pr/get-key-value-store-record/input-record",
     "category": "get-key-value-store-record",
     "kind": "tool-call",
-    "query": "Show me the exact input JSON that run Nv7Qe4RbUj2XsK8Cy started with.",
+    "query": "i want to run it again with the same settings, what input did run Nv7Qe4RbUj2XsK8Cy use?",
     "expectedTools": [
       "get-key-value-store-record"
     ],
@@ -19,13 +19,13 @@
     "id": "pr/get-key-value-store-record/named-record-with-siblings",
     "category": "get-key-value-store-record",
     "kind": "tool-call",
-    "query": "What does the SUMMARY record in my key-value store lead-research say?",
+    "query": "how did the scrape go? it writes a SUMMARY at the end https://console.apify.com/storage/key-value-stores/Tb6Yw2MnKd9RsX4Vc",
     "expectedTools": [
       "get-key-value-store-record"
     ],
     "expectedArgs": {
       "recordKey": "SUMMARY",
-      "keyValueStoreId": "lead-research"
+      "keyValueStoreId": "Tb6Yw2MnKd9RsX4Vc"
     },
     "tools": [
       "storage"
@@ -35,7 +35,7 @@
     "id": "pr/get-key-value-store-record/output-record",
     "category": "get-key-value-store-record",
     "kind": "tool-call",
-    "query": "Read the OUTPUT record from this store: https://console.apify.com/storage/key-value-stores/Ea9Tm3WqFh5ZdP2Ln",
+    "query": "what did the actor give back? it should be in OUTPUT here https://console.apify.com/storage/key-value-stores/Ea9Tm3WqFh5ZdP2Ln",
     "expectedTools": [
       "get-key-value-store-record"
     ],

@@ -3,7 +3,7 @@
     "id": "pr/get-dataset-list/account-datasets",
     "category": "get-dataset-list",
     "kind": "tool-call",
-    "query": "What datasets do I have in my account?",
+    "query": "i scraped a lot this month and lost track, which datasets do i have saved?",
     "expectedTools": [
       "get-dataset-list"
     ],
