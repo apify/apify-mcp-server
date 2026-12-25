@@ -163,8 +163,14 @@ const ITEM_TYPE_BY_EDITOR: Record<string, string> = {
     requestListSources: 'object',
     globs: 'object',
     stringList: 'string',
-    json: 'object',
     select: 'string',
+};
+
+const JSON_TYPES_EXCEPT_ARRAY = ['object', 'string', 'number', 'boolean', 'null'].map((type) => ({ type }));
+
+// VS Code Copilot rejects an array without `items`, also inside `anyOf`. Some model APIs reject a recursive `$ref`.
+const ANY_JSON_ITEM = {
+    anyOf: [...JSON_TYPES_EXCEPT_ARRAY, { type: 'array', items: { anyOf: JSON_TYPES_EXCEPT_ARRAY } }],
 };
 
 export function buildApifySpecificProperties(
@@ -184,6 +190,7 @@ export function buildApifySpecificProperties(
 
 /**
  * For array properties missing items.type, infers and sets the type using inferArrayItemType.
+ * A `json` editor field whose type stays unknown gets items of any JSON type.
  * @param properties
  */
 export function inferArrayItemsTypeIfMissing(properties: { [key: string]: SchemaProperties }): {
@@ -198,6 +205,14 @@ export function inferArrayItemsTypeIfMissing(properties: { [key: string]: Schema
                     title: property.title ?? 'Item',
                     description: property.description ?? 'Item',
                     type: itemsType,
+                };
+            } else if (property.editor === 'json') {
+                // The editor accepts any JSON, so it does not tell the item type.
+                property.items = {
+                    ...ANY_JSON_ITEM,
+                    ...property.items,
+                    title: property.title ?? 'Item',
+                    description: property.description ?? 'Item',
                 };
             }
         }

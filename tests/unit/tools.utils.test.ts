@@ -1299,6 +1299,28 @@ describe('inferArrayItemsTypeIfMissing', () => {
         expect(result.existingArray.items?.title).toBe('Number Item');
         expect(result.existingArray.items?.description).toBe('A number item');
     });
+
+    it('allows any JSON item for a json editor without an example value', () => {
+        const result = inferArrayItemsTypeIfMissing({
+            additionalMimeTypes: { type: 'array', title: 'MIME types', description: 'D', editor: 'json', default: [] },
+        });
+
+        const typesExceptArray = ['object', 'string', 'number', 'boolean', 'null'].map((type) => ({ type }));
+        expect(result.additionalMimeTypes.items).toEqual({
+            title: 'MIME types',
+            description: 'D',
+            // Some clients reject an array type without `items`.
+            anyOf: [...typesExceptArray, { type: 'array', items: { anyOf: typesExceptArray } }],
+        });
+    });
+
+    it.each(['prefill', 'default'])('takes the item type of a json editor from its %s', (field) => {
+        const result = inferArrayItemsTypeIfMissing({
+            waitUntil: { type: 'array', title: 'T', description: 'D', editor: 'json', [field]: ['networkidle2'] },
+        });
+
+        expect(result.waitUntil.items?.type).toBe('string');
+    });
 });
 
 describe('getToolFullName', () => {

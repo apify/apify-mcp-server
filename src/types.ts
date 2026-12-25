@@ -22,7 +22,8 @@ import type { PricingTier, StructuredPricingInfo } from './utils/pricing_info.js
 import type { ProgressTracker } from './utils/progress.js';
 
 export type SchemaProperties = {
-    type: string;
+    type?: string; // Absent on `items` that use `anyOf`
+    anyOf?: object[];
 
     title: string;
     description: string;
