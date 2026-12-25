@@ -36,6 +36,7 @@ import { ACTOR_TENANCY } from '../../src/types.js';
 import { respondAborted } from '../../src/utils/mcp.js';
 import { mockActor } from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
+import { mockTask, mockTaskApiClient } from './helpers/task_client.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
@@ -220,6 +221,15 @@ function seedActor(
     actorDefinitionCache.set(name, { definition, info });
 }
 
+/** Seeds `actorName` under its ID, which a task's `actId` names, and returns a client whose task lookups return its task. */
+function mockTaskOf(actorName: string, overrides: Parameters<typeof seedActor>[1] = {}): ApifyClient {
+    seedActor(actorName, overrides);
+    const cached = actorDefinitionCache.get(actorName)!;
+    actorDefinitionCache.set(cached.info.id, cached);
+    const { apifyClient } = mockTaskApiClient(mockTask({ actId: cached.info.id, standbyUrl }));
+    return Object.assign(new ApifyClient({ token: TOKEN }), apifyClient);
+}
+
 /** Starts a fresh list of the requests the local Actor server gets, for the calling test. */
 function recordRequests(): ReceivedRequest[] {
     recording = [];
@@ -389,6 +399,17 @@ describe('sending the request', () => {
         const args = { actor: 'apify/web-fetch', method: 'POST', path: '/', body: 'text' };
         expect(sendServerActorRequest.ajvValidate(args)).toBe(true);
         expect(args.body).toBe('text');
+    });
+
+    it("sends to the task's standby URL when given a task, and names the task's Actor", async () => {
+        const received = recordRequests();
+        // The Actor has no standby URL, so the request is sent only to the task's.
+        const apifyClient = mockTaskOf('apify/task-server-actor', { actor: { standbyUrl: null } });
+
+        const result = await callTool({ actor: undefined, taskId: 'my-task', path: '/echo' }, { apifyClient });
+
+        expect(received).toHaveLength(1);
+        expect(result.structuredContent).toMatchObject({ actorId: 'task-server-actor-id', status: 200 });
     });
 
     it('sends to an Actor with both an API schema and an MCP path, even one that would not resolve', async () => {
@@ -743,6 +764,35 @@ describe('returning an Actor Server error', () => {
         });
     });
 
+    it("lists the documented operations on a request rejected through a task, without naming the Actor's details call", async () => {
+        // fetch-actor-details reads the Actor's own Standby build, which a task can replace.
+        const apifyClient = mockTaskOf('apify/task-web-search', {
+            definition: { webServerOperations: ['GET / (required: query)'] },
+        });
+
+        const result = await callTool(
+            { actor: undefined, taskId: 'my-task', path: '/status/404' },
+            { apifyClient, loadedToolNames: [HELPER_TOOLS.ACTOR_GET_DETAILS] },
+        );
+        const { nextStep } = result.structuredContent as { nextStep: string };
+
+        expect(nextStep).toContain('GET / (required: query)');
+        expect(nextStep).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
+    });
+
+    it('gives a request rejected through a task the error hint that opens the next step for an Actor', async () => {
+        const apifyClient = mockTaskOf('apify/task-error-hint');
+
+        const throughActor = await callTool({ path: '/fetch' });
+        const throughTask = await callTool({ actor: undefined, taskId: 'my-task', path: '/fetch' }, { apifyClient });
+        const { nextStep: actorNextStep } = throughActor.structuredContent as { nextStep: string };
+        const { nextStep: taskNextStep } = throughTask.structuredContent as { nextStep?: string };
+
+        // The task has no documented operations here, so its next step is the hint alone.
+        expect(taskNextStep).toBeDefined();
+        expect(actorNextStep.startsWith(taskNextStep!)).toBe(true);
+    });
+
     it('lists at most the operation limit and counts the rest', async () => {
         const manyOperations = 'acme/many-operations';
         const operations = Array.from({ length: RECOVERY_MAX_OPERATIONS + 3 }, (_, i) => `GET /op${i}`);
@@ -872,6 +922,22 @@ describe('rejecting a call before sending', () => {
 
         expectSoftFailInvalidInput(result);
         expect(result.content[0].text).toContain("Actor information for 'apify/missing' was not found.");
+    });
+
+    it("rejects a task whose build has no API schema without sending or naming the Actor's other tools", async () => {
+        const received = recordRequests();
+        const apifyClient = mockTaskOf('apify/task-mcp-only', {
+            definition: { hasWebServerSchema: false, webServerMcpPath: '/mcp' },
+        });
+
+        const result = await callTool(
+            { actor: undefined, taskId: 'my-task', path: '/echo' },
+            { apifyClient, loadedToolNames: [HELPER_TOOLS.ACTOR_MCP_TOOL_CALL] },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(result.content[0].text).not.toContain(HELPER_TOOLS.ACTOR_MCP_TOOL_CALL);
+        expect(received).toHaveLength(0);
     });
 
     it('rejects an Actor with Actor Standby off, naming call-actor only when the session has it', async () => {

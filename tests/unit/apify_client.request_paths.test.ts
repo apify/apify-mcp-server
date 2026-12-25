@@ -76,6 +76,8 @@ describe('resource identifiers', () => {
     it.each([
         ['a second slash', async (client: ApifyClient) => client.actor('a/b/c').get()],
         ['a dot segment', async (client: ApifyClient) => client.run('..').get()],
+        ['only a slash', async (client: ApifyClient) => client.task('/').get()],
+        ['a username and no name', async (client: ApifyClient) => client.task('john/').get()],
         ['a query character', async (client: ApifyClient) => client.dataset('a?x=1').listItems()],
         ['a fragment character', async (client: ApifyClient) => client.task('a#x').get()],
         ['a percent sign', async (client: ApifyClient) => client.build('a%2Fb').get()],

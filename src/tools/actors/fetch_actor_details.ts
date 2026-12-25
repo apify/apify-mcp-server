@@ -154,9 +154,14 @@ EXAMPLES:
  * Build error response for when actor is not found. The recovery tool is named only when the
  * session was served it: a name the client never received in `tools/list` invites a call to a
  * tool that does not exist.
- * See apify/apify-mcp-server#1296.
+ * See apify/apify-mcp-server#1296. `argumentHint` is a line placed before the recovery line.
  */
-export function buildActorNotFoundResponse(actorName: string, loadedToolNames: readonly string[]): ToolResponse {
+export function buildActorNotFoundResponse(
+    actorName: string,
+    loadedToolNames: readonly string[],
+    argumentHint = '',
+): ToolResponse {
+    const hint = argumentHint ? `\n${argumentHint}` : '';
     const recovery = loadedToolNames.includes(HELPER_TOOLS.STORE_SEARCH)
         ? `\nSearch for the Actor by keyword with ${HELPER_TOOLS.STORE_SEARCH} rather than trying another spelling.`
         : '';
@@ -164,7 +169,9 @@ export function buildActorNotFoundResponse(actorName: string, loadedToolNames: r
         dedent`
             Actor information for '${actorName}' was not found.
             Please verify Actor ID or name format and ensure that the Actor exists.
-        ` + recovery,
+        ` +
+            hint +
+            recovery,
     );
 }
 

@@ -1,4 +1,4 @@
-import type { ActorDefinition, Build } from 'apify-client';
+import type { ActorDefinition, Build, Task } from 'apify-client';
 
 import log from '@apify/log';
 
@@ -84,28 +84,37 @@ function reduceFieldSchema(schema: unknown, depth: number): Record<string, unkno
 }
 
 /**
- * Uses the default build for run inputs and the README, and the Standby build for the server interface.
- * Returns `null` for a missing Actor, a missing default build definition, or an API 400 or 404.
+ * Returns the original Actor alongside its definition. A task can change which build
+ * supplies the server interface. The Actor keeps its own Standby URL here.
+ * Returns null for a missing Actor or default build definition, or an API 400 or 404.
  */
 export async function getActorDefinition(
     actorIdOrName: string,
     apifyClient: ApifyClient,
-    limit: number = ACTOR_README_MAX_LENGTH,
+    { limit = ACTOR_README_MAX_LENGTH, task }: { limit?: number; task?: Pick<Task, 'actorStandby'> } = {},
 ): Promise<ActorDefinitionWithInfo | null> {
     try {
         const actorClient = apifyClient.actor(actorIdOrName);
         const actor = await actorClient.get();
         if (!actor) return null;
 
-        const defaultBuildClient = await actorClient.defaultBuild();
-        const defaultBuild = await defaultBuildClient.get();
-        if (!defaultBuild?.actorDefinition) return null;
+        // A task can serve a named Standby build even when the Actor's default run build is missing.
+        const taskStandby = getActorStandbyForTask(actor.actorStandby, task);
+        let defaultBuild: Build | undefined;
+        if (!taskStandby?.build) {
+            const defaultBuildClient = await actorClient.defaultBuild();
+            defaultBuild = await defaultBuildClient.get();
+            if (!defaultBuild?.actorDefinition) return null;
+        }
 
-        const serverDefinition = await resolveServerInterfaceDefinition(actor, defaultBuild, apifyClient);
-        const buildDefinition = defaultBuild.actorDefinition;
+        const actorForBuildLookup = taskStandby ? { ...actor, actorStandby: taskStandby } : actor;
+        const serverDefinition = await resolveServerInterfaceDefinition(actorForBuildLookup, defaultBuild, apifyClient);
+        const { isEnabled, build: standbyBuild } = actorForBuildLookup.actorStandby ?? {};
+        const buildDefinition = defaultBuild?.actorDefinition ?? serverDefinition;
         return {
             definition: pruneActorDefinition({ actor, buildDefinition, serverDefinition, limit }),
             info: actor,
+            ...(isEnabled && standbyBuild && !serverDefinition && { unresolvedStandbyBuild: standbyBuild }),
         };
     } catch (error) {
         const statusCode = getHttpStatusCode(error);
@@ -114,6 +123,16 @@ export async function getActorDefinition(
         }
         throw error;
     }
+}
+
+function getActorStandbyForTask(
+    standby: Actor['actorStandby'],
+    task?: Pick<Task, 'actorStandby'>,
+): Actor['actorStandby'] {
+    if (!task || !standby?.isEnabled) return undefined;
+    const build = task.actorStandby?.build;
+    if (!build || standby.disableStandbyFieldsOverride) return standby;
+    return { ...standby, build };
 }
 
 /**
@@ -186,21 +205,21 @@ function pruneActorDefinition({
     limit,
 }: {
     actor: Actor;
-    buildDefinition: ActorDefinition;
+    buildDefinition: ActorDefinition | undefined;
     serverDefinition: ActorDefinitionWithServerInterface | undefined;
     limit: number;
 }): ActorDefinitionPruned {
     const actorFullName = `${actor.username}/${actor.name}`;
-    const { input } = buildDefinition;
+    const input = buildDefinition?.input;
     const commaJoinedQueryParameters = listCommaJoinedQueryParameters(serverDefinition?.webServerSchema);
     const datasetItemProperties = reduceToFieldNamesAndTypes(
-        getDeclaredDatasetItemsSchema(buildDefinition)?.properties,
+        getDeclaredDatasetItemsSchema(buildDefinition ?? {})?.properties,
     );
     return {
         id: actor.id,
         actorFullName,
-        buildTag: buildDefinition.buildTag || '',
-        readme: truncateActorReadme(buildDefinition.readme || '', limit),
+        buildTag: buildDefinition?.buildTag || '',
+        readme: truncateActorReadme(buildDefinition?.readme || '', limit),
         readmeSummary: actor.readmeSummary,
         input:
             input && 'type' in input && 'properties' in input

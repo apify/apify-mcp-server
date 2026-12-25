@@ -1,3 +1,5 @@
+import type { Task } from 'apify-client';
+
 import type { ApifyClient } from '../apify_client.js';
 import { getActorMCPServerPath } from '../mcp/actors.js';
 import { actorDefinitionCache } from '../state.js';
@@ -6,8 +8,8 @@ import { getActorDefinition } from '../tools/actors/actor_definition.js';
 import type { ActorDefinitionWithInfo, ActorToolResolutionResult } from '../types.js';
 
 /**
- * Returns the cached Actor definition + info, fetching from the platform on miss
- * and populating the cache on the way back.
+ * Returns the Actor and its definition. A task without a build override can reuse
+ * a cached Actor. Task lookups never write to the Actor cache.
  *
  * `actorDefinitionCache` is process-wide and a hit skips the platform's access check, so only a public
  * Actor's definition goes into it. A private Actor is fetched under the caller's own token every time.
@@ -18,12 +20,17 @@ import type { ActorDefinitionWithInfo, ActorToolResolutionResult } from '../type
 export async function getActorDefinitionCached(
     actorIdOrName: string,
     apifyClient: ApifyClient,
+    task?: Pick<Task, 'actorStandby'>,
 ): Promise<ActorDefinitionWithInfo | null> {
     // The platform resolves `~name` to the caller's own Actor (apify-client sends `/name` as `~name`), so one
     // string names a different Actor per token and must not be a key in the process-wide cache.
     const isCallerRelativeName = /^[~/]/.test(actorIdOrName);
-    const cached = isCallerRelativeName ? undefined : actorDefinitionCache.get(actorIdOrName);
+    const canReadCache = !isCallerRelativeName && !task?.actorStandby?.build;
+    const cached = canReadCache ? actorDefinitionCache.get(actorIdOrName) : undefined;
     if (cached) return cached;
+    // Task lookups can omit the default build's input schema and README, so never cache them as Actor definitions.
+    if (task) return await getActorDefinition(actorIdOrName, apifyClient, { task });
+
     const fetched = await getActorDefinition(actorIdOrName, apifyClient);
     // Without a token, a Standby build named by an untagged build number can't be resolved (listing builds needs
     // auth), so the definition comes back with no server interface. Caching it would hide the interface from later

@@ -34,8 +34,16 @@ import {
 import type { Actor, ActorDefinitionPruned, HelperTool, ToolEntry, ToolTelemetryContext } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT } from '../../src/types.js';
 import { respondAborted } from '../../src/utils/mcp.js';
-import { mockActor } from './helpers/actor_build_client.js';
+import {
+    DEFAULT_BUILD_ID,
+    mockActor,
+    mockActorBuildClient,
+    mockBuild,
+    mockDefaultBuild,
+    STANDBY_BUILD_ID,
+} from './helpers/actor_build_client.js';
 import { getRequestHandler, withServer } from './helpers/mcp_server.js';
+import { mockTask, mockTaskApiClient } from './helpers/task_client.js';
 import { expectSoftFailInvalidInput, mockApifyClient, only, stubToolCallContext } from './helpers/tool_context.js';
 
 const TOKEN = 'test-token';
@@ -168,6 +176,22 @@ async function execute(
     );
     if (options.signal) context.signal = options.signal;
     return (await run(context)) as ToolResult;
+}
+
+/**
+ * Seeds `actorName` under its ID, which a task's `actId` names, and returns a client whose task lookups return `task`
+ * of that Actor, or nothing when `task` is undefined.
+ */
+function mockTaskOf(
+    actorName: string,
+    task: Record<string, unknown> | undefined,
+    actorOverrides: Partial<Actor> = {},
+): ApifyClient {
+    seedActor(actorName, { actor: actorOverrides });
+    const cached = actorDefinitionCache.get(actorName)!;
+    actorDefinitionCache.set(cached.info.id, cached);
+    const { apifyClient } = mockTaskApiClient(task && mockTask({ actId: cached.info.id, ...task }));
+    return Object.assign(new ApifyClient({ token: TOKEN }), apifyClient);
 }
 
 async function dispatch(
@@ -589,6 +613,304 @@ describe.each([
         await vi.waitFor(() =>
             expect(remoteCancellations).toContainEqual(expect.stringContaining('Request timed out')),
         );
+    });
+});
+
+describe('reaching the MCP server through a task', () => {
+    it("calls the tool on the task's standby URL and reports the Actor ID, leaving the cached Actor as it was", async () => {
+        // The Actor has no standby URL, so the call succeeds only on the task's.
+        const apifyClient = mockTaskOf('apify/task-mcp-server', { standbyUrl }, { standbyUrl: null });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result).toMatchObject(REMOTE_RESULTS.add);
+        expect(result.toolTelemetry).toEqual({ actorId: 'task-mcp-server-id' });
+        expect(actorDefinitionCache.get('task-mcp-server-id')?.info.standbyUrl).toBeNull();
+    });
+
+    it("lists the tools on the task's standby URL", async () => {
+        const apifyClient = mockTaskOf('apify/task-mcp-server', { standbyUrl }, { standbyUrl: null });
+
+        const result = await execute(
+            executeFetchActorMcpToolList,
+            { actor: undefined, taskId: 'my-task' },
+            { apifyClient },
+        );
+
+        expect(result.structuredContent).toEqual({ tools: REMOTE_TOOL_PAGES.flat() });
+    });
+
+    it('rejects a task the API does not know without connecting', async () => {
+        const apifyClient = mockTaskOf('apify/task-mcp-server', undefined);
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'missing-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(requestHeaders).toHaveLength(0);
+    });
+
+    it('rejects a task whose Actor the API does not know without connecting or naming the Actor search', async () => {
+        const { apifyClient: taskClient } = mockTaskApiClient(mockTask({ actId: 'deleted-actor-id', standbyUrl }));
+        const apifyClient = Object.assign(
+            new ApifyClient({ token: TOKEN }),
+            taskClient,
+            mockApifyClient({ actor: () => ({ get: async () => undefined }) }),
+        );
+
+        const context = stubToolCallContext({ taskId: 'my-task', tool: 'add' }, apifyClient);
+        context.loadedToolNames = [HELPER_TOOLS.STORE_SEARCH];
+        const result = (await executeCallActorMcpTool(context)) as ToolResult;
+
+        expectSoftFailInvalidInput(result);
+        // Searching Apify Store does not recover a task whose Actor is gone.
+        expect(JSON.stringify(result.content)).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+        expect(requestHeaders).toHaveLength(0);
+    });
+
+    it('rejects a task of a multi-tenant Actor without connecting, since the platform does not serve one', async () => {
+        const apifyClient = mockTaskOf(
+            'apify/multi-tenant-mcp-server',
+            { standbyUrl },
+            { actorStandby: { isEnabled: true, tenancy: 'MULTI_TENANT' } },
+        );
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(result.toolTelemetry).toMatchObject({ actorId: 'multi-tenant-mcp-server-id' });
+        expect(requestHeaders).toHaveLength(0);
+    });
+
+    it('rejects a task without a Standby URL even when its Actor has one', async () => {
+        const apifyClient = mockTaskOf('apify/task-mcp-server', { standbyUrl: null });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(requestHeaders).toHaveLength(0);
+    });
+
+    /**
+     * A task of a Standby Actor bound to its default build (`latest`), whose MCP path is `defaultMcpPath`; the
+     * `beta` tag names a build that serves `/mcp`. The task's lookups and its Actor's are all faked.
+     */
+    function mockTaskWithStandby(
+        actorId: string,
+        taskStandby: Record<string, unknown> | undefined,
+        { defaultMcpPath, actorStandby }: { defaultMcpPath?: string; actorStandby?: Actor['actorStandby'] } = {},
+    ) {
+        const actor = mockActor({
+            id: actorId,
+            isPublic: true,
+            standbyUrl: null,
+            actorStandby: { isEnabled: true, build: 'latest', ...actorStandby },
+            taggedBuilds: {
+                latest: { buildId: DEFAULT_BUILD_ID },
+                beta: { buildId: STANDBY_BUILD_ID },
+                legacy: { buildId: 'legacy-build' },
+            },
+        });
+        const actorClient = mockActorBuildClient({
+            actor,
+            defaultBuild: mockDefaultBuild({ webServerMcpPath: defaultMcpPath }),
+            builds: {
+                [DEFAULT_BUILD_ID]: mockDefaultBuild({ webServerMcpPath: defaultMcpPath }),
+                [STANDBY_BUILD_ID]: mockBuild(STANDBY_BUILD_ID, { webServerMcpPath: '/mcp' }),
+            },
+        });
+        const { apifyClient: taskClient } = mockTaskApiClient(
+            mockTask({ actId: actorId, standbyUrl, actorStandby: taskStandby }),
+        );
+        return { ...actorClient, apifyClient: Object.assign(actorClient.apifyClient, taskClient) };
+    }
+
+    it("uses the MCP path of the task's own Standby build, leaving the cached Actor as it was", async () => {
+        // The Actor's Standby build declares no MCP path, so the call succeeds only with the task build's.
+        const { apifyClient } = mockTaskWithStandby('task-build-mcp-server-id', { build: 'beta' });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result).toMatchObject(REMOTE_RESULTS.add);
+        expect(actorDefinitionCache.get('task-build-mcp-server-id')?.definition.webServerMcpPath).toBeUndefined();
+    });
+
+    it('reaches the task build without fetching the unrelated Actor Standby build', async () => {
+        const { apifyClient, buildGet } = mockTaskWithStandby(
+            'task-build-only-id',
+            { build: 'beta' },
+            {
+                actorStandby: { isEnabled: true, build: 'legacy' },
+            },
+        );
+        const fetchBuild = buildGet.getMockImplementation()!;
+        buildGet.mockImplementation(async (id) => {
+            if (id === 'legacy-build') throw Object.assign(new Error(), { statusCode: 403 });
+            return await fetchBuild(id);
+        });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result.structuredContent).toEqual(REMOTE_RESULTS.add.structuredContent);
+    });
+
+    it('reaches the task build when the default run build is missing', async () => {
+        const { apifyClient, getDefaultBuild } = mockTaskWithStandby('task-without-default-build-id', {
+            build: 'beta',
+        });
+        getDefaultBuild.mockRejectedValue(Object.assign(new Error(), { statusCode: 404 }));
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result.structuredContent).toEqual(REMOTE_RESULTS.add.structuredContent);
+    });
+
+    it('reaches the inherited Standby build when the default run build is missing', async () => {
+        const { apifyClient, getDefaultBuild } = mockTaskWithStandby('task-inheriting-standby-build-id', undefined, {
+            actorStandby: { isEnabled: true, build: 'beta' },
+        });
+        getDefaultBuild.mockRejectedValue(Object.assign(new Error(), { statusCode: 404 }));
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result.structuredContent).toEqual(REMOTE_RESULTS.add.structuredContent);
+    });
+
+    it('rejects an unresolved task build, naming it, without using the Actor build', async () => {
+        const actorId = 'task-with-missing-build-id';
+        const { apifyClient } = mockTaskWithStandby(actorId, { build: 'legacy' }, { defaultMcpPath: '/mcp' });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(JSON.stringify(result.content)).toContain("'legacy'");
+        expect(result.toolTelemetry).toMatchObject({ actorId });
+        expect(requestHeaders).toHaveLength(0);
+    });
+
+    it('names an unresolved inherited build for a task whose Actor is already cached', async () => {
+        const actorId = 'cached-actor-with-missing-build-id';
+        const { apifyClient } = mockTaskWithStandby(actorId, undefined, {
+            actorStandby: { isEnabled: true, build: 'legacy' },
+        });
+        await execute(executeCallActorMcpTool, { actor: actorId, tool: 'add' }, { apifyClient });
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(JSON.stringify(result.content)).toContain("'legacy'");
+    });
+
+    it('uses the Actor build through the task when the Actor prevents Standby overrides', async () => {
+        const { apifyClient } = mockTaskWithStandby(
+            'locked-standby-build-id',
+            { build: 'legacy' },
+            {
+                defaultMcpPath: '/mcp',
+                actorStandby: { isEnabled: true, disableStandbyFieldsOverride: true },
+            },
+        );
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result.structuredContent).toEqual(REMOTE_RESULTS.add.structuredContent);
+    });
+
+    it.each([
+        ['inherits the Standby build', undefined, 'inherited-build-mcp-server-id'],
+        ["names the Actor's Standby build", { build: 'latest' }, 'same-build-mcp-server-id'],
+    ])('fetches one build for a task that %s', async (_label, taskStandby, actorId) => {
+        const { apifyClient, buildGet, getDefaultBuild } = mockTaskWithStandby(actorId, taskStandby, {
+            defaultMcpPath: '/mcp',
+        });
+        const actorLookup = vi.spyOn(apifyClient, 'actor');
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { actor: undefined, taskId: 'my-task', tool: 'add' },
+            { apifyClient },
+        );
+
+        expect(result).toMatchObject(REMOTE_RESULTS.add);
+        expect(actorLookup).toHaveBeenCalledOnce();
+        expect(buildGet).toHaveBeenCalledOnce();
+        expect(getDefaultBuild).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['neither actor nor taskId', { actor: undefined }],
+        ['both actor and taskId', { actor: MCP_ACTOR, taskId: 'my-task' }],
+    ])('rejects %s without a lookup or a connection', async (_label, args) => {
+        const lookup = vi.fn();
+
+        const result = await execute(
+            executeCallActorMcpTool,
+            { ...args, tool: 'add' },
+            { apifyClient: mockApifyClient({ actor: lookup, task: lookup }) },
+        );
+
+        expectSoftFailInvalidInput(result);
+        expect(lookup).not.toHaveBeenCalled();
+        expect(requestHeaders).toHaveLength(0);
+    });
+});
+
+describe('loading the tool modules', () => {
+    afterEach(() => {
+        vi.resetModules();
+    });
+
+    // These modules import each other in a cycle. Under Node, the cycle threw at import time when
+    // call-actor-mcp-tool's module was imported first; under vitest, the Server Actor tool lost its taskId text.
+    it('gives the Server Actor tools one taskId argument when the MCP tool module is imported first', async () => {
+        vi.resetModules();
+        const { callActorMcpTool: callTool } = await import('../../src/tools/actors/call_actor_mcp_tool.js');
+        const { sendServerActorRequest } = await import('../../src/tools/actors/send_server_actor_request.js');
+
+        expect(sendServerActorRequest.inputSchema.properties?.taskId).toEqual(callTool.inputSchema.properties?.taskId);
     });
 });
 

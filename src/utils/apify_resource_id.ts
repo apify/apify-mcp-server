@@ -12,7 +12,8 @@ const RESOURCE_ID_SEGMENT_REGEX = /^[\w.~-]+$/;
  */
 export function isValidResourceId(id: string): boolean {
     const segment = id.replace('/', '~');
-    return RESOURCE_ID_SEGMENT_REGEX.test(segment) && segment !== '.' && segment !== '..';
+    // A trailing `~` is a reference with no name, such as `/` or `username/`, which the API rejects.
+    return RESOURCE_ID_SEGMENT_REGEX.test(segment) && segment !== '.' && segment !== '..' && !segment.endsWith('~');
 }
 
 /**
