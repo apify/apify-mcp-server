@@ -210,6 +210,8 @@ export function buildStorageListSummaryNextStep(params: {
  * content, so the text does not repeat them. More pages remain while `offset + limit < totalItemCount`:
  * with `clean`, the API pages before it drops empty items, so `itemCount` can fall short of the page size.
  * An empty page counts as past the end only when its offset is, because `totalItemCount` lags new pushes.
+ * A page that returned none of the requested fields says so in the summary. Its nextStep still points at the next
+ * page while more remain, because a sparse field can first appear there.
  */
 export function buildDatasetItemsSummaryNextStep(params: {
     datasetId: string;
@@ -217,29 +219,41 @@ export function buildDatasetItemsSummaryNextStep(params: {
     totalItemCount: number;
     offset: number;
     limit: number;
+    /** The requested `fields`; empty when the caller selected none. */
+    fields: readonly string[];
+    /** No returned item has a key; also true for a page without items. */
+    hasOnlyEmptyItems: boolean;
     /** Active loaded tool set; gates the terminal get-dataset reference. */
     loadedToolNames: readonly string[];
 }): { summary: string; nextStep: string } {
-    const { datasetId, itemCount, totalItemCount, offset, limit, loadedToolNames } = params;
+    const { datasetId, itemCount, totalItemCount, offset, limit, fields, hasOnlyEmptyItems, loadedToolNames } = params;
     if (itemCount === 0 && totalItemCount > 0 && offset >= totalItemCount) {
         return {
             summary: 'No items at this offset: it is past the end of the dataset.',
             nextStep: `Call ${HELPER_TOOLS.DATASET_GET_ITEMS} with a lower offset.`,
         };
     }
+    const isDatasetEmpty = itemCount === 0 && totalItemCount === 0;
+    const hasNoRequestedField = fields.length > 0 && hasOnlyEmptyItems && !isDatasetEmpty;
+    const dottedPathNote = fields.some((field) => field.includes('.'))
+        ? ' A dotted path to a whole object or array, or to a field of every array element, selects nothing; its top-level field returns all of it.'
+        : '';
+    const fieldsNote = hasNoRequestedField ? ` None of the requested fields were returned.${dottedPathNote}` : '';
     if (offset + limit < totalItemCount) {
         return {
-            summary: 'Fetched one page; more items remain.',
+            summary: `Fetched one page; more items remain.${fieldsNote}`,
             nextStep: `Call ${HELPER_TOOLS.DATASET_GET_ITEMS} again with offset increased by limit to fetch the next page.`,
         };
     }
     return {
-        summary: 'Fetched the last page; no more items remain.',
+        summary: `Fetched the last page; no more items remain.${fieldsNote}`,
         nextStep: resolveSiblingNextStep(
             HELPER_TOOLS.DATASET_GET,
             loadedToolNames,
             `Use ${HELPER_TOOLS.DATASET_GET} with datasetId=${datasetId} to see the field list if you need the data structure.`,
-            'Inspect the returned items directly.',
+            hasNoRequestedField
+                ? 'Items read without `fields` show their field names.'
+                : 'Inspect the returned items directly.',
         ),
     };
 }
