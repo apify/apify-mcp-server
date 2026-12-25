@@ -22,6 +22,7 @@ const multiTierPayPerEvent = {
             scraped: {
                 eventTitle: 'Scraped place',
                 eventDescription: 'A Google Maps place scraped',
+                isPrimaryEvent: true,
                 eventTieredPricingUsd: {
                     FREE: { tieredEventPriceUsd: 0.004 },
                     BRONZE: { tieredEventPriceUsd: 0.004 },
@@ -35,6 +36,7 @@ const multiTierPayPerEvent = {
                 eventTitle: 'Actor start',
                 eventDescription: 'Initial fee for starting the Actor',
                 eventPriceUsd: 0.00005,
+                isOneTimeEvent: true,
             },
         },
     },
@@ -163,12 +165,14 @@ describe('pricingInfoToStructured (complete mode)', () => {
                         { tier: 'PLATINUM', priceUsd: 0.00126 },
                         { tier: 'DIAMOND', priceUsd: 0.00076 },
                     ],
+                    isPrimaryEvent: true,
                 },
                 {
                     title: 'Actor start',
                     description: 'Initial fee for starting the Actor',
                     priceUsd: 0.00005,
                     tieredPricing: undefined,
+                    isOneTimeEvent: true,
                 },
             ],
         });
@@ -184,6 +188,7 @@ describe('pricingInfoToStructured (complete mode)', () => {
                     description: 'A Google Maps place scraped',
                     priceUsd: undefined,
                     tieredPricing: [{ tier: 'FREE', priceUsd: 0.004 }],
+                    isPrimaryEvent: true,
                 },
             ],
         });
@@ -255,11 +260,13 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
                 {
                     title: 'Scraped place',
                     description: 'A Google Maps place scraped',
+                    isPrimaryEvent: true,
                     priceUsd: 0.0021,
                 },
                 {
                     title: 'Actor start',
                     description: 'Initial fee for starting the Actor',
+                    isOneTimeEvent: true,
                     priceUsd: 0.00005,
                 },
             ],
@@ -309,6 +316,7 @@ describe('pricingInfoToSimplifiedStructured (simplified mode)', () => {
                 {
                     title: 'Scraped place',
                     description: 'A Google Maps place scraped',
+                    isPrimaryEvent: true,
                     priceUsd: 0.004,
                 },
             ],
@@ -465,4 +473,156 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
             expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         },
     );
+});
+
+describe('paid-plan price in simplified structured pricing', () => {
+    const datasetItem = (tieredPricing: Record<string, number>) =>
+        ({
+            pricingModel: ACTOR_PRICING_MODEL.PRICE_PER_DATASET_ITEM,
+            pricePerUnitUsd: 0.005,
+            unitName: 'result',
+            tieredPricing: Object.fromEntries(
+                Object.entries(tieredPricing).map(([tier, price]) => [tier, { tieredPricePerUnitUsd: price }]),
+            ),
+        }) as unknown as PricingInfo;
+    const tieredEvent = (title: string, prices: Record<string, number>, flags: object = {}) => ({
+        eventTitle: title,
+        eventDescription: '',
+        ...flags,
+        eventTieredPricingUsd: Object.fromEntries(
+            Object.entries(prices).map(([tier, price]) => [tier, { tieredEventPriceUsd: price }]),
+        ),
+    });
+    const payPerEvent = (events: Record<string, object>) =>
+        ({
+            pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+            pricingPerEvent: { actorChargeEvents: events },
+        }) as unknown as PricingInfo;
+
+    it('carries the Business price on the primary event for a Free user', () => {
+        const out = pricingInfoToSimplifiedStructured(multiTierPayPerEvent, 'FREE');
+        expect(out.events).toEqual([
+            {
+                title: 'Scraped place',
+                description: 'A Google Maps place scraped',
+                isPrimaryEvent: true,
+                priceUsd: 0.004,
+                paidPlanPriceUsd: 0.0021,
+            },
+            {
+                title: 'Actor start',
+                description: 'Initial fee for starting the Actor',
+                isOneTimeEvent: true,
+                priceUsd: 0.00005,
+            },
+        ]);
+    });
+
+    it('takes the primary event from the API flag when several events are tiered', () => {
+        const info = payPerEvent({
+            a: tieredEvent('A', { FREE: 0.01, GOLD: 0.005 }),
+            b: tieredEvent('B', { FREE: 0.02, GOLD: 0.01 }, { isPrimaryEvent: true }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.map((event) => [event.isPrimaryEvent, event.paidPlanPriceUsd])).toEqual([
+            [undefined, undefined],
+            [true, 0.01],
+        ]);
+    });
+
+    it('takes the default dataset item event when no event is flagged primary', () => {
+        const info = payPerEvent({
+            a: tieredEvent('A', { FREE: 0.01, GOLD: 0.005 }),
+            'apify-default-dataset-item': tieredEvent('Result', { FREE: 0.02, GOLD: 0.01 }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.map((event) => [event.isPrimaryEvent, event.paidPlanPriceUsd])).toEqual([
+            [undefined, undefined],
+            [true, 0.01],
+        ]);
+    });
+
+    it('flags no event when only one is tiered, none is flagged and none is the default dataset item', () => {
+        // cheapapi/backlink-checker: the Store shows "Pay per event + usage", not the tiered add-on's price.
+        const info = payPerEvent({
+            report: { eventTitle: 'Domain report', eventPriceUsd: 0.035 },
+            'extra-page': tieredEvent('Low-yield extra page', { FREE: 0.0303, GOLD: 0.0303 }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.map((event) => event.isPrimaryEvent)).toEqual([undefined, undefined]);
+    });
+
+    it('flags Actor start as one-time when the API leaves the flag out', () => {
+        const info = payPerEvent({
+            'apify-actor-start': tieredEvent('Actor start', { FREE: 0.00005, GOLD: 0.000035 }),
+            'apify-default-dataset-item': tieredEvent('Result', { FREE: 0.0015, GOLD: 0.00105 }),
+        });
+        for (const out of [pricingInfoToSimplifiedStructured(info, 'FREE'), pricingInfoToStructured(info, 'FREE')]) {
+            expect(out.events?.map((event) => event.isOneTimeEvent)).toEqual([true, undefined]);
+        }
+    });
+
+    it('carries no paid-plan price when the primary event has a flat price, even if it also lists tiers', () => {
+        const info = payPerEvent({
+            tweet: {
+                ...tieredEvent('Tweet', { FREE: 0.005, GOLD: 0.00025 }, { isPrimaryEvent: true }),
+                eventPriceUsd: 0.01,
+            },
+            profile: tieredEvent('Profile', { FREE: 0.02, GOLD: 0.01 }),
+        });
+        const out = pricingInfoToSimplifiedStructured(info, 'FREE');
+        expect(out.events?.[0]).toEqual({ title: 'Tweet', description: '', isPrimaryEvent: true, priceUsd: 0.01 });
+    });
+
+    it('advertises the Business price per result for a Free user', () => {
+        const out = pricingInfoToSimplifiedStructured(multiTierDatasetItem, 'FREE');
+        expect([out.pricePerUnit, out.paidPlanPricePerUnit]).toEqual([0.005, 0.002]);
+    });
+
+    it('carries the Business price for Starter and Scale users too', () => {
+        const info = datasetItem({ FREE: 0.005, BRONZE: 0.004, SILVER: 0.003, GOLD: 0.002 });
+        expect(pricingInfoToSimplifiedStructured(info, 'BRONZE').paidPlanPricePerUnit).toBe(0.002);
+        expect(pricingInfoToSimplifiedStructured(info, 'SILVER').paidPlanPricePerUnit).toBe(0.002);
+    });
+
+    it('carries no paid-plan price when the paid plan costs the same', () => {
+        const out = pricingInfoToSimplifiedStructured(datasetItem({ FREE: 0.004, GOLD: 0.004 }), 'FREE');
+        expect(out.paidPlanPricePerUnit).toBeUndefined();
+    });
+
+    it('excludes a $0 paid tier from the advertised price', () => {
+        const out = pricingInfoToSimplifiedStructured(
+            datasetItem({ FREE: 0.005, BRONZE: 0.004, SILVER: 0, GOLD: 0 }),
+            'FREE',
+        );
+        expect(out.paidPlanPricePerUnit).toBe(0.004);
+    });
+
+    it('advertises the cheapest Starter/Scale price when Business has none, never an enterprise tier', () => {
+        const out = pricingInfoToSimplifiedStructured(
+            datasetItem({ FREE: 0.004, BRONZE: 0.003, SILVER: 0.0035, DIAMOND: 0.0005 }),
+            'FREE',
+        );
+        expect(out.paidPlanPricePerUnit).toBe(0.003);
+    });
+
+    it('carries no paid-plan price when the only paid tiers are enterprise', () => {
+        const out = pricingInfoToSimplifiedStructured(
+            datasetItem({ FREE: 0.004, PLATINUM: 0.0006, DIAMOND: 0.0005 }),
+            'FREE',
+        );
+        expect(out.paidPlanPricePerUnit).toBeUndefined();
+    });
+
+    it('carries no paid-plan price for Business and enterprise users, whose price no public plan undercuts', () => {
+        // A developer priced a lower tier below DIAMOND, and a Business user sees the Free price of an Actor that does
+        // not price GOLD: neither gets an upsell.
+        const underpriced = datasetItem({ FREE: 0.005, GOLD: 0.001, DIAMOND: 0.002 });
+        const noGoldPrice = datasetItem({ FREE: 0.005, BRONZE: 0.004 });
+        expect(pricingInfoToSimplifiedStructured(underpriced, 'DIAMOND').paidPlanPricePerUnit).toBeUndefined();
+        expect(pricingInfoToSimplifiedStructured(noGoldPrice, 'GOLD').paidPlanPricePerUnit).toBeUndefined();
+        expect(
+            pricingInfoToSimplifiedStructured(multiTierPayPerEvent, 'PLATINUM').events?.[0].paidPlanPriceUsd,
+        ).toBeUndefined();
+    });
 });
