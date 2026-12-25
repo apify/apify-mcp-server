@@ -22,6 +22,8 @@ function summarizeDatasetItems(overrides: Partial<Parameters<typeof buildDataset
         totalItemCount: 3,
         offset: 0,
         limit: 20,
+        fields: [],
+        hasOnlyEmptyItems: false,
         loadedToolNames: [HELPER_TOOLS.DATASET_GET],
         ...overrides,
     });
@@ -69,6 +71,39 @@ describe('dataset items requested past the last item', () => {
     // The item count lags new pushes, so a page that returned items is not past the end.
     it('treats a page that returned items as fetched when the item count is behind', () => {
         expect(summarizeDatasetItems({ offset: 20, itemCount: 5, totalItemCount: 20 })).toEqual(LAST_PAGE);
+    });
+});
+
+describe('dataset items page with none of the requested fields', () => {
+    const NO_MATCH = { fields: ['titel'], hasOnlyEmptyItems: true };
+
+    // A sparse field can first appear on a later page.
+    it('keeps the next-page guidance while items remain', () => {
+        const page = summarizeDatasetItems({ ...NO_MATCH, itemCount: 20, totalItemCount: 100 });
+
+        expect(page.summary).not.toBe(MORE_PAGES.summary);
+        expect(page.nextStep).toBe(MORE_PAGES.nextStep);
+    });
+
+    it('points at get-dataset on the last page when the session has it', () => {
+        expect(summarizeDatasetItems(NO_MATCH).nextStep).toBe(LAST_PAGE.nextStep);
+    });
+
+    it('explains paths through an array only when a dotted path was requested', () => {
+        expect(summarizeDatasetItems({ ...NO_MATCH, fields: ['reviews.text'] }).summary).toContain('array');
+        expect(summarizeDatasetItems(NO_MATCH).summary).not.toContain('array');
+    });
+
+    it('does not blame the fields for items that are empty without a field selection', () => {
+        expect(summarizeDatasetItems({ hasOnlyEmptyItems: true })).toEqual(LAST_PAGE);
+    });
+
+    it('does not blame the fields for an empty dataset', () => {
+        expect(summarizeDatasetItems({ ...NO_MATCH, itemCount: 0, totalItemCount: 0 })).toEqual(LAST_PAGE);
+    });
+
+    it('reports an offset past the end as past the end', () => {
+        expect(summarizeDatasetItems({ ...NO_MATCH, offset: 100, itemCount: 0 })).toEqual(PAST_THE_END);
     });
 });
 

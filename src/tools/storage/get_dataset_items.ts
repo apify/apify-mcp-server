@@ -213,6 +213,8 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             totalItemCount: v.total,
             offset,
             limit: effectiveLimit,
+            fields,
+            hasOnlyEmptyItems: v.items.every((item) => Object.keys(item as object).length === 0),
             loadedToolNames,
         });
         return buildStorageResponse({ structuredContent, summary, nextStep, apifyConsoleUrl });
