@@ -373,6 +373,33 @@ describe('call_actor_common', () => {
             );
         });
 
+        it('passes a public-actor-disabled block through as an AUTH soft fail, without the "verify the Actor name" hint', () => {
+            const message =
+                'You cannot run this public Actor. Your current plan does not support running public Actors.';
+
+            const response = buildCallActorErrorResponse({
+                actorName: 'apify/instagram-scraper',
+                error: new ApifyApiError(
+                    { data: { error: { type: 'public-actor-disabled', message } }, status: 403 } as AxiosResponse,
+                    1,
+                ),
+                actorId: 'actor-999',
+                loadedToolNames: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS],
+            });
+
+            const allText = (response.content ?? []).map(textOf).join('\n');
+            expect(allText).toContain(message);
+            expect(allText).not.toContain('verify the Actor name');
+            expect(allText).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+            // Category stays AUTH; only the text changes.
+            expect(response.toolTelemetry).toEqual(
+                expect.objectContaining({
+                    toolStatus: TOOL_STATUS.SOFT_FAIL,
+                    failureCategory: FAILURE_CATEGORY.AUTH,
+                }),
+            );
+        });
+
         it.each([
             ['a run-limit error', 'Cannot start new Actor runs (cannot-start-actor-runs).'],
             [

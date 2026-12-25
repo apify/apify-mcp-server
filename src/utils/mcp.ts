@@ -16,6 +16,7 @@ import {
     getApifyErrorType,
     isActorRunLimitError,
     isCannotPublishTaskError,
+    isPublicActorDisabledError,
     isUsageLimitError,
 } from './apify_errors.js';
 import { wrapJsonText } from './encode_text.js';
@@ -331,7 +332,7 @@ export function getToolCallErrorUserText(toolName: string, error: unknown): stri
         return `Error calling tool "${toolName}": ${msg}. ${ACTOR_RUN_LIMIT_MESSAGE}`;
     }
     // No 403 access hint: the API message says why.
-    if (isUsageLimitError(error)) {
+    if (isUsageLimitError(error) || isPublicActorDisabledError(error)) {
         return `Error calling tool "${toolName}": ${msg}.`;
     }
     if (isCannotPublishTaskError(error)) {
