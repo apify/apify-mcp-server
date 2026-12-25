@@ -84,7 +84,7 @@ Breaking changes must be coordinated; check whether updates are needed in `apify
 
 ## Tool guidelines
 
-Descriptions, `.describe()` text, server instructions, result text and errors are reviewed by client directories. Never instruct a tool call the user did not ask for, never name a tool the session was not served, never return a secret. Full rules: [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md).
+Descriptions, `.describe()` text, server instructions, result text and errors are reviewed by client directories. Never instruct a tool call the user did not ask for, never name a tool the session was not served, never offer a way past site defenses (bot protection, CAPTCHAs, blocks), never return a secret. Full rules: [TOOL_GUIDELINES.md](./TOOL_GUIDELINES.md).
 
 ## Further reading
 
