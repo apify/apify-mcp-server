@@ -122,6 +122,7 @@ describe('getCategoryTools mode contract (tool-mode separation)', () => {
             const expected = [
                 HELPER_TOOLS.ACTOR_TASK_CREATE,
                 HELPER_TOOLS.ACTOR_TASK_GET,
+                HELPER_TOOLS.ACTOR_TASK_LIST_GET,
                 HELPER_TOOLS.ACTOR_TASK_UPDATE,
                 HELPER_TOOLS.ACTOR_TASK_CALL,
                 HELPER_TOOLS.ACTOR_TASK_PUBLISH,

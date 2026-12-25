@@ -1051,6 +1051,34 @@ export const actorListOutputSchema = {
     required: [...actorListPageSchema.required, 'summary', 'nextStep'],
 };
 
+/** Schema for one task in get-actor-task-list: the allowlisted subset of the `GET /v2/actor-tasks` item. */
+const actorTaskListItemSchema = {
+    type: 'object' as const,
+    properties: {
+        taskId: { type: 'string', description: 'ID of the task.' },
+        name: { type: 'string', description: 'Name of the task, unique within the account.' },
+        title: { ...stringOrNullSchema, description: 'Human-readable title; null when the task has none.' },
+        actorId: { type: 'string', description: 'ID of the Actor the task runs.' },
+        actorName: {
+            ...stringOrNullSchema,
+            description: 'Full name of the Actor the task runs, username/name; null when the Actor no longer exists.',
+        },
+        createdAt: { ...stringOrNullSchema, description: 'ISO timestamp when the task was created.' },
+        modifiedAt: { ...stringOrNullSchema, description: 'ISO timestamp when the task was last modified.' },
+        isPublished: { type: 'boolean', description: 'Whether the task is published on a public landing page.' },
+    },
+    required: ['taskId', 'name', 'title', 'actorId', 'actorName', 'createdAt', 'modifiedAt', 'isPublished'],
+};
+
+const actorTaskListPageSchema = paginatedListOutputSchema(actorTaskListItemSchema, 'Actor tasks.');
+
+/** Schema for get-actor-task-list output: a page of the account's tasks, with summary and nextStep like get-actor-list. */
+export const actorTaskListOutputSchema = {
+    ...actorTaskListPageSchema,
+    properties: { ...actorTaskListPageSchema.properties, summary: summaryProperty, nextStep: nextStepProperty },
+    required: [...actorTaskListPageSchema.required, 'summary', 'nextStep'],
+};
+
 /** Schema for get-actor-build-list output (paginated list of builds). */
 export const getActorBuildListToolOutputSchema = paginatedListOutputSchema(
     actorBuildItemSchema,

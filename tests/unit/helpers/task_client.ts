@@ -40,10 +40,11 @@ export type RecordedCall = { fn: string; taskId?: string; payload?: unknown; opt
 
 /**
  * Fake ApifyClient covering everything the task tools use: `task().get/update/publish/unpublish/start()`
- * and `tasks().create()`. `start` returns `run`. Every call is recorded into `calls` so tests can assert which method ran
- * and with what payload. `publish`/`unpublish` are the client's own wrappers around an update that
- * sets the virtual `isPublic` field — keeping that payload right is the client's contract, so the
- * tools are only checked for calling the right method.
+ * and `tasks().create/list()`. `start` returns `run`; `list` returns a one-item page holding `task`.
+ * Every call is recorded into `calls` so tests can assert which method ran and with what payload.
+ * `publish`/`unpublish` are the client's own wrappers around an update that sets the virtual
+ * `isPublic` field — keeping that payload right is the client's contract, so the tools are only
+ * checked for calling the right method.
  */
 export function mockTaskApiClient(
     task: unknown | ((taskId: string) => unknown),
@@ -85,6 +86,10 @@ export function mockTaskApiClient(
             create: async (payload: unknown) => {
                 calls.push({ fn: 'create', payload });
                 return task;
+            },
+            list: async (options?: unknown) => {
+                calls.push({ fn: 'list', options });
+                return { total: 1, count: 1, offset: 0, limit: 10, desc: false, items: [task] };
             },
         }),
     });

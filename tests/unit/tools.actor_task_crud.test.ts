@@ -306,6 +306,7 @@ describe('task tool summaries', () => {
     const argsByTool: Record<string, Record<string, unknown>> = {
         [HELPER_TOOLS.ACTOR_TASK_CALL]: { taskId: 'task-1', waitSecs: 0 },
         [HELPER_TOOLS.ACTOR_TASK_GET]: { taskId: 'task-1' },
+        [HELPER_TOOLS.ACTOR_TASK_LIST_GET]: {},
         [HELPER_TOOLS.ACTOR_TASK_CREATE]: { actorId: 'actor-id-1', name: 'my-task' },
         [HELPER_TOOLS.ACTOR_TASK_UPDATE]: { taskId: 'task-1', title: 'Renamed' },
         [HELPER_TOOLS.ACTOR_TASK_PUBLISH]: { taskId: 'task-1' },
