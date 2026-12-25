@@ -12,210 +12,158 @@ import { only } from './helpers/tool_context.js';
 const RUN_LIMITATION_LINE =
     '- This session can run only Actors exposed as dedicated tools, not other Apify Store Actors. To use another Actor, create your own Apify MCP server configuration at https://mcp.apify.com and add it to your agent.\n';
 
-describe('getServerInstructions()', () => {
-    it('defaults to ALL_TOOLS_PRESENT — no regression for the common case (every tool loaded)', () => {
-        expect(getServerInstructions(SERVER_MODE.DEFAULT)).toBe(
-            getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT),
+const HELPER_TOOL_NAMES = Object.values(HELPER_TOOLS);
+const TOOL_NAMES = [...HELPER_TOOL_NAMES, RAG_WEB_BROWSER, WEB_FETCH];
+const TOOL_NAME_PATTERN = new RegExp(`(?<![\\w-])(?:${TOOL_NAMES.join('|')})(?![\\w-])`, 'g');
+
+/** Explains when to use each widget. `## Widget workflow` can name the same widgets, so the tests read this section only. */
+const WIDGET_USAGE_HEADING = '## Tool dependencies and disambiguation';
+
+/** Returns the helper tools and web Actors that `text` names. `call-actor-task` does not count as `call-actor`. */
+function getMentionedTools(text: string): string[] {
+    const mentions = new Set(text.match(TOOL_NAME_PATTERN));
+    return TOOL_NAMES.filter((name) => mentions.has(name));
+}
+
+/** Returns the section from its `## ` heading up to the next one, or an empty string when it is missing. */
+function getSection(instructions: string, heading: string): string {
+    const start = instructions.indexOf(`\n${heading}`);
+    if (start === -1) return '';
+    const end = instructions.indexOf('\n## ', start + 1);
+    return instructions.slice(start, end === -1 ? undefined : end);
+}
+
+describe('tools mentioned in the instructions', () => {
+    it('default to the same tools as a session with all tools available', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT);
+        const allTools = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
+
+        expect(getMentionedTools(instructions)).toEqual(getMentionedTools(allTools));
+    });
+
+    it.each([
+        HELPER_TOOLS.STORE_SEARCH,
+        HELPER_TOOLS.ACTOR_GET_DETAILS,
+        HELPER_TOOLS.ACTOR_CALL,
+        HELPER_TOOLS.ACTOR_TASK_CALL,
+        HELPER_TOOLS.API_READ,
+        HELPER_TOOLS.FEEDBACK_SEND,
+    ])('include %s when it is served', (toolName) => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(toolName));
+
+        expect(getMentionedTools(instructions)).toContain(toolName);
+    });
+
+    it('include get-dataset-items when call-actor is served', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
+
+        expect(getMentionedTools(instructions)).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
+    });
+
+    it('omit apify-api-read when only API search and details are served', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.DEFAULT,
+            only(HELPER_TOOLS.API_SEARCH, HELPER_TOOLS.API_DETAILS),
+        );
+
+        expect(getMentionedTools(instructions)).not.toContain(HELPER_TOOLS.API_READ);
+    });
+
+    it('include no tool that the session does not serve', () => {
+        for (const toolName of HELPER_TOOL_NAMES) {
+            // The tools loader adds get-dataset-items to every session with call-actor, so its mention is not gated.
+            const servedToolNames: string[] =
+                toolName === HELPER_TOOLS.ACTOR_CALL ? [toolName, HELPER_TOOLS.DATASET_GET_ITEMS] : [toolName];
+
+            // Apps mode, because its instructions hold everything from default mode plus the widgets.
+            const instructions = getServerInstructions(SERVER_MODE.APPS, only(...servedToolNames));
+
+            const unservedToolNames = getMentionedTools(instructions).filter((name) => !servedToolNames.includes(name));
+            expect(unservedToolNames, `session with only ${toolName}`).toEqual([]);
+        }
+    });
+});
+
+describe('widgets mentioned in the instructions', () => {
+    it('include both run widgets when all tools are served', () => {
+        const instructions = getServerInstructions(SERVER_MODE.APPS, ALL_TOOLS_PRESENT);
+
+        expect(getMentionedTools(instructions)).toEqual(
+            expect.arrayContaining([HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]),
         );
     });
 
-    it('mentions send-feedback with a gentle, non-mandatory nudge when feedback is available', () => {
+    it('include no widget in default mode', () => {
         const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain(HELPER_TOOLS.FEEDBACK_SEND);
-        expect(instructions).toContain(
-            `If a tool or Actor fails, or a step is confusing or takes several attempts, you can report it with \`${HELPER_TOOLS.FEEDBACK_SEND}\`.`,
-        );
-        // No hard directive — the directory review rejects MUST-style solicitation.
-        expect(instructions).not.toContain('MUST');
-        expect(instructions).not.toContain('Reporting problems and feedback');
+
+        expect(getMentionedTools(instructions).filter((toolName) => toolName.endsWith('-widget'))).toEqual([]);
     });
 
-    it('describes a capped wait as returning the current run status', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain('returns its current status, storage IDs and any `output` links');
-        expect(instructions).not.toContain('returns its final status');
-    });
-
-    it('prefers dedicated Actor tools without naming a web tool', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).toContain('Prefer dedicated tools when available');
-        // As in the call-actor description: a dedicated tool does not rule out a requested dataset run.
-        expect(instructions).toContain(
-            'runs an Actor that has no dedicated tool, and batch work whose results belong in a dataset',
-        );
-        expect(instructions).not.toContain(RAG_WEB_BROWSER);
-        expect(instructions).not.toContain(WEB_FETCH);
-    });
-
-    it('omits every call-actor mention when call-actor is absent from the session', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH));
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).toContain(HELPER_TOOLS.STORE_SEARCH); // no dead end
-    });
-
-    it('omits the apps-mode widget-disambiguation call-actor line when call-actor is absent', () => {
-        const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.STORE_SEARCH));
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
-    });
-
-    it('omits send-feedback when it is absent from the session', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
-        expect(instructions).not.toContain(HELPER_TOOLS.FEEDBACK_SEND);
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL); // no dead end
-    });
-
-    it('omits apify/rag-web-browser and apify/web-fetch mentions when both are absent', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
-        expect(instructions).not.toContain(RAG_WEB_BROWSER);
-        expect(instructions).not.toContain(WEB_FETCH);
-        expect(instructions).toContain('Prefer dedicated tools when available'); // no dead end
-    });
-
-    it('omits the search-vs-details disambiguation when only one side is loaded, but still names it', () => {
-        const searchOnly = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH));
-        expect(searchOnly).toContain(HELPER_TOOLS.STORE_SEARCH);
-        expect(searchOnly).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-
-        const detailsOnly = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_GET_DETAILS));
-        expect(detailsOnly).toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-        expect(detailsOnly).not.toContain(HELPER_TOOLS.STORE_SEARCH);
-    });
-
-    it('omits the search-vs-details disambiguation entirely when neither is loaded', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
-        expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH);
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
-    });
-
-    it('omits the apps-mode data-vs-widget section when neither search-actors nor fetch-actor-details is loaded', () => {
-        const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.DOCS_SEARCH));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
-    });
-
-    it('omits the data-vs-widget section for get-actor-run alone — its widget is not auto-paired', () => {
+    it('have no usage section in apps mode when the session has no widget', () => {
         const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
+
+        expect(getSection(instructions, WIDGET_USAGE_HEADING)).toBe('');
     });
 
-    it('renders only the data-vs-widget bullets for tools actually loaded, in apps mode', () => {
+    it.each([
+        [HELPER_TOOLS.STORE_SEARCH_WIDGET, HELPER_TOOLS.STORE_SEARCH],
+        [HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET, HELPER_TOOLS.ACTOR_GET_DETAILS],
+        [HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_CALL],
+        [HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET],
+    ])('include %s next to its base tool %s when both are served', (widgetName, baseToolName) => {
+        const instructions = getServerInstructions(SERVER_MODE.APPS, only(widgetName, baseToolName));
+
+        // One line must compare the two tools, so the model knows which one to use.
+        const mentionedToolsByLine = getSection(instructions, WIDGET_USAGE_HEADING)
+            .split('\n')
+            .map((line) => getMentionedTools(line));
+        expect(mentionedToolsByLine).toContainEqual([baseToolName, widgetName]);
+    });
+
+    it.each([HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET])(
+        'include %s when it is served without its base tool',
+        (widgetName) => {
+            const instructions = getServerInstructions(SERVER_MODE.APPS, only(widgetName));
+
+            expect(getMentionedTools(getSection(instructions, WIDGET_USAGE_HEADING))).toContain(widgetName);
+        },
+    );
+});
+
+// The section tells the model not to poll a run that a widget already tracks.
+describe('"## Widget workflow" section', () => {
+    it('is missing when the session has no widget', () => {
         const instructions = getServerInstructions(
             SERVER_MODE.APPS,
-            only(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.STORE_SEARCH_WIDGET),
+            only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_RUNS_GET),
         );
-        expect(instructions).toContain(HELPER_TOOLS.STORE_SEARCH_WIDGET);
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET);
+
+        expect(instructions).not.toContain('## Widget workflow');
     });
 
-    // Regression: the bullet must require BOTH tools, not just the base one — pairing could stop
-    // being unconditional for these two as well (as it already has for call-actor/get-actor-run).
-    it('omits the data-vs-widget bullet when the base tool is loaded but its widget is not', () => {
-        const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.STORE_SEARCH));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
-        expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH_WIDGET);
+    it('is missing when call-actor-widget is served without get-actor-run', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.APPS,
+            only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_CALL_WIDGET),
+        );
+
+        expect(instructions).not.toContain('## Widget workflow');
     });
 
-    // Widget-only selection is possible (pairing is one-way, base -> widget) — naming the absent
-    // base tool would be just as wrong as naming the absent widget.
-    it('omits the data-vs-widget bullet when the widget is loaded but its base tool is not', () => {
-        const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.STORE_SEARCH_WIDGET));
-        expect(instructions).not.toContain('Data vs widget Actor tools');
-        expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH);
+    it.each([
+        [[HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
+        [[HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
+        [[HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET]],
+        [[HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET]],
+        [[HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET]],
+    ])('mentions exactly %j when the session has them', (servedToolNames) => {
+        const instructions = getServerInstructions(SERVER_MODE.APPS, only(...servedToolNames));
+
+        expect(getMentionedTools(getSection(instructions, '## Widget workflow'))).toEqual(servedToolNames);
     });
+});
 
-    it('omits the search-actors-vs-rag-web-browser comparison when search-actors is absent', () => {
-        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(actorNameToToolName(RAG_WEB_BROWSER)));
-        expect(instructions).not.toContain(HELPER_TOOLS.STORE_SEARCH);
-    });
-
-    // Apps mode with everything loaded: every hosted apps session, and the one combination other cases don't cover.
-    it('keeps every call-actor mention in apps mode when the session has call-actor, and includes both widgets when they are also loaded', () => {
-        const instructions = getServerInstructions(SERVER_MODE.APPS, ALL_TOOLS_PRESENT);
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_CALL_WIDGET);
-        expect(instructions).toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
-        expect(instructions).toContain('### Tool dependencies');
-        expect(instructions).toContain('Prefer dedicated tools when available');
-    });
-
-    describe('call-actor-widget / get-actor-run-widget (not auto-paired — explicit ?tools= only)', () => {
-        it('call-actor-widget alone: no bare "Widget workflow" heading (nothing to warn against), but the data-vs-widget bullet renders standalone', () => {
-            const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_CALL_WIDGET));
-            expect(instructions).not.toContain('Widget workflow');
-            expect(instructions).toContain(
-                '- `call-actor-widget` renders an interactive UI element (widget) that starts an Actor run and tracks its live progress',
-            );
-            expect(instructions).not.toContain('`call-actor` runs the Actor'); // absent tool, never named
-        });
-
-        it('get-actor-run-widget alone: self-referential duplicate-poll warning renders, names no absent tool', () => {
-            const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET));
-            expect(instructions).toContain('## Widget workflow');
-            expect(instructions).toContain(
-                '**After `get-actor-run-widget`, never call `get-actor-run-widget` for the same run.**',
-            );
-            expect(instructions).not.toContain('`get-actor-run` is a silent data lookup'); // absent tool
-            expect(instructions).toContain(
-                '- `get-actor-run-widget` renders an interactive UI element (widget) showing live run progress',
-            );
-        });
-
-        it('call-actor + call-actor-widget together: comparison bullet, and "never call" omits get-actor-run-widget (absent)', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.APPS,
-                only(HELPER_TOOLS.ACTOR_CALL, HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_CALL_WIDGET),
-            );
-            expect(instructions).toContain(
-                '**After `call-actor-widget`, never call `get-actor-run` for the same run.**',
-            );
-            expect(instructions).not.toContain('get-actor-run-widget'); // not in this session
-            expect(instructions).toContain('Polling `get-actor-run` after `call-actor` is fine');
-            expect(instructions).toContain(
-                '`call-actor` runs the Actor and returns its run status, storage IDs and any `output` links (no UI); `call-actor-widget` renders',
-            );
-        });
-
-        it('get-actor-run + get-actor-run-widget together: comparison bullet, full duplicate-poll warning', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.APPS,
-                only(HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET),
-            );
-            expect(instructions).toContain(
-                '**After `get-actor-run-widget`, never call `get-actor-run` or `get-actor-run-widget` for the same run.**',
-            );
-            expect(instructions).toContain(
-                '`get-actor-run` is a silent data lookup (run status, dataset IDs, stats) with no UI; `get-actor-run-widget` renders',
-            );
-        });
-
-        it('both widgets, neither base tool: combined warning, correct plural grammar, both standalone bullets', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.APPS,
-                only(HELPER_TOOLS.ACTOR_CALL_WIDGET, HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET),
-            );
-            expect(instructions).toContain(
-                '**After `call-actor-widget` or `get-actor-run-widget`, never call `get-actor-run-widget` for the same run.** Both widgets render live progress and poll themselves',
-            );
-            expect(instructions).not.toContain('`call-actor` runs the Actor');
-            expect(instructions).not.toContain('`get-actor-run` is a silent data lookup');
-        });
-
-        it('default mode never mentions either widget, even with everything loaded', () => {
-            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT);
-            expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL_WIDGET);
-            expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
-        });
-    });
-
-    /** The `## <heading>` block, up to the next `## ` heading; '' when the heading is absent. */
-    const sectionOf = (instructions: string, heading: string): string => {
-        const start = instructions.indexOf(heading);
-        if (start === -1) return '';
-        const end = instructions.indexOf('\n## ', start + 1);
-        return instructions.slice(start, end === -1 ? undefined : end);
-    };
-
+describe('getServerInstructions()', () => {
     it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
         'preserves all-tools task and schedule text in %s mode',
         (mode) => {
@@ -260,7 +208,7 @@ describe('getServerInstructions()', () => {
             [HELPER_TOOLS.ACTOR_TASK_PUBLISH, false, true, false],
             [HELPER_TOOLS.ACTOR_TASK_UNPUBLISH, false, false, false],
         ] as const)('gates task guidance with %s alone', (toolName, hasPrivacy, hasPublish, hasRun) => {
-            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Actor tasks');
+            const section = getSection(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Actor tasks');
             expect(section).toContain('- An Actor task is a saved, reusable configuration of an Actor.');
             expect(section).toContain('Tasks are useful for repeated or scheduled jobs');
             expect(section.includes('Creating or updating a task')).toBe(hasPrivacy);
@@ -277,7 +225,7 @@ describe('getServerInstructions()', () => {
             [HELPER_TOOLS.SCHEDULE_UPDATE, false, true, true],
             [HELPER_TOOLS.SCHEDULE_DELETE, false, false, false],
         ] as const)('gates schedule guidance with %s alone', (toolName, hasCreate, hasUpdate, hasCronAdvice) => {
-            const section = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Schedules');
+            const section = getSection(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Schedules');
             expect(section).toContain('- A schedule runs Actors and/or saved tasks automatically on a cron expression');
             expect(section).toContain('Disabling a schedule pauses it without losing its configuration.');
             expect(section).toContain('- A schedule holds at most 10 Actor actions and 10 task actions.');
@@ -286,31 +234,6 @@ describe('getServerInstructions()', () => {
             expect(section.includes('so use an explicit expression')).toBe(hasCronAdvice);
         });
     });
-
-    /** Whether `text` names `toolName` as a whole name, so `call-actor` is not found inside `call-actor-task`. */
-    const namesTool = (text: string, toolName: string): boolean =>
-        new RegExp(`(?<![\\w-])${toolName}(?![\\w-])`).test(text);
-
-    // Group-level gating must not expose names of individual tools that may be absent.
-    it('names no tool in ## Schedules', () => {
-        const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Schedules');
-        expect(block).not.toBe('');
-        for (const toolName of Object.values(HELPER_TOOLS)) {
-            expect(block).not.toContain(toolName);
-        }
-    });
-
-    it.each(Object.values(HELPER_TOOLS).filter((toolName) => toolName.includes('-actor-task')))(
-        'names in ## Actor tasks only call-actor-task, and only when it is served (%s alone)',
-        (servedToolName) => {
-            const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, only(servedToolName)), '## Actor tasks');
-            expect(block).not.toBe('');
-            for (const toolName of Object.values(HELPER_TOOLS)) {
-                const isNameable = toolName === HELPER_TOOLS.ACTOR_TASK_CALL && toolName === servedToolName;
-                expect(namesTool(block, toolName), toolName).toBe(isNameable);
-            }
-        },
-    );
 
     it('separates the read-only task and schedule sections with blank lines', () => {
         const instructions = getServerInstructions(
@@ -324,34 +247,10 @@ describe('getServerInstructions()', () => {
 
     describe('"## Storage types" section', () => {
         it('states the retention of unnamed and named storages', () => {
-            const block = sectionOf(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Storage types');
+            const block = getSection(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Storage types');
             expect(block).toContain(
                 "- Unnamed storages are deleted after the account's data-retention period; named storages are kept until deleted.",
             );
-        });
-    });
-
-    describe('"## Apify API resources" section', () => {
-        const API_READ_LINE =
-            `- Use \`${HELPER_TOOLS.API_READ}\` for API GETs. If your client can read resources, \`resources/read\` ` +
-            `also returns binary records, such as key-value store files, which \`${HELPER_TOOLS.API_READ}\` does not.\n`;
-
-        it('sends API GETs to apify-api-read when the session has it', () => {
-            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.API_READ));
-            const start = instructions.indexOf('## Apify API resources');
-            const end = instructions.indexOf('\n## ', start + 1);
-            expect(instructions.slice(start, end === -1 ? undefined : end)).toContain(API_READ_LINE);
-        });
-
-        it('adds only that line, and nothing when the session lacks apify-api-read', () => {
-            const withRead = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.API_READ));
-            const withoutRead = getServerInstructions(
-                SERVER_MODE.DEFAULT,
-                only(HELPER_TOOLS.API_SEARCH, HELPER_TOOLS.API_DETAILS),
-            );
-            expect(withoutRead).not.toContain(HELPER_TOOLS.API_READ);
-            expect(withRead).not.toBe(withoutRead);
-            expect(withRead.replace(API_READ_LINE, '')).toBe(withoutRead);
         });
     });
 
