@@ -4,21 +4,13 @@ import { HELPER_TOOLS } from '../../src/const.js';
 import { getKeyValueStoreKeys } from '../../src/tools/storage/get_key_value_store_keys.js';
 import { keyValueStoreKeysOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
-import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
-import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
     mockApifyClient,
-    mockUserInfo,
     stubToolCallContext,
     type TextToolResult,
 } from './helpers/tool_context.js';
-
-// Only Console UI token sessions reach the users/me lookup.
-vi.mock('../../src/utils/userid_cache.js', () => ({
-    getUserInfoCached: vi.fn(),
-}));
 
 const MOCK_KEYS = {
     items: [
@@ -162,7 +154,7 @@ describe('get-key-value-store-keys', () => {
         ).rejects.toBe(serverError);
     });
 
-    it('passes the wrapper-stripped keyValueStoreId to client.keyValueStore()', async () => {
+    it('ignores backticks around the store name', async () => {
         const kvStoreSpy = vi.fn().mockReturnValue({ listKeys: async () => MOCK_KEYS });
         const client = mockApifyClient({ keyValueStore: kvStoreSpy });
 
@@ -173,22 +165,36 @@ describe('get-key-value-store-keys', () => {
         expect(kvStoreSpy).toHaveBeenCalledWith('user~my-store');
     });
 
-    it('appends the store Console link for Console UI token sessions', async () => {
-        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
-
+    it('has no Console link for an API token', async () => {
         const result = await (getKeyValueStoreKeys as HelperTool).call({
             ...stubToolCallContext(
                 { keyValueStoreId: 'KvsWkzbQMuFYuam3Y' },
                 stubApifyClient(vi.fn().mockResolvedValue(MOCK_KEYS)),
             ),
-            apifyToken: 'apify_ui_test',
+            apifyToken: 'apify_api_test',
         });
         const { content } = result as TextToolResult;
 
-        // content: [0] plain JSON, [1] summary/nextStep, [2] Apify Console link.
-        expect(content).toHaveLength(3);
-        expect(content[2].text).toBe(
-            `Apify Console: https://console.apify.com/storage/key-value-stores/KvsWkzbQMuFYuam3Y\n${VERBATIM_LINKS_NUDGE}`,
+        // The data, then the summary with the next step. The link would come third.
+        expect(content).toHaveLength(2);
+    });
+
+    // A failed account lookup also gives a personal link, so only an organization link proves the lookup.
+    it('links to the store in Console for a Console session in an organization', async () => {
+        const client = mockApifyClient({
+            keyValueStore: () => ({ listKeys: async () => MOCK_KEYS }),
+            user: () => ({ get: async () => ({ id: 'org-1', organizationOwnerUserId: 'user-1' }) }),
+        });
+
+        const result = await (getKeyValueStoreKeys as HelperTool).call({
+            ...stubToolCallContext({ keyValueStoreId: 'KvsWkzbQMuFYuam3Y' }, client),
+            // The account is cached by token, and another test here uses `apify_ui_test` for a personal account.
+            apifyToken: 'apify_ui_organization',
+        });
+        const { content } = result as TextToolResult;
+
+        expect(content[2].text).toContain(
+            'https://console.apify.com/organization/org-1/storage/key-value-stores/KvsWkzbQMuFYuam3Y',
         );
     });
 
@@ -246,12 +252,12 @@ describe('get-key-value-store-keys with a bare store name', () => {
     });
 
     it('links Console to the store ID, which the list response does not carry', async () => {
-        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
         const client = mockApifyClient({
             keyValueStore: (_id: string) => ({
                 listKeys: async () => MOCK_KEYS,
                 get: async () => ({ id: 'WkzbQMuFYuamGv3YF', name: 'eval-ai-store' }),
             }),
+            user: () => ({ get: async () => ({ id: 'user-1' }) }),
         });
 
         const result = await (getKeyValueStoreKeys as HelperTool).call({

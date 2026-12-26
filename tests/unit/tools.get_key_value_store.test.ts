@@ -4,21 +4,13 @@ import { HELPER_TOOLS } from '../../src/const.js';
 import { getKeyValueStore } from '../../src/tools/storage/get_key_value_store.js';
 import { keyValueStoreOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
-import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
-import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
     mockApifyClient,
-    mockUserInfo,
     stubToolCallContext,
     type TextToolResult,
 } from './helpers/tool_context.js';
-
-// Only Console UI token sessions reach the users/me lookup.
-vi.mock('../../src/utils/userid_cache.js', () => ({
-    getUserInfoCached: vi.fn(),
-}));
 
 const MOCK_STORE = {
     id: 'kv-1',
@@ -122,20 +114,42 @@ describe('get-key-value-store', () => {
         expect(tool.ajvValidate({ keyValueStoreId: 'kv-1' })).toBe(true);
     });
 
-    it('appends the store Console link (from the API-returned id) for Console UI token sessions', async () => {
-        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+    it('ignores backticks around the store name', async () => {
+        const kvStoreSpy = vi.fn().mockReturnValue({ get: async () => MOCK_STORE });
 
+        await (getKeyValueStore as HelperTool).call(
+            stubToolCallContext({ keyValueStoreId: '`user~my-store`' }, mockApifyClient({ keyValueStore: kvStoreSpy })),
+        );
+
+        expect(kvStoreSpy).toHaveBeenCalledWith('user~my-store');
+    });
+
+    it('has no Console link for an API token', async () => {
         const result = await (getKeyValueStore as HelperTool).call({
-            ...stubToolCallContext({ keyValueStoreId: 'user~my-store' }, stubApifyClient(MOCK_STORE)),
+            ...stubToolCallContext({ keyValueStoreId: 'kv-1' }, stubApifyClient(MOCK_STORE)),
+            apifyToken: 'apify_api_test',
+        });
+        const { content } = result as TextToolResult;
+
+        // The data, then the summary with the next step. The link would come third.
+        expect(content).toHaveLength(2);
+    });
+
+    // A failed account lookup also gives a personal link, so only an organization link proves the lookup.
+    it('links to the store in Console for a Console session in an organization', async () => {
+        const client = mockApifyClient({
+            keyValueStore: () => ({ get: async () => MOCK_STORE }),
+            user: () => ({ get: async () => ({ id: 'org-1', organizationOwnerUserId: 'user-1' }) }),
+        });
+
+        // The link needs the ID that the API returned, not the name.
+        const result = await (getKeyValueStore as HelperTool).call({
+            ...stubToolCallContext({ keyValueStoreId: 'user~my-store' }, client),
             apifyToken: 'apify_ui_test',
         });
         const { content } = result as TextToolResult;
 
-        // content: [0] data, [1] summary/nextStep, [2] Apify Console link.
-        expect(content).toHaveLength(3);
-        expect(content[2].text).toBe(
-            `Apify Console: https://console.apify.com/storage/key-value-stores/kv-1\n${VERBATIM_LINKS_NUDGE}`,
-        );
+        expect(content[2].text).toContain('https://console.apify.com/organization/org-1/storage/key-value-stores/kv-1');
     });
 
     // Regression: #1296 — nextStep named a sibling tool the session was not served.
