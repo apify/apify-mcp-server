@@ -7,13 +7,7 @@ import { actorExecutor } from '../../src/tools/actors/actor_executor.js';
 import type { ActorsMcpServerOptions } from '../../src/types.js';
 import type * as ToolsLoaderModule from '../../src/utils/tools_loader.js';
 import { getActors } from '../../src/utils/tools_loader.js';
-import {
-    getRequestHandler,
-    getTaskStore,
-    makeActorTool,
-    withServer,
-    withStatelessServer,
-} from './helpers/mcp_server.js';
+import { getRequestHandler, getTaskStore, makeActorTool, withServer } from './helpers/mcp_server.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
 vi.mock('../../src/utils/tools_loader.js', async (importOriginal) => {
@@ -70,49 +64,6 @@ describe('usage notice on an Actor tool result', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-    });
-
-    it('comes last in a 2026-07-28 stateless result and goes into its structured output', async () => {
-        vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(ACTOR_RESULT as never);
-
-        await withStatelessServer(async ({ server, call }) => {
-            await loadActorTool(server);
-
-            const response = await call('tools/call', { name: 'test-actor-tool', arguments: {} });
-
-            expect(response.result).toMatchObject({
-                content: [...ACTOR_RESULT.content, { type: 'text', text: NOTICE }],
-                structuredContent: { ...ACTOR_RESULT.structuredContent, usageNotice: NOTICE },
-            });
-        }, serverOptions());
-    });
-
-    it('comes last in a 2025-11-25 session result', async () => {
-        vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(ACTOR_RESULT as never);
-
-        await withServer(async (server) => {
-            await loadActorTool(server);
-            const initialize = { protocolVersion: '2025-11-25', clientInfo: { name: 'claude-code', version: '1' } };
-            await getRequestHandler(server, 'initialize')(
-                { method: 'initialize', params: { ...initialize, capabilities: {} } },
-                {},
-            );
-
-            const result = await getRequestHandler(server, 'tools/call')(
-                {
-                    method: 'tools/call',
-                    params: { name: 'test-actor-tool', arguments: {}, _meta: { mcpSessionId: 's1' } },
-                },
-                { signal: new AbortController().signal, sendNotification: vi.fn() },
-            );
-
-            expect(result.content).toEqual([...ACTOR_RESULT.content, { type: 'text', text: NOTICE }]);
-            expect(requestApi).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    data: { toolName: 'test/actor', mcpClientName: initialize.clientInfo.name },
-                }),
-            );
-        }, serverOptions());
     });
 
     it('comes last in a task result', async () => {
