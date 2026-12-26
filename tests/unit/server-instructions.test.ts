@@ -42,8 +42,8 @@ function getExtraAdvice(heading: string, session: ToolDescriptionContext, otherS
         getSection(getServerInstructions(SERVER_MODE.DEFAULT, context), heading).split(/\n(?:- )?/),
     );
 
-    // One tool can add a sentence to a shared line, so a line is extra only when no other line contains it.
-    return advice.filter((line) => !otherAdvice.some((otherLine) => otherLine.includes(line)));
+    // A tool can extend a shared line, so a line is extra only when no other line contains it without its final period.
+    return advice.filter((line) => !otherAdvice.some((otherLine) => otherLine.includes(line.replace(/\.$/, ''))));
 }
 
 describe('tools mentioned in the instructions', () => {
