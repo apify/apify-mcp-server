@@ -8,6 +8,7 @@ import { ApifyClient } from '../../src/apify_client.js';
 import { MAX_INLINE_BYTES } from '../../src/const.js';
 import { InternalError, InvalidParamsError } from '../../src/mcp/errors.js';
 import { isApifyApiUri, readApiResource, redactJsonSecrets } from '../../src/resources/api_resources.js';
+import { getHttpErrorHint } from '../../src/utils/mcp.js';
 import { mockApifyClient } from './helpers/tool_context.js';
 
 const API = 'https://api.apify.com';
@@ -564,7 +565,7 @@ describe('readApiResource()', () => {
 
         expect(error).toBeInstanceOf(InvalidParamsError);
         expect(error.message).toContain('HTTP 401: Token invalid');
-        expect(error.message).toContain('check APIFY_TOKEN');
+        expect(error.message).toContain(getHttpErrorHint(401));
     });
 
     it('appends the back-off hint for a 429 response and classifies it as transient', async () => {
