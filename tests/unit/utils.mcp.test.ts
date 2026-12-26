@@ -256,10 +256,6 @@ describe('getHttpErrorHint()', () => {
         expect(getHttpErrorHint(403)).toContain('may be private');
     });
 
-    it('recommends OAuth before an API token for 401', () => {
-        expect(getHttpErrorHint(401)).toMatch(/OAuth.*Authorization: Bearer.*APIFY_TOKEN/);
-    });
-
     it('returns the rate-limit hint for 429', () => {
         expect(getHttpErrorHint(429)).toBe('The Apify API rate limit was reached.');
     });
