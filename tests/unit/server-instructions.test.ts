@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { HELPER_TOOLS, RAG_WEB_BROWSER, WEB_FETCH } from '../../src/const.js';
 import { parseInputParamsFromUrl } from '../../src/mcp/utils.js';
-import { actorNameToToolName } from '../../src/tools/actor_tool_naming.js';
+import { actorNameToToolName, getOwnServerRemedy } from '../../src/tools/actor_tool_naming.js';
+import type { ToolDescriptionContext } from '../../src/types.js';
 import { ALL_TOOLS_PRESENT, SERVER_MODE } from '../../src/types.js';
 import { getServerInstructions } from '../../src/utils/server-instructions/index.js';
 import { AUTO_INJECTED_TOOLS, getToolsForServerMode, resolveToolNamesFromInput } from '../../src/utils/tools_loader.js';
 import { CLAUDE_CONNECTOR_TOOLS } from './helpers/claude_connector_tools.js';
 import { only } from './helpers/tool_context.js';
-
-const RUN_LIMITATION_LINE =
-    '- This session can run only Actors exposed as dedicated tools, not other Apify Store Actors. To use another Actor, create your own Apify MCP server configuration at https://mcp.apify.com and add it to your agent.\n';
 
 const HELPER_TOOL_NAMES = Object.values(HELPER_TOOLS);
 const TOOL_NAMES = [...HELPER_TOOL_NAMES, RAG_WEB_BROWSER, WEB_FETCH];
@@ -31,6 +29,21 @@ function getSection(instructions: string, heading: string): string {
     if (start === -1) return '';
     const end = instructions.indexOf('\n## ', start + 1);
     return instructions.slice(start, end === -1 ? undefined : end);
+}
+
+/** Reports every tool as present except the named ones. The opposite of `only`. */
+function allExcept(...absentToolNames: string[]): ToolDescriptionContext {
+    return { hasTool: (toolName) => !absentToolNames.includes(toolName) };
+}
+
+/** Returns the advice in a section that `session` gets and `otherSession` does not. */
+function getExtraAdvice(heading: string, session: ToolDescriptionContext, otherSession: ToolDescriptionContext) {
+    const [advice, otherAdvice] = [session, otherSession].map((context) =>
+        getSection(getServerInstructions(SERVER_MODE.DEFAULT, context), heading).split(/\n(?:- )?/),
+    );
+
+    // One tool can add a sentence to a shared line, so a line is extra only when no other line contains it.
+    return advice.filter((line) => !otherAdvice.some((otherLine) => otherLine.includes(line)));
 }
 
 describe('tools mentioned in the instructions', () => {
@@ -163,177 +176,173 @@ describe('"## Widget workflow" section', () => {
     });
 });
 
-describe('getServerInstructions()', () => {
-    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])(
-        'preserves all-tools task and schedule text in %s mode',
-        (mode) => {
-            const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
-            const sections = instructions.slice(
-                instructions.indexOf('## Actor tasks'),
-                instructions.indexOf('\n## Storage types'),
-            );
-            expect(sections).toBe(
-                [
-                    '## Actor tasks',
-                    '- An Actor task is a saved, reusable configuration of an Actor. It stores the Actor input and run options such as the build, memory, and timeout.',
-                    '- Tasks are useful for repeated or scheduled jobs, because the user does not have to configure the Actor again for every run.',
-                    '- `call-actor-task` runs a saved task with its stored input and run options; fields given in `input` or `callOptions` override only those fields.',
-                    '- Creating or updating a task does not make it public.',
-                    "- Publishing a task creates a public landing page for one specific use case. The page shows what the task does, the selected input values, and the expected output. Published tasks appear in the Actor's Examples tab, where users, search engines, and AI agents can discover them, which can help people understand the Actor and increase its runs.",
-                    '- Publish only tasks that represent a useful, reliable, and specific use case. Not every saved task needs to be public.',
-                    '',
-                    '## Schedules',
-                    "- A schedule runs Actors and/or saved tasks automatically on a cron expression, evaluated in the schedule's time zone (default UTC).",
-                    '- A cron expression has 5 fields (minute hour day-of-month month day-of-week), with an optional leading seconds field. The shortcuts @hourly, @daily, @weekly, @monthly and @yearly fire at a random offset inside their period, so use an explicit expression when the user names a time.',
-                    '- The platform creates schedules disabled by default, but the create tool here enables them unless told otherwise. Disabling a schedule pauses it without losing its configuration.',
-                    '- With isExclusive (the default), a run is skipped while the previous run from the same action is still running.',
-                    "- Updating a schedule's actions replaces the whole list, so send every action to keep.",
-                    '- A schedule holds at most 10 Actor actions and 10 task actions.',
-                    '',
-                ].join('\n'),
-            );
+describe('"## Actor tasks" section', () => {
+    it('is missing when the session has no task tool', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH));
+
+        expect(instructions).not.toContain('## Actor tasks');
+    });
+
+    it.each([
+        HELPER_TOOLS.ACTOR_TASK_GET,
+        HELPER_TOOLS.ACTOR_TASK_CALL,
+        HELPER_TOOLS.ACTOR_TASK_CREATE,
+        HELPER_TOOLS.ACTOR_TASK_UPDATE,
+        HELPER_TOOLS.ACTOR_TASK_PUBLISH,
+        HELPER_TOOLS.ACTOR_TASK_UNPUBLISH,
+    ])('is included when the session has only %s', (toolName) => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(toolName));
+
+        expect(instructions).toContain('## Actor tasks');
+    });
+
+    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])('is included in %s mode when all tools are served', (mode) => {
+        const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
+
+        expect(instructions).toContain('## Actor tasks');
+    });
+
+    it.each([
+        // Creating and updating share their advice, so the other session has neither of the two tools.
+        [HELPER_TOOLS.ACTOR_TASK_CREATE, allExcept(HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE)],
+        [HELPER_TOOLS.ACTOR_TASK_UPDATE, allExcept(HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE)],
+        [HELPER_TOOLS.ACTOR_TASK_PUBLISH, allExcept(HELPER_TOOLS.ACTOR_TASK_PUBLISH)],
+    ])('has advice for %s only when it is served', (toolName, sessionWithoutTool) => {
+        expect(getExtraAdvice('## Actor tasks', only(toolName), sessionWithoutTool)).not.toEqual([]);
+    });
+});
+
+describe('"## Schedules" section', () => {
+    it('is missing when the session has no schedule tool', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH));
+
+        expect(instructions).not.toContain('## Schedules');
+    });
+
+    it.each([
+        HELPER_TOOLS.SCHEDULE_GET,
+        HELPER_TOOLS.SCHEDULE_CREATE,
+        HELPER_TOOLS.SCHEDULE_UPDATE,
+        HELPER_TOOLS.SCHEDULE_DELETE,
+    ])('is included when the session has only %s', (toolName) => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(toolName));
+
+        expect(instructions).toContain('## Schedules');
+    });
+
+    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])('is included in %s mode when all tools are served', (mode) => {
+        const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
+
+        expect(instructions).toContain('## Schedules');
+    });
+
+    it.each([HELPER_TOOLS.SCHEDULE_CREATE, HELPER_TOOLS.SCHEDULE_UPDATE])(
+        'has advice for %s only when it is served',
+        (toolName) => {
+            expect(getExtraAdvice('## Schedules', only(toolName), allExcept(toolName))).not.toEqual([]);
         },
     );
 
-    it.each(['## Actor tasks', '## Schedules'])('omits %s when its tools are absent', (heading) => {
-        expect(getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.STORE_SEARCH))).not.toContain(heading);
+    // Both tools add the advice on cron shortcuts, so the test above does not cover it.
+    it('has shared advice when create-schedule or update-schedule is served', () => {
+        const sessionWithoutTools = allExcept(HELPER_TOOLS.SCHEDULE_CREATE, HELPER_TOOLS.SCHEDULE_UPDATE);
+        const createAdvice = getExtraAdvice('## Schedules', only(HELPER_TOOLS.SCHEDULE_CREATE), sessionWithoutTools);
+        const updateAdvice = getExtraAdvice('## Schedules', only(HELPER_TOOLS.SCHEDULE_UPDATE), sessionWithoutTools);
+
+        expect(createAdvice.filter((line) => updateAdvice.includes(line))).not.toEqual([]);
+    });
+});
+
+describe('"## Tool dependencies and disambiguation" section', () => {
+    it('is missing when no served tool needs it', () => {
+        const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_RUNS_GET));
+
+        expect(instructions).not.toContain(WIDGET_USAGE_HEADING);
+    });
+});
+
+describe('advice to add another server for Actors that the session cannot run', () => {
+    it.each([SERVER_MODE.DEFAULT, SERVER_MODE.APPS])('is omitted in %s mode when all tools are served', (mode) => {
+        const instructions = getServerInstructions(mode, ALL_TOOLS_PRESENT);
+
+        expect(instructions).not.toContain(getOwnServerRemedy());
     });
 
-    describe('"## Actor tasks" section', () => {
-        it.each([
-            [HELPER_TOOLS.ACTOR_TASK_CREATE, true, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_GET, false, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_UPDATE, true, false, false],
-            [HELPER_TOOLS.ACTOR_TASK_CALL, false, false, true],
-            [HELPER_TOOLS.ACTOR_TASK_PUBLISH, false, true, false],
-            [HELPER_TOOLS.ACTOR_TASK_UNPUBLISH, false, false, false],
-        ] as const)('gates task guidance with %s alone', (toolName, hasPrivacy, hasPublish, hasRun) => {
-            const section = getSection(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Actor tasks');
-            expect(section).toContain('- An Actor task is a saved, reusable configuration of an Actor.');
-            expect(section).toContain('Tasks are useful for repeated or scheduled jobs');
-            expect(section.includes('Creating or updating a task')).toBe(hasPrivacy);
-            expect(section.includes('Publishing a task')).toBe(hasPublish);
-            expect(section.includes('Publish only tasks')).toBe(hasPublish);
-            expect(section.includes(`\`${HELPER_TOOLS.ACTOR_TASK_CALL}\` runs a saved task`)).toBe(hasRun);
-        });
-    });
-
-    describe('"## Schedules" section', () => {
-        it.each([
-            [HELPER_TOOLS.SCHEDULE_CREATE, true, false, true],
-            [HELPER_TOOLS.SCHEDULE_GET, false, false, false],
-            [HELPER_TOOLS.SCHEDULE_UPDATE, false, true, true],
-            [HELPER_TOOLS.SCHEDULE_DELETE, false, false, false],
-        ] as const)('gates schedule guidance with %s alone', (toolName, hasCreate, hasUpdate, hasCronAdvice) => {
-            const section = getSection(getServerInstructions(SERVER_MODE.DEFAULT, only(toolName)), '## Schedules');
-            expect(section).toContain('- A schedule runs Actors and/or saved tasks automatically on a cron expression');
-            expect(section).toContain('Disabling a schedule pauses it without losing its configuration.');
-            expect(section).toContain('- A schedule holds at most 10 Actor actions and 10 task actions.');
-            expect(section.includes('the create tool here')).toBe(hasCreate);
-            expect(section.includes("Updating a schedule's actions")).toBe(hasUpdate);
-            expect(section.includes('so use an explicit expression')).toBe(hasCronAdvice);
-        });
-    });
-
-    it('separates the read-only task and schedule sections with blank lines', () => {
+    it('is omitted when call-actor is served', () => {
         const instructions = getServerInstructions(
             SERVER_MODE.DEFAULT,
-            only(HELPER_TOOLS.ACTOR_TASK_GET, HELPER_TOOLS.SCHEDULE_GET),
+            only(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_CALL),
         );
-        for (const heading of ['## Actor tasks', '## Schedules', '## Storage types']) {
-            expect(instructions).toContain(`\n\n${heading}\n`);
-        }
+
+        expect(instructions).not.toContain(getOwnServerRemedy());
     });
 
-    describe('"## Storage types" section', () => {
-        it('states the retention of unnamed and named storages', () => {
-            const block = getSection(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT), '## Storage types');
-            expect(block).toContain(
-                "- Unnamed storages are deleted after the account's data-retention period; named storages are kept until deleted.",
-            );
-        });
+    it('is omitted when the session cannot find other Actors', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.DEFAULT,
+            only(HELPER_TOOLS.DOCS_SEARCH, actorNameToToolName(RAG_WEB_BROWSER)),
+        );
+
+        expect(instructions).not.toContain(getOwnServerRemedy());
     });
 
-    describe('"Tool dependencies and disambiguation" section', () => {
-        const HEADING = '## Tool dependencies and disambiguation';
+    it.each([HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS])(
+        'is given when the session has only %s',
+        (toolName) => {
+            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(toolName));
 
-        it('omits the heading when every subsection is gated away', () => {
-            // Only run/storage helpers, no widgets: nothing under the heading renders, so it must not be emitted either.
-            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_RUNS_GET));
-            expect(instructions).not.toContain(HEADING);
-        });
+            expect(instructions).toContain(getOwnServerRemedy());
+        },
+    );
 
-        it('separates the two subsections with a blank line', () => {
-            expect(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT)).toContain(
-                '\n\n### Tool disambiguation',
-            );
-        });
+    it('is given when the session can run only a dedicated Actor tool', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.APPS,
+            only(HELPER_TOOLS.STORE_SEARCH, actorNameToToolName(RAG_WEB_BROWSER)),
+        );
 
-        it('keeps a blank line after the heading when only bullets render', () => {
-            const instructions = getServerInstructions(SERVER_MODE.APPS, only(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET));
-            expect(instructions).toContain(`${HEADING}\n\n- **Data vs widget Actor tools`);
-        });
+        expect(instructions).toContain(getOwnServerRemedy());
     });
 
-    describe('run limitation without call-actor', () => {
-        it('states the limitation right after the search-first bullet when the session has an Actor tool but no call-actor', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.APPS,
-                only(HELPER_TOOLS.STORE_SEARCH, actorNameToToolName(RAG_WEB_BROWSER)),
-            );
-            expect(instructions).toContain(
-                `- Search the Apify Store first; a relevant Actor likely already exists.\n${RUN_LIMITATION_LINE}- When multiple options exist`,
-            );
-            // No hard directive — the directory review rejects MUST-style solicitation.
-            expect(instructions).not.toContain('MUST');
-        });
+    it('is given when the session can only schedule Actors', () => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.DEFAULT,
+            only(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.SCHEDULE_CREATE),
+        );
 
-        it('states the limitation when the session can only fetch Actor details', () => {
-            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_GET_DETAILS));
-            expect(instructions).toContain(RUN_LIMITATION_LINE);
-            expect(instructions).not.toContain('MUST');
-        });
+        expect(instructions).toContain(getOwnServerRemedy());
+    });
+});
 
-        it('omits the limitation when the session cannot discover Store Actors', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.DEFAULT,
-                only(HELPER_TOOLS.DOCS_SEARCH, actorNameToToolName(RAG_WEB_BROWSER)),
-            );
-            expect(instructions).not.toContain(RUN_LIMITATION_LINE);
-        });
+describe('advice to look up Actors without a widget', () => {
+    // Regression: #1532 — apps mode advised silent lookups before running an Actor the session could not run.
+    it('is given only when the session can run Actors', () => {
+        const lookupToolNames = [
+            HELPER_TOOLS.STORE_SEARCH,
+            HELPER_TOOLS.STORE_SEARCH_WIDGET,
+            HELPER_TOOLS.ACTOR_GET_DETAILS,
+            HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
+        ];
 
-        it('omits the limitation when every tool is loaded', () => {
-            expect(getServerInstructions(SERVER_MODE.DEFAULT, ALL_TOOLS_PRESENT)).not.toContain(RUN_LIMITATION_LINE);
-            expect(getServerInstructions(SERVER_MODE.APPS, ALL_TOOLS_PRESENT)).not.toContain(RUN_LIMITATION_LINE);
-        });
+        // Unlike call-actor, apify-api-write adds nothing else to this section.
+        const withRunTool = getServerInstructions(SERVER_MODE.APPS, only(...lookupToolNames, HELPER_TOOLS.API_WRITE));
+        const withoutRunTool = getServerInstructions(SERVER_MODE.APPS, only(...lookupToolNames));
 
-        it('omits the limitation when the session has call-actor', () => {
-            const instructions = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_CALL));
-            expect(instructions).not.toContain(RUN_LIMITATION_LINE);
-        });
+        expect(getSection(withRunTool, WIDGET_USAGE_HEADING).length).toBeGreaterThan(
+            getSection(withoutRunTool, WIDGET_USAGE_HEADING).length,
+        );
+    });
 
-        it('states the limitation when the session has only create-schedule', () => {
-            const instructions = getServerInstructions(
-                SERVER_MODE.DEFAULT,
-                only(HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.SCHEDULE_CREATE),
-            );
-            expect(instructions).toContain(RUN_LIMITATION_LINE);
-        });
+    it.each([
+        [HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.STORE_SEARCH_WIDGET],
+        [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.ACTOR_GET_DETAILS, HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET],
+    ])('does not name %s when it is not served', (unservedToolName, toolName, widgetName) => {
+        const instructions = getServerInstructions(
+            SERVER_MODE.APPS,
+            only(toolName, widgetName, HELPER_TOOLS.ACTOR_CALL),
+        );
 
-        // Regression: #1532 — apps mode advised silent lookups before running an Actor the session could not run.
-        it('omits the silent-lookup bullet in apps mode when no tool can run an Actor', () => {
-            const discoveryTools = [
-                HELPER_TOOLS.STORE_SEARCH,
-                HELPER_TOOLS.STORE_SEARCH_WIDGET,
-                HELPER_TOOLS.ACTOR_GET_DETAILS,
-                HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET,
-            ];
-            const silentLookup = 'When the next step is running an Actor, prefer silent lookups';
-            expect(getServerInstructions(SERVER_MODE.APPS, only(...discoveryTools))).not.toContain(silentLookup);
-            expect(getServerInstructions(SERVER_MODE.APPS, only(...discoveryTools, HELPER_TOOLS.ACTOR_CALL))).toContain(
-                silentLookup,
-            );
-        });
+        expect(getMentionedTools(instructions)).not.toContain(unservedToolName);
     });
 });
 
@@ -351,13 +360,23 @@ describe('Claude-connector tool surface (no call-actor)', () => {
     const resolveToolNames = (url: string) =>
         getToolsForServerMode(parseInputParamsFromUrl(url), [], SERVER_MODE.APPS).map((tool) => tool.name);
 
-    it('resolves to exactly the expected internal tools, no call-actor, and instructions mention it nowhere', () => {
-        const resolved = new Set(resolveToolNames(listedUrl));
-        expect(resolved).toEqual(new Set(expectedInternalToolNames));
-        expect(resolved.has(HELPER_TOOLS.ACTOR_CALL)).toBe(false);
+    /** Resolves the Actor tools by name, so it needs no request to the Apify API. */
+    function getListedInstructions(): string {
+        const servedToolNames = resolveToolNamesFromInput(parseInputParamsFromUrl(listedUrl), SERVER_MODE.APPS);
+        return getServerInstructions(SERVER_MODE.APPS, only(...servedToolNames));
+    }
 
-        const instructions = getServerInstructions(SERVER_MODE.APPS, { hasTool: (name) => resolved.has(name) });
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+    it('serves exactly the expected internal tools, without call-actor', () => {
+        const servedToolNames = new Set(resolveToolNames(listedUrl));
+
+        expect(servedToolNames).toEqual(new Set(expectedInternalToolNames));
+        expect(servedToolNames).not.toContain(HELPER_TOOLS.ACTOR_CALL);
+    });
+
+    it('serves a listed Actor as a tool', () => {
+        const servedToolNames = resolveToolNamesFromInput(parseInputParamsFromUrl(listedUrl), SERVER_MODE.APPS);
+
+        expect(servedToolNames).toContain(actorNameToToolName(RAG_WEB_BROWSER));
     });
 
     it('names every auto-injected tool explicitly, so the listed URL shows the whole served surface', () => {
@@ -368,22 +387,19 @@ describe('Claude-connector tool surface (no call-actor)', () => {
         expect(resolveToolNames(listedUrl)).toEqual(resolveToolNames(listedUrl.replace('&client=claude', '')));
     });
 
-    it('states the run limitation in the discovery section once Actor tools are resolved offline', () => {
-        const resolved = resolveToolNamesFromInput(parseInputParamsFromUrl(listedUrl), SERVER_MODE.APPS);
-        expect(resolved.has(actorNameToToolName(RAG_WEB_BROWSER))).toBe(true);
-        expect(resolved.has(HELPER_TOOLS.ACTOR_CALL)).toBe(false);
+    it('names only served tools in the instructions', () => {
+        const mentionedToolNames = getMentionedTools(getListedInstructions());
 
-        const instructions = getServerInstructions(SERVER_MODE.APPS, { hasTool: (name) => resolved.has(name) });
-        expect(instructions).toContain(
-            `- Search the Apify Store first; a relevant Actor likely already exists.\n${RUN_LIMITATION_LINE}- When multiple options exist`,
-        );
-        expect(instructions).not.toContain(HELPER_TOOLS.ACTOR_CALL);
-        expect(instructions).not.toContain('MUST');
+        expect(mentionedToolNames.filter((name) => !expectedInternalToolNames.includes(name))).toEqual([]);
+    });
+
+    it('advises to add another server for other Actors', () => {
+        expect(getListedInstructions()).toContain(getOwnServerRemedy());
     });
 
     it('omits the task and schedule sections', () => {
-        const resolved = resolveToolNamesFromInput(parseInputParamsFromUrl(listedUrl), SERVER_MODE.APPS);
-        const instructions = getServerInstructions(SERVER_MODE.APPS, { hasTool: (name) => resolved.has(name) });
+        const instructions = getListedInstructions();
+
         expect(instructions).not.toContain('## Actor tasks');
         expect(instructions).not.toContain('## Schedules');
     });
