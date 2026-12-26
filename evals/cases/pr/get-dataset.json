@@ -3,7 +3,7 @@
     "id": "pr/get-dataset/fields-list",
     "category": "get-dataset",
     "kind": "tool-call",
-    "query": "What fields does my dataset shopify-leads have, and how many items are in it?",
+    "query": "i want to import my dataset shopify-leads into hubspot, which fields does it have and how many contacts is that?",
     "expectedTools": [
       "get-dataset"
     ],

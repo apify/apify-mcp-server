@@ -22,7 +22,8 @@
     "kind": "tool-call",
     "query": "run linkedin-jobs-daily again pls, need fresh numbers before my 3pm call",
     "expectedTools": [
-      "call-actor-task"
+      "call-actor-task",
+      "get-actor-task"
     ],
     "expectedArgs": {
       "taskId": "linkedin-jobs-daily"
