@@ -1,73 +1,82 @@
-/**
- * Actor resolution for schedule actions, against the REAL `actorDefinitionCache`.
- * `tools.schedule_crud.test.ts` mocks `getActorDefinitionCached`, so it cannot see a cache-keying
- * defect; this file exists to cover exactly that.
- */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('../../src/tools/actors/actor_definition.js', () => ({ getActorDefinition: vi.fn() }));
+import { ApifyApiError } from 'apify-client';
+import { describe, expect, it } from 'vitest';
 
 import type { ApifyClient } from '../../src/apify_client.js';
-import { getActorDefinition } from '../../src/tools/actors/actor_definition.js';
-import { buildApiActions } from '../../src/tools/schedules/schedule_helpers.js';
-import type { ActorDefinitionWithInfo } from '../../src/types.js';
-import { mockApifyClient } from './helpers/tool_context.js';
+import { createSchedule } from '../../src/tools/schedules/create_schedule.js';
+import type { HelperTool } from '../../src/types.js';
+import { mockActor, mockDefaultBuild } from './helpers/actor_build_client.js';
+import { mockSchedule, mockScheduleApiClient, type RecordedCall } from './helpers/schedule_client.js';
+import { expectSoftFailInvalidInput, mockApifyClient, stubToolCallContext, textOf } from './helpers/tool_context.js';
 
-const getActorDefinitionMock = vi.mocked(getActorDefinition);
-
-/** A tenant's client: `actor(id).get()` answers only for the Actors that tenant owns or can see. */
-function tenantClient(actorsById: Record<string, { id: string }>): ApifyClient {
-    return mockApifyClient({
-        token: `token-${Object.keys(actorsById).join('-')}`,
-        actor: (id: string) => ({ get: async () => actorsById[id] }),
+/** Fakes the Apify API as one account sees it. `actorIds` maps the name in a request to the ID of the account's Actor. */
+function mockAccount(actorIds: Record<string, string>) {
+    const { apifyClient, calls } = mockScheduleApiClient(mockSchedule());
+    // Public and built, because the server caches only such Actors across accounts.
+    const actor = (actorName: string) => ({
+        get: async () => actorIds[actorName] && mockActor({ id: actorIds[actorName], isPublic: true }),
+        defaultBuild: async () => ({ get: async () => mockDefaultBuild() }),
     });
+    return { apifyClient: mockApifyClient({ ...apifyClient, actor }), calls };
 }
 
-function actorDefinition(id: string, ownerUserId: string): ActorDefinitionWithInfo {
-    return {
-        definition: { id, actorFullName: `${ownerUserId}/shared` },
-        info: { id, isPublic: true, userId: ownerUserId },
-    } as unknown as ActorDefinitionWithInfo;
+async function createScheduleForActor(actorName: string, apifyClient: ApifyClient) {
+    const toolArguments = { cronExpression: '0 9 * * *', actions: [{ actorId: actorName }] };
+    return await (createSchedule as HelperTool).call(stubToolCallContext(toolArguments, apifyClient));
 }
 
-beforeEach(() => {
-    getActorDefinitionMock.mockReset();
-});
+function getScheduledActorIds(calls: RecordedCall[]): string[] {
+    return calls
+        .filter(({ fn }) => fn === 'create')
+        .flatMap(({ payload }) => (payload as { actions: { actorId: string }[] }).actions)
+        .map(({ actorId }) => actorId);
+}
 
-describe('buildApiActions() Actor resolution', () => {
-    // A bare name is caller-relative ("my Actor called X"), so it must never be answered from a
-    // process-wide cache keyed on that name: two tenants can each own a public Actor called X.
-    it('resolves the same bare Actor name to each tenant own Actor', async () => {
-        const name = `shared-${Math.random().toString(36).slice(2, 10)}`;
-        getActorDefinitionMock.mockResolvedValue(actorDefinition('ACTOR000000000001', 'tenant-a'));
-        const tenantA = tenantClient({ [`~${name}`]: { id: 'ACTOR000000000001' } });
-        const tenantB = tenantClient({ [`~${name}`]: { id: 'ACTOR000000000002' } });
+describe('Actor that a new schedule runs', () => {
+    it("is the caller's own when two accounts use the same name", async () => {
+        const firstAccount = mockAccount({ '~price-tracker': 'first-account-actor-id' });
+        const secondAccount = mockAccount({ '~price-tracker': 'second-account-actor-id' });
 
-        const first = await buildApiActions(tenantA, [{ actorId: name }]);
-        getActorDefinitionMock.mockResolvedValue(actorDefinition('ACTOR000000000002', 'tenant-b'));
-        const second = await buildApiActions(tenantB, [{ actorId: name }]);
+        await createScheduleForActor('price-tracker', firstAccount.apifyClient);
+        await createScheduleForActor('price-tracker', secondAccount.apifyClient);
 
-        expect(first).toEqual({ actions: [{ type: 'RUN_ACTOR', actorId: 'ACTOR000000000001' }] });
-        expect(second).toEqual({ actions: [{ type: 'RUN_ACTOR', actorId: 'ACTOR000000000002' }] });
+        expect(getScheduledActorIds(firstAccount.calls)).toEqual(['first-account-actor-id']);
+        expect(getScheduledActorIds(secondAccount.calls)).toEqual(['second-account-actor-id']);
     });
 
-    it('reports a bare name the caller does not own as not found, even after another tenant used it', async () => {
-        const name = `orphan-${Math.random().toString(36).slice(2, 10)}`;
-        getActorDefinitionMock.mockResolvedValue(actorDefinition('ACTOR000000000003', 'tenant-a'));
-        const owner = tenantClient({ [`~${name}`]: { id: 'ACTOR000000000003' } });
-        const stranger = tenantClient({});
+    it('is not found when only another account uses the name', async () => {
+        const otherAccount = mockAccount({ '~price-tracker': 'other-account-actor-id' });
+        const callerAccount = mockAccount({});
+        await createScheduleForActor('price-tracker', otherAccount.apifyClient);
 
-        await buildApiActions(owner, [{ actorId: name }]);
-        const result = await buildApiActions(stranger, [{ actorId: name }]);
+        const result = await createScheduleForActor('price-tracker', callerAccount.apifyClient);
 
-        expect(result).toEqual({ error: `Actor ${name} was not found.` });
+        expectSoftFailInvalidInput(result);
+        expect(textOf(result.content![0])).toContain('price-tracker');
+        expect(getScheduledActorIds(callerAccount.calls)).toEqual([]);
     });
 
-    it('resolves a qualified name through the caller own client', async () => {
-        const client = tenantClient({ 'apify/hello-world': { id: 'ACTOR000000000004' } });
+    // A name of 17 letters and digits is also a valid Actor ID.
+    it('is found by a name that looks like an ID', async () => {
+        const { apifyClient, calls } = mockAccount({ '~pricetrackerdaily': 'daily-tracker-actor-id' });
 
-        const result = await buildApiActions(client, [{ actorId: 'apify/hello-world' }]);
+        await createScheduleForActor('pricetrackerdaily', apifyClient);
 
-        expect(result).toEqual({ actions: [{ type: 'RUN_ACTOR', actorId: 'ACTOR000000000004' }] });
+        expect(getScheduledActorIds(calls)).toEqual(['daily-tracker-actor-id']);
+    });
+
+    // The API accepts a schedule for an Actor that was never built, but refuses to return its default build.
+    it('does not need a build', async () => {
+        const { apifyClient, calls } = mockScheduleApiClient(mockSchedule());
+        const actorWithoutBuild = {
+            get: async () => mockActor({ id: 'new-actor-id' }),
+            defaultBuild: async () => {
+                throw new ApifyApiError({ status: 403, data: { error: { type: 'unknown-build-tag' } } } as never, 1);
+            },
+        };
+        const accountClient = mockApifyClient({ ...apifyClient, actor: () => actorWithoutBuild });
+
+        await createScheduleForActor('new-scraper', accountClient);
+
+        expect(getScheduledActorIds(calls)).toEqual(['new-actor-id']);
     });
 });
