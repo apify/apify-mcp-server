@@ -202,13 +202,22 @@ describe('"## Actor tasks" section', () => {
         expect(instructions).toContain('## Actor tasks');
     });
 
-    it.each([
-        // Creating and updating share their advice, so the other session has neither of the two tools.
-        [HELPER_TOOLS.ACTOR_TASK_CREATE, allExcept(HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE)],
-        [HELPER_TOOLS.ACTOR_TASK_UPDATE, allExcept(HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE)],
-        [HELPER_TOOLS.ACTOR_TASK_PUBLISH, allExcept(HELPER_TOOLS.ACTOR_TASK_PUBLISH)],
-    ])('has advice for %s only when it is served', (toolName, sessionWithoutTool) => {
-        expect(getExtraAdvice('## Actor tasks', only(toolName), sessionWithoutTool)).not.toEqual([]);
+    // Both tools add the same advice, so the other session has neither of them.
+    it.each([HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE])(
+        'has advice for %s only when it is served',
+        (toolName) => {
+            const sessionWithoutTools = allExcept(HELPER_TOOLS.ACTOR_TASK_CREATE, HELPER_TOOLS.ACTOR_TASK_UPDATE);
+
+            expect(getExtraAdvice('## Actor tasks', only(toolName), sessionWithoutTools)).not.toEqual([]);
+        },
+    );
+
+    it('mentions publishing only when publish-actor-task is served', () => {
+        const withTool = getServerInstructions(SERVER_MODE.DEFAULT, only(HELPER_TOOLS.ACTOR_TASK_PUBLISH));
+        const withoutTool = getServerInstructions(SERVER_MODE.DEFAULT, allExcept(HELPER_TOOLS.ACTOR_TASK_PUBLISH));
+
+        expect(getSection(withTool, '## Actor tasks')).toMatch(/\bpublish/i);
+        expect(getSection(withoutTool, '## Actor tasks')).not.toMatch(/\bpublish/i);
     });
 });
 
