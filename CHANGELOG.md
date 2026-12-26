@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 ### 🐛 Bug Fixes
 
 - Report get-actor-run API failures by their real cause ([#2114](https://github.com/apify/apify-mcp-server/pull/2114)) ([64e3559](https://github.com/apify/apify-mcp-server/commit/64e355999c9dee978ac9bdc3191d6a71d8341639)) by [@jirispilka](https://github.com/jirispilka), closes [#1923](https://github.com/apify/apify-mcp-server/issues/1923)
+- Point record listing to get-key-value-store-keys ([#2105](https://github.com/apify/apify-mcp-server/pull/2105)) ([f17dacc](https://github.com/apify/apify-mcp-server/commit/f17dacc364da0fe674946a6626f5449819cb5e54)) by [@jirispilka](https://github.com/jirispilka)
 
 
 <!-- git-cliff-unreleased-end -->
