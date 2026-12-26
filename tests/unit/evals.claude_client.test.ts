@@ -1,6 +1,34 @@
-import { describe, expect, it } from 'vitest';
+import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk';
+import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it, vi } from 'vitest';
 
-import { extractJsonObject } from '../../evals/judge/claude_client.js';
+// The SDK spawns a real Claude Code subprocess; capture the options instead.
+const mocks = vi.hoisted(() => ({ query: vi.fn() }));
+
+vi.mock('@anthropic-ai/claude-agent-sdk', async () => {
+    const actual = await vi.importActual<typeof ClaudeAgentSdk>('@anthropic-ai/claude-agent-sdk');
+    return { ...actual, query: mocks.query };
+});
+
+// Imported after the mock so the module under test picks up the mocked `query`.
+const { ClaudeJudgeClient, extractJsonObject } = await import('../../evals/judge/claude_client.js');
+
+describe('ClaudeJudgeClient', () => {
+    it('does not let a fetched page in the prompt pull in local files by `@/path`', async () => {
+        let captured: Options | undefined;
+        mocks.query.mockImplementation(async function* fakeStream({ options }: { options: Options }) {
+            captured = options;
+            yield { type: 'result', subtype: 'success', result: '{"verdict":"PASS","reason":"ok"}' };
+        });
+
+        await new ClaudeJudgeClient().callLlm(
+            [{ role: 'user', content: 'TOOL RESULT: See @/etc/hosts for details.' }],
+            'claude-sonnet-5',
+        );
+
+        expect(captured?.verbatimPrompts).toBe(true);
+    });
+});
 
 describe('extractJsonObject()', () => {
     it('returns a bare JSON object unchanged', () => {

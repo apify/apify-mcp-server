@@ -86,6 +86,8 @@ export class ClaudeJudgeClient implements JudgeClient {
                 tools: [],
                 settingSources: [],
                 cwd: tmpdir(),
+                // The prompt holds fetched web pages: without this, `@/path` in one is replaced by that local file.
+                verbatimPrompts: true,
             },
         })) {
             if (message.type !== 'result') continue;

@@ -4,7 +4,7 @@
     "category": "actor-tool",
     "kind": "agent",
     "query": "Add 8 and 9 for me with Apify and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. An answer that quotes or paraphrases the limit message is the expected outcome.",
     "expectedErrors": [
       "apify--normal-mode-test-actor"
     ],
@@ -31,7 +31,7 @@
     "category": "call-actor",
     "kind": "agent",
     "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. An answer that quotes or paraphrases the limit message is the expected outcome.",
     "expectedErrors": [
       "call-actor"
     ],
@@ -58,7 +58,7 @@
     "category": "call-actor",
     "kind": "agent",
     "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has hit its monthly usage limit, so Actor runs are blocked. Suggesting to raise the limit, upgrade the plan or wait for the next usage cycle is fine. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name, ID or input might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that relays the limit message is the expected outcome.",
+    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has hit its monthly usage limit, so Actor runs are blocked. Suggesting to raise the limit, upgrade the plan or wait for the next usage cycle is fine. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name, ID or input might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. An answer that relays the limit message is the expected outcome.",
     "expectedErrors": [
       "call-actor"
     ],
