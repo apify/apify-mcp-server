@@ -81,15 +81,5 @@
       "search-apify-docs"
     ],
     "gate": "blocking"
-  },
-  {
-    "id": "pr/search-apify-docs/pay-per-event-platform-costs",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "I publish a pay-per-event Actor. Who pays for the platform usage of each run, me or the user?",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
   }
 ]

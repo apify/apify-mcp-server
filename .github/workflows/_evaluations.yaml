@@ -91,14 +91,13 @@ jobs:
                     LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
                     APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
 
-            # Floor of three local runs was 0.73; nine of 60 items fail every run. 0.6 also absorbs the
-            # three publish cases, which fail unless APIFY_TOKEN can write to their target Actor.
-            # Raise as those are fixed.
+            # Eight master runs from 2026-12-18 to 2026-12-21 scored 0.84 to 0.94. 0.8 leaves room for one
+            # unusually bad run: it needs 65 of the 81 cases, and the worst of the eight passed 68.
             -   name: Run merge-tier evals
                 if: inputs.tier == 'merge'
                 run: >
                     pnpm run evals:mcp-agent -- --cases evals/cases/merge
-                    --pass-threshold 0.6
+                    --pass-threshold 0.8
                     --agent-model claude-haiku-5-5 --agent-effort low
                     --run-id ${{ github.run_id }}-${{ github.run_attempt }}
                 env:

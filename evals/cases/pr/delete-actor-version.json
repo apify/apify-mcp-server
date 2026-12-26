@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/delete-actor-version/remove",
+    "category": "delete-actor-version",
+    "kind": "tool-call",
+    "query": "We retired version 0.1 of my Actor invoice-parser. Remove it for good, I know it cannot be restored.",
+    "expectedTools": [
+      "delete-actor-version",
+      "get-actor-version"
+    ],
+    "tools": [
+      "versions"
+    ]
+  }
+]

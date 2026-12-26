@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/apify-api-read/account-plan",
+    "category": "apify-api-read",
+    "kind": "tool-call",
+    "query": "how much credit do i have left this month? am i still on the free plan",
+    "expectedTools": [
+      "apify-api-read"
+    ],
+    "tools": [
+      "apify-api-read",
+      "apify-api-write"
+    ]
+  }
+]

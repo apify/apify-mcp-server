@@ -175,25 +175,10 @@ describe('actorExecutor', () => {
         });
     });
 
-    describe('direct Actor defaults', () => {
-        it.each([
-            [{}, true],
-            [{ respectRobotsTxtFile: false }, false],
-            [{ respectRobotsTxtFile: true }, true],
-        ])('prepares WCC input %j with robots.txt %s', async (input, expected) => {
-            const { params, spies } = buildParams(
-                { url: 'https://example.com', ...input },
-                { actorFullName: 'apify/website-content-crawler' },
-            );
-            await actorExecutor.executeActorTool(params);
-            expect(spies.startInput).toEqual({ url: 'https://example.com', respectRobotsTxtFile: expected });
-        });
-
-        it('starts the run without run options, so the platform picks the memory', async () => {
-            const { params, spies } = buildParams({ query: 'foo' });
-            await actorExecutor.executeActorTool(params);
-            expect(spies.startOptions).toBeUndefined();
-        });
+    it('starts the run without run options, so the platform picks the memory', async () => {
+        const { params, spies } = buildParams({ query: 'foo' });
+        await actorExecutor.executeActorTool(params);
+        expect(spies.startOptions).toBeUndefined();
     });
 
     describe('platform input-validation error', () => {

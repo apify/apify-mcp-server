@@ -57,7 +57,7 @@ describe('search-actors-widget response', () => {
             };
             content: { type: string; text: string }[];
             _meta?: {
-                ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown };
+                ui?: { resourceUri?: string; visibility?: readonly string[] };
                 'openai/widgetDescription'?: string;
             };
         };
@@ -76,9 +76,7 @@ describe('search-actors-widget response', () => {
         expect(text).toContain('do NOT print or summarize the Actor list');
         expect(JSON.stringify(content)).not.toContain(MOCK_STORE_ACTOR.name);
 
-        expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
-        expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
-        expect(_meta?.ui?.csp).toBeDefined();
+        expect(_meta?.ui).toEqual({ resourceUri: WIDGET_URIS.SEARCH_ACTORS, visibility: ['model', 'app'] });
         expect(_meta?.['openai/widgetDescription']).toContain('1 actor');
     });
 
@@ -179,10 +177,8 @@ describe('search-actors-widget response', () => {
 
     it('carries widget _meta on the tool definition', () => {
         const tool = searchActorsWidget as HelperTool;
-        const meta = tool._meta as { ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown } };
-        expect(meta.ui?.resourceUri).toBe(WIDGET_URIS.SEARCH_ACTORS);
-        expect(meta.ui?.visibility).toEqual(['model', 'app']);
-        expect(meta.ui?.csp).toBeDefined();
+        // MCP Apps puts `csp` and `prefersBorder` on the UI resource only, so the tool carries neither.
+        expect(tool._meta?.ui).toEqual({ resourceUri: WIDGET_URIS.SEARCH_ACTORS, visibility: ['model', 'app'] });
     });
 
     it('declares a strict input schema and strips stray keys at validation time', () => {

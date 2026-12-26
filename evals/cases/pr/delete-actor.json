@@ -1,0 +1,20 @@
+[
+  {
+    "id": "pr/delete-actor/console-link",
+    "category": "delete-actor",
+    "kind": "tool-call",
+    "query": "Delete https://console.apify.com/actors/Hx3KpV8tRm2QwZ6Ld. Yes I'm sure.",
+    "expectedTools": [
+      "delete-actor",
+      "fetch-actor-details"
+    ],
+    "expectedArgs": {
+      "actor": "Hx3KpV8tRm2QwZ6Ld"
+    },
+    "tools": [
+      "actors",
+      "delete-actor",
+      "get-actor-list"
+    ]
+  }
+]

@@ -52,7 +52,7 @@ describe('loadToolsFromInput explicit-empty semantics', () => {
                 tools: [],
             },
             apifyClient,
-            'apps',
+            { mode: 'apps' },
         );
 
         expect(tools).toHaveLength(0);
@@ -64,7 +64,7 @@ describe('loadToolsFromInput explicit-empty semantics', () => {
                 actors: [],
             },
             apifyClient,
-            'apps',
+            { mode: 'apps' },
         );
 
         expect(tools).toHaveLength(0);
@@ -76,7 +76,7 @@ describe('loadToolsFromInput explicit-empty semantics', () => {
                 tools: ['docs'],
             },
             apifyClient,
-            'apps',
+            { mode: 'apps' },
         );
 
         const toolNames = tools.map((tool) => tool.name);
@@ -372,7 +372,9 @@ describe('loadToolsFromInput explicit widget selection', () => {
     const apifyClient = new ApifyClient({ token: 'test-token' });
 
     it('resolves an explicit widget name to the widget tool in apps mode', async () => {
-        const tools = await loadToolsFromInput({ tools: [HELPER_TOOLS.STORE_SEARCH_WIDGET] }, apifyClient, 'apps');
+        const tools = await loadToolsFromInput({ tools: [HELPER_TOOLS.STORE_SEARCH_WIDGET] }, apifyClient, {
+            mode: 'apps',
+        });
         const toolNames = tools.map((t) => t.name);
         expect(toolNames).toContain(HELPER_TOOLS.STORE_SEARCH_WIDGET);
     });
@@ -381,7 +383,7 @@ describe('loadToolsFromInput explicit widget selection', () => {
         const tools = await loadToolsFromInput(
             { tools: [HELPER_TOOLS.STORE_SEARCH, HELPER_TOOLS.STORE_SEARCH_WIDGET] },
             apifyClient,
-            'apps',
+            { mode: 'apps' },
         );
         const toolNames = tools.map((t) => t.name);
         // Base selected explicitly + widget selected explicitly + pairing pass would push widget again.

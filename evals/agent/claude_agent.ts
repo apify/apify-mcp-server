@@ -40,6 +40,8 @@ export type AgentRunOptions = {
     apifyToken: string;
     /** Tools to enable on the MCP server, e.g. ["actors", "docs"]. Server default when omitted. */
     tools?: string[];
+    /** `apps` starts the MCP server with `--ui=apps`, the only mode that serves the `*-widget` tools. */
+    ui?: 'apps';
     /** False starts the MCP server with `--instructions=false`, so only the tool descriptions guide the agent. */
     hasServerInstructions?: boolean;
     /** Tools the harness refuses via a PreToolUse deny with a failure message. See denyToolsHook(). */
@@ -143,6 +145,7 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
         effort,
         apifyToken,
         tools,
+        ui,
         hasServerInstructions,
         failTools,
         apiFaults,
@@ -154,6 +157,9 @@ export async function runAgentConversation(options: AgentRunOptions): Promise<Ag
     const serverArgs = [STDIO_BIN_PATH];
     if (tools && tools.length > 0) {
         serverArgs.push(`--tools=${tools.join(',')}`);
+    }
+    if (ui) {
+        serverArgs.push(`--ui=${ui}`);
     }
     if (hasServerInstructions === false) {
         serverArgs.push('--instructions=false');

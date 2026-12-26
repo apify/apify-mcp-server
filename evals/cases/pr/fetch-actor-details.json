@@ -3,7 +3,7 @@
     "id": "pr/fetch-actor-details/console-url-output-fields",
     "category": "fetch-actor-details",
     "kind": "tool-call",
-    "query": "Which fields does each result of this Actor contain? https://console.apify.com/actors/nwua9Gu5YrADL7ZDj/input",
+    "query": "https://console.apify.com/actors/nwua9Gu5YrADL7ZDj/input i need phone numbers of restaurants, does this give me those?",
     "expectedTools": [
       "fetch-actor-details"
     ],
@@ -42,7 +42,7 @@
     "id": "pr/fetch-actor-details/server-actor-endpoints",
     "category": "fetch-actor-details",
     "kind": "tool-call",
-    "query": "Which HTTP endpoints does https://apify.com/apify/rag-web-browser expose, and which query parameters do they take?",
+    "query": "im building an app on top of https://apify.com/apify/rag-web-browser, how do i call it from my code and what can i pass to it?",
     "expectedTools": [
       "fetch-actor-details"
     ],
@@ -55,7 +55,7 @@
     "id": "pr/fetch-actor-details/store-url-input-schema",
     "category": "fetch-actor-details",
     "kind": "tool-call",
-    "query": "Give me the full input schema, with defaults, for https://apify.com/compass/crawler-google-places",
+    "query": "i want all coffee shops in lisbon from https://apify.com/compass/crawler-google-places, what do i have to fill in?",
     "expectedTools": [
       "fetch-actor-details"
     ],

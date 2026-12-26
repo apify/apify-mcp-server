@@ -1,7 +1,7 @@
 import dedent from 'dedent';
 
 import { HELPER_TOOLS } from '../../const.js';
-import { getWidgetConfig, WIDGET_URIS } from '../../resources/widgets.js';
+import { getWidgetToolMeta, WIDGET_URIS } from '../../resources/widgets.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { formatActorForWidget } from '../../utils/actor_card.js';
@@ -57,7 +57,7 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
     ajvValidate,
     outputSchema: actorSearchWidgetOutputSchema,
     _meta: {
-        ...getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS)?.meta,
+        ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
     },
     annotations: {
         title: 'Search Actors (widget)',
@@ -123,14 +123,13 @@ export const searchActorsWidget: ToolEntry = Object.freeze({
         );
         if (callabilityCaveat) texts.push(callabilityCaveat);
 
-        const widgetConfig = getWidgetConfig(WIDGET_URIS.SEARCH_ACTORS);
         // No JSON mirror of structuredContent here: the Actor list is for the widget UI, and the model gets
         // only this short pointer.
         return respondOk(texts, {
             structuredContent,
             // Response-level meta; only returned in apps mode (this handler is apps-only).
             meta: {
-                ...widgetConfig?.meta,
+                ...getWidgetToolMeta(WIDGET_URIS.SEARCH_ACTORS),
                 'openai/widgetDescription': `Interactive actor search results showing ${actors.length} ${actors.length === 1 ? 'actor' : 'actors'} from Apify Store`,
             },
         });
