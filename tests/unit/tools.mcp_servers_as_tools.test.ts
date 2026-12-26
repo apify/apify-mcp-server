@@ -21,6 +21,7 @@ const MCP_PATH = '/mcp';
 // A server with no tools does not know `tools/list`, so the request to list them fails.
 const MCP_PATH_WITHOUT_TOOLS = '/mcp-without-tools';
 const MCP_PATH_UNAVAILABLE = '/mcp-unavailable';
+// Unlike any other failed connection, this one throws an error.
 const MCP_PATH_OVER_USAGE_LIMIT = '/mcp-over-usage-limit';
 
 /** Runs `run` with a local server in place of the Actors' MCP servers, and passes it the requests received so far. */
@@ -33,7 +34,8 @@ async function withMcpServer(run: (standbyUrl: string, mcpRequests: IncomingMess
             return;
         }
         if (request.url === MCP_PATH_OVER_USAGE_LIMIT) {
-            const error = { type: APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS, message: 'Monthly usage limit reached.' };
+            const message = "You've reached your monthly usage limit.";
+            const error = { type: APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS, message };
             response.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ error }));
             return;
         }
@@ -72,16 +74,6 @@ function makeActorInfo(actorName: string, standbyUrl: string, webServerMcpPath =
 }
 
 describe('tools of Actors that are MCP servers', () => {
-    it('are loaded for every Actor', async () => {
-        await withMcpServer(async (standbyUrl) => {
-            const actors = [makeActorInfo('github-mcp', standbyUrl), makeActorInfo('notion-mcp', standbyUrl)];
-
-            const tools = await getMCPServersAsTools(actors, APIFY_CLIENT);
-
-            expect(tools.map(({ name }) => name)).toEqual(['apify--github-mcp--search', 'apify--notion-mcp--search']);
-        });
-    });
-
     it('keep the Actor and the URL of its MCP server for later calls', async () => {
         await withMcpServer(async (standbyUrl) => {
             const [tool] = await getMCPServersAsTools([makeActorInfo('github-mcp', standbyUrl)], APIFY_CLIENT);
@@ -91,6 +83,16 @@ describe('tools of Actors that are MCP servers', () => {
                 actorFullName: 'apify/github-mcp',
                 serverUrl: `${standbyUrl}${MCP_PATH}`,
             });
+        });
+    });
+
+    it('are loaded for every Actor', async () => {
+        await withMcpServer(async (standbyUrl) => {
+            const actors = [makeActorInfo('github-mcp', standbyUrl), makeActorInfo('notion-mcp', standbyUrl)];
+
+            const tools = await getMCPServersAsTools(actors, APIFY_CLIENT);
+
+            expect(tools.map(({ name }) => name)).toEqual(['apify--github-mcp--search', 'apify--notion-mcp--search']);
         });
     });
 
