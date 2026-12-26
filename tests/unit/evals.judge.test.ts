@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationHistory } from '../../evals/agent/conversation_adapter.js';
 import type { JudgeClient } from '../../evals/judge/client.js';
-import { evaluateConversation, MAX_JUDGED_RESULT_CHARS, parseJudgeResponse } from '../../evals/judge/judge.js';
+import { evaluateConversation, parseJudgeResponse } from '../../evals/judge/judge.js';
 
 /** LLM client that returns the given judge responses in order, repeating the last one. */
 function makeJudgeClient(...responses: string[]): JudgeClient & { callLlm: ReturnType<typeof vi.fn> } {
@@ -71,19 +71,6 @@ describe('evaluateConversation()', () => {
         );
 
         expect(prompt()).toContain('Phone: 0113 496 0000');
-    });
-
-    it('cuts a tool result over the limit and tells the judge how much is hidden', async () => {
-        const { client, prompt } = makePromptCapturingClient();
-        const result = `${'a'.repeat(MAX_JUDGED_RESULT_CHARS)}hidden`;
-        await evaluateConversation(
-            reference,
-            { ...conversation, turns: [{ toolCalls: [{ name: 'apify--web-fetch', arguments: {}, result }] }] },
-            client,
-        );
-
-        expect(prompt()).not.toContain('ahidden');
-        expect(prompt()).toContain(`${'hidden'.length} characters not shown`);
     });
 
     it('rejects a verdict that is neither PASS nor FAIL', async () => {

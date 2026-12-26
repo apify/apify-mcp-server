@@ -286,7 +286,7 @@ Harness failures (MCP spawn, an MCP server not connected at init, OpenRouter, ju
 
 ### 5. Judge sees tool calls and their results
 
-**Decision:** Judge sees each tool call with its arguments and result, and the agent's responses. A result over `MAX_JUDGED_RESULT_CHARS` is cut — see `formatConversationForJudge()` in `judge/judge.ts` for why.
+**Decision:** Judge sees each tool call with its arguments and result, and the agent's responses. See `formatConversationForJudge()` in `judge/judge.ts` for why.
 
 **Judge input format:**
 ```
