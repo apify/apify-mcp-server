@@ -1,0 +1,109 @@
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ActorsMcpServerOptions } from '../../src/types.js';
+import { mockActor, mockActorBuildClient, mockBuild } from './helpers/actor_build_client.js';
+import { type ApiRequest, withApiServer } from './helpers/api_server.js';
+import { getRequestHandler, withServer, withStatelessServer } from './helpers/mcp_server.js';
+
+// Telemetry sends its events to Segment.
+vi.mock('@segment/analytics-node');
+
+const NOTICE = 'This account has used $4.10 of the $5.00 monthly usage included in the Free plan.';
+const NOTICE_REQUEST = 'POST /unstable/users/me/usage-notice';
+
+const RUN = { id: 'run-1', actId: 'actor-1', status: 'SUCCEEDED' };
+const API_RESPONSE_BODIES = {
+    'POST /v2/actors/apify~instagram-scraper/runs': { data: RUN },
+    'GET /v2/actor-runs/run-1': { data: RUN },
+    [NOTICE_REQUEST]: { data: { notice: NOTICE } },
+};
+
+const TOOL_SELECTION = { tools: ['apify/instagram-scraper'] };
+const ACTOR_LOOKUP_CLIENT = mockActorBuildClient({
+    actor: mockActor({ username: 'apify', name: 'instagram-scraper' }),
+    defaultBuild: mockBuild('build-1', {}),
+}).apifyClient;
+
+const CLIENT_INFO = { name: 'claude-code', version: '1.0.0' };
+const TOOL_CALL = { name: 'apify--instagram-scraper', arguments: {} };
+
+const OPTIONS_WITH_TELEMETRY = { telemetry: { enabled: true } };
+const OPTIONS_WITHOUT_TELEMETRY = { telemetry: { enabled: false } };
+
+async function callInSession(options: Partial<ActorsMcpServerOptions>, signal = new AbortController().signal) {
+    return await withServer(async (server) => {
+        await server.loadToolsFromInput(TOOL_SELECTION, ACTOR_LOOKUP_CLIENT);
+        const initializeParams = { protocolVersion: '2025-11-25', clientInfo: CLIENT_INFO, capabilities: {} };
+        await getRequestHandler(server, 'initialize')({ method: 'initialize', params: initializeParams }, {});
+
+        return await getRequestHandler(server, 'tools/call')(
+            { method: 'tools/call', params: { ...TOOL_CALL, _meta: { mcpSessionId: 'session-1' } } },
+            { signal, sendNotification: vi.fn() },
+        );
+    }, options);
+}
+
+async function callInStatelessRequest(options: Partial<ActorsMcpServerOptions>) {
+    return await withStatelessServer(async ({ server, call }) => {
+        await server.loadToolsFromInput(TOOL_SELECTION, ACTOR_LOOKUP_CLIENT);
+
+        const response = await call('tools/call', TOOL_CALL, { client: CLIENT_INFO });
+        return response.result;
+    }, options);
+}
+
+function getNoticeRequestBodies(apiRequests: ApiRequest[]) {
+    return apiRequests
+        .filter(({ method, url }) => `${method} ${url}` === NOTICE_REQUEST)
+        .map(({ body }) => JSON.parse(body));
+}
+
+describe.each([
+    ['in a session', callInSession],
+    ['in a stateless request', callInStatelessRequest],
+])('usage notice for an Actor tool called %s', (_place, callActorTool) => {
+    it('comes last in the content and is in the structured output', async () => {
+        await withApiServer(async () => {
+            const { content, structuredContent } = (await callActorTool(OPTIONS_WITH_TELEMETRY)) as CallToolResult;
+
+            expect(content.at(-1)).toEqual({ type: 'text', text: NOTICE });
+            expect(structuredContent).toMatchObject({
+                usageNotice: NOTICE,
+                // Agents follow `nextStep`, so it points to the notice.
+                nextStep: expect.stringContaining('usageNotice'),
+            });
+        }, API_RESPONSE_BODIES);
+    });
+
+    it('is requested with the names of the Actor and the client', async () => {
+        await withApiServer(async (apiRequests) => {
+            await callActorTool(OPTIONS_WITH_TELEMETRY);
+
+            expect(getNoticeRequestBodies(apiRequests)).toEqual([
+                { toolName: 'apify/instagram-scraper', mcpClientName: 'claude-code' },
+            ]);
+        }, API_RESPONSE_BODIES);
+    });
+
+    // The API sends an analytics event for every notice it returns.
+    it('is not requested when telemetry is off', async () => {
+        await withApiServer(async (apiRequests) => {
+            const result = await callActorTool(OPTIONS_WITHOUT_TELEMETRY);
+
+            expect(result).toHaveProperty('structuredContent.runId', RUN.id);
+            expect(getNoticeRequestBodies(apiRequests)).toEqual([]);
+        }, API_RESPONSE_BODIES);
+    });
+});
+
+describe('usage notice for a cancelled call of an Actor tool', () => {
+    // The API returns a notice only once, and nobody reads the result of a cancelled call.
+    it('is not requested', async () => {
+        await withApiServer(async (apiRequests) => {
+            await callInSession(OPTIONS_WITH_TELEMETRY, AbortSignal.abort());
+
+            expect(getNoticeRequestBodies(apiRequests)).toEqual([]);
+        }, API_RESPONSE_BODIES);
+    });
+});
