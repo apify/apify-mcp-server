@@ -2,7 +2,7 @@ import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 
-// The SDK spawns a real Claude Code subprocess; capture the options instead.
+// Capture the options instead of starting Claude Code.
 const mocks = vi.hoisted(() => ({ query: vi.fn() }));
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async () => {
