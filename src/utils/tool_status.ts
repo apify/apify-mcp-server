@@ -20,7 +20,7 @@ import type {
     ToolStatus,
     ToolTelemetryContext,
 } from '../types.js';
-import { isActorRunLimitError, isUsageLimitError } from './apify_errors.js';
+import { isActorRunLimitError, isBuildNotFoundError, isUsageLimitError } from './apify_errors.js';
 import { stripQuoteWrappers } from './generic.js';
 import { getHttpStatusCode } from './logging.js';
 import { buildActorFields } from './tools.js';
@@ -123,6 +123,11 @@ export function classifyFailureCategory(error: unknown): FailureCategory {
 
     // Account run-limit is a user billing condition even when it arrives wrapped as a 5xx.
     if (isActorRunLimitError(error)) {
+        return FAILURE_CATEGORY.INVALID_INPUT;
+    }
+
+    // Missing build tag/number arrives as HTTP 403 but is a caller/config input error, not an auth failure.
+    if (isBuildNotFoundError(error)) {
         return FAILURE_CATEGORY.INVALID_INPUT;
     }
 

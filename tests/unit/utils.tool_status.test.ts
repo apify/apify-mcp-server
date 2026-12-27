@@ -128,6 +128,14 @@ describe('classifyFailureCategory', () => {
     ])('classifies a usage-limit block arriving as %s as USAGE_LIMIT', (_label, error) => {
         expect(classifyFailureCategory(error)).toBe(FAILURE_CATEGORY.USAGE_LIMIT);
     });
+
+    it.each([
+        ['unknown-build-tag', 'Build with tag "no-such-tag" was not found.'],
+        ['build-not-found', 'Build with number "99.99.99999" was not found.'],
+    ])('classifies a 403 %s error as INVALID_INPUT rather than AUTH', (type, message) => {
+        const error = new ApifyApiError({ data: { error: { type, message } }, status: 403 } as AxiosResponse, 1);
+        expect(classifyFailureCategory(error)).toBe(FAILURE_CATEGORY.INVALID_INPUT);
+    });
 });
 
 describe('buildExecutionDiagnostics', () => {
