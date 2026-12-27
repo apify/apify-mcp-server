@@ -50,6 +50,11 @@ async function withModelApi(run: (requestBodies: string[], homeDir: string) => P
     vi.stubEnv('ANTHROPIC_BASE_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
     vi.stubEnv('ANTHROPIC_API_KEY', 'test');
     vi.stubEnv('HOME', homeDir);
+    vi.stubEnv('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', '1');
+    // Shell settings that would send the request past the local API.
+    vi.stubEnv('CLAUDE_CODE_USE_BEDROCK', undefined);
+    vi.stubEnv('CLAUDE_CODE_USE_VERTEX', undefined);
+    vi.stubEnv('NO_PROXY', '127.0.0.1');
     try {
         await run(requestBodies, homeDir);
     } finally {
