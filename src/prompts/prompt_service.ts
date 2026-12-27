@@ -33,9 +33,11 @@ export function createPromptService(prompts: PromptBase[]): PromptService {
     const getPrompt = (name: string, args?: Record<string, string>): GetPromptResult => {
         const prompt = prompts.find((p) => p.name === name);
         if (!prompt) {
-            throw new InvalidParamsError(
-                `Prompt ${name} not found. Available prompts: ${prompts.map((p) => p.name).join(', ')}`,
-            );
+            const detail =
+                prompts.length > 0
+                    ? `Available prompts: ${prompts.map((p) => p.name).join(', ')}`
+                    : 'No prompts are available.';
+            throw new InvalidParamsError(`Prompt ${name} not found. ${detail}`);
         }
         if (!prompt.ajvValidate(args)) {
             throw new InvalidParamsError(

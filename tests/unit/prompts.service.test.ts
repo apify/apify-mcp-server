@@ -50,6 +50,13 @@ describe('createPromptService()', () => {
             expect(() => service.getPrompt('missing')).toThrow('Prompt missing not found. Available prompts: greet');
         });
 
+        it('does not end with an empty list when no prompts are available', () => {
+            const service = createPromptService([]);
+
+            expect(() => service.getPrompt('nope')).toThrow(InvalidParamsError);
+            expect(() => service.getPrompt('nope')).toThrow('Prompt nope not found. No prompts are available.');
+        });
+
         it('throws InvalidParamsError when arguments fail AJV validation', () => {
             const service = createPromptService([buildPrompt({ ajvValidate: stubAjvValidate(false) })]);
 
