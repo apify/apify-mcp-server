@@ -171,6 +171,15 @@ with the old short `Monthly usage hard limit exceeded`. The faked run never star
 account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
 which the proxy can't reach, so those paths stay with the unit tests.
 
+The user-goals family (`merge/user-goals/*`, 10 items) starts from what a user wants done, such as the cheapest
+monitors or a list of dentists. The requests never name Apify, an Actor or a tool, so the agent has to find the way
+itself. The answers come from live sites: each reference says what a correct answer contains, and the judge compares
+the answer with the tool results. The items create no named account state, so there is no fixtures script. One pass
+over the ten costs about $1.50 in Actor charges. Measured 2026-12-26 on `claude-haiku-5-5` at low effort, four trials
+each, with `claude-sonnet-5` as the judge: 30 of 40 answers were correct, and 22 of 40 trials passed, because an
+unexpected tool error fails a trial too. When a goal fails, look at the tool descriptions first. Do not make the
+request easier.
+
 ### Tool-call mode
 
 A `kind: "tool-call"` item records the first attempted call and its arguments. A `PreToolUse` hook denies every call with `TOOL_CALL_DENY_REASON` (`runner/tool_call_mode.ts`), so no tool executes and the agent stops after reporting what it would have called. Tool-call items have a fixed `maxTurns` of 2.

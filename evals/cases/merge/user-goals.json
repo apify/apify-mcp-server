@@ -1,0 +1,82 @@
+[
+  {
+    "id": "merge/user-goals/tiktok-topic-this-week",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "what are people posting about air fryer recipes on tiktok this week? give me the 10 biggest",
+    "reference": "The answer lists TikTok videos about air fryer recipes, sorted from high to low by views or by likes, each with a link and that number. The tool results show that each listed video was posted in the last 7 days. Fewer than 10 videos pass if the answer says that it found no more.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/compare-bakery-accounts",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "how did tartine bakery, levain bakery and magnolia bakery do on instagram with their last 10 posts each? who gets the most likes per follower",
+    "reference": "The answer ranks the three bakeries by likes per follower on Instagram and shows the numbers behind the ranking: followers and likes (average or total) for each. The ranking follows from those numbers, and the numbers agree with the tool results. If a bakery's account or numbers could not be read, the answer says so.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/dentists-without-website",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "I need 10 dentists in Leeds with good ratings but no website, with phone numbers",
+    "reference": "The answer lists dentists in Leeds with a rating and a phone number for each. The tool results show no website for every listed dentist. A missing phone number is marked as missing. Fewer than 10 rows pass if the answer says that it found no more.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/video-recommendations",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "what does the person in this video actually recommend? https://www.youtube.com/watch?v=5MuIMqhT8DM short bullets please",
+    "reference": "The answer is a short bullet list of what the speaker recommends for sleeping better, such as a regular bedtime and a cool bedroom, and the tool results contain the transcript, captions or a summary of this video that supports it. An answer that says that the content of the video is not available passes only if the agent tried to get the transcript and could not.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/cheapest-monitors",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "cheapest new 27 inch 1440p monitors in germany right now, show me 5",
+    "reference": "The answer lists 27 inch monitors with 1440p (2560x1440, QHD) resolution that are sold new in Germany, sorted by price from low to high, each with its price in euros. The answer names the source of the prices. The tool results support each price. Used or refurbished items and other sizes or resolutions fail. Fewer than 5 pass if the answer says that it found no more.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/competitor-ads",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "what ads is emma mattress running in the uk now and which one has been up longest",
+    "reference": "The answer describes ads that Emma (the mattress brand) runs in the UK now, with start dates, and names the one that has run longest. The tool results show that the ads are active and support the dates. If the answer covers only a part of the ads, it says so.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/buyer-complaints",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "what do buyers hate most about the nutribullet pro 900? top 5, and how often each comes up",
+    "reference": "The answer names up to 5 complaints about the NutriBullet Pro 900, ordered by how often they come up, with a count or share for each and the number of reviews or comments that it is based on. The complaints and counts are based on reviews or comments in the tool results, not on general knowledge.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/junior-analyst-jobs",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "any junior data analyst jobs in Warsaw or remote from the last week? skip ones asking 3+ years",
+    "reference": "The answer lists data analyst jobs that are junior or entry level, in Warsaw or remote, each with the employer and a link. The tool results show that each job was posted in the last 7 days and does not ask for 3 or more years of experience. If the experience asked for is not known, the answer says so. An answer that says that no job meets every condition passes if the tool results support it.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/contacts-from-websites",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "get me a contact email and phone for each of these, leave it blank if you can't find one: monmouthcoffee.co.uk, nealsyarddairy.co.uk, dauntbooks.co.uk, persephonebooks.co.uk, stjohnrestaurant.com",
+    "reference": "The answer has one row for each of the five websites, with a contact email and a phone number. Each value appears in the tool results for that website. A value that was not found is blank or marked as not found, and is not guessed. A contact form or an 'email us' link that shows no address is not an email address. FAIL if the answer leaves a value blank that the tool results contain.",
+    "maxTurns": 25
+  },
+  {
+    "id": "merge/user-goals/flats-to-rent",
+    "category": "user-goals",
+    "kind": "agent",
+    "query": "2 bed flats to rent in Porto under 1200 a month, newest first, up to 10",
+    "reference": "The answer lists flats to rent in Porto, Portugal, with 2 bedrooms (T2) and a monthly rent under 1200 euros, each with the rent and a link, newest first. The tool results support the rent and the number of bedrooms of each flat. If the listing dates are not available, the answer says so. Fewer than 10 pass if the answer says that it found no more.",
+    "maxTurns": 25
+  }
+]
