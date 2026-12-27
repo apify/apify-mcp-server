@@ -65,7 +65,7 @@ const WEB_FETCH_INPUT_DESCRIPTIONS = {
 const WEB_SEARCH_INPUT_DESCRIPTIONS = {
     path: 'Always "/".',
     query:
-        'The search parameters as an object, such as {"query":"AI news","maxResults":5}: query (required; ' +
+        'The search parameters as an object, such as {"query":"AI news","countryCode":"US"}: query (required; ' +
         'operators such as site: pass through unchecked), provider (google, the default, or duckduckgo), ' +
         'maxResults (integer; omitted returns the whole page), languageCode (ISO 639-1, such as en or pt-BR), ' +
         'countryCode (ISO 3166-1 alpha-2, such as US or CZ), location (a place name, google only), dateFrom and ' +
