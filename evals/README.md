@@ -284,14 +284,15 @@ Harness failures (MCP spawn, an MCP server not connected at init, OpenRouter, ju
 
 **Location:** `runner/experiment.ts` (`buildRunSummary`, `resolveExitCode`)
 
-### 5. Judge sees tool calls, not results
+### 5. Judge sees tool calls and their results
 
-**Decision:** Judge sees tool calls with arguments and agent responses, but NOT raw tool results — see `formatConversationForJudge()` in `judge/judge.ts` for why.
+**Decision:** Judge sees each tool call with its arguments and result, and the agent's responses. See `formatConversationForJudge()` in `judge/judge.ts` for why.
 
 **Judge input format:**
 ```
 USER: Find actors for Google Maps
 AGENT: [Called tool: search-actors with args: {"keywords":"google maps","limit":5}]
+TOOL RESULT: {"actors":[{"title":"Google Maps Scraper",...
 AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ```
 
@@ -321,8 +322,8 @@ Separation allows independent optimization for speed vs evaluation quality.
 **Decision:** `agent/conversation_adapter.ts` rebuilds `ConversationHistory` from the SDK's message stream instead of the judge reading SDK messages.
 
 **Why:**
-- The judge, its input format, and the scores stay unchanged, so verdicts remain comparable with earlier experiments
-- `ConversationHistory` carries only what the judge and the scores read; tool results and metrics live on `ToolInvocation` and `ConversationMetrics`
+- The judge does not depend on the SDK's message format
+- `ConversationHistory` carries only what the judge and the scores read; tool timings, sizes and metrics live on `ToolInvocation` and `ConversationMetrics`
 - MCP tool names are stripped of their `mcp__apify__` prefix, so the judge sees `search-actors` as before
 - Subagent messages (via the `Task` tool) are excluded, so the transcript reflects the main agent
 - Cached prompt tokens are counted into `total_tokens`; the API reports them separately and a cached run would otherwise look nearly free. The trace's generation splits them out (`input`, `cache_read_input_tokens`, `cache_creation_input_tokens`): the SDK reports usage for the whole run, so a multi-turn run re-reads the cached system prompt and tool definitions every turn and the total is mostly cache traffic

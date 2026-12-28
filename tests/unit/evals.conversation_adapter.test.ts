@@ -76,6 +76,22 @@ describe('adaptSdkConversation()', () => {
         expect(metrics.resultBytes).toBe(Buffer.byteLength(JSON.stringify([{ text: 'ok' }]), 'utf8'));
     });
 
+    it('gives each of several calls in one turn its own result text for the judge', () => {
+        const { conversation } = adaptSdkConversation('compare two pages', [
+            assistantMessage([
+                { type: 'tool_use', id: 'tool-1', name: 'mcp__apify__apify--web-fetch', input: {} },
+                { type: 'tool_use', id: 'tool-2', name: 'mcp__apify__apify--web-fetch', input: {} },
+            ]),
+            toolResultMessage([
+                { type: 'tool_result', tool_use_id: 'tool-2', content: 'not found', is_error: true },
+                { type: 'tool_result', tool_use_id: 'tool-1', content: [{ type: 'text', text: 'page one' }] },
+            ]),
+            resultMessage(),
+        ]);
+
+        expect(conversation.turns[0].toolCalls.map((toolCall) => toolCall.result)).toEqual(['page one', 'not found']);
+    });
+
     // The tool-error gate reads this flag: a failing built-in must not fail the server's suite.
     it('marks a built-in tool call as not an MCP tool', () => {
         const { toolInvocations } = adaptSdkConversation('run it', [
