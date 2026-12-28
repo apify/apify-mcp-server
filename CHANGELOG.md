@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 <!-- git-cliff-unreleased-start -->
 ## 0.25.4 - **not yet released**
 
+### 🚀 Features
+
+- **evals:** Show the merge judge the tool results ([#2142](https://github.com/apify/apify-mcp-server/pull/2142)) ([bc25001](https://github.com/apify/apify-mcp-server/commit/bc25001bb7207800a0dac2db52ea3ceaf76a64c8)) by [@jirispilka](https://github.com/jirispilka)
+
 ### 🐛 Bug Fixes
 
 - Report get-actor-run API failures by their real cause ([#2114](https://github.com/apify/apify-mcp-server/pull/2114)) ([64e3559](https://github.com/apify/apify-mcp-server/commit/64e355999c9dee978ac9bdc3191d6a71d8341639)) by [@jirispilka](https://github.com/jirispilka), closes [#1923](https://github.com/apify/apify-mcp-server/issues/1923)
