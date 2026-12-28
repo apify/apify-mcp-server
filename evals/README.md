@@ -322,7 +322,7 @@ AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ### 7. Agent vs judge models
 
 **Agent:** `claude-haiku-5-5` at `low` reasoning effort on the Anthropic API (fast; the weakest setting is the most sensitive probe of tool descriptions)<br>
-**Judge:** `deepseek/deepseek-v4-flash` on OpenRouter (strong reasoning)
+**Judge:** `deepseek/deepseek-v4.1-flash-1214` on OpenRouter (strong reasoning)
 
 Separation allows independent optimization for speed vs evaluation quality.
 
