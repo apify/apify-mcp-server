@@ -212,11 +212,11 @@ function getJsonMediaSchema(content: Record<string, unknown>): { schema: unknown
 function listBodyInputs(bodySchema: unknown, schema: unknown): OperationInput[] | undefined {
     const resolved = resolveOneRef(bodySchema, schema);
     if (!isRecord(resolved) || !isRecord(resolved.properties)) return undefined;
-    const required = Array.isArray(resolved.required) ? resolved.required : [];
+    const required = new Set(Array.isArray(resolved.required) ? resolved.required : []);
     const inputs = Object.entries(resolved.properties).map(([name, property]) => ({
         name,
         type: getTypeName(property, schema),
-        isRequired: required.includes(name),
+        isRequired: required.has(name),
     }));
     return inputs.length > 0 ? inputs : undefined;
 }
