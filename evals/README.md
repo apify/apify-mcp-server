@@ -178,9 +178,8 @@ the answer with the tool results. The items create no named account state, so th
 over the ten costs about $1.50 in Actor charges. When a goal fails, look at the tool descriptions first. Do not make
 the request easier.
 
-Measured 2026-12-26 on `claude-haiku-5-5` at low effort, four trials each: `claude-sonnet-5` as the judge accepted 24 of
-40 answers, and 19 of 40 trials passed, because an unexpected tool error fails a trial too. With the default judge
-that CI uses, 13 of 40 trials passed.
+Measured 2026-12-28 on `claude-haiku-5-5` at low effort with the default judge, two trials each: 13 of 20 answers were
+correct, and 11 of 20 trials passed, because an unexpected tool error fails a trial too.
 
 ### Tool-call mode
 
