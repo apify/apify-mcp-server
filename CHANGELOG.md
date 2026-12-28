@@ -5,10 +5,15 @@ All notable changes to this project will be documented in this file.
 <!-- git-cliff-unreleased-start -->
 ## 0.25.4 - **not yet released**
 
+### 🚀 Features
+
+- **evals:** Show the merge judge the tool results ([#2142](https://github.com/apify/apify-mcp-server/pull/2142)) ([bc25001](https://github.com/apify/apify-mcp-server/commit/bc25001bb7207800a0dac2db52ea3ceaf76a64c8)) by [@jirispilka](https://github.com/jirispilka)
+
 ### 🐛 Bug Fixes
 
 - Report get-actor-run API failures by their real cause ([#2114](https://github.com/apify/apify-mcp-server/pull/2114)) ([64e3559](https://github.com/apify/apify-mcp-server/commit/64e355999c9dee978ac9bdc3191d6a71d8341639)) by [@jirispilka](https://github.com/jirispilka), closes [#1923](https://github.com/apify/apify-mcp-server/issues/1923)
 - Point record listing to get-key-value-store-keys ([#2105](https://github.com/apify/apify-mcp-server/pull/2105)) ([f17dacc](https://github.com/apify/apify-mcp-server/commit/f17dacc364da0fe674946a6626f5449819cb5e54)) by [@jirispilka](https://github.com/jirispilka)
+- Say that the web search query input is an object ([#2146](https://github.com/apify/apify-mcp-server/pull/2146)) ([053c7b3](https://github.com/apify/apify-mcp-server/commit/053c7b39876e03e6804521acc6e3bb971622f4b9)) by [@jirispilka](https://github.com/jirispilka)
 
 
 <!-- git-cliff-unreleased-end -->

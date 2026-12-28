@@ -56,6 +56,23 @@ describe('evaluateConversation()', () => {
         expect(prompt()).not.toContain('{{conversation}}');
     });
 
+    it('shows the judge each tool result, so an invented answer can be told apart', async () => {
+        const { client, prompt } = makePromptCapturingClient();
+        await evaluateConversation(
+            reference,
+            {
+                ...conversation,
+                turns: [
+                    { toolCalls: [{ name: 'get-dataset-items', arguments: {}, result: 'Phone: 0113 496 0000' }] },
+                    { toolCalls: [], finalResponse: 'Call 0113 496 0000.' },
+                ],
+            },
+            client,
+        );
+
+        expect(prompt()).toContain('Phone: 0113 496 0000');
+    });
+
     it('rejects a verdict that is neither PASS nor FAIL', async () => {
         await expect(
             evaluateConversation(reference, conversation, makeJudgeClient('{"verdict":"maybe","reason":"unclear"}')),
