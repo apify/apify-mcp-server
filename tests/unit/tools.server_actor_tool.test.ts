@@ -725,24 +725,27 @@ describe('the operations in a Server Actor tool description', () => {
         expect(propertyReads).toBeLessThan(count);
     });
 
-    it('reads the required list no more often for a body with more properties', () => {
-        const countRequiredReads = (propertyCount: number): number => {
-            let reads = 0;
-            const names = Array.from({ length: propertyCount }, (_, i) => `field${i}`);
-            const required = new Proxy(['url', 'formats'], {
-                get(target, key, receiver) {
-                    if (key === '0') reads += 1;
-                    return Reflect.get(target, key, receiver);
-                },
-            });
-            const body = { properties: Object.fromEntries(names.map((name) => [name, { type: 'string' }])), required };
-            infoOf({
-                paths: { '/fetch': { post: { requestBody: { content: { 'application/json': { schema: body } } } } } },
-            });
-            return reads;
-        };
+    it('reads the required list of a body once, however many properties it has and operations share it', () => {
+        let requiredReads = 0;
+        const required = new Proxy(['url', 'formats'], {
+            get(target, key, receiver) {
+                if (key === '0') requiredReads += 1;
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        const properties = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`field${i}`, { type: 'string' }]));
+        const requestBody = { content: { 'application/json': { schema: { $ref: '#/body' } } } };
 
-        expect(countRequiredReads(100)).toBe(countRequiredReads(1));
+        const info = infoOf({
+            // Enough operations to cut the lines, so the operations in full, which also read the list, are not built.
+            paths: Object.fromEntries(
+                Array.from({ length: 1000 }, (_, i) => [`/path-${i}`, { post: { requestBody } }]),
+            ),
+            body: { properties, required },
+        });
+
+        expect(info.operationLines.length).toBeGreaterThan(1);
+        expect(requiredReads).toBe(1);
     });
 
     it('finds a JSON body after the operation lines are cut', () => {

@@ -40,6 +40,12 @@ export type ServerOperationInputs = {
     requestBody?: { isRequired: boolean; isJson: boolean; contentTypes: string[]; properties?: OperationInput[] };
 };
 
+/**
+ * The inputs of each body schema already read, by its resolved node. Any number of operations can share one large
+ * body through `$ref`, so a caller that reads several operations of a schema passes the same cache for all.
+ */
+export type BodyInputsCache = Map<Record<string, unknown>, OperationInput[]>;
+
 /** Alias hops followed per parameter; real chains take one or two. */
 const MAX_ALIAS_HOPS = 16;
 
@@ -209,26 +215,43 @@ function getJsonMediaSchema(content: Record<string, unknown>): { schema: unknown
 }
 
 /** The top-level properties of a body schema; `undefined` when it lists none. */
-function listBodyInputs(bodySchema: unknown, schema: unknown): OperationInput[] | undefined {
+function listBodyInputs(
+    bodySchema: unknown,
+    schema: unknown,
+    bodyInputsCache: BodyInputsCache,
+): OperationInput[] | undefined {
     const resolved = resolveOneRef(bodySchema, schema);
-    if (!isRecord(resolved) || !isRecord(resolved.properties)) return undefined;
-    const required = new Set(Array.isArray(resolved.required) ? resolved.required : []);
-    const inputs = Object.entries(resolved.properties).map(([name, property]) => ({
+    if (!isRecord(resolved)) return undefined;
+    const cached = bodyInputsCache.get(resolved);
+    if (cached) return cached.length > 0 ? cached : undefined;
+    const { properties } = resolved;
+    if (!isRecord(properties)) return undefined;
+    const requiredNames: unknown[] = Array.isArray(resolved.required) ? resolved.required : [];
+    // The creator writes this list, so keep only the names of listed properties.
+    const required = new Set(
+        requiredNames.filter((name) => typeof name === 'string' && Object.hasOwn(properties, name)),
+    );
+    const inputs = Object.entries(properties).map(([name, property]) => ({
         name,
         type: getTypeName(property, schema),
         isRequired: required.has(name),
     }));
+    bodyInputsCache.set(resolved, inputs);
     return inputs.length > 0 ? inputs : undefined;
 }
 
 /** An external or unresolved body reference says nothing about the body, so it has no `requestBody`. */
-export function listOperationInputs({ operation }: ServerOperation, schema: unknown): ServerOperationInputs {
+export function listOperationInputs(
+    { operation }: ServerOperation,
+    schema: unknown,
+    bodyInputsCache: BodyInputsCache,
+): ServerOperationInputs {
     const parameters = listParameterInputs(operation, schema);
     const requestBody = resolveRef(operation.requestBody, schema);
     if (!isRecord(requestBody) || requestBody.$ref !== undefined) return { parameters };
     const content = isRecord(requestBody.content) ? requestBody.content : {};
     const json = getJsonMediaSchema(content);
-    const properties = json && listBodyInputs(json.schema, schema);
+    const properties = json && listBodyInputs(json.schema, schema, bodyInputsCache);
     return {
         parameters,
         requestBody: {
