@@ -8,6 +8,7 @@ import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js
 import { SchemaTooLargeError } from '../errors.js';
 import { MAX_TOOL_NAME_LENGTH } from '../mcp/const.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
+import { cutDescription } from '../utils/actor_text.js';
 import { createAjv, fixZodSchemaRequired } from '../utils/ajv.js';
 import {
     addGlobsProperties,
@@ -297,44 +298,8 @@ function isWithinEnumLimit(values: unknown): boolean {
     );
 }
 
-/** Cut at the last complete sentence in the cap, or the last complete word if there is none. */
-function cutDescription(description: string): string {
-    // Never ends on the first half of a surrogate pair.
-    const truncated = description.slice(0, ACTOR_MAX_DESCRIPTION_LENGTH).replace(/[\uD800-\uDBFF]$/, '');
-    const remainder = description.slice(ACTOR_MAX_DESCRIPTION_LENGTH);
-    const sentenceEnd =
-        [...truncated.matchAll(/[.!?](?=\s)/g)].at(-1)?.index ??
-        (/[.!?]$/.test(truncated) && /^\s/.test(remainder) ? truncated.length - 1 : undefined);
-    return sentenceEnd === undefined
-        ? `${/^\s/.test(remainder) ? truncated.trimEnd() : truncated.replace(/\s+\S*$/, '')}…`
-        : truncated.slice(0, sentenceEnd + 1);
-}
-
 function shortenDescription(description: string): string {
     return `${cutDescription(description)}\n\n[Description truncated]`;
-}
-
-const LINE_BREAK_REGEX = /[\n\r\v\f\u0085\u2028\u2029]/;
-
-/** Each whitespace run that holds a line break becomes one space; other whitespace stays as it is. */
-export function joinActorTextLines(text: string): string {
-    return text.replace(/[\s\u0085]+/g, (run) => (LINE_BREAK_REGEX.test(run) ? ' ' : run));
-}
-
-/**
- * Actor text printed within a line of a tool description or result: on one line (`joinActorTextLines`), and text
- * over `ACTOR_MAX_DESCRIPTION_LENGTH` cut as input property descriptions are, ending with `…`.
- * A missing text is returned as is.
- */
-export function formatInlineActorText(text: string): string;
-export function formatInlineActorText(text: string | undefined): string | undefined;
-export function formatInlineActorText(text: string | undefined): string | undefined {
-    // Typed as optional, but API data can also hold null here.
-    if (typeof text !== 'string') return text;
-    const inline = joinActorTextLines(text);
-    if (inline.length <= ACTOR_MAX_DESCRIPTION_LENGTH) return inline;
-    const cut = cutDescription(inline);
-    return cut.endsWith('…') ? cut : `${cut}…`;
 }
 
 /** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */

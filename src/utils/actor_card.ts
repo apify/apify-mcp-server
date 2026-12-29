@@ -1,6 +1,6 @@
 import { APIFY_STORE_URL, MAX_INPUT_FIELDS_IN_ACTOR_CARD, OFFICIAL_APIFY_USERNAMES } from '../const.js';
-import { formatInlineActorText } from '../tools/actor_input_schema.js';
 import type { Actor, ActorCardOptions, ActorStoreInputSchema, ActorStoreList, StructuredActorCard } from '../types.js';
+import { formatInlineActorText } from './actor_text.js';
 import { buildConsoleActorUrl } from './console_link.js';
 import {
     getActorStartCostUsd,
@@ -224,7 +224,7 @@ export function formatActorToActorCard(
     const userTier = options.userTier ?? 'FREE';
 
     const markdownLines = [
-        `## [${formatInlineActorText(data.title)}](${data.actorUrl}) (\`${data.actorFullName}\`)`,
+        `## [${formatInlineActorText(data.title || data.actorFullName)}](${data.actorUrl}) (\`${data.actorFullName}\`)`,
         `- **URL:** ${data.actorUrl}`,
     ];
 

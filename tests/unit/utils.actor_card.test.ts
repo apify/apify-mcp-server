@@ -353,6 +353,12 @@ describe('formatActorToActorCard', () => {
             expect(lines).toContain('- **Description:** Web browser for AI agents. Works with RAG pipelines.');
         });
 
+        it('names an Actor without a title by its full name', () => {
+            const actor = { ...mockActor, title: undefined } as unknown as Actor;
+
+            expect(formatActorToActorCard(actor)).toContain(`## [${mockActor.username}/${mockActor.name}](`);
+        });
+
         it('cuts a description over the cap', () => {
             const actor = { ...mockActor, description: 'x '.repeat(ACTOR_MAX_DESCRIPTION_LENGTH) } as unknown as Actor;
 

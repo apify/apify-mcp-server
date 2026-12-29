@@ -57,7 +57,7 @@ import type {
 } from 'apify-client';
 
 import { ACTOR_PRICING_MODEL } from '../const.js';
-import { formatInlineActorText } from '../tools/actor_input_schema.js';
+import { formatInlineActorText } from './actor_text.js';
 
 type TieredEventPrice = {
     tieredEventPriceUsd: number;

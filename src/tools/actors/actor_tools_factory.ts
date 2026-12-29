@@ -25,13 +25,13 @@ import {
 } from '../../types.js';
 import { getActorDefinitionCached } from '../../utils/actor.js';
 import { fixActorNameInput } from '../../utils/actor_name_normalization.js';
+import { formatInlineActorText } from '../../utils/actor_text.js';
 import { isValidResourceId } from '../../utils/apify_resource_id.js';
 import { logHttpError, sanitizeMezmoMessage } from '../../utils/logging.js';
 import {
     buildActorInputSchema,
     compileUntrustedSchema,
     encodeSchemaPropertyNames,
-    formatInlineActorText,
     omitHiddenProperties,
 } from '../actor_input_schema.js';
 import {
@@ -112,10 +112,17 @@ export async function getNormalActorsAsTools(
         // Capturing `contract` would retain a per-call input schema for the life of the session.
         const contractDescription = contract.description;
         const buildDescription = ({ hasTool }: ToolDescriptionContext): string => {
-            let description = `This tool calls the Actor "${actorFullName}" and retrieves its output results.
-${hasTool(HELPER_TOOLS.ACTOR_CALL) ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_CALL}" if user requests this specific Actor.\n` : ''}Actor description: ${formatInlineActorText(actorDescription)}`;
-            if (contractDescription) description += `\n\n${contractDescription}`;
-            return description;
+            const preferThisTool = hasTool(HELPER_TOOLS.ACTOR_CALL)
+                ? `Use this tool instead of the "${HELPER_TOOLS.ACTOR_CALL}" if user requests this specific Actor.`
+                : undefined;
+            return [
+                `This tool calls the Actor "${actorFullName}" and retrieves its output results.`,
+                preferThisTool,
+                `Actor description: ${formatInlineActorText(actorDescription)}`,
+                ...(contractDescription ? ['', contractDescription] : []),
+            ]
+                .filter((line) => line !== undefined)
+                .join('\n');
         };
 
         let compiled;

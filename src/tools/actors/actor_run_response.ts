@@ -13,6 +13,7 @@ import {
 } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext } from '../../types.js';
+import { formatInlineActorText } from '../../utils/actor_text.js';
 import {
     buildConsoleDatasetUrl,
     buildConsoleKeyValueStoreUrl,
@@ -24,7 +25,6 @@ import { logHttpError } from '../../utils/logging.js';
 import { respondOk, respondUserError, type ToolResponse } from '../../utils/mcp.js';
 import { formatRunStatusMessage, type ProgressTracker, TERMINAL_RUN_STATUSES } from '../../utils/progress.js';
 import { cleanEmptyProperties } from '../../utils/schema_generation.js';
-import { formatInlineActorText } from '../actor_input_schema.js';
 import { isRecord } from '../api/apify_api_spec.js';
 import { DEFAULT_DATASET_ITEMS_LIMIT } from '../storage/get_dataset_items.js';
 import { fetchRejectedRunOriginLabel } from './python_sdk_run_origin_error.js';
