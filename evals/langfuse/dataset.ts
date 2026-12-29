@@ -38,6 +38,11 @@ const McpAgentMetadataValidator = z.strictObject({
      * here must deep-equal the same key of the captured input; keys not listed are ignored.
      */
     expectedArgs: z.record(z.string(), z.unknown()).optional(),
+    /**
+     * `kind: "agent"` only, in place of `expectedOutput`: what the agent has to do with the tools, judged one by one.
+     * An outage of an Actor or a website then leaves the trial out of the pass rate instead of failing it.
+     */
+    steps: z.array(z.string().min(1)).min(1).optional(),
     /** Tool names allowed to fail on this item without failing the zero-tool-error gate. */
     expectedErrors: z.array(z.string()).optional(),
     /** Defaults to `MAX_CONVERSATION_TURNS`. Not valid on `kind: "tool-call"`, which is fixed at 2. */
@@ -73,7 +78,7 @@ const McpAgentItemValidator = z
         id: z.string().min(1),
         input: z.object({ query: z.string().min(1) }),
         /**
-         * Required for `kind: "agent"` (the judge's reference); absent for `kind: "tool-call"`.
+         * The judge's reference. Required for `kind: "agent"` without `metadata.steps`; absent for `kind: "tool-call"`.
          * The dataset-items API returns `null`, not a missing key, for an item that never set
          * it - every `kind: "tool-call"` item in practice - so `null` is normalized to `undefined`.
          */
@@ -92,10 +97,13 @@ const McpAgentItemValidator = z
                 path: ['metadata', 'expectedTools'],
             });
         }
-        if (item.metadata.kind === 'agent' && !item.expectedOutput) {
+        if (
+            item.metadata.kind === 'agent' &&
+            (item.expectedOutput === undefined) === (item.metadata.steps === undefined)
+        ) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: 'metadata.kind "agent" requires a non-empty "expectedOutput"',
+                message: 'metadata.kind "agent" requires either a non-empty "expectedOutput" or "metadata.steps"',
                 path: ['expectedOutput'],
             });
         }
@@ -129,6 +137,13 @@ const McpAgentItemValidator = z
                 path: ['expectedOutput'],
             });
         }
+        if (item.metadata.kind === 'tool-call' && item.metadata.steps !== undefined) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: 'metadata.steps is only valid on a kind: "agent" item; there is no judge to read it',
+                path: ['metadata', 'steps'],
+            });
+        }
         if (item.metadata.kind === 'tool-call' && item.metadata.failTools !== undefined) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -160,7 +175,7 @@ export type McpAgentItem = z.infer<typeof McpAgentItemValidator>;
 export type McpAgentTestCase = z.infer<typeof McpAgentMetadataValidator> & {
     id: string;
     query: string;
-    /** Absent for `kind: "tool-call"`, which nothing executes and no judge scores. */
+    /** Absent for `kind: "tool-call"`, which nothing executes and no judge scores, and for a case with `steps`. */
     reference?: string;
 };
 
@@ -192,6 +207,7 @@ export function toMcpAgentTestCase(item: unknown): McpAgentTestCase {
         kind: metadata.kind,
         query: input.query,
         ...(expectedOutput !== undefined && { reference: expectedOutput }),
+        ...(metadata.steps !== undefined && { steps: metadata.steps }),
         ...(metadata.expectedTools !== undefined && { expectedTools: metadata.expectedTools }),
         ...(metadata.expectedArgs !== undefined && { expectedArgs: metadata.expectedArgs }),
         ...(metadata.expectedErrors !== undefined && { expectedErrors: metadata.expectedErrors }),

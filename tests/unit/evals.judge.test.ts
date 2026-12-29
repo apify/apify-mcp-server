@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationHistory } from '../../evals/agent/conversation_adapter.js';
 import type { JudgeClient } from '../../evals/judge/client.js';
-import { evaluateConversation, parseJudgeResponse } from '../../evals/judge/judge.js';
+import { evaluateConversation, evaluateSteps, parseJudgeResponse } from '../../evals/judge/judge.js';
 
 /** LLM client that returns the given judge responses in order, repeating the last one. */
 function makeJudgeClient(...responses: string[]): JudgeClient & { callLlm: ReturnType<typeof vi.fn> } {
@@ -113,6 +113,32 @@ describe('evaluateConversation()', () => {
 
         await expect(evaluateConversation(reference, conversation, client)).rejects.toThrow('after 2 attempts');
         expect(client.callLlm).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('evaluateSteps()', () => {
+    const steps = ['A tool returned flats in Porto.', 'The agent read the rent.'];
+    /** Judge response with these answers; the last one is for the step the judge always adds. */
+    const respond = (...answers: string[]) =>
+        JSON.stringify({ steps: answers.map((answer, index) => ({ step: index + 1, reason: 'r', answer })) });
+
+    it.each([
+        ['passes when every step is done', ['yes', 'yes', 'yes'], 'PASS'],
+        ['fails on one missed step, even next to a blocked one', ['yes', 'no', 'blocked'], 'FAIL'],
+        ['does not count a trial that an outage stopped', ['yes', 'blocked', 'yes'], 'NOT_COUNTED'],
+        ['ignores steps that could not follow a blocked first step', ['blocked', 'no', 'blocked'], 'NOT_COUNTED'],
+        ['fails an answer that is made up after an outage', ['blocked', 'blocked', 'no'], 'FAIL'],
+        ['fails a missed step when the answer has items in spite of an outage', ['blocked', 'no', 'yes'], 'FAIL'],
+        ['reads an answer in any casing', ['Yes', 'YES', 'yes'], 'PASS'],
+    ])('%s', async (_name, answers, verdict) => {
+        const result = await evaluateSteps(steps, conversation, makeJudgeClient(respond(...answers)));
+        expect(result.verdict).toBe(verdict);
+    });
+
+    it('asks again when an answer is missing, instead of reading it as done', async () => {
+        const client = makeJudgeClient(respond('yes', 'yes'), respond('yes', 'no', 'yes'));
+        const result = await evaluateSteps(steps, conversation, client);
+        expect(result.verdict).toBe('FAIL');
     });
 });
 

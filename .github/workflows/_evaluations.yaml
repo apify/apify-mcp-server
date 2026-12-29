@@ -108,6 +108,23 @@ jobs:
                     APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
                     OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
 
+            # Reports how many real use cases work today, and never fails on the pass rate: see "What each case set
+            # is for" in evals/README.md. Runs also when the merge cases failed their gate.
+            -   name: Run use-case evals (merge tier only)
+                if: ${{ !cancelled() && inputs.tier == 'merge' }}
+                run: >
+                    pnpm run evals:mcp-agent -- --cases evals/cases/use-cases
+                    --pass-threshold 0
+                    --agent-model claude-haiku-5-5 --agent-effort low
+                    --run-id ${{ github.run_id }}-${{ github.run_attempt }}
+                env:
+                    ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+                    LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+                    LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+                    LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
+                    APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+                    OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
             # The schedule cases leave enabled schedules behind, and an enabled schedule keeps firing
             # on the eval account until something deletes it. Seeding at the start of the next run is
             # too late, so tear down here — `always()` so a failed or cancelled run still cleans up.
