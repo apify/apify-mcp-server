@@ -45,6 +45,18 @@ Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the cas
 
 `--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`.
 
+### What each case set is for
+
+| Set | Question it answers | Runs | Pass rate that fails the run |
+|---|---|---|---|
+| `evals/cases/pr` | Does the agent choose the right tool first? No tool really runs. | on PRs and on `master` | below 0.9 |
+| `evals/cases/merge` | Does what worked before still work, with real tool calls? | on `master`, after the merge | below 0.8 |
+| Golden set (planned, outside this repository) | Do real use cases work for the user? | daily | none, report only |
+
+A green merge run means that at least 80% of the merge cases passed, not that every use case works. The golden set will report how many real use cases work. For each one it checks if the agent used our tools correctly and if the answer is right.
+
+Once the golden set exists, a new use case starts there. A failure is expected and shows what to improve. When the use case works reliably, and so do the Actors and websites it needs, write a `merge` case for the same goal, without user data. Check that case with `--iterations 10` first: at least 9 tries should pass. A case that covers one tool still goes directly to `pr` or `merge`.
+
 ### Two tiers: kind, id scheme, and expectedErrors
 
 Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
