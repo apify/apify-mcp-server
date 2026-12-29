@@ -57,7 +57,7 @@ import type {
 } from 'apify-client';
 
 import { ACTOR_PRICING_MODEL } from '../const.js';
-import { formatInlineActorText } from './actor_text.js';
+import { formatInlineActorText, joinActorTextLines } from './actor_text.js';
 
 type TieredEventPrice = {
     tieredEventPriceUsd: number;
@@ -295,7 +295,7 @@ function formatPayPerEventComplete(
 
     const eventLines = Object.values(pricingPerEvent.actorChargeEvents).map((event) => {
         const detail = formatCompleteEventDetail(event);
-        return `  - **${formatInlineActorText(event.eventTitle)}**: ${formatInlineActorText(event.eventDescription ?? '')} (${detail})`;
+        return `  - **${formatInlineActorText(event.eventTitle)}**: ${joinActorTextLines(event.eventDescription ?? '')} (${detail})`;
     });
 
     return `This Actor is paid per event:\n${eventLines.join('\n')}`;
@@ -427,7 +427,7 @@ function formatPayPerEventSimplified(
 
         const detail = typeof price === 'number' ? `$${price} per event` : 'No price info';
         if (omitDescriptions) return `  - **${formatInlineActorText(event.eventTitle)}**: ${detail}`;
-        return `  - **${formatInlineActorText(event.eventTitle)}**: ${formatInlineActorText(event.eventDescription ?? '')} (${detail})`;
+        return `  - **${formatInlineActorText(event.eventTitle)}**: ${joinActorTextLines(event.eventDescription ?? '')} (${detail})`;
     });
 
     const body = `This Actor is paid per event:\n${eventLines.join('\n')}`;

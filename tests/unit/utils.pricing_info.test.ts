@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
+import { ACTOR_MAX_DESCRIPTION_LENGTH, ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
 import {
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -516,4 +516,22 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
             expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         },
     );
+});
+
+describe('a pay-per-event description over the Actor text cap', () => {
+    // The end of the text often says when the event is charged.
+    it.each([
+        ['complete', pricingInfoToString],
+        ['simplified', (info: PricingInfo) => pricingInfoToSimplifiedString(info, 'FREE')],
+    ])('is printed whole in %s mode', (_, format) => {
+        const eventDescription = `Charged per review. ${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH)}`;
+        const info = {
+            pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+            pricingPerEvent: {
+                actorChargeEvents: { review: { eventTitle: 'Review', eventDescription, eventPriceUsd: 0.001 } },
+            },
+        } as unknown as PricingInfo;
+
+        expect(format(info)).toContain(eventDescription);
+    });
 });
