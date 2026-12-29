@@ -249,14 +249,15 @@ describe('getNormalActorsAsTools()', () => {
         });
 
         // OpenAI rejects a tool description over 1,024 characters. The denied-inputs note of this Actor's policy makes
-        // its description the longest of the run tools.
+        // its description the longest of the run tools, and the note is longest for ChatGPT clients.
         it('fits the OpenAI limit for the Actor with a policy note and a description over the cap', async () => {
             const actorInfo = createMockActorInfo('apify/website-content-crawler');
             actorInfo.definition.description = 'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH + 1);
 
-            const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
+            const [tool] = (await getNormalActorsAsTools([actorInfo], { clientParam: 'openai' })).tools;
 
-            expect(tool.description).toContain('not accepted by this tool');
+            // An input that only the ChatGPT note names.
+            expect(tool.description).toContain('maxRequestRetries');
             expect(tool.description?.length).toBeLessThanOrEqual(1024);
         });
     });
