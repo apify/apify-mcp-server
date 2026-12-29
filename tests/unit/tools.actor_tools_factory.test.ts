@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { ACTOR_MAX_DESCRIPTION_LENGTH } from '../../src/const.js';
+import { ACTOR_DESCRIPTION_MAX_LENGTH } from '../../src/const.js';
 import { ACTOR_LOAD_ERROR_KIND } from '../../src/errors.js';
 import {
     getActorsAsTools,
@@ -241,18 +241,18 @@ describe('getNormalActorsAsTools()', () => {
 
         it('cuts an Actor description over the cap', async () => {
             const actorInfo = createMockActorInfo('apify/website-content-crawler');
-            actorInfo.definition.description = 'x '.repeat(ACTOR_MAX_DESCRIPTION_LENGTH);
+            actorInfo.definition.description = 'x '.repeat(ACTOR_DESCRIPTION_MAX_LENGTH);
 
             const [tool] = (await getNormalActorsAsTools([actorInfo])).tools;
 
-            expect(getDescriptionLine(tool.description).length).toBeLessThan(ACTOR_MAX_DESCRIPTION_LENGTH + 50);
+            expect(getDescriptionLine(tool.description).length).toBeLessThan(ACTOR_DESCRIPTION_MAX_LENGTH + 50);
         });
 
         // OpenAI rejects a tool description over 1,024 characters. The denied-inputs note of this Actor's policy makes
         // its description the longest of the run tools, and the note is longest for ChatGPT clients.
         it('fits the OpenAI limit for the Actor with a policy note and a description over the cap', async () => {
             const actorInfo = createMockActorInfo('apify/website-content-crawler');
-            actorInfo.definition.description = 'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH + 1);
+            actorInfo.definition.description = 'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH + 1);
 
             const [tool] = (await getNormalActorsAsTools([actorInfo], { clientParam: 'openai' })).tools;
 

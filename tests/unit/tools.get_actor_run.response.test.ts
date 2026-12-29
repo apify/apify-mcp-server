@@ -1,7 +1,7 @@
 import type { ActorRun } from 'apify-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ACTOR_MAX_DESCRIPTION_LENGTH, HELPER_TOOLS, KV_KEYS_LIMIT, TIP_MESSAGE_LIMIT } from '../../src/const.js';
+import { ACTOR_DESCRIPTION_MAX_LENGTH, HELPER_TOOLS, KV_KEYS_LIMIT, TIP_MESSAGE_LIMIT } from '../../src/const.js';
 import { ACTOR_TIP_CAVEAT } from '../../src/tools/actor_tool_naming.js';
 import {
     buildStartRunResponse,
@@ -1437,7 +1437,7 @@ describe('buildStatusTemplate', () => {
 
         expect(performance.now() - startedAt).toBeLessThan(1000);
         // The message is printed within the length cap, cut where the cap falls and ending with an ellipsis.
-        expect(t.summary).toContain(`Actor status: "${'.'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH)}…"`);
+        expect(t.summary).toContain(`Actor status: "${'.'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH)}…"`);
     });
 
     it('RUNNING without statusMessage falls back to In progress (no Actor status attribution)', () => {

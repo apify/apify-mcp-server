@@ -4,7 +4,7 @@ import log from '@apify/log';
 
 import {
     ACTOR_ENUM_MAX_LENGTH,
-    ACTOR_MAX_DESCRIPTION_LENGTH,
+    ACTOR_DESCRIPTION_MAX_LENGTH,
     RESOURCE_ID_OR_NAME_MAX_LENGTH,
 } from '../../src/const.js';
 import { SchemaTooLargeError } from '../../src/errors.js';
@@ -600,7 +600,7 @@ describe('markInputPropertiesAsRequired', () => {
 
 describe('shortenProperties', () => {
     it('truncates long descriptions', () => {
-        const longDescription = 'a'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH + 100);
+        const longDescription = 'a'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH + 100);
         const properties: Record<string, SchemaProperties> = {
             prop1: {
                 type: 'string',
@@ -646,7 +646,7 @@ describe('shortenProperties', () => {
     });
 
     it('keeps a sentence that ends at the exact cap', () => {
-        const description = `${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH - 1)}. more text that exceeds the cap`;
+        const description = `${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH - 1)}. more text that exceeds the cap`;
         const properties: Record<string, SchemaProperties> = {
             prop1: {
                 type: 'string',
@@ -658,7 +658,7 @@ describe('shortenProperties', () => {
         const result = shortenProperties(properties);
 
         expect(result.prop1.description).toBe(
-            `${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH - 1)}.\n\n[Description truncated]`,
+            `${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH - 1)}.\n\n[Description truncated]`,
         );
     });
 
@@ -1144,7 +1144,7 @@ describe('transformActorInputSchemaProperties', () => {
                 longDesc: {
                     type: 'string',
                     title: 'Long',
-                    description: 'a'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH + 10),
+                    description: 'a'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH + 10),
                 },
             },
         };

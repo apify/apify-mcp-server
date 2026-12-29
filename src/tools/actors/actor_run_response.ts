@@ -499,7 +499,7 @@ function pollHint(runId: string): string {
  * template's period doesn't produce `..`. The message is printed on one line, with its double
  * quotes as single quotes so it stays inside the quotes.
  */
-function statusMessageLine(statusMessage: string | null | undefined): string {
+function formatStatusMessageLine(statusMessage: string | null | undefined): string {
     if (!statusMessage) return '';
     const trimmed = stripTrailingChars(formatInlineActorText(statusMessage).trim(), '.').replaceAll('"', "'");
     if (!trimmed) return '';
@@ -601,7 +601,7 @@ function buildSucceededSummaryNextStep(
     if (itemCount === undefined && datasetId) {
         const metadataMsg = datasetMetadataFetched ? ' Dataset metadata unavailable.' : '';
         return {
-            summary: `SUCCEEDED in ${runTimeSecs}s.${metadataMsg}${statusMessageLine(statusMessage)}${kv.summarySuffix}`,
+            summary: `SUCCEEDED in ${runTimeSecs}s.${metadataMsg}${formatStatusMessageLine(statusMessage)}${kv.summarySuffix}`,
             nextStep: `Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and limit (for example ${DEFAULT_DATASET_ITEMS_LIMIT}) to inspect output.`,
         };
     }
@@ -612,7 +612,7 @@ function buildSucceededSummaryNextStep(
     // with an item was reported as blocked). The nextStep is the only place a conclusion may form.
     if (itemCount === 0 && datasetId) {
         return {
-            summary: `SUCCEEDED in ${runTimeSecs}s. Dataset item count reads 0 - counts can lag right after a run finishes.${statusMessageLine(statusMessage)}${kv.summarySuffix}`,
+            summary: `SUCCEEDED in ${runTimeSecs}s. Dataset item count reads 0 - counts can lag right after a run finishes.${formatStatusMessageLine(statusMessage)}${kv.summarySuffix}`,
             nextStep: `Fetch ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=${datasetId} and limit (for example ${DEFAULT_DATASET_ITEMS_LIMIT}) before concluding the run produced no output.${fieldsProjectionHint(datasetFields)}`,
         };
     }
@@ -623,7 +623,7 @@ function buildSucceededSummaryNextStep(
     // a text-only reader sees the actor's own diagnostic (often the only signal here). The nextStep
     // keeps any retry conditional on the user's intent (see #1559).
     return {
-        summary: `SUCCEEDED in ${runTimeSecs}s. No dataset items found.${statusMessageLine(statusMessage)}${kv.summarySuffix}`,
+        summary: `SUCCEEDED in ${runTimeSecs}s. No dataset items found.${formatStatusMessageLine(statusMessage)}${kv.summarySuffix}`,
         nextStep:
             'Inspect statusMessage and stats in this response. ' +
             'If the user wants another attempt, adjust the input before retrying.',
@@ -695,17 +695,17 @@ export function buildStatusSummaryNextStep(params: {
             };
         case 'RUNNING':
             return {
-                summary: `RUNNING for ${elapsedSecs(run)}s.${statusMessageLine(statusMessage) || ' In progress.'}${progressSuffix(dataset)}`,
+                summary: `RUNNING for ${elapsedSecs(run)}s.${formatStatusMessageLine(statusMessage) || ' In progress.'}${progressSuffix(dataset)}`,
                 nextStep: `${pollHint(runId)} poll for completion.`,
             };
         case 'TIMING-OUT':
             return {
-                summary: `TIMING-OUT after ${elapsedSecs(run)}s.${statusMessageLine(statusMessage) || ' Run-time limit reached; cleanup in progress.'}${progressSuffix(dataset)}`,
+                summary: `TIMING-OUT after ${elapsedSecs(run)}s.${formatStatusMessageLine(statusMessage) || ' Run-time limit reached; cleanup in progress.'}${progressSuffix(dataset)}`,
                 nextStep: `${pollHint(runId)} observe terminal state.`,
             };
         case 'ABORTING':
             return {
-                summary: `ABORTING after ${elapsedSecs(run)}s.${statusMessageLine(statusMessage) || ' Cancellation in progress.'}${progressSuffix(dataset)}`,
+                summary: `ABORTING after ${elapsedSecs(run)}s.${formatStatusMessageLine(statusMessage) || ' Cancellation in progress.'}${progressSuffix(dataset)}`,
                 nextStep: `${pollHint(runId)} observe terminal state.`,
             };
         case 'SUCCEEDED':
@@ -727,14 +727,14 @@ export function buildStatusSummaryNextStep(params: {
                 };
             }
             return {
-                summary: `FAILED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
+                summary: `FAILED after ${runTimeSecs}s.${formatStatusMessageLine(statusMessage)}`,
                 nextStep:
                     'Diagnose using statusMessage and exitCode in this response. ' +
                     'If the user wants another attempt, fix the cause before retrying.',
             };
         case 'ABORTED':
             return {
-                summary: `ABORTED after ${runTimeSecs}s.${statusMessageLine(statusMessage)}`,
+                summary: `ABORTED after ${runTimeSecs}s.${formatStatusMessageLine(statusMessage)}`,
                 nextStep:
                     `Items written before the abort, if any, remain in the run's default dataset${dataset ? ` (datasetId=${dataset.id})` : ''}. ` +
                     'Retry only if the user wants another run.',

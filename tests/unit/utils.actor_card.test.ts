@@ -1,7 +1,7 @@
 import type { Actor } from 'apify-client';
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_MAX_DESCRIPTION_LENGTH, MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
+import { ACTOR_DESCRIPTION_MAX_LENGTH, MAX_INPUT_FIELDS_IN_ACTOR_CARD } from '../../src/const.js';
 import type { ActorStoreInputSchema, ActorStoreList } from '../../src/types.js';
 import {
     DEFAULT_CARD_OPTIONS,
@@ -360,13 +360,13 @@ describe('formatActorToActorCard', () => {
         });
 
         it('cuts a description over the cap', () => {
-            const actor = { ...mockActor, description: 'x '.repeat(ACTOR_MAX_DESCRIPTION_LENGTH) } as unknown as Actor;
+            const actor = { ...mockActor, description: 'x '.repeat(ACTOR_DESCRIPTION_MAX_LENGTH) } as unknown as Actor;
 
             const line = formatActorToActorCard(actor)
                 .split('\n')
                 .find((cardLine) => cardLine.startsWith('- **Description:** '));
 
-            expect(line?.length).toBeLessThan(ACTOR_MAX_DESCRIPTION_LENGTH + 50);
+            expect(line?.length).toBeLessThan(ACTOR_DESCRIPTION_MAX_LENGTH + 50);
         });
 
         it('keeps the description as given in the structured card', () => {

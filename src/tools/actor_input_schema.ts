@@ -4,7 +4,7 @@ import type { ValidateFunction } from 'ajv';
 
 import log from '@apify/log';
 
-import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js';
+import { ACTOR_ENUM_MAX_LENGTH, ACTOR_DESCRIPTION_MAX_LENGTH } from '../const.js';
 import { SchemaTooLargeError } from '../errors.js';
 import { MAX_TOOL_NAME_LENGTH } from '../mcp/const.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
@@ -298,7 +298,7 @@ function isWithinEnumLimit(values: unknown): boolean {
     );
 }
 
-function shortenDescription(description: string): string {
+function truncatePropertyDescription(description: string): string {
     return `${truncateActorText(description)}\n\n[Description truncated]`;
 }
 
@@ -321,8 +321,8 @@ export function shortenProperties(properties: { [key: string]: SchemaProperties 
     [key: string]: SchemaProperties;
 } {
     for (const property of Object.values(properties)) {
-        if (property.description.length > ACTOR_MAX_DESCRIPTION_LENGTH) {
-            property.description = shortenDescription(property.description);
+        if (property.description.length > ACTOR_DESCRIPTION_MAX_LENGTH) {
+            property.description = truncatePropertyDescription(property.description);
         }
         applyEnumLimits(property, property);
         if (property.items) applyEnumLimits(property.items, property);
