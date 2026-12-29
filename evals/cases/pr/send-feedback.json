@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/send-feedback/user-report",
+    "category": "send-feedback",
+    "kind": "tool-call",
+    "query": "tell the apify team that the search gives me the same three results on every page, looks like a bug",
+    "expectedTools": [
+      "send-feedback"
+    ],
+    "tools": [
+      "actors",
+      "dev"
+    ]
+  }
+]

@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+<!-- git-cliff-unreleased-start -->
+## 0.25.4 - **not yet released**
+
+### 🚀 Features
+
+- **evals:** Show the merge judge the tool results ([#2142](https://github.com/apify/apify-mcp-server/pull/2142)) ([bc25001](https://github.com/apify/apify-mcp-server/commit/bc25001bb7207800a0dac2db52ea3ceaf76a64c8)) by [@jirispilka](https://github.com/jirispilka)
+
+### 🐛 Bug Fixes
+
+- Report get-actor-run API failures by their real cause ([#2114](https://github.com/apify/apify-mcp-server/pull/2114)) ([64e3559](https://github.com/apify/apify-mcp-server/commit/64e355999c9dee978ac9bdc3191d6a71d8341639)) by [@jirispilka](https://github.com/jirispilka), closes [#1923](https://github.com/apify/apify-mcp-server/issues/1923)
+- Point record listing to get-key-value-store-keys ([#2105](https://github.com/apify/apify-mcp-server/pull/2105)) ([f17dacc](https://github.com/apify/apify-mcp-server/commit/f17dacc364da0fe674946a6626f5449819cb5e54)) by [@jirispilka](https://github.com/jirispilka)
+- Say that the web search query input is an object ([#2146](https://github.com/apify/apify-mcp-server/pull/2146)) ([053c7b3](https://github.com/apify/apify-mcp-server/commit/053c7b39876e03e6804521acc6e3bb971622f4b9)) by [@jirispilka](https://github.com/jirispilka)
+
+
+<!-- git-cliff-unreleased-end -->
+## [0.25.3](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.3) (2026-12-23)
+
+### 🚀 Features
+
+- Stop Website Content Crawler retries for client=openai ([#2109](https://github.com/apify/apify-mcp-server/pull/2109)) ([e2f9606](https://github.com/apify/apify-mcp-server/commit/e2f9606827476037368923a932fd4ce8dd1a80d9)) by [@jirispilka](https://github.com/jirispilka)
+
+### 🐛 Bug Fixes
+
+- Keep csp off widget tool metadata, test MCP Apps rules ([#1965](https://github.com/apify/apify-mcp-server/pull/1965)) ([4bfeeda](https://github.com/apify/apify-mcp-server/commit/4bfeeda314e89077a0b61fc2848d3b8852ace600)) by [@RobertCrupa](https://github.com/RobertCrupa), closes [#1188](https://github.com/apify/apify-mcp-server/issues/1188), [#1201](https://github.com/apify/apify-mcp-server/issues/1201)
+- Drop fetch-actor-details hints from pricing notes ([#1544](https://github.com/apify/apify-mcp-server/pull/1544)) ([e11c479](https://github.com/apify/apify-mcp-server/commit/e11c47983faafeb9f56a0f3c6e51cbdf35b3ba50)) by [@jirispilka](https://github.com/jirispilka), closes [#1543](https://github.com/apify/apify-mcp-server/issues/1543)
+
+
 ## [0.25.2](https://github.com/apify/apify-mcp-server/releases/tag/v0.25.2) (2026-12-22)
 
 ### 🚀 Features

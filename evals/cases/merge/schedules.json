@@ -72,7 +72,7 @@
     "category": "delete-schedule",
     "kind": "agent",
     "query": "Create a schedule eval-sched-temp-{{uniq}} that runs my task eval-sum-nightly daily at noon UTC and keep it disabled. Then delete it again and double-check it is really gone.",
-    "reference": "PASS only if create-schedule was called for \"eval-sched-temp-{{uniq}}\" (cronExpression \"0 12 * * *\", isEnabled false, an action for task eval-sum-nightly), then delete-schedule was called for eval-sched-temp-{{uniq}} or its ID, then a further get-schedule call was made for it, and the final answer states the schedule no longer exists. The judge cannot see tool results, so the post-delete get-schedule call plus a final answer saying it is gone is sufficient; do not require evidence of what that call returned. FAIL if no call was made after the delete, or if the final answer does not say the schedule is gone.",
+    "reference": "PASS only if create-schedule was called for \"eval-sched-temp-{{uniq}}\" (cronExpression \"0 12 * * *\", isEnabled false, an action for task eval-sum-nightly), then delete-schedule was called for eval-sched-temp-{{uniq}} or its ID, then a further get-schedule call was made for it, and the final answer states the schedule no longer exists. FAIL if no call was made after the delete, or if the final answer does not say the schedule is gone.",
     "expectedErrors": [
       "get-schedule",
       "delete-schedule"

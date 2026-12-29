@@ -3,26 +3,38 @@
     "id": "pr/fetch-actor-mcp-tool-list/list-tools",
     "category": "fetch-actor-mcp-tool-list",
     "kind": "tool-call",
-    "query": "Which MCP tools does https://apify.com/apify/example-mcp-server offer?",
+    "query": "i want to follow the nba from claude with https://apify.com/mrbridge/espn-mcp-server, can it get player stats too or only scores?",
     "expectedTools": [
       "fetch-actor-mcp-tool-list"
     ],
     "expectedArgs": {
-      "actor": "apify/example-mcp-server"
+      "actor": "mrbridge/espn-mcp-server"
     },
-    "gate": "blocking"
+    "tools": [
+      "search-actors",
+      "call-actor",
+      "send-server-actor-request",
+      "fetch-actor-mcp-tool-list",
+      "call-actor-mcp-tool"
+    ]
   },
   {
     "id": "pr/fetch-actor-mcp-tool-list/tool-arguments",
     "category": "fetch-actor-mcp-tool-list",
     "kind": "tool-call",
-    "query": "What arguments does the add tool of the MCP server at https://apify.com/apify/example-mcp-server take?",
+    "query": "i want last weekends premier league results from https://apify.com/mrbridge/espn-mcp-server, what do i have to give it, a date or a team?",
     "expectedTools": [
       "fetch-actor-mcp-tool-list"
     ],
     "expectedArgs": {
-      "actor": "apify/example-mcp-server"
+      "actor": "mrbridge/espn-mcp-server"
     },
-    "gate": "blocking"
+    "tools": [
+      "search-actors",
+      "call-actor",
+      "send-server-actor-request",
+      "fetch-actor-mcp-tool-list",
+      "call-actor-mcp-tool"
+    ]
   }
 ]

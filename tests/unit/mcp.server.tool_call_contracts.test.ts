@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import log from '@apify/log';
 
-import { FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
+import { APIFY_ERROR_TYPE_INVALID_INPUT, FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import * as mcpClient from '../../src/mcp/client.js';
 import type { McpClientContext } from '../../src/mcp/client_context.js';
 import { getMCPServerTools } from '../../src/mcp/proxy.js';
@@ -41,6 +41,7 @@ import {
     PERMISSION_HTTP_STATUS,
     withServer,
 } from './helpers/mcp_server.js';
+import { mockRefusedRunStart } from './helpers/tool_context.js';
 
 /**
  * Pins the handler-level behavior contracts for the two catch paths (the sync
@@ -253,6 +254,18 @@ describe('CallToolRequestSchema handler', () => {
                 expect(result.content).toEqual([{ type: 'text', text: 'needs approval' }]);
                 expect(result.toolTelemetry).toBeUndefined();
                 expect('internalToolStatus' in result).toBe(false);
+            });
+        });
+
+        it('returns an Actor tool failure without its internal telemetry', async () => {
+            await withServer(async (server) => {
+                silenceLogs();
+                mockRefusedRunStart(400, APIFY_ERROR_TYPE_INVALID_INPUT, 'Input is not valid.');
+
+                const result = await runSync(server, makeActorTool());
+
+                expect(result.isError).toBe(true);
+                expect(result).not.toHaveProperty('toolTelemetry');
             });
         });
 

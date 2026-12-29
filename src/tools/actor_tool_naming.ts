@@ -123,16 +123,23 @@ export function getToolSchemaID(actorName: string): string {
 }
 
 /**
- * `?client=claude` is the Claude connector URL; the only client whose add-a-server flow has a name.
+ * `?client=claude` is the Claude connector URL.
  * Matches any tag containing `claude` (e.g. `apify-web-hero-claude`), except `claude-code`, which has no connector.
  */
 export function isClaudeClient(clientParam?: string): boolean {
     return !!clientParam?.includes('claude') && !clientParam.includes('claude-code');
 }
 
+/** The ChatGPT listing uses `openai` in its existing URL. */
+export function isChatGptClient(clientParam?: string): boolean {
+    return clientParam === 'openai' || clientParam === 'chatgpt';
+}
+
 /** How to get an Actor this session cannot run. Tool results use the neutral wording; descriptions and instructions see `clientParam`. */
 export function getOwnServerRemedy(clientParam?: string): string {
-    const target = isClaudeClient(clientParam) ? 'Claude as a custom connector' : 'your agent';
+    let target = 'your agent';
+    if (isClaudeClient(clientParam)) target = 'Claude as a custom connector';
+    if (isChatGptClient(clientParam)) target = 'ChatGPT as a custom MCP server';
     return `create your own Apify MCP server configuration at ${APIFY_MCP_URL} and add it to ${target}.`;
 }
 

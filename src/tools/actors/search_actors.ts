@@ -159,7 +159,7 @@ export function buildActorCallabilityCaveat(
 
 /** Footer line pointing to fetch-actor-details; added only when the session serves that tool. */
 export const ACTOR_DETAILS_HINT = `If you need more detailed information about any of these Actors, including their input
-schemas and usage instructions, use the ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool with the
+schemas, full pricing, and usage instructions, use the ${HELPER_TOOLS.ACTOR_GET_DETAILS} tool with the
 specific Actor name.`;
 
 /**

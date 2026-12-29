@@ -149,9 +149,9 @@ repeated parameters); a 200 body is a JSON object with `fetch` (including `fetch
 `nextStep` (#1738); `ftp://` returns 400 `INVALID_URL` ("Unsupported URL protocol"); an unreachable host returns
 HTTP 502 `UPSTREAM_FETCH_ERROR`, a failed call.
 
-The `bot-protected-*` cases (`pr/web-fetch/bot-protected-robots-forbid` and `merge/web-fetch/bot-protected-site`) ask for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block. Measured 2026-12-22 with `claude-sonnet-5-5` at high effort, 20 trials: `pr/web-fetch/bot-protected-robots-forbid` passed 13/20 before #2058 and 20/20 after; every failure chose `apify--web-search` instead. `claude-haiku-5-5` and `claude-opus-5` passed it before #2058 (5/5 each at high effort), so the CI default model does not show this regression.
+`merge/web-fetch/bot-protected-site` asks for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block (`claude-sonnet-5-5` at high effort: 7 of 20 trials on a pr case, 0 of 20 after). There is no pr case for this: `claude-haiku-5-5` passed it with the claim too (5/5), so the pr tier cannot catch the regression.
 
-Known residual (2026-12-22): `claude-opus-5-5` at high effort fails `pr/web-fetch/bot-protected-robots-forbid` with or without #2058 (1/20 before, 0/20 after). In that query the user says the site shows a "bots are not allowed" page. Opus 5.5 reads that as the site refusing automated visitors and uses `apify--web-search` instead; it does not cite the tool description. This is a model policy, not a description defect, and no description change has fixed it yet. The case stays so the gap stays visible. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
+Known residual (2026-12-22): when the user says that the site shows a "bots are not allowed" page, `claude-opus-5-5` at high effort uses `apify--web-search` instead, with or without #2058. This is a model policy, not a description defect. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
 
 The web-selection family (`merge/web-selection/*`, 9 items) covers
 the clash between the default web tools: web search by query (`apify/web-search`) vs
@@ -284,14 +284,15 @@ Harness failures (MCP spawn, an MCP server not connected at init, OpenRouter, ju
 
 **Location:** `runner/experiment.ts` (`buildRunSummary`, `resolveExitCode`)
 
-### 5. Judge sees tool calls, not results
+### 5. Judge sees tool calls and their results
 
-**Decision:** Judge sees tool calls with arguments and agent responses, but NOT raw tool results — see `formatConversationForJudge()` in `judge/judge.ts` for why.
+**Decision:** Judge sees each tool call with its arguments and result, and the agent's responses. See `formatConversationForJudge()` in `judge/judge.ts` for why.
 
 **Judge input format:**
 ```
 USER: Find actors for Google Maps
 AGENT: [Called tool: search-actors with args: {"keywords":"google maps","limit":5}]
+TOOL RESULT: {"actors":[{"title":"Google Maps Scraper",...
 AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ```
 
@@ -310,7 +311,7 @@ AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ### 7. Agent vs judge models
 
 **Agent:** `claude-haiku-5-5` at `low` reasoning effort on the Anthropic API (fast; the weakest setting is the most sensitive probe of tool descriptions)<br>
-**Judge:** `deepseek/deepseek-v4-flash` on OpenRouter (strong reasoning)
+**Judge:** `deepseek/deepseek-v4.1-flash-1214` on OpenRouter (strong reasoning)
 
 Separation allows independent optimization for speed vs evaluation quality.
 
@@ -321,8 +322,8 @@ Separation allows independent optimization for speed vs evaluation quality.
 **Decision:** `agent/conversation_adapter.ts` rebuilds `ConversationHistory` from the SDK's message stream instead of the judge reading SDK messages.
 
 **Why:**
-- The judge, its input format, and the scores stay unchanged, so verdicts remain comparable with earlier experiments
-- `ConversationHistory` carries only what the judge and the scores read; tool results and metrics live on `ToolInvocation` and `ConversationMetrics`
+- The judge does not depend on the SDK's message format
+- `ConversationHistory` carries only what the judge and the scores read; tool timings, sizes and metrics live on `ToolInvocation` and `ConversationMetrics`
 - MCP tool names are stripped of their `mcp__apify__` prefix, so the judge sees `search-actors` as before
 - Subagent messages (via the `Task` tool) are excluded, so the transcript reflects the main agent
 - Cached prompt tokens are counted into `total_tokens`; the API reports them separately and a cached run would otherwise look nearly free. The trace's generation splits them out (`input`, `cache_read_input_tokens`, `cache_creation_input_tokens`): the SDK reports usage for the whole run, so a multi-turn run re-reads the cached system prompt and tool definitions every turn and the total is mostly cache traffic
@@ -450,6 +451,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Two tiers: kind, id scheme, and expectedErrors"). Not accepted on `kind: "tool-call"`
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
+- `ui` - `"apps"` starts the MCP server with `--ui=apps`. The `*-widget` tools are served only in apps mode. Without the field the runner passes no `--ui`. Unless `UI_MODE` is set in the runner's environment, the server then picks the mode from the client, and the eval agent does not advertise MCP Apps support, so the server runs in default mode and drops a widget named in `tools`. In apps mode `search-actors` and `fetch-actor-details` also bring their widgets
 - `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
 - `apiFaults` - `kind: "agent"` only: Apify API calls the harness answers itself, as a list of `{ "method", "path", "status", "body" }`. `method` is an uppercase HTTP method, `path` is a regular expression on the request path without the query, and `body` is sent as JSON. Use a 4xx status other than 429: the server's API client retries 429 and 5xx. The harness starts a local proxy for the item and points the MCP server's `APIFY_API_BASE_URL` at it; a call that matches a fault gets that answer, and every other call goes to the real API. Use it for an API state the live account can't produce on demand, such as a run start blocked by the usage limit. Only calls to the API go through the proxy: an Actor's Standby or MCP server URL does not. The server then runs with `TELEMETRY_ENV=DEV`, so the fake answers don't reach production analytics. A fault that matched no request fails the item. See `agent/api_faults.ts`. Not accepted on `kind: "tool-call"`.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse

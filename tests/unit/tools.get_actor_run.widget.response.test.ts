@@ -49,7 +49,7 @@ describe('get-actor-run-widget response', () => {
             structuredContent: RunResponse;
             content: { type: string; text: string }[];
             _meta?: {
-                ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown };
+                ui?: { resourceUri?: string; visibility?: readonly string[] };
                 'openai/widgetDescription'?: string;
                 'com.apify/ActorRun'?: { usageTotalUsd?: number; usageUsd?: unknown };
             };
@@ -71,9 +71,7 @@ describe('get-actor-run-widget response', () => {
         expect(content[1].text).toContain('run-widget-1');
 
         // Response-level widget _meta.
-        expect(_meta?.ui?.resourceUri).toBe(WIDGET_URIS.ACTOR_RUN);
-        expect(_meta?.ui?.visibility).toEqual(['model', 'app']);
-        expect(_meta?.ui?.csp).toBeDefined();
+        expect(_meta?.ui).toEqual({ resourceUri: WIDGET_URIS.ACTOR_RUN, visibility: ['model', 'app'] });
         expect(_meta?.['openai/widgetDescription']).toContain('apify/rag-web-browser');
         // Widget _meta also carries run usage metadata (buildUsageMeta), alongside widget-specific meta.
         expect(_meta?.['com.apify/ActorRun']).toEqual({
@@ -82,12 +80,21 @@ describe('get-actor-run-widget response', () => {
         });
     });
 
+    it('rethrows a failed run request', async () => {
+        const networkError = new Error('socket hang up');
+        const client = mockApifyClient({
+            run: (_id: string) => ({ get: async () => Promise.reject(networkError) }),
+        });
+
+        await expect(
+            (getActorRunWidget as HelperTool).call(stubToolCallContext({ runId: 'run-widget-1' }, client)),
+        ).rejects.toBe(networkError);
+    });
+
     it('carries widget _meta on the tool definition', () => {
         const tool = getActorRunWidget as HelperTool;
-        const meta = tool._meta as { ui?: { resourceUri?: string; visibility?: readonly string[]; csp?: unknown } };
-        expect(meta.ui?.resourceUri).toBe(WIDGET_URIS.ACTOR_RUN);
-        expect(meta.ui?.visibility).toEqual(['model', 'app']);
-        expect(meta.ui?.csp).toBeDefined();
+        // MCP Apps puts `csp` and `prefersBorder` on the UI resource only, so the tool carries neither.
+        expect(tool._meta?.ui).toEqual({ resourceUri: WIDGET_URIS.ACTOR_RUN, visibility: ['model', 'app'] });
     });
 
     it('carries run-status text, not run-start text, on the tool definition and the response', async () => {

@@ -18,7 +18,7 @@
     "id": "pr/create-schedule/existing-task-daily",
     "category": "create-schedule",
     "kind": "tool-call",
-    "query": "Create a schedule that runs my task competitor-prices every day at 5:15 am Singapore time.",
+    "query": "run my task competitor-prices every day at 5:15 am singapore time",
     "expectedTools": [
       "create-schedule"
     ],
@@ -27,8 +27,7 @@
       "cronExpression": "15 5 * * *"
     },
     "tools": [
-      "schedules",
-      "tasks"
+      "schedules"
     ]
   }
 ]

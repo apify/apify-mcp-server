@@ -1,0 +1,15 @@
+[
+  {
+    "id": "pr/get-actor-version/read-file",
+    "category": "get-actor-version",
+    "kind": "tool-call",
+    "query": "which node version does my invoice-parser run on? i want to know if i have to update it",
+    "expectedTools": [
+      "get-actor-version"
+    ],
+    "tools": [
+      "actors",
+      "versions"
+    ]
+  }
+]

@@ -236,6 +236,7 @@ describe('toMcpAgentTestCase()', () => {
         const knobs = {
             failTools: ['call-actor'],
             tools: ['actors'],
+            ui: 'apps',
             maxTurns: 5,
             expectedErrors: ['get-actor-task'],
             category: 'search',
@@ -252,6 +253,7 @@ describe('toMcpAgentTestCase()', () => {
             'expectedErrors',
             'maxTurns',
             'tools',
+            'ui',
             'failTools',
             'mcpToolsOnly',
             'gate',

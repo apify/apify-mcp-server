@@ -352,6 +352,29 @@ describe('createExperimentTask()', () => {
         expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ isToolCallMode: true }));
     });
 
+    it('carries the per-item ui mode into the tool-call run', async () => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const item = makeToolCallItem({
+            metadata: {
+                category: 'search',
+                kind: 'tool-call',
+                expectedTools: ['search-actors-widget'],
+                ui: 'apps',
+            },
+        });
+
+        await makeMcpAgentTask()(item);
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ ui: 'apps' }));
+    });
+
+    it('carries the per-item ui mode into the agent run', async () => {
+        mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
+        const item = makeItem({ metadata: { category: 'search', kind: 'agent', ui: 'apps' } });
+
+        await makeMcpAgentTask()(item);
+        expect(mocks.runAgentConversation).toHaveBeenCalledWith(expect.objectContaining({ ui: 'apps' }));
+    });
+
     it('carries the run-wide mcpToolsOnly OR the per-item mcpToolsOnly into the tool-call run', async () => {
         mocks.runAgentConversation.mockResolvedValue(makeAgentRun());
         const item = makeToolCallItem({
