@@ -53,9 +53,9 @@ Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the cas
 | `evals/cases/merge` | Does what worked before still work, with real tool calls? | on `master`, after the merge | below 0.8 |
 | Golden set (planned, outside this repository) | Do real use cases work for the user? | daily | none, report only |
 
-A green merge run means that nothing broke, not that every use case works. The golden set reports how many do. For each use case it checks if the agent used our tools correctly and if the answer is right.
+A green merge run means that at least 80% of the merge cases passed, not that every use case works. The golden set will report how many real use cases work. For each one it checks if the agent used our tools correctly and if the answer is right.
 
-A new use case starts in the golden set, where a failure is expected and shows what to improve. When it passes at least 9 of 10 tries, add it to `merge`, where it guards against regressions.
+Once the golden set exists, a new use case starts there. A failure is expected and shows what to improve. When the use case works reliably, and so do the Actors and websites it needs, write a `merge` case for the same goal, without user data. Check that case with `--iterations 10` first: at least 9 tries should pass. A case that covers one tool still goes directly to `pr` or `merge`.
 
 ### Two tiers: kind, id scheme, and expectedErrors
 
