@@ -146,27 +146,15 @@ describe('parseMcpAgentItem()', () => {
         expect(() => parseMcpAgentItem(toolCall)).toThrow(/expectedTools/);
     });
 
-    it('rejects a kind: agent item with neither expectedOutput nor steps', () => {
+    it('rejects a kind: agent item with no expectedOutput', () => {
         const noReference = {
             id: 'b',
             input: { query: 'q' },
             metadata: { category: 'search', kind: 'agent' },
         };
         expect(() => parseMcpAgentItem(noReference)).toThrow(
-            /metadata\.kind \\"agent\\" requires either a non-empty \\"expectedOutput\\"/,
+            /metadata\.kind \\"agent\\" requires a non-empty \\"expectedOutput\\"/,
         );
-    });
-
-    it('accepts steps in place of expectedOutput, but not both', () => {
-        const { expectedOutput: _, ...withoutReference } = item;
-        const metadata = { ...item.metadata, steps: ['A tool returned flats in Porto.'] };
-        expect(parseMcpAgentItem({ ...withoutReference, metadata }).metadata.steps).toEqual(metadata.steps);
-        expect(() => parseMcpAgentItem({ ...item, metadata })).toThrow(/expectedOutput/);
-    });
-
-    it('rejects steps on a kind: tool-call item, which nothing would judge', () => {
-        const metadata = { ...toolCallItem.metadata, steps: ['A tool returned flats in Porto.'] };
-        expect(() => parseMcpAgentItem({ ...toolCallItem, metadata })).toThrow(/metadata\.steps/);
     });
 
     it('rejects a tier key', () => {

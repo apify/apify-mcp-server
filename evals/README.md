@@ -8,7 +8,7 @@ Tests Claude Code against Apify MCP tools. `tool-call` items check the first att
 case files -> experiment -> agent run -> scores
 ```
 
-1. **Case files.** Cases are JSON files in `evals/cases/pr`, `evals/cases/merge` and `evals/cases/use-cases`; a run reads one directory.
+1. **Case files.** Cases are JSON files in `evals/cases/pr` and `evals/cases/merge`; a run reads one directory.
 2. **Experiment.** Cases matching `--id` and `--category` run concurrently. `--iterations N` repeats each item in the same experiment.
 3. **Agent.** Each item starts a fresh MCP server. Agent items receive an LLM judgment; tool-call items record the first denied call.
 4. **Scores.** Agent items gate on `mcp_agent_judge` and unexpected `tool_errors`; tool-call items gate on `first_tool_match`. The run reports `pass_rate`.
@@ -50,27 +50,22 @@ Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the cas
 | Set | Question it answers | Runs | Pass rate that fails the run |
 |---|---|---|---|
 | `evals/cases/pr` | Does the agent choose the right tool first? No tool really runs. | on PRs and on `master` | below 0.9 |
-| `evals/cases/merge` | Does what worked before still work, with real tool calls? | on `master` | below 0.8 |
-| `evals/cases/use-cases` | In how many real use cases does the agent use our tools correctly? | on `master` | none, report only |
-| Golden set (planned, outside this repository) | In how many real use cases does the user get the right answer? | daily | none, report only |
+| `evals/cases/merge` | Does what worked before still work, with real tool calls? | on `master`, after the merge | below 0.8 |
+| Golden set (planned, outside this repository) | Do real use cases work for the user? | daily | none, report only |
 
-A new use case starts in `use-cases`, where a failure is expected and shows what to improve. When it passes at least 9 of 10 tries, move it to `merge`, where it guards against regressions. So a green merge run means that nothing broke, not that every use case works: the `use-cases` number says how many do.
+A green merge run means that nothing broke, not that every use case works. The golden set reports how many do. For each use case it checks if the agent used our tools correctly and if the answer is right.
 
-A use case depends on Actors and websites that we don't control, so it has `steps` instead of a `reference`. The judge answers yes, no or blocked for each step:
-
-- One "no", or an input that the server rejects, fails the trial.
-- "Blocked" means that an Actor or a website failed, or that a page was too large to read, and the agent found no other way. The trial is then not counted: it leaves the pass rate and the summary lists it. If the agent makes up the data instead, the trial fails.
-- Whether the answer is right is not judged. That is the job of the golden set.
+A new use case starts in the golden set, where a failure is expected and shows what to improve. When it passes at least 9 of 10 tries, add it to `merge`, where it guards against regressions.
 
 ### Two tiers: kind, id scheme, and expectedErrors
 
-Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`. The merge tier also runs `evals/cases/use-cases`, with IDs `use-cases/<family>/<slug>`.
+Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
 
 - `kind`: what the item asserts.
   - `"tool-call"`: only the first tool call the agent attempts, by name and optionally
     arguments. No judge, nothing executes - see "Tool-call mode" below.
   - `"agent"`: the agent runs to completion and an LLM judge scores the result against the
-    case's `reference` or its `steps`.
+    case's `reference`.
 - `expectedErrors` (optional, `kind: "agent"` only): tool names allowed to fail on this item
   without failing the zero-tool-error gate below. The gate exempts only the named tools; any
   other tool's failure still fails the item.
@@ -291,8 +286,7 @@ To retire a case, delete it.
 ### 4. Pass rate gated on the requested trial count, threshold-configurable
 
 **Decision:** Exit code 0 while `passedTrials / requestedTrials >= --pass-threshold` (default `0.9`,
-rationale in `runner/run.ts`). `requestedTrials = requestedIds.length * iterations`,
-without the trials that are not counted (see "What each case set is for").
+rationale in `runner/run.ts`). `requestedTrials = requestedIds.length * iterations`.
 
 **Why:**
 - A calibrated suite gates on an aggregate rate instead of one flaky item blocking every PR; `--pass-threshold 1.0` restores strict all-pass
@@ -409,11 +403,11 @@ Both entry points fail fast (before any test runs) listing every missing variabl
 
 Results are recorded in Langfuse, not to a local file. Each run:
 
-- **Reads the cases** of `evals/cases/pr` (`--cases evals/cases/merge` for the merge set, `--cases evals/cases/use-cases` for the use cases, or `--dataset <name>` for a hosted dataset) and matches them against `--id`/`--category`.
+- **Reads the cases** of `evals/cases/pr` (`--cases evals/cases/merge` for the merge set, or `--dataset <name>` for a hosted dataset) and matches them against `--id`/`--category`.
 - **Runs an experiment** `mcp-server-evals-<tier>` with the run name `<tier>-<branch>-<short sha>` and metadata `{ agentModel, agentEffort, serverInstructions, judgeModel, judgeProvider, toolTimeout, mcpToolsOnly, agentSdkVersion, agentAuth, iterations, passThreshold, runId }`, plus `commit`, `branch` and `tier` for a run from files. A `--dataset` run is named `<git-branch>-<agent-model>-<timestamp>` and is a Langfuse dataset run. With `--iterations N > 1`, each selected case appears N times in the same experiment, tagged `metadata.iteration` (1-based). The console prints the experiment's URL.
 - **Traces** every item as one trace. Its root output is the judge verdict (agent items) or the first-attempted-call comment (tool-call items) plus the agent's narration, thinking, and tool names; nested under it are an `agent` span (prompt in, final answer out), a generation carrying the run's tokens and cost, one span per tool call (arguments in, result out, `ERROR` when the call failed or was denied), and - agent items only - a generation for the judge call. See design decision 9.
 - **Scores** each agent item: `mcp_agent_judge` (`1` on a PASS verdict, comment = judge reason) and `tool_errors` (count of unexpected failed tool calls, comment lists every failure with expected ones marked, `0` on a clean item) together form the gate, and `total_tokens` is the agent tokens billed (omitted when the provider reported no usage so an unmeasured run cannot look like a free one; an item whose agent run was retried reports only the second attempt). Each tool-call item scores `first_tool_match` alone (`1`/`0`, comment names the captured call and the verdict).
-- **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped. Trials that are not counted leave both numbers.
+- **Scores the run** with `pass_rate`: passed trials over requested trials (`requestedIds.length * iterations`), so runs stay comparable even when trials were dropped.
 
 To read scores outside the UI, call `GET /api/public/v3/scores?name=<score>&fields=core,details` on `LANGFUSE_BASE_URL` with the public and secret key as basic auth. The v1 and v2 score endpoints return 404 on that instance.
 
@@ -423,7 +417,7 @@ To read scores outside the UI, call `GET /api/public/v3/scores?name=<score>&fiel
 
 ### Test case format
 
-A case file is a JSON array of cases. The id is `pr/<tool>/<slug>`, `merge/<family>/<slug>` or `use-cases/<family>/<slug>` (see
+A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<family>/<slug>` (see
 "Two tiers: kind, id scheme, and expectedErrors" above). Write the fields in this key order:
 
 ```json
@@ -457,14 +451,13 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>`, `merge/<fami
 ```
 
 **Required fields:**
-- `id` - Unique identifier, `pr/<tool>/<slug>`, `merge/<family>/<slug>` or `use-cases/<family>/<slug>`
+- `id` - Unique identifier, `pr/<tool>/<slug>` or `merge/<family>/<slug>`
 - `category` - For `--category` filtering (fine-grained, e.g. `create`, `get`, `search-actors` — not the same as the id's coarse family segment)
-- `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference` or `steps`)
+- `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
-- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`, unless the case has `steps`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
+- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
 
 **Optional:**
-- `steps` - `kind: "agent"` only, in place of `reference`: what the agent has to do with the tools, as a list of sentences that the judge answers one by one (see "What each case set is for"). Write each step so that a yes or no follows from the tool calls and results alone. The first step names the data that the other steps need. The judge always adds a last step: the items in the answer come from the tool results
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
 - `expectedArgs` - `kind: "tool-call"` only: a flat object; every key in it must deep-equal the same key of the captured call's arguments, keys not listed are ignored. Omit for a name-only check
 - `expectedErrors` - `kind: "agent"` only: tool names allowed to fail on this item without failing the zero-tool-error gate (see "Two tiers: kind, id scheme, and expectedErrors"). Not accepted on `kind: "tool-call"`
@@ -518,7 +511,6 @@ CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cas
 
 - `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
 - `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8. In the eight master runs from 2026-12-18 to 2026-12-21, 68 to 76 of the 81 cases passed (0.84 to 0.94) and three failed every time ([lowest run](https://github.com/apify/apify-mcp-server/actions/runs/50884051728)). One local run of ten iterations measured 0.91 (737/810) on 2026-12-21. Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
-- `use-cases`: runs after the `merge` cases in the same job, with `--pass-threshold 0`, as its own Langfuse experiment `mcp-server-evals-use-cases`. The step check scored 31 of 58 trials, with 2 not counted, on 60 saved runs of the ten cases from 2026-12-26 and 2026-12-28.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 

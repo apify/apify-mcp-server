@@ -27,7 +27,6 @@ const mocks = vi.hoisted(() => ({
     buildAgentObservations: vi.fn(() => ({})),
     emitObservations: vi.fn(),
     evaluateConversation: vi.fn(async () => ({ verdict: 'PASS', reason: 'looks good', rawResponse: '' })),
-    evaluateSteps: vi.fn(async () => ({ verdict: 'NOT_COUNTED', reason: 'the site timed out', rawResponse: '' })),
 }));
 
 vi.mock('../../evals/agent/claude_agent.js', () => ({
@@ -41,7 +40,6 @@ vi.mock('../../evals/langfuse/observations.js', () => ({
 
 vi.mock('../../evals/judge/judge.js', () => ({
     evaluateConversation: mocks.evaluateConversation,
-    evaluateSteps: mocks.evaluateSteps,
 }));
 
 function makeAgentOutput(overrides: Partial<Extract<McpAgentTaskOutput, { kind: 'agent' }>> = {}) {
@@ -111,11 +109,6 @@ describe('EVALUATORS', () => {
     it('scores mcp_agent_judge 0 on FAIL', async () => {
         const output = makeAgentOutput({ judgeResult: { verdict: 'FAIL', reason: 'missed X', rawResponse: '' } });
         expect(await EVALUATORS[0]({ output })).toEqual({ name: 'mcp_agent_judge', value: 0, comment: 'missed X' });
-    });
-
-    it('emits no judge score for a trial that an outage stopped', async () => {
-        const judgeResult = { verdict: 'NOT_COUNTED' as const, reason: 'the site timed out', rawResponse: '' };
-        expect(await EVALUATORS[0]({ output: makeAgentOutput({ judgeResult }) })).toEqual([]);
     });
 
     it('emits only kind-appropriate scores', async () => {
@@ -336,37 +329,6 @@ describe('createExperimentTask()', () => {
             toolErrors: [
                 { tool: 'get-actor-task', error: 'task not found', expected: true },
                 { tool: 'create-actor-task', error: 'name taken', expected: false },
-            ],
-        });
-    });
-
-    it('judges a case with steps by its steps, and tolerates an outage but not a rejected input', async () => {
-        const timeout = 'MCP server "apify" tool "apify--web-fetch" timed out after 60s';
-        const badGateway = '{"actorName":"apify/web-fetch","status":502,"body":""}';
-        const dropped = 'GET / on apify/web-fetch got no complete response (socket hang up).';
-        const rejected = "Input validation failed for Actor 'apify/facebook-ads-scraper'.";
-        mocks.runAgentConversation.mockResolvedValue(
-            makeAgentRun({
-                toolInvocations: [
-                    { name: 'apify--web-fetch', isMcpTool: true, result: { success: false, error: timeout } },
-                    { name: 'apify--web-fetch', isMcpTool: true, result: { success: false, error: badGateway } },
-                    { name: 'apify--web-fetch', isMcpTool: true, result: { success: false, error: dropped } },
-                    { name: 'call-actor', isMcpTool: true, result: { success: false, error: rejected } },
-                ],
-            }),
-        );
-        const item = makeItem({
-            expectedOutput: undefined,
-            metadata: { category: 'web-data', kind: 'agent', steps: ['A tool returned flats in Porto.'] },
-        });
-
-        await expect(makeMcpAgentTask()(item)).resolves.toMatchObject({
-            judgeResult: { verdict: 'NOT_COUNTED' },
-            toolErrors: [
-                { error: timeout, expected: true },
-                { error: badGateway, expected: true },
-                { error: dropped, expected: true },
-                { error: rejected, expected: false },
             ],
         });
     });
@@ -608,41 +570,6 @@ describe('buildRunSummary()', () => {
             { id: 'b', iteration: 1 },
             { id: 'c', iteration: 1 },
         ]);
-    });
-
-    it('leaves a trial that an outage stopped out of the pass rate', () => {
-        const judgeResult = { verdict: 'NOT_COUNTED' as const, reason: 'the site timed out', rawResponse: '' };
-        const stopped = { output: makeAgentOutput({ id: 'b', judgeResult }), evaluations: [] };
-        const summary = buildRunSummary(['a', 'b'], [makeScoredAgentItem('a', 1), stopped], 1);
-        expect(summary).toMatchObject({ passedTrials: 1, requestedTrials: 1, passRate: 1, failures: [] });
-        expect(summary.notCounted).toEqual([{ id: 'b', iteration: 1, reason: 'the site timed out' }]);
-    });
-
-    it('has no pass rate to gate on when no trial is left to count', () => {
-        const judgeResult = { verdict: 'NOT_COUNTED' as const, reason: 'the site timed out', rawResponse: '' };
-        const stopped = { output: makeAgentOutput({ id: 'a', judgeResult }), evaluations: [] };
-        const summary = buildRunSummary(['a'], [stopped], 1);
-        expect(summary.passRate).toBeUndefined();
-        expect(resolveExitCode(summary, 0.9)).toBe(0);
-    });
-
-    it('does not report every try as passed when one was not counted', () => {
-        const judgeResult = { verdict: 'NOT_COUNTED' as const, reason: 'the site timed out', rawResponse: '' };
-        const stopped = { output: makeAgentOutput({ id: 'a', judgeResult, iteration: 2 }), evaluations: [] };
-        const summary = buildRunSummary(['a'], [makeScoredAgentItem('a', 1, { iteration: 1 }), stopped], 2);
-        const text = formatRunSummary(summary, 0.9, 2)
-            .map((line) => line.text)
-            .join('\n');
-        expect(text).toContain('pass@2 1/1 items · pass^2 0/1 items');
-    });
-
-    it('fails a trial with a rejected input, even when an outage stopped it later', () => {
-        const judgeResult = { verdict: 'NOT_COUNTED' as const, reason: 'the site timed out', rawResponse: '' };
-        const toolErrors = [{ tool: 'call-actor', error: 'Input validation failed', expected: false }];
-        const output = makeAgentOutput({ id: 'a', judgeResult, toolErrors });
-        const summary = buildRunSummary(['a'], [{ output, evaluations: [] }], 1);
-        expect(summary.notCounted).toEqual([]);
-        expect(summary.failures[0].reason).toContain('call-actor: Input validation failed');
     });
 
     it('treats a missing mcp_agent_judge score as a failure, without quoting the stale judge reason', () => {

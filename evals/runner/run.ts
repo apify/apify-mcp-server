@@ -51,8 +51,6 @@ import {
     formatGateBreakdown,
     formatRunSummary,
     formatTeardownHint,
-    formatPassRate,
-    formatTrialResult,
     resolveExitCode,
     resolveGitBranch,
     validateConcurrency,
@@ -351,10 +349,10 @@ async function main() {
             runEvaluators: [
                 // passed trials / requested trials: requestedIds.length * iterations, so a
                 // dropped trial pulls the rate down instead of vanishing from it.
-                async ({ itemResults }) => {
-                    const { passRate } = buildRunSummary(requestedIds, itemResults, iterations);
-                    return passRate === undefined ? [] : { name: 'pass_rate', value: passRate };
-                },
+                async ({ itemResults }) => ({
+                    name: 'pass_rate',
+                    value: buildRunSummary(requestedIds, itemResults, iterations).passRate,
+                }),
             ],
             maxConcurrency: argv.concurrency,
             metadata: {
@@ -397,12 +395,13 @@ async function main() {
         );
         console.log(`🚦 ${gateBreakdown}`);
         console.log(`🔗 ${experimentUrl ?? `Run "${result.runName}" (view in Langfuse)`}`);
-        const trialResult = formatTrialResult(summary);
+        const trialResult = `${summary.passedTrials}/${summary.requestedTrials} trials passed`;
         if (process.env.GITHUB_STEP_SUMMARY) {
             fs.appendFileSync(
                 process.env.GITHUB_STEP_SUMMARY,
                 `### MCP agent evals: ${runName}\n\n` +
-                    `${trialResult} ${formatPassRate(summary, argv.passThreshold)}\n\n` +
+                    `${trialResult} ` +
+                    `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${argv.passThreshold.toFixed(2)})\n\n` +
                     `${gateBreakdown}\n\n` +
                     `${experimentUrl ?? ''}\n`,
             );

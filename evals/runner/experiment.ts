@@ -7,7 +7,7 @@ import { runAgentConversation } from '../agent/claude_agent.js';
 import type { TranscriptEntry } from '../agent/conversation_adapter.js';
 import type { JudgeClient } from '../judge/client.js';
 import type { JudgeResult } from '../judge/judge.js';
-import { evaluateConversation, evaluateSteps } from '../judge/judge.js';
+import { evaluateConversation } from '../judge/judge.js';
 import type { McpAgentItem } from '../langfuse/dataset.js';
 import { parseMcpAgentItem } from '../langfuse/dataset.js';
 import { buildAgentObservations, emitObservations } from '../langfuse/observations.js';
@@ -15,7 +15,7 @@ import { buildRunSuffix } from '../run_id.js';
 import { restoreCaseId } from './case_files.js';
 import { resolveFirstToolMatch } from './tool_call_mode.js';
 
-/** One failed server tool call. `expected` is true when the item's `expectedErrors` names it, or for an outage on a case with `steps`. */
+/** One failed server tool call. `expected` is true when the item's `expectedErrors` names it. */
 export type ToolError = { tool: string; error: string; expected: boolean };
 
 /**
@@ -75,9 +75,9 @@ function formatToolErrors(toolErrors: ToolError[], separator = '\n'): string {
 
 /** The evaluators attached to each experiment item. */
 export const EVALUATORS: McpAgentEvaluator[] = [
-    // Judge verdict: agent items only, and no score for a trial that an outage stopped.
+    // Judge verdict: agent items only.
     async ({ output }) =>
-        output.kind === 'agent' && output.judgeResult.verdict !== 'NOT_COUNTED'
+        output.kind === 'agent'
             ? {
                   name: SCORE_NAMES.MCP_AGENT_JUDGE,
                   value: output.judgeResult.verdict === 'PASS' ? 1 : 0,
@@ -129,15 +129,6 @@ function itemPassed(result: ScoredItem): boolean {
     );
 }
 
-/** An outage stopped the trial, and the agent made no error of its own before that. */
-function isNotCounted(output: McpAgentTaskOutput): boolean {
-    return (
-        output.kind === 'agent' &&
-        output.judgeResult.verdict === 'NOT_COUNTED' &&
-        output.toolErrors.every((error) => error.expected)
-    );
-}
-
 /** Why one item's trial did not pass, for the failure line in the run summary. */
 function failureReason(result: ScoredItem): string {
     const { output } = result;
@@ -147,34 +138,30 @@ function failureReason(result: ScoredItem): string {
         return `${SCORE_NAMES.FIRST_TOOL_MATCH} 0 — ${output.firstToolMatch.comment}`;
     }
 
-    const unexpected = output.toolErrors.filter((error) => !error.expected);
-    const toolErrorText = `${unexpected.length} unexpected tool error(s): ${formatToolErrors(unexpected, '; ')}`;
-    if (output.judgeResult.verdict === 'NOT_COUNTED') return `stopped by an outage, but ${toolErrorText}`;
     const score = scoreValue(result, SCORE_NAMES.MCP_AGENT_JUDGE);
     // No score means the evaluator itself threw, so judgeResult.reason is stale - it can
     // hold the judge's PASS rationale, printed under a failure marker. Say what happened.
     if (score === undefined) return `no ${SCORE_NAMES.MCP_AGENT_JUDGE} score (the evaluator threw)`;
-    if (score === 1) return `judge passed, but ${toolErrorText}`;
+    if (score === 1) {
+        const unexpected = output.toolErrors.filter((error) => !error.expected);
+        return `judge passed, but ${unexpected.length} unexpected tool error(s): ${formatToolErrors(unexpected, '; ')}`;
+    }
     return output.judgeResult.reason;
 }
 
 export type RunSummary = {
     items: { id: string; trials: { iteration: number; passed: boolean }[] }[];
     passedTrials: number;
-    /** Without the `notCounted` trials. */
     requestedTrials: number;
-    /** Undefined when no trial is left to count. */
-    passRate: number | undefined;
+    passRate: number;
     failures: { id: string; iteration: number; reason: string }[];
-    /** Trials that an outage of an Actor or a website stopped, on cases with `steps`. */
-    notCounted: { id: string; iteration: number; reason: string }[];
     droppedTrials: { id: string; iteration: number }[];
 };
 
 /**
  * Scores all requested trials. Trials of one item share its dataset id (Langfuse has no per-trial
  * id), hence the keying by `output.iteration`. The denominator is `requestedIds x iterations`, so a
- * task the SDK dropped counts as a failed trial instead of shrinking the rate. Only `notCounted` trials leave it.
+ * task the SDK dropped counts as a failed trial instead of shrinking the rate.
  */
 export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[], iterations: number): RunSummary {
     const byId = new Map<string, Map<number, ScoredItem>>();
@@ -187,7 +174,6 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
 
     const items: RunSummary['items'] = [];
     const failures: RunSummary['failures'] = [];
-    const notCounted: RunSummary['notCounted'] = [];
     const droppedTrials: RunSummary['droppedTrials'] = [];
     let passedTrials = 0;
     for (const id of requestedIds) {
@@ -202,11 +188,6 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
                 continue;
             }
 
-            if (result.output.kind === 'agent' && isNotCounted(result.output)) {
-                notCounted.push({ id, iteration, reason: result.output.judgeResult.reason });
-                continue;
-            }
-
             const passed = itemPassed(result);
             trials.push({ iteration, passed });
             if (passed) {
@@ -216,17 +197,16 @@ export function buildRunSummary(requestedIds: string[], itemResults: ScoredItem[
             }
         }
 
-        if (trials.length > 0) items.push({ id, trials });
+        items.push({ id, trials });
     }
 
-    const requestedTrials = requestedIds.length * iterations - notCounted.length;
+    const requestedTrials = requestedIds.length * iterations;
     return {
         items,
         passedTrials,
         requestedTrials,
-        passRate: requestedTrials > 0 ? passedTrials / requestedTrials : undefined,
+        passRate: requestedTrials > 0 ? passedTrials / requestedTrials : 0,
         failures,
-        notCounted,
         droppedTrials,
     };
 }
@@ -248,9 +228,9 @@ export function formatGateBreakdown(summary: RunSummary, blockingIds: ReadonlySe
     return `${formatGate('blocking', true)}, ${formatGate('tracked', false)}`;
 }
 
-/** The gate: `0` while the aggregate pass rate meets the threshold or no trial is left to count, `1` otherwise. */
+/** The gate: `0` while the aggregate pass rate meets the threshold, `1` otherwise. */
 export function resolveExitCode(summary: RunSummary, passThreshold: number): number {
-    return summary.passRate === undefined || summary.passRate >= passThreshold ? 0 : 1;
+    return summary.passRate >= passThreshold ? 0 : 1;
 }
 
 function withIteration<TItem extends { metadata?: unknown }>(item: TItem, iteration: number): TItem {
@@ -316,17 +296,6 @@ export function resolveGitBranch(
     return env.GITHUB_HEAD_REF || env.GITHUB_REF_NAME || 'unknown';
 }
 
-/** `31/58 trials passed, 2 not counted`. */
-export function formatTrialResult({ passedTrials, requestedTrials, notCounted }: RunSummary): string {
-    const suffix = notCounted.length > 0 ? `, ${notCounted.length} not counted` : '';
-    return `${passedTrials}/${requestedTrials} trials passed${suffix}`;
-}
-
-/** `(pass_rate 0.53, threshold 0.80)`. */
-export function formatPassRate({ passRate }: RunSummary, passThreshold: number): string {
-    return `(pass_rate ${passRate?.toFixed(2) ?? 'n/a'}, threshold ${passThreshold.toFixed(2)})`;
-}
-
 export type RunSummaryLine = { stream: 'log' | 'error'; text: string };
 
 /** Build console lines separately so the CLI does not need side effects in its tests. */
@@ -337,7 +306,7 @@ export function formatRunSummary(summary: RunSummary, passThreshold: number, ite
         for (const item of summary.items) {
             const outcomes = item.trials.map((trial) => (trial.passed ? '✅' : '❌')).join(' ');
             const anyPassed = item.trials.some((trial) => trial.passed);
-            const allPassed = item.trials.length === iterations && item.trials.every((trial) => trial.passed);
+            const allPassed = item.trials.every((trial) => trial.passed);
             lines.push({
                 stream: 'log',
                 text:
@@ -352,11 +321,6 @@ export function formatRunSummary(summary: RunSummary, passThreshold: number, ite
         lines.push({ stream: 'log', text: `❌ ${failure.id}${iterationSuffix}: ${failure.reason}` });
     }
 
-    for (const { id, iteration, reason } of summary.notCounted) {
-        const iterationSuffix = iterations > 1 ? ` (iteration ${iteration})` : '';
-        lines.push({ stream: 'log', text: `⏸️ ${id}${iterationSuffix}: not counted, ${reason}` });
-    }
-
     if (summary.droppedTrials.length > 0) {
         const dropped = summary.droppedTrials.map(
             ({ id, iteration }) => `${id}${iterations > 1 ? ` (iteration ${iteration})` : ''}`,
@@ -369,13 +333,13 @@ export function formatRunSummary(summary: RunSummary, passThreshold: number, ite
 
     lines.push({
         stream: 'log',
-        text: `📊 ${formatTrialResult(summary)} ${formatPassRate(summary, passThreshold)}`,
+        text:
+            `📊 ${summary.passedTrials}/${summary.requestedTrials} trials passed ` +
+            `(pass_rate ${summary.passRate.toFixed(2)}, threshold ${passThreshold.toFixed(2)})`,
     });
     if (iterations > 1) {
         const passedAtLeastOnce = summary.items.filter((item) => item.trials.some((trial) => trial.passed)).length;
-        const passedEveryTime = summary.items.filter(
-            (item) => item.trials.length === iterations && item.trials.every((trial) => trial.passed),
-        ).length;
+        const passedEveryTime = summary.items.filter((item) => item.trials.every((trial) => trial.passed)).length;
         lines.push({
             stream: 'log',
             text:
@@ -425,10 +389,6 @@ export function isTransientAgentError(error: unknown): boolean {
     const message = error instanceof Error ? error.message : String(error);
     return TRANSIENT_AGENT_ERROR_PATTERNS.some((pattern) => pattern.test(message));
 }
-
-/** First error line of a tool call that failed because of the Actor or the website, not because of the agent's input. */
-const OUTAGE_ERROR_PATTERN =
-    /timed out after|got no complete response|but not the whole body|"status":5\d\d|HTTP 5\d\d/;
 
 export type McpAgentTaskOptions = {
     llmClient: JudgeClient;
@@ -550,8 +510,7 @@ export function createExperimentTask(options: McpAgentTaskOptions) {
                 cause: error,
             });
         }
-        const failedMarker = isNotCounted(output) ? '⏸️' : '❌';
-        logProgress(item.id, outputPassed(output) ? '✅' : failedMarker);
+        logProgress(item.id, outputPassed(output) ? '✅' : '❌');
         return output;
     };
 
@@ -626,12 +585,15 @@ async function runAgentItem(
         mcpToolsOnly,
     });
 
+    // Guaranteed by parseMcpAgentItem's kind/expectedOutput cross-check for kind:
+    // "agent" items; this task only runs those in this branch, so a missing
+    // expectedOutput here is a caller bug.
+    if (resolved.expectedOutput === undefined) {
+        throw new Error('kind "agent" item has no expectedOutput; this task only runs agent items');
+    }
+
     const { conversation, transcript } = adapted;
-    const { steps } = item.metadata;
-    // parseMcpAgentItem guarantees that an agent item without `steps` has an `expectedOutput`.
-    const judgeResult = steps
-        ? await evaluateSteps(steps, conversation, llmClient, judgeModel)
-        : await evaluateConversation(resolved.expectedOutput as string, conversation, llmClient, judgeModel);
+    const judgeResult = await evaluateConversation(resolved.expectedOutput, conversation, llmClient, judgeModel);
 
     // Server tools only: a failed Claude Code built-in (Bash, WebFetch) says nothing
     // about the server under test. Failures of tools the harness force-failed itself
@@ -642,11 +604,11 @@ async function runAgentItem(
     const injected = new Set(item.metadata.failTools ?? []);
     const toolErrors: ToolError[] = adapted.toolInvocations
         .filter((invocation) => invocation.isMcpTool && !invocation.result.success && !injected.has(invocation.name))
-        .map((invocation) => {
-            const error = invocation.result.error?.split('\n')[0] || 'unknown error';
-            const isOutage = steps !== undefined && OUTAGE_ERROR_PATTERN.test(error);
-            return { tool: invocation.name, error, expected: isOutage || expectedErrorTools.has(invocation.name) };
-        });
+        .map((invocation) => ({
+            tool: invocation.name,
+            error: invocation.result.error?.split('\n')[0] || 'unknown error',
+            expected: expectedErrorTools.has(invocation.name),
+        }));
 
     return {
         kind: 'agent',
