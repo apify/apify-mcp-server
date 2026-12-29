@@ -8,7 +8,7 @@ import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js
 import { SchemaTooLargeError } from '../errors.js';
 import { MAX_TOOL_NAME_LENGTH } from '../mcp/const.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
-import { cutDescription } from '../utils/actor_text.js';
+import { truncateActorText } from '../utils/actor_text.js';
 import { createAjv, fixZodSchemaRequired } from '../utils/ajv.js';
 import {
     addGlobsProperties,
@@ -299,7 +299,7 @@ function isWithinEnumLimit(values: unknown): boolean {
 }
 
 function shortenDescription(description: string): string {
-    return `${cutDescription(description)}\n\n[Description truncated]`;
+    return `${truncateActorText(description)}\n\n[Description truncated]`;
 }
 
 /** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */
