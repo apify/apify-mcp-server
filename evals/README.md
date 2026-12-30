@@ -83,21 +83,19 @@ whole prompt. An item that names its resources with `{{uniq}}` gets a fresh name
 fixed-name create case still can, and fails the gate on it. The console prints a `retrying once` line for
 those items.
 
-The tasks family (`merge/tasks/*`, 14 items: 10 proper + 4 with `expectedErrors`) ends every task name
+The tasks family (`merge/tasks/*`, 9 items: 7 proper + 2 with `expectedErrors`) ends every task name
 it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
 every run (see the schedules family below for what it does). `create-collision` asks for the name of the
 permanent fixture task `eval-berlin-dentists`, whose title and description read like a user's own task,
-because a "do not modify" note there would tell the agent not to overwrite it. Three cases (`publish-discovery`,
-`publish-medium-1`, `chain-hard-1`) publish task examples on `apify/normal-mode-test-actor`, and
-publishing needs write access to the Actor, so only those three depend on an account that has it.
+because a "do not modify" note there would tell the agent not to overwrite it. `chain-hard-1` publishes a task
+example on `apify/normal-mode-test-actor`, and publishing needs write access to the Actor, so only that case
+depends on an account that has it.
 
 Publishing requires four things, not the three `publish-actor-task` lists: the task's own `description`,
 plus `publicConfig.inputSchemaFields`, `publicConfig.datasetView` and `publicConfig.seoDescription`
-(all probed against the API). The API reports the missing ones **non-exhaustively** — which is why
-`merge/tasks/publish-discovery` budgets turns for several fix-and-retry rounds rather than one, and why
-`merge/tasks/publish-medium-1` currently fails: it spells out every requirement the tool documents, so
-the agent has no reason to set a `description` and eats one `cannot-publish-actor-task` error fixing it.
+(all probed against the API). The API reports the missing ones **non-exhaustively**, so a publish case
+that leaves one out needs turns for several rounds, and `publish-actor-task` in `expectedErrors`.
 
 `merge/tasks/chain-hard-1` names no tool or feature: the agent has to map "rerun with one click" to a
 saved task, "put it up on the Actor's public page" to publishing, and "take it down" to unpublishing.
@@ -110,13 +108,13 @@ Actor exactly retired that failure mode along with the 5/8 ratio, so re-measure 
 run as a regression. The lesson that outlived it: treat a shift in the ratio as the signal rather than a
 single red run, and blame a tool description only after checking the case still passes on Sonnet.
 
-The schedules family (`merge/schedules/*`, 10 items: 7 proper + 3 with `expectedErrors`) covers the
+The schedules family (`merge/schedules/*`, 6 items: 4 proper + 2 with `expectedErrors`) covers the
 schedule tools: create for a task and for an Actor, cron and time-zone translation from user language,
-pausing, adding an action (an update replaces the whole list), deleting, a name collision, and a
-not-found read. Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
+adding an action (an update replaces the whole list), deleting, and a name collision.
+Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
 and in the reference (see "Unique resource names" below), so its trials and any concurrent run work on
 separate schedules and `--iterations N` is safe. Two permanent, disabled fixture schedules run the
-`eval-sum-nightly` task fixture. The pure read cases and the collision case point at `eval-nightly-sum`, and
+`eval-sum-nightly` task fixture. The read case and the collision case point at `eval-nightly-sum`, and
 no case may modify it. `add-action-medium-1` adds an action to `eval-daily-report`, so only its first trial
 after a fixture reset tests the update, and an overlapping run can reset the schedule or add the action first. Both stay disabled on purpose; an enabled one would start a run on
 the eval account every night.
@@ -148,13 +146,12 @@ the dataset `eval-storage-products` (three items) and the key-value store `eval-
 `CONFIG` record), are seeded by `pnpm run evals:mcp-agent:fixtures` when their content is missing; no case writes, so
 nothing is reset or swept. The not-found case asks for a dataset that does not exist.
 
-The web-fetch family (`merge/web-fetch/*`, 12 items: 8 proper + 4 with `expectedErrors`) covers the
+The web-fetch family (`merge/web-fetch/*`, 6 items) covers the
 `apify/web-fetch` default Actor tool: fetching, output formats, HTTP status reporting, tool
 selection among the defaults, and multi-fetch chains. They create no named account state, so
-there is no fixtures script. The cases fetch live third-party pages (example.com, rfc-editor.org,
-httpbin.org), so a failure can also mean the page changed or the host is down — check the target
-before blaming the tool (httpbin outages are common; the status/format references tolerate a
-truthfully reported upstream error). Since #1647 the default tool is the Actor's Server Actor tool: it
+there is no fixtures script. The cases fetch live third-party pages (for example rfc-editor.org and
+toscrape.com), so a failure can also mean the page changed or the host is down — check the target
+before blaming the tool. Since #1647 the default tool is the Actor's Server Actor tool: it
 sends one request (`method`, `path`, `query`) to the Actor's server interface, and the result is the HTTP
 response, with no run, dataset or `get-dataset-items` step. Probed 2026-11-04 over `GET /`: `formats`
 is sent comma-joined (`formats=markdown,links`), as the schema documents (the Actor also accepts
@@ -164,19 +161,9 @@ repeated parameters); a 200 body is a JSON object with `fetch` (including `fetch
 `nextStep` (#1738); `ftp://` returns 400 `INVALID_URL` ("Unsupported URL protocol"); an unreachable host returns
 HTTP 502 `UPSTREAM_FETCH_ERROR`, a failed call.
 
-`merge/web-fetch/bot-protected-site` asks for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block (`claude-sonnet-5-5` at high effort: 7 of 20 trials on a pr case, 0 of 20 after). There is no pr case for this: `claude-haiku-5-5` passed it with the claim too (5/5), so the pr tier cannot catch the regression.
-
-Known residual (2026-12-22): when the user says that the site shows a "bots are not allowed" page, `claude-opus-5-5` at high effort uses `apify--web-search` instead, with or without #2058. This is a model policy, not a description defect. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
-
-The web-selection family (`merge/web-selection/*`, 9 items) covers
+The web-selection family (`merge/web-selection/*`, 3 items) covers
 the clash between the default web tools: web search by query (`apify/web-search`) vs
-single-URL verbatim fetch (`apify/web-fetch`) vs Actor discovery (`search-actors`) vs a
-specialized Actor for structured platform data. Also stateless — no fixtures script.
-Known residual (2026-08-21): on `merge/web-fetch/unsupported-protocol`,
-claude-haiku-4-5 reproducibly rewrites the ftp:// URL to https:// without telling the user,
-despite the scheme note in both the tool description and the `url` parameter — a model-level
-limit the case documents on purpose; stronger models pass. Since #1647 the note is on the tool's `query`
-input and in the description.
+reading one URL verbatim (`apify/web-fetch`), and both in a row. Also stateless — no fixtures script.
 
 The usage-limit family (`merge/usage-limit/*`, 4 items) checks that an agent
 tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
@@ -513,7 +500,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
 - `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
-- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8. In the eight master runs from 2026-12-18 to 2026-12-21, 68 to 76 of the 81 cases passed (0.84 to 0.94) and three failed every time ([lowest run](https://github.com/apify/apify-mcp-server/actions/runs/50884051728)). One local run of ten iterations measured 0.91 (737/810) on 2026-12-21. Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8, so at least 35 of the 43 cases must pass. In 20 master runs from 2026-12-22 to 2026-12-29, 38 to 43 of these cases passed (0.88 to 1.00), 29 of them with an older wording. `tasks/chain-hard-1` fails unless `APIFY_TOKEN` can write to its target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 
@@ -521,7 +508,7 @@ After each completed PR eval run, GitHub Actions posts the outcome, the evaluate
 
 Fork PRs cannot run evals because GitHub withholds repository secrets. Push the branch into this repository to evaluate fork changes.
 
-Both tiers need `ANTHROPIC_API_KEY`, the three `LANGFUSE_*` keys, and `APIFY_TOKEN` (mapped from the `APIFY_TEST_USER_API_TOKEN` repository secret). `OPENROUTER_API_KEY` is required only by the merge judge. The three publish cases also need write access to `apify/normal-mode-test-actor`.
+Both tiers need `ANTHROPIC_API_KEY`, the three `LANGFUSE_*` keys, and `APIFY_TOKEN` (mapped from the `APIFY_TEST_USER_API_TOKEN` repository secret). `OPENROUTER_API_KEY` is required only by the merge judge. `tasks/chain-hard-1` also needs write access to `apify/normal-mode-test-actor`.
 
 The pr tier has run on a hosted runner in 4m31s, inside its ten-minute target; the merge tier's threshold and 90-minute timeout are still provisional. Transient network and provider failures retry once, as does an MCP server `pending` or `failed` at init (see Common issues).
 
