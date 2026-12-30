@@ -310,7 +310,14 @@ export function computeToolResponseBytes(result: unknown): {
  */
 export function getHttpErrorHint(status: number | undefined): string | undefined {
     if (status === 403) return 'The resource may be private or your token may lack access.';
-    if (status === 401) return 'Authentication failed, check APIFY_TOKEN is set and valid.';
+    // Users of the hosted server have no `APIFY_TOKEN`: they sign in with OAuth or send a token in the header.
+    if (status === 401) {
+        return (
+            'Authentication failed. On mcp.apify.com, sign in again with OAuth. If your client cannot use OAuth, ' +
+            'send a valid Apify API token in the `Authorization: Bearer <token>` header. ' +
+            'On a local server, check that `APIFY_TOKEN` is set and valid.'
+        );
+    }
     if (status === 429) return 'The Apify API rate limit was reached.';
     if (status !== undefined && status >= 500 && status < 600) {
         return 'The Apify API failed to process the request; this is usually temporary.';
