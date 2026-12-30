@@ -58,6 +58,20 @@ describe('get-actor-task', () => {
         expectSchemaConformingStructuredContent(result, actorTaskOutputSchema);
     });
 
+    it.each([
+        ['no timeout', 0],
+        ['a fractional timeout, which the API stores', 90.5],
+    ])('returns the stored run options with %s', async (_label, timeoutSecs) => {
+        const options = { build: 'beta', timeoutSecs, memoryMbytes: 1024 };
+        const { apifyClient } = mockTaskApiClient(mockTask({ options }));
+        const result = (await (getActorTask as HelperTool).call(
+            stubToolCallContext({ taskId: 'task-1' }, apifyClient),
+        )) as StructuredResult;
+
+        expectSchemaConformingStructuredContent(result, actorTaskOutputSchema);
+        expect(result.structuredContent).toMatchObject(options);
+    });
+
     it('reports a missing task without throwing', async () => {
         const { apifyClient } = mockTaskApiClient(undefined);
         const result = (await (getActorTask as HelperTool).call(

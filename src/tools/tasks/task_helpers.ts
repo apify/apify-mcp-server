@@ -66,9 +66,9 @@ export const publicConfigSchema = z.object({
 });
 
 /**
- * The task subset returned by every task tool: identity, publication state, display config, and the
- * input verbatim — secret fields arrive from the API as `ENCRYPTED_VALUE:` placeholders, so nothing
- * is redacted here.
+ * The task subset returned by every task tool: identity, publication state, display config, run
+ * options, and the input verbatim — secret fields arrive from the API as `ENCRYPTED_VALUE:`
+ * placeholders, so nothing is redacted here.
  */
 export function taskResult(task: Task) {
     const publicConfig = task.publicConfig
@@ -90,6 +90,9 @@ export function taskResult(task: Task) {
         // returns a string; the declared output schema promises a string either way.
         publishedAt: toIsoString(task.publicConfig?.publishedAt) ?? null,
         publicConfig,
+        build: task.options?.build ?? null,
+        timeoutSecs: task.options?.timeoutSecs ?? null,
+        memoryMbytes: task.options?.memoryMbytes ?? null,
         input: task.input ?? null,
     };
 }
