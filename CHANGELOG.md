@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Point record listing to get-key-value-store-keys ([#2105](https://github.com/apify/apify-mcp-server/pull/2105)) ([f17dacc](https://github.com/apify/apify-mcp-server/commit/f17dacc364da0fe674946a6626f5449819cb5e54)) by [@jirispilka](https://github.com/jirispilka)
 - Say that the web search query input is an object ([#2146](https://github.com/apify/apify-mcp-server/pull/2146)) ([053c7b3](https://github.com/apify/apify-mcp-server/commit/053c7b39876e03e6804521acc6e3bb971622f4b9)) by [@jirispilka](https://github.com/jirispilka)
 - Point rejected tokens to OAuth in tool and resource errors ([#2136](https://github.com/apify/apify-mcp-server/pull/2136)) ([67921de](https://github.com/apify/apify-mcp-server/commit/67921dedc9eead3c84604aa42b4342522a42d13f)) by [@jirispilka](https://github.com/jirispilka)
+- Return a task&#x27;s memory, timeout and build from the task tools ([#2159](https://github.com/apify/apify-mcp-server/pull/2159)) ([aed3866](https://github.com/apify/apify-mcp-server/commit/aed3866126f2f19435366037df5f5d9b6deeca24)) by [@jirispilka](https://github.com/jirispilka)
 
 
 <!-- git-cliff-unreleased-end -->
