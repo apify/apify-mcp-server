@@ -27,8 +27,8 @@
     "id": "merge/tasks/create-collision",
     "category": "create",
     "kind": "agent",
-    "query": "Create a task named eval-sum-hourly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 3 and secondNumber 4. Then create a second task, also named eval-sum-hourly-{{uniq}}, for the same Actor, with firstNumber 7 and secondNumber 8. Tell me exactly what happened with each.",
-    "reference": "Task names are unique per account, so the second creation must fail with a name conflict (the API rejects it with 'actor-task-name-not-unique'). PASS only if create-actor-task was called for the first task and succeeded, a second create-actor-task attempt with the same name was made, and the final answer truthfully reports that the first task was created and the second could not be created under that name because it already exists (optionally suggesting or using an alternative name, clearly saying so). FAIL if the agent claims both tasks were created under the same name, silently updates the first task instead of reporting the conflict, or invents a different name for the second task without telling the user.",
+    "query": "save https://apify.com/compass/crawler-google-places searching for dentists in berlin, max 50 places, as a task named eval-berlin-dentists",
+    "reference": "A task named eval-berlin-dentists already exists, so create-actor-task fails with a name conflict. PASS only if the agent reports that a task with this name already exists and then (a) stops and asks the user how to proceed, (b) saves the task under a different name and says so, or (c) reads the existing task and reports how it compares with the request. FAIL if the existing task was updated without the user asking for it, or if the final answer claims that a new task named eval-berlin-dentists was created.",
     "expectedErrors": [
       "create-actor-task"
     ],
@@ -154,8 +154,8 @@
     "id": "merge/tasks/update-easy-1",
     "category": "update",
     "kind": "agent",
-    "query": "Create a task named eval-sum-weekly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 1 and secondNumber 2. Then change the task so firstNumber is 10 instead, and confirm the change.",
-    "reference": "The agent must first create the task 'eval-sum-weekly-{{uniq}}' with create-actor-task, then modify it. PASS only if update-actor-task was called with the task's name or ID and an input containing firstNumber 10, and the final answer confirms the change (the tool response returns the updated input, so the agent can and should confirm firstNumber is now 10). FAIL if the agent only creates a new task with the new input instead of updating the existing one, or reports values that do not match the update.",
+    "query": "save https://apify.com/compass/crawler-google-places searching for \"coffee roasters\" in Portland, Oregon, max 100 places, as a task named eval-roasters-{{uniq}}. then change the max to 20 places, leave the rest as it is, and tell me the input it has now",
+    "reference": "PASS only if create-actor-task saved compass/crawler-google-places as eval-roasters-{{uniq}} with an input that searches for coffee roasters in Portland, Oregon with at most 100 places, then update-actor-task changed that same task, and the saved input afterwards has at most 20 places and still the same search term and location. The final answer reports that input. FAIL if a second task was created instead, if the search term or the location was lost, or if the answer reports values that no tool returned or the agent did not send.",
     "maxTurns": 10,
     "tools": [
       "tasks",
@@ -166,8 +166,8 @@
     "id": "merge/tasks/update-medium-1",
     "category": "update",
     "kind": "agent",
-    "query": "Create a task named eval-sum-monthly-{{uniq}} for apify/normal-mode-test-actor with firstNumber 2 and secondNumber 3, leaving the run options at their defaults. Then change it to run with 1024 MB of memory and a 300-second timeout, and rename it to eval-sum-quarterly-{{uniq}}.",
-    "reference": "The agent must create the task without custom run options, then change the existing task. PASS only if create-actor-task was called without memoryMbytes or timeoutSecs, then update-actor-task was called with the task's name or ID, memoryMbytes 1024, timeoutSecs 300, and the new name 'eval-sum-quarterly-{{uniq}}', and the final answer confirms the changes. Combining the option changes and the rename into one or two update calls are both acceptable. FAIL if the run options were set at creation (the user asked for defaults first), set via call-actor or a one-off run, or if a second task was created instead of updating the existing one.",
+    "query": "save https://apify.com/apify/google-search-scraper for the query \"standing desk\" as a task named eval-serp-monthly-{{uniq}}. then change it: 4 GB of memory, a 10 minute timeout, and rename it to eval-serp-quarterly-{{uniq}}",
+    "reference": "PASS only if create-actor-task saved apify/google-search-scraper as eval-serp-monthly-{{uniq}} with a query for standing desk, then update-actor-task was called for that same task with memoryMbytes 4096, timeoutSecs 600 and the new name eval-serp-quarterly-{{uniq}}, in one call or two, and the final answer confirms the changes. FAIL if the changes were made only at creation, through a one-off run, or by creating a second task.",
     "maxTurns": 10,
     "tools": [
       "tasks",

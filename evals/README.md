@@ -86,7 +86,9 @@ those items.
 The tasks family (`merge/tasks/*`, 14 items: 10 proper + 4 with `expectedErrors`) ends every task name
 it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
-every run (see the schedules family below for what it does). Three cases (`publish-discovery`,
+every run (see the schedules family below for what it does). `create-collision` asks for the name of the
+permanent fixture task `eval-berlin-dentists`, whose title and description read like a user's own task,
+because a "do not modify" note there would tell the agent not to overwrite it. Three cases (`publish-discovery`,
 `publish-medium-1`, `chain-hard-1`) publish task examples on `apify/normal-mode-test-actor`, and
 publishing needs write access to the Actor, so only those three depend on an account that has it.
 
@@ -113,14 +115,15 @@ schedule tools: create for a task and for an Actor, cron and time-zone translati
 pausing, adding an action (an update replaces the whole list), deleting, a name collision, and a
 not-found read. Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
 and in the reference (see "Unique resource names" below), so its trials and any concurrent run work on
-separate schedules and `--iterations N` is safe. One permanent, disabled fixture schedule,
-`eval-nightly-sum`, runs the `eval-sum-nightly` task fixture; the pure read cases and the collision case
-point at it and no case may modify it. It stays disabled on purpose; an enabled one would start a run on
+separate schedules and `--iterations N` is safe. Two permanent, disabled fixture schedules run the
+`eval-sum-nightly` task fixture. The pure read cases and the collision case point at `eval-nightly-sum`, and
+no case may modify it. `add-action-medium-1` adds an action to `eval-daily-report`, so only its first trial
+after a fixture reset tests the update, and an overlapping run can reset the schedule or add the action first. Both stay disabled on purpose; an enabled one would start a run on
 the eval account every night.
 
 Run `pnpm run evals:mcp-agent:fixtures` before a run: it deletes `eval-*` schedules and tasks older
-than 6 hours, then resets the task fixture and the schedule fixture (disabled, `0 3 * * *` UTC, one
-task action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
+than 6 hours, then resets the two task fixtures and the two schedule fixtures (disabled, one task
+action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
 prints that account first; pass `--dry-run` to see what it would delete before it does.
 
 **After** a run, delete the schedules and tasks that run created, with the command it printed:

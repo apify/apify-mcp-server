@@ -4,7 +4,7 @@
  * Fixtures for the `merge/tasks/*`, `merge/schedules/*` and `merge/storage/*` agent evals.
  *
  * Deletes the schedules and tasks a run left behind (delete rule in `sweep.ts`), then resets the
- * two permanent read-only task and schedule fixtures, creating them if missing. Schedules go before
+ * permanent read-only task and schedule fixtures, creating them if missing. Schedules go before
  * tasks and the task fixture before the schedule fixture, because the fixture schedule runs the
  * fixture task. Last, seeds the named dataset and key-value store fixtures if their content is missing.
  *
@@ -17,19 +17,53 @@ import { ApifyClient, type ScheduleCreateOrUpdateData, ScheduleActions } from 'a
 
 import { findMissingEnvVars, sanitizeProcessEnv } from '../environment.js';
 import { parseRunIdArg } from '../run_id.js';
-import { FIXTURE_SCHEDULE_NAME, FIXTURE_TASK_NAME, isSweepable, type SweepCandidate } from './sweep.js';
+import {
+    FIXTURE_CHANGED_SCHEDULE_NAME,
+    FIXTURE_SCHEDULE_NAME,
+    FIXTURE_TAKEN_TASK_NAME,
+    FIXTURE_TASK_NAME,
+    isSweepable,
+    type SweepCandidate,
+} from './sweep.js';
 
 sanitizeProcessEnv();
 
-const FIXTURE_ACTOR = 'apify/normal-mode-test-actor';
-const FIXTURE_TASK_INPUT = { firstNumber: 1, secondNumber: 2 };
+const FIXTURE_TASK = {
+    name: FIXTURE_TASK_NAME,
+    actor: 'apify/normal-mode-test-actor',
+    title: 'Eval fixture (read-only)',
+    description: 'Permanent fixture for task-tool MCP agent evals. Do not modify or delete.',
+    input: { firstNumber: 1, secondNumber: 2 },
+};
+/**
+ * Reads like a user's own task: a "do not modify" note would keep the agent from overwriting it, which is what the
+ * collision case tests. 20 places, while that case asks for 50, so an overwritten task shows.
+ */
+const FIXTURE_TAKEN_TASK = {
+    name: FIXTURE_TAKEN_TASK_NAME,
+    actor: 'compass/crawler-google-places',
+    title: 'Berlin dentists',
+    description: 'Dentists in Berlin from Google Maps',
+    input: { searchStringsArray: ['dentist'], locationQuery: 'Berlin, Germany', maxCrawledPlacesPerSearch: 20 },
+};
 
 /** Disabled on purpose: an enabled fixture would start a run on the eval account every night. */
 const FIXTURE_SCHEDULE = {
+    name: FIXTURE_SCHEDULE_NAME,
+    title: 'Eval fixture (read-only)',
+    description: 'Permanent fixture for schedule-tool MCP agent evals. Do not delete; do not modify.',
     cronExpression: '0 3 * * *',
     timezone: 'UTC' as const,
     isEnabled: false,
     isExclusive: true,
+};
+/** The one fixture that a case changes, so it reads like a user's own schedule. */
+const FIXTURE_CHANGED_SCHEDULE = {
+    ...FIXTURE_SCHEDULE,
+    name: FIXTURE_CHANGED_SCHEDULE_NAME,
+    title: 'Daily report',
+    description: 'Runs every morning',
+    cronExpression: '0 6 * * *',
 };
 
 /**
@@ -52,14 +86,13 @@ const DRY = IS_DRY_RUN ? '[dry run] ' : '';
 
 type Resource = SweepCandidate & { id: string };
 
-/** Deletes every sweepable item from `list` and returns the fixture if it is there. */
+/** Deletes every sweepable item from `list` and returns all items that were in it. */
 async function sweep(
     kind: string,
     list: AsyncIterable<Resource>,
-    fixtureName: string,
     runId: string | undefined,
     remove: (id: string) => Promise<void>,
-): Promise<Resource | undefined> {
+): Promise<Resource[]> {
     // Read every page before deleting anything: offset paging skips entries when the
     // collection shrinks underneath it, and a missed leftover fails the next run.
     const items = [];
@@ -71,7 +104,37 @@ async function sweep(
         if (!IS_DRY_RUN) await remove(item.id);
         console.log(`🗑️  ${DRY}Deleted leftover ${kind} "${item.name}" (${item.id})`);
     }
-    return items.find((item) => item.name === fixtureName);
+    return items;
+}
+
+/** Resets a fixture task, because an eval agent may have changed it, or creates the task if missing. */
+async function resetTask(
+    client: ApifyClient,
+    tasks: Resource[],
+    fixture: typeof FIXTURE_TASK | typeof FIXTURE_TAKEN_TASK,
+) {
+    const { name, title, description, input } = fixture;
+    const existing = tasks.find((item) => item.name === name);
+    if (existing) {
+        if (!IS_DRY_RUN) await client.task(existing.id).update({ title, description, input });
+        console.log(`♻️  ${DRY}Reset fixture task "${name}" (${existing.id})`);
+        return existing;
+    }
+    if (IS_DRY_RUN) {
+        console.log(`🌱 ${DRY}Created fixture task "${name}"`);
+        return undefined;
+    }
+    const actor = await client.actor(fixture.actor).get();
+    if (!actor) throw new Error(`Fixture Actor "${fixture.actor}" not found`);
+    const task = await client.tasks().create({
+        actId: actor.id,
+        name,
+        title,
+        description,
+        input,
+    });
+    console.log(`🌱 Created fixture task "${name}" (${task.id})`);
+    return task;
 }
 
 async function main() {
@@ -93,53 +156,28 @@ async function main() {
     console.log(`👤 ${DRY}Account: ${(await client.user('me').get()).username ?? 'unknown'}`);
     if (runId) console.log(`🧹 ${DRY}Tearing down run "${runId}"`);
 
-    const schedule = await sweep('schedule', client.schedules().list(), FIXTURE_SCHEDULE_NAME, runId, async (id) =>
+    const schedules = await sweep('schedule', client.schedules().list(), runId, async (id) =>
         client.schedule(id).delete(),
     );
-    let task = await sweep('task', client.tasks().list(), FIXTURE_TASK_NAME, runId, async (id) =>
-        client.task(id).delete(),
-    );
-
-    // Reset the input: an eval agent may have mutated the fixture (e.g. resolving a
-    // name collision by updating the existing task).
-    if (task) {
-        if (!IS_DRY_RUN) await client.task(task.id).update({ input: FIXTURE_TASK_INPUT });
-        console.log(`♻️  ${DRY}Reset fixture task "${FIXTURE_TASK_NAME}" (${task.id})`);
-    } else {
-        if (!IS_DRY_RUN) {
-            const actor = await client.actor(FIXTURE_ACTOR).get();
-            if (!actor) throw new Error(`Fixture Actor "${FIXTURE_ACTOR}" not found`);
-            task = await client.tasks().create({
-                actId: actor.id,
-                name: FIXTURE_TASK_NAME,
-                title: 'Eval fixture (read-only)',
-                description: 'Permanent fixture for task-tool MCP agent evals. Do not modify or delete.',
-                input: FIXTURE_TASK_INPUT,
-            });
-        }
-        console.log(`🌱 ${DRY}Created fixture task "${FIXTURE_TASK_NAME}"${task ? ` (${task.id})` : ''}`);
-    }
+    const tasks = await sweep('task', client.tasks().list(), runId, async (id) => client.task(id).delete());
+    const task = await resetTask(client, tasks, FIXTURE_TASK);
+    await resetTask(client, tasks, FIXTURE_TAKEN_TASK);
 
     // Annotated, not inferred: an array literal widens `type` to the whole enum, which the
     // client's discriminated action union rejects.
     const actions: ScheduleCreateOrUpdateData['actions'] = task
         ? [{ type: ScheduleActions.RunActorTask, actorTaskId: task.id }]
         : [];
-    const scheduleFields = {
-        ...FIXTURE_SCHEDULE,
-        title: 'Eval fixture (read-only)',
-        description: 'Permanent fixture for schedule-tool MCP agent evals. Do not delete; do not modify.',
-        actions,
-    };
     // Reset everything an eval agent may have changed: enabled state, cadence, actions.
-    if (schedule) {
-        if (!IS_DRY_RUN) await client.schedule(schedule.id).update(scheduleFields);
-        console.log(`♻️  ${DRY}Reset fixture schedule "${FIXTURE_SCHEDULE_NAME}" (${schedule.id})`);
-    } else {
-        const created = IS_DRY_RUN
-            ? undefined
-            : await client.schedules().create({ ...scheduleFields, name: FIXTURE_SCHEDULE_NAME });
-        console.log(`🌱 ${DRY}Created fixture schedule "${FIXTURE_SCHEDULE_NAME}"${created ? ` (${created.id})` : ''}`);
+    for (const { name, ...fields } of [FIXTURE_SCHEDULE, FIXTURE_CHANGED_SCHEDULE]) {
+        const schedule = schedules.find((item) => item.name === name);
+        if (schedule) {
+            if (!IS_DRY_RUN) await client.schedule(schedule.id).update({ ...fields, actions });
+            console.log(`♻️  ${DRY}Reset fixture schedule "${name}" (${schedule.id})`);
+        } else {
+            const created = IS_DRY_RUN ? undefined : await client.schedules().create({ name, ...fields, actions });
+            console.log(`🌱 ${DRY}Created fixture schedule "${name}"${created ? ` (${created.id})` : ''}`);
+        }
     }
 
     // Check the content, not the storage: a seed that failed after the create is repaired on the next run.
