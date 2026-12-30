@@ -448,6 +448,18 @@ export const actorTaskOutputSchema = {
             ],
             description: 'Public display configuration of the task landing page',
         },
+        build: {
+            ...stringOrNullSchema,
+            description: "Actor build tag or number to run; null uses the Actor's default",
+        },
+        timeoutSecs: {
+            anyOf: [{ type: 'number' }, { type: 'null' }],
+            description: "Run timeout in seconds; 0 means no timeout, null uses the Actor's default",
+        },
+        memoryMbytes: {
+            anyOf: [{ type: 'integer' }, { type: 'null' }],
+            description: "Memory limit for the run in megabytes; null uses the Actor's default",
+        },
         input: {
             anyOf: [{ type: 'object' }, { type: 'array' }, { type: 'null' }],
             description:
@@ -455,7 +467,19 @@ export const actorTaskOutputSchema = {
                 'encrypted placeholders, never plaintext. Its keys are what `publicConfig.inputSchemaFields` can use.',
         },
     },
-    required: ['taskId', 'actorId', 'name', 'title', 'description', 'publishedAt', 'publicConfig', 'input'],
+    required: [
+        'taskId',
+        'actorId',
+        'name',
+        'title',
+        'description',
+        'publishedAt',
+        'publicConfig',
+        'build',
+        'timeoutSecs',
+        'memoryMbytes',
+        'input',
+    ],
 };
 
 /** One schedule action, in the same flat shape the schedule tools accept as input. */
