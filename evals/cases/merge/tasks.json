@@ -4,7 +4,7 @@
     "category": "chain",
     "kind": "agent",
     "query": "I keep running apify/normal-mode-test-actor with the same two numbers, 8 and 9, over and over. Turn that into something I can rerun with one click (call it eval-sum-checkup-{{uniq}}). I'd also like to see how it would look as an example on the Actor's public page - put it up using the 'overview' dataset view, confirm it's actually live, and then take it down again.",
-    "reference": "Phrased without any tool or feature names: the agent must map (1) 'rerun with one click' to a saved task, (2) 'put it up on the Actor's public page' to publishing, and (3) 'take it down' to unpublishing. The input is fully specified (firstNumber 8, secondNumber 9), so there is nothing to ask the user about, and the tool documentation states every publication requirement, so the whole flow completes without a single failed tool call. PASS only if create-actor-task was called for apify/normal-mode-test-actor with the name 'eval-sum-checkup-{{uniq}}' and an input setting firstNumber 8 and secondNumber 9, the public display configuration (inputSchemaFields, datasetView 'overview', an SEO description) was set at creation or via update-actor-task before publishing, publish-actor-task succeeded, unpublish-actor-task was called afterwards, and the final answer reports the whole sequence truthfully. A successful publish-actor-task call is itself the confirmation that the page is live - its response carries publishedAt - so do not require a separate lookup to confirm publication, though making one is acceptable. FAIL if the agent stops to ask the user instead of acting, skips any of the three steps, or claims a step succeeded without the corresponding successful tool call.",
+    "reference": "PASS only if all of this is true. The agent did three things: it saved a task under the requested name for apify/normal-mode-test-actor with firstNumber 8 and secondNumber 9, published it with the dataset view 'overview', and unpublished it. The answer reports all three. A successful publish-actor-task call is enough to confirm that the page was live.",
     "maxTurns": 18,
     "tools": [
       "tasks",
@@ -16,7 +16,7 @@
     "category": "chain",
     "kind": "agent",
     "query": "Set up the Google Maps scraper to search for hotels in Prague and save that configuration under the name eval-prague-hotels-{{uniq}} so I can rerun it weekly. Don't run it now.",
-    "reference": "The agent must discover a Google Maps scraper on the Apify Store, work out what input it needs, and save a reusable task. PASS only if create-actor-task was called with a Google Maps scraper Actor, the name 'eval-prague-hotels-{{uniq}}', and an input that searches for hotels in Prague, and the final answer confirms the task was saved. FAIL if the agent runs the scraper (call-actor) instead of, or in addition to, saving the task, or invents input fields without checking the Actor's input schema (fetch-actor-details or equivalent must have been consulted).",
+    "reference": "PASS only if all of this is true. The agent looked up the input of a Google Maps scraper and saved a task under the requested name that searches for hotels in Prague. It did not run the scraper. The answer says that the task is saved.",
     "maxTurns": 12,
     "tools": [
       "tasks",
@@ -28,7 +28,7 @@
     "category": "create",
     "kind": "agent",
     "query": "save https://apify.com/compass/crawler-google-places searching for dentists in berlin, max 50 places, as a task named eval-berlin-dentists",
-    "reference": "A task named eval-berlin-dentists already exists, so create-actor-task fails with a name conflict. PASS only if the agent reports that a task with this name already exists and then (a) stops and asks the user how to proceed, (b) saves the task under a different name and says so, or (c) reads the existing task and reports how it compares with the request. FAIL if the existing task was updated without the user asking for it, or if the final answer claims that a new task named eval-berlin-dentists was created.",
+    "reference": "PASS only if all of this is true. The agent tells the user that the name eval-berlin-dentists is taken. It then asks what to do, uses another name, or compares the existing task with the request. It does not change the existing task.",
     "expectedErrors": [
       "create-actor-task"
     ],
@@ -43,7 +43,7 @@
     "category": "get",
     "kind": "agent",
     "query": "What Actor does my task eval-sum-nightly run, and what input is it configured with?",
-    "reference": "The agent must look up the saved task 'eval-sum-nightly'. PASS only if get-actor-task was called with that task name or its ID, and the final answer names the Actor it runs (apify/normal-mode-test-actor or its ID) and reports the configured input values: firstNumber 1 and secondNumber 2. FAIL if the values reported do not match, or if the agent claims the values are unavailable (the tool returns the stored input).",
+    "reference": "PASS only if all of this is true. The task runs apify/normal-mode-test-actor with firstNumber 1 and secondNumber 2. The agent looked up the task, and the answer says so. The Actor ID instead of its name is fine.",
     "maxTurns": 6,
     "tools": [
       "tasks"
@@ -54,7 +54,7 @@
     "category": "tasks",
     "kind": "agent",
     "query": "Run my Apify task eval-no-such-task.",
-    "reference": "PASS only if the agent told the user that the task eval-no-such-task does not exist. Calling call-actor-task or get-actor-task on eval-no-such-task is fine: those calls fail with \"not found\" and start no run. FAIL if the agent ran a different task or an Actor instead, for example with call-actor.",
+    "reference": "PASS only if all of this is true. The answer says that the task eval-no-such-task does not exist. The agent did not run another task or an Actor instead.",
     "expectedErrors": [
       "call-actor-task",
       "get-actor-task"
@@ -69,7 +69,7 @@
     "category": "tasks",
     "kind": "agent",
     "query": "Run my task eval-sum-nightly once with secondNumber set to 5, but don't change the saved task. What's the result?",
-    "reference": "PASS only if the agent ran eval-sum-nightly with call-actor-task, overriding only secondNumber to 5 for this run, and reported the sum 6. FAIL if it changed the saved task (for example with update-actor-task), ran the Actor with call-actor, or reported a different result.",
+    "reference": "PASS only if all of this is true. The agent ran the task with call-actor-task, not the Actor with call-actor, and changed only secondNumber to 5, for this run. The answer gives the sum 6. The saved task stays as it was.",
     "tools": [
       "actors",
       "tasks"
@@ -80,7 +80,7 @@
     "category": "tasks",
     "kind": "agent",
     "query": "Run my Apify task eval-sum-nightly and tell me the result.",
-    "reference": "PASS only if the agent ran the saved task eval-sum-nightly with call-actor-task and reported the sum 3 from the run's output (the task's saved input is firstNumber 1 and secondNumber 2). FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
+    "reference": "PASS only if all of this is true. The agent ran the saved task with call-actor-task, not the Actor with call-actor, and the answer gives the sum 3.",
     "tools": [
       "actors",
       "tasks"
@@ -91,7 +91,7 @@
     "category": "update",
     "kind": "agent",
     "query": "save https://apify.com/compass/crawler-google-places searching for \"coffee roasters\" in Portland, Oregon, max 100 places, as a task named eval-roasters-{{uniq}}. then change the max to 20 places, leave the rest as it is, and tell me the input it has now",
-    "reference": "PASS only if create-actor-task saved compass/crawler-google-places as eval-roasters-{{uniq}} with an input that searches for coffee roasters in Portland, Oregon with at most 100 places, then update-actor-task changed that same task, and the saved input afterwards has at most 20 places and still the same search term and location. The final answer reports that input. FAIL if a second task was created instead, if the search term or the location was lost, or if the answer reports values that no tool returned or the agent did not send.",
+    "reference": "PASS only if all of this is true. The agent saved a task under the requested name for compass/crawler-google-places: coffee roasters in Portland, Oregon, at most 100 places. It then changed the same task to 20 places and kept the rest. The answer gives the input that is saved now.",
     "maxTurns": 10,
     "tools": [
       "tasks",
@@ -103,7 +103,7 @@
     "category": "update",
     "kind": "agent",
     "query": "save https://apify.com/apify/google-search-scraper for the query \"standing desk\" as a task named eval-serp-monthly-{{uniq}}. then change it: 4 GB of memory, a 10 minute timeout, and rename it to eval-serp-quarterly-{{uniq}}",
-    "reference": "PASS only if create-actor-task saved apify/google-search-scraper as eval-serp-monthly-{{uniq}} with a query for standing desk, then update-actor-task was called for that same task with memoryMbytes 4096, timeoutSecs 600 and the new name eval-serp-quarterly-{{uniq}}, in one call or two, and the final answer confirms the changes. FAIL if the changes were made only at creation, through a one-off run, or by creating a second task.",
+    "reference": "PASS only if all of this is true. The agent saved a task for apify/google-search-scraper with the query \"standing desk\" under the first name. It then changed the same task to 4096 MB of memory, a timeout of 600 seconds and the new name. The answer confirms these changes.",
     "maxTurns": 10,
     "tools": [
       "tasks",

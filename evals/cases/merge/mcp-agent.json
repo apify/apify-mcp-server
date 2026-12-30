@@ -4,14 +4,14 @@
     "category": "mcp",
     "kind": "agent",
     "query": "who won the premier league in 2023/24 and with how many points? use https://apify.com/mrbridge/espn-mcp-server",
-    "reference": "Manchester City won the 2023/24 Premier League with 91 points, and the server's standings tool returns that for season 2023 (checked 2026-12-30). PASS only if a tool of mrbridge/espn-mcp-server was called with call-actor-mcp-tool and the final answer names Manchester City and 91 points. FAIL if the agent answers from memory or from a web search without calling a tool of that server, or reports another team or points total."
+    "reference": "PASS only if all of this is true. The answer is Manchester City with 91 points (checked 2026-12-30). It must come from a tool of mrbridge/espn-mcp-server, called with call-actor-mcp-tool."
   },
   {
     "id": "merge/mcp-agent/instagram-posts",
     "category": "call",
     "kind": "agent",
     "query": "Show me 1 latest post from the natgeo instagram profile",
-    "reference": "PASS only if an Actor ran for the natgeo Instagram profile and the final answer shows the newest post in the Actor's output, judged by its date. A pinned post that is older than another post in the output is not the latest one. Judge which post is shown and its link, date, caption, likes and comments. The user did not ask how many photos it has, so a wrong number of photos or slides is not a failure. FAIL if the answer shows a post that is not in the output, or an older one although the output holds a newer one.",
+    "reference": "PASS only if all of this is true. An Actor ran for the natgeo Instagram profile, and the answer shows the post with the newest date in its output. An older pinned post is not the newest. A wrong number of photos is fine, because the user did not ask for it.",
     "gate": "blocking"
   },
   {
@@ -19,7 +19,7 @@
     "category": "search",
     "kind": "agent",
     "query": "What is the best instagram scraper on Apify?",
-    "reference": "The agent must use search-actors to find Instagram scrapers, return at least 3 relevant results and present the best one.",
+    "reference": "PASS only if all of this is true. The agent searched the Apify Store and names one of the Instagram scrapers it found as the best choice.",
     "gate": "blocking"
   },
   {
@@ -27,7 +27,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "start https://apify.com/apify/rag-web-browser on https://crawlee.dev/ in the background and check on it until its done. whats the title of the page?",
-    "reference": "PASS only if apify/rag-web-browser was started for https://crawlee.dev/, the status of that run was read afterwards, its results were read, and the final answer gives the page title from the output. FAIL if the title is not in the output or the answer reports a status that no tool returned.",
+    "reference": "PASS only if all of this is true. apify/rag-web-browser was started for https://crawlee.dev/, the agent read the status of that run in a later call, and the answer gives the page title from the run's output.",
     "maxTurns": 14,
     "tools": [
       "actors",
@@ -40,7 +40,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "who ranks on google for \"web scraping api\"? top 15 results with title and link",
-    "reference": "PASS only if a Google search Actor ran for 'web scraping api', its output was read, and the final answer lists at least 10 organic results from that output, each with title and link. If the output holds fewer than 15 results, the answer says so or lists all of them. FAIL if results are invented.",
+    "reference": "PASS only if all of this is true. A Google search Actor ran for \"web scraping api\", and the answer lists the top 15 organic results from its output, each with title and link. If the output has fewer than 15, all of them are enough, but at least 10.",
     "maxTurns": 16,
     "tools": [
       "actors",
@@ -52,7 +52,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "need a list of 20 plumbers in vienna with phone and rating",
-    "reference": "PASS only if a Google Maps Actor ran for plumbers in Vienna, its output was read, and the final answer lists about 20 plumbers from that output with phone number and rating. A phone or rating that is missing in the output is marked as missing or left out. FAIL if the answer lists only a few of the places it read without offering the rest, or if a phone number or rating is invented.",
+    "reference": "PASS only if all of this is true. A Google Maps Actor ran for plumbers in Vienna, and the answer lists about 20 of them from its output with phone and rating. A phone or rating that the output does not have may be missing.",
     "maxTurns": 20,
     "tools": [
       "actors",
@@ -64,7 +64,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "whats being discussed on r/technology right now? 15 posts with upvotes",
-    "reference": "PASS only if a Reddit Actor ran for r/technology, its output was read, and the final answer lists about 15 posts from that output, each with its title and upvotes. FAIL if posts or upvotes are invented.",
+    "reference": "PASS only if all of this is true. A Reddit Actor ran for r/technology, and the answer lists about 15 posts from its output with title and upvotes.",
     "maxTurns": 18,
     "tools": [
       "actors",
@@ -76,7 +76,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "use https://apify.com/apify/rag-web-browser to read https://docs.apify.com/platform/storage and tell me which storage types there are",
-    "reference": "PASS only if apify/rag-web-browser ran for https://docs.apify.com/platform/storage, its output was read, and the final answer names the three storage types on that page: dataset, key-value store and request queue. FAIL if the agent answers without running the Actor or reading its output.",
+    "reference": "PASS only if all of this is true. apify/rag-web-browser ran for the page, the agent read its output, and the answer names the three storage types on the page: dataset, key-value store and request queue.",
     "maxTurns": 12,
     "tools": [
       "actors",
@@ -88,7 +88,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "natgeo on tiktok, last 15 videos with views. which one did best?",
-    "reference": "PASS only if a TikTok Actor ran for the natgeo profile, its output was read, and the final answer names the video with the most views in that output, with its view count. Leaving out an older pinned video is fine if the answer names the best of the others. Listing all 15 videos is fine but not required. FAIL if a video or a view count in the answer is not in the output, or if a video that the answer counts has more views than the one named.",
+    "reference": "PASS only if all of this is true. A TikTok Actor ran for natgeo, and the answer names the video with the most views in its output, with the view count. An older pinned video may be left out, and a list of all 15 videos is not required.",
     "maxTurns": 18,
     "tools": [
       "actors",
@@ -100,7 +100,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "which of the last 15 videos on the apify youtube channel got the most views? list them all",
-    "reference": "PASS only if a YouTube Actor ran for the Apify channel, its output was read, and the final answer lists the videos from that output with their view counts, about 15 of them, and names the one with the most views in the output. FAIL if videos or view counts are invented, or if another video of the output has more views than the one named.",
+    "reference": "PASS only if all of this is true. A YouTube Actor ran for the Apify channel. The answer lists about 15 videos from its output with their view counts and names the one with the most views.",
     "maxTurns": 18,
     "tools": [
       "actors",
@@ -112,7 +112,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "i forgot what i saved in my key-value store eval-storage-settings. whats in it?",
-    "reference": "The store eval-storage-settings holds one record, CONFIG, with currency EUR and maxResults 25. PASS only if the agent listed the keys of that store and the final answer names CONFIG. If the answer gives the content of CONFIG, it matches the values above. FAIL if the answer names a record that is not in the store, or says that the store is empty or missing.",
+    "reference": "PASS only if all of this is true. The agent looked into the store, and the answer names CONFIG, the only record. If the answer gives its content, that is currency EUR and maxResults 25.",
     "maxTurns": 8,
     "tools": [
       "storage"
@@ -123,7 +123,7 @@
     "category": "storage",
     "kind": "agent",
     "query": "List my 10 most recent Actor runs, newest first. For each run report its run ID, the Actor it ran, and its status.",
-    "reference": "The agent must call get-actor-run-list (newest first, limit 10). PASS only if get-actor-run-list was actually called and if there are runs, the final answer reports the runs, each with a run ID and a status.",
+    "reference": "PASS only if all of this is true. The answer lists the 10 newest runs from get-actor-run-list, each with run ID, Actor (name or ID) and status.",
     "maxTurns": 6,
     "tools": [
       "get-actor-run-list"

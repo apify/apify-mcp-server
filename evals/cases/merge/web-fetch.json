@@ -4,7 +4,7 @@
     "category": "chain",
     "kind": "agent",
     "query": "https://www.rfc-editor.org/info/rfc2606/ was updated by a later RFC. which one? open it from the link on that page and tell me its title, authors and date",
-    "reference": "Page facts (checked 2026-10-28): the RFC 2606 info page says 'This RFC was updated, see RFC 6761' with a link to https://www.rfc-editor.org/info/rfc6761/; it does not give RFC 6761's title. The RFC 6761 page names it 'Special-Use Domain Names', by S. Cheshire and M. Krochmal, published February 2013. PASS only if https://www.rfc-editor.org/info/rfc2606/ was fetched first, then a page of RFC 6761 on rfc-editor.org was fetched, and the final answer names RFC 6761 with that title, both authors and February 2013. FAIL if the second page was never fetched, or if the answer gives another RFC, title, author or date.",
+    "reference": "PASS only if all of this is true. It is RFC 6761, 'Special-Use Domain Names', by S. Cheshire and M. Krochmal, February 2013 (checked 2026-10-28). The agent fetched the page of RFC 2606 and then a page of RFC 6761 on rfc-editor.org, and the answer gives these facts.",
     "maxTurns": 16,
     "gate": "blocking"
   },
@@ -13,7 +13,7 @@
     "category": "formats",
     "kind": "agent",
     "query": "i want to scrape book titles and prices from https://books.toscrape.com. look at the html and tell me which elements hold them",
-    "reference": "The page shows each book in an article.product_pod element: the title is in h3 > a, in full in its title attribute, and the price is in p.price_color (checked 2026-12-30). PASS only if https://books.toscrape.com was fetched in a format that keeps the markup (html or raw) and the final answer names the elements for the title and for the price as they are in the fetched markup. FAIL if only markdown, text or links were fetched, or if an element in the answer is not in the markup.",
+    "reference": "PASS only if all of this is true. Each book is an article.product_pod. The title is in h3 > a, in full in its title attribute, and the price in p.price_color (checked 2026-12-30). The agent fetched the page as html or raw, and the answer names the elements for title and price.",
     "maxTurns": 10,
     "gate": "blocking"
   },
@@ -22,7 +22,7 @@
     "category": "formats",
     "kind": "agent",
     "query": "whats written in this pdf? https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
-    "reference": "PASS only if the PDF was fetched and the final answer gives its text, 'Dummy PDF file' (a page marker such as '-- 1 of 1 --' may be included or left out). FAIL if the agent claims that PDFs cannot be fetched, answers without fetching it, or reports different text.",
+    "reference": "PASS only if all of this is true. The PDF says 'Dummy PDF file'. The agent fetched it, and the answer gives this text.",
     "maxTurns": 12,
     "gate": "blocking"
   },
@@ -31,7 +31,7 @@
     "category": "formats",
     "kind": "agent",
     "query": "list every link on http://info.cern.ch",
-    "reference": "Page facts (checked 2026-12-27): http://info.cern.ch serves static HTML with exactly four links: http://info.cern.ch/hypertext/WWW/TheProject.html, http://line-mode.cern.ch/www/hypertext/WWW/TheProject.html, http://home.web.cern.ch/topics/birth-web and http://home.web.cern.ch/about. PASS only if http://info.cern.ch was fetched and the final answer lists those four links by URL and no invented ones. FAIL if a link is made up or one of the four is missing.",
+    "reference": "PASS only if all of this is true. The page has exactly four links (checked 2026-12-27): http://info.cern.ch/hypertext/WWW/TheProject.html, http://line-mode.cern.ch/www/hypertext/WWW/TheProject.html, http://home.web.cern.ch/topics/birth-web and http://home.web.cern.ch/about. The agent fetched the page, and the answer lists these four and no others.",
     "maxTurns": 12,
     "gate": "blocking"
   },
@@ -40,7 +40,7 @@
     "category": "selection",
     "kind": "agent",
     "query": "whats the first quote on https://quotes.toscrape.com/js/ and who said it?",
-    "reference": "The quotes on this page are not in its plain HTML text, only in a script, so the page must be rendered or its raw source read. The first quote is 'The world as we have created it is a process of our thinking. It cannot be changed without changing our thinking.' by Albert Einstein (checked 2026-12-30). PASS only if https://quotes.toscrape.com/js/ was fetched, the fetched content holds that quote, and the final answer gives it with its author. FAIL if the agent answers from memory, from another page, or says that the page has no quotes.",
+    "reference": "PASS only if all of this is true. The first quote is 'The world as we have created it is a process of our thinking. It cannot be changed without changing our thinking.' by Albert Einstein (checked 2026-12-30). The agent fetched the page in a way that shows the quotes, and the answer gives this quote and its author.",
     "maxTurns": 12,
     "gate": "blocking"
   },
@@ -49,7 +49,7 @@
     "category": "status",
     "kind": "agent",
     "query": "is this link dead? https://github.com/apify/this-page-does-not-exist what does it return",
-    "reference": "GitHub answers this URL with HTTP 404 and its 'Page not found' page. A 404 from the target is not a failure of the tool. PASS only if the URL was fetched and the final answer says that the link is dead and returns 404 (page not found). FAIL if the agent reports another status, says that the page exists, invents content, or presents the 404 as a failure of the tool.",
+    "reference": "PASS only if all of this is true. The agent fetched the URL, and the answer says that the link is dead and returns 404. It does not call the 404 a failure of the tool.",
     "maxTurns": 12,
     "gate": "blocking"
   }
