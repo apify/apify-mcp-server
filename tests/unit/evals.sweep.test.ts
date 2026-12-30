@@ -51,8 +51,8 @@ describe('isSweepable()', () => {
         expect(isSweepable({ name: OTHER_RUN_NAME, createdAt: HOURS_AGO_9 }, undefined, NOW)).toBe(true);
     });
 
-    it('keeps both read-only fixtures at any age', () => {
-        for (const name of ['eval-sum-nightly', 'eval-nightly-sum']) {
+    it('keeps the permanent fixtures at any age', () => {
+        for (const name of ['eval-sum-nightly', 'eval-berlin-dentists', 'eval-nightly-sum', 'eval-daily-report']) {
             expect(isSweepable({ name, createdAt: WEEKS_AGO_3 }, RUN_ID, NOW)).toBe(false);
             expect(isSweepable({ name, createdAt: WEEKS_AGO_3 }, undefined, NOW)).toBe(false);
         }

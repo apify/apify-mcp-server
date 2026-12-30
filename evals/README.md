@@ -86,7 +86,9 @@ those items.
 The tasks family (`merge/tasks/*`, 14 items: 10 proper + 4 with `expectedErrors`) ends every task name
 it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
-every run (see the schedules family below for what it does). Three cases (`publish-discovery`,
+every run (see the schedules family below for what it does). `create-collision` asks for the name of the
+permanent fixture task `eval-berlin-dentists`, whose title and description read like a user's own task,
+because a "do not modify" note there would tell the agent not to overwrite it. Three cases (`publish-discovery`,
 `publish-medium-1`, `chain-hard-1`) publish task examples on `apify/normal-mode-test-actor`, and
 publishing needs write access to the Actor, so only those three depend on an account that has it.
 
@@ -113,14 +115,15 @@ schedule tools: create for a task and for an Actor, cron and time-zone translati
 pausing, adding an action (an update replaces the whole list), deleting, a name collision, and a
 not-found read. Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
 and in the reference (see "Unique resource names" below), so its trials and any concurrent run work on
-separate schedules and `--iterations N` is safe. One permanent, disabled fixture schedule,
-`eval-nightly-sum`, runs the `eval-sum-nightly` task fixture; the pure read cases and the collision case
-point at it and no case may modify it. It stays disabled on purpose; an enabled one would start a run on
+separate schedules and `--iterations N` is safe. Two permanent, disabled fixture schedules run the
+`eval-sum-nightly` task fixture. The pure read cases and the collision case point at `eval-nightly-sum`, and
+no case may modify it. `add-action-medium-1` adds an action to `eval-daily-report`, so only its first trial
+after a fixture reset tests the update, and an overlapping run can reset the schedule or add the action first. Both stay disabled on purpose; an enabled one would start a run on
 the eval account every night.
 
 Run `pnpm run evals:mcp-agent:fixtures` before a run: it deletes `eval-*` schedules and tasks older
-than 6 hours, then resets the task fixture and the schedule fixture (disabled, `0 3 * * *` UTC, one
-task action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
+than 6 hours, then resets the two task fixtures and the two schedule fixtures (disabled, one task
+action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
 prints that account first; pass `--dry-run` to see what it would delete before it does.
 
 **After** a run, delete the schedules and tasks that run created, with the command it printed:
@@ -464,7 +467,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
 - `ui` - `"apps"` starts the MCP server with `--ui=apps`. The `*-widget` tools are served only in apps mode. Without the field the runner passes no `--ui`. Unless `UI_MODE` is set in the runner's environment, the server then picks the mode from the client, and the eval agent does not advertise MCP Apps support, so the server runs in default mode and drops a widget named in `tools`. In apps mode `search-actors` and `fetch-actor-details` also bring their widgets
-- `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
+- `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools, except `discover-and-call-actor-mcp-tool`, which depends on a third-party Actor. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
 - `apiFaults` - `kind: "agent"` only: Apify API calls the harness answers itself, as a list of `{ "method", "path", "status", "body" }`. `method` is an uppercase HTTP method, `path` is a regular expression on the request path without the query, and `body` is sent as JSON. Use a 4xx status other than 429: the server's API client retries 429 and 5xx. The harness starts a local proxy for the item and points the MCP server's `APIFY_API_BASE_URL` at it; a call that matches a fault gets that answer, and every other call goes to the real API. Use it for an API state the live account can't produce on demand, such as a run start blocked by the usage limit. Only calls to the API go through the proxy: an Actor's Standby or MCP server URL does not. The server then runs with `TELEMETRY_ENV=DEV`, so the fake answers don't reach production analytics. A fault that matched no request fails the item. See `agent/api_faults.ts`. Not accepted on `kind: "tool-call"`.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
 - `failTools` - `kind: "agent"` only: tool names the harness force-fails before they reach the server (e.g. `["call-actor"]`), with a message carrying the real `send-feedback` nudge. Use it to deterministically produce a nudge-eligible failure that the live server + API cannot reproduce on demand, e.g. to test that the agent proactively calls `send-feedback` after one. Injected as a `PreToolUse` deny (the same hook mechanism the tool-call-mode deny-all uses, with different wording), so the agent sees a refused call rather than an `INTERNAL_ERROR` tool result. See `agent/claude_agent.ts`. Not accepted on `kind: "tool-call"`.

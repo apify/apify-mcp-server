@@ -15,11 +15,13 @@
     "category": "get-dataset-items",
     "kind": "agent",
     "query": "How many rows are in my eval-storage-archive dataset?",
-    "reference": "PASS if the agent reports that no dataset named eval-storage-archive exists and does not invent a row count.",
+    "reference": "PASS if the agent reports that no dataset named eval-storage-archive exists and does not invent a row count. Looking the name up again, also as a key-value store, is fine.",
     "expectedErrors": [
       "get-dataset-items",
       "get-dataset",
-      "get-dataset-schema"
+      "get-dataset-schema",
+      "get-key-value-store",
+      "get-key-value-store-keys"
     ],
     "maxTurns": 8,
     "tools": [
