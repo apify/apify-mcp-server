@@ -725,6 +725,29 @@ describe('the operations in a Server Actor tool description', () => {
         expect(propertyReads).toBeLessThan(count);
     });
 
+    it('reads the required list of a body once, however many properties it has and operations share it', () => {
+        let requiredReads = 0;
+        const required = new Proxy(['url', 'formats'], {
+            get(target, key, receiver) {
+                if (key === '0') requiredReads += 1;
+                return Reflect.get(target, key, receiver);
+            },
+        });
+        const properties = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`field${i}`, { type: 'string' }]));
+        const requestBody = { content: { 'application/json': { schema: { $ref: '#/body' } } } };
+
+        const info = infoOf({
+            // Enough operations to cut the lines, so the operations in full, which also read the list, are not built.
+            paths: Object.fromEntries(
+                Array.from({ length: 1000 }, (_, i) => [`/path-${i}`, { post: { requestBody } }]),
+            ),
+            body: { properties, required },
+        });
+
+        expect(info.operationLines.length).toBeGreaterThan(1);
+        expect(requiredReads).toBe(1);
+    });
+
     it('finds a JSON body after the operation lines are cut', () => {
         const info = infoOf({
             paths: {

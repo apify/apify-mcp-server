@@ -10,6 +10,7 @@ import { resolveActorTenancy } from '../actor_tool_naming.js';
 import type { DereferenceContext } from '../api/apify_api_spec.js';
 import { API_METHODS, DereferenceBudgetError } from '../api/apify_api_spec.js';
 import type {
+    BodyInputsCache,
     OperationInput,
     ServerOperation,
     ServerOperationDetails,
@@ -328,10 +329,11 @@ export function buildServerActorToolInfo(schema: unknown, actorFullName: string)
     const operations = listServerOperations(schema);
     if (operations.length === 0) return undefined;
     const operationLines: string[] = [];
+    const bodyInputsCache: BodyInputsCache = new Map();
     let length = 0;
     // Read inputs only as needed: many operations can share a large body schema.
     for (const operation of operations) {
-        const line = formatOperationLine(operation, listOperationInputs(operation, schema));
+        const line = formatOperationLine(operation, listOperationInputs(operation, schema, bodyInputsCache));
         length += line.length + 1;
         if (length > CLIENT_DESCRIPTION_MAX_LENGTH) break;
         operationLines.push(line);
@@ -349,7 +351,9 @@ export function buildServerActorToolInfo(schema: unknown, actorFullName: string)
             : undefined;
     return {
         methods: API_METHODS.filter((apiMethod) => operations.some((operation) => operation.method === apiMethod)),
-        hasRequestBody: operations.some((operation) => listOperationInputs(operation, schema).requestBody?.isJson),
+        hasRequestBody: operations.some(
+            (operation) => listOperationInputs(operation, schema, bodyInputsCache).requestBody?.isJson,
+        ),
         ...(full !== undefined && full.length <= CLIENT_DESCRIPTION_MAX_LENGTH && { fullOperations: full }),
         operationLines,
         operationCount: operations.length,
