@@ -462,7 +462,7 @@ async function fetchDatasetItemCountWithLagFallback(
     return itemCount;
 }
 
-async function actorNameForActorId(
+export async function actorNameForActorId(
     client: ApifyClient,
     actorId: string | undefined,
     mcpSessionId?: string,

@@ -5,6 +5,7 @@ import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { respondOk, respondUserError } from '../../utils/mcp.js';
+import { actorNameForActorId } from '../actors/actor_run_response.js';
 import { actorTaskOutputSchema } from '../structured_output_schemas.js';
 import { getTaskByIdOrName, taskResult } from './task_helpers.js';
 
@@ -54,17 +55,19 @@ export const getActorTask: ToolEntry = Object.freeze({
         openWorldHint: false,
     },
     call: async (toolArgs: InternalToolArgs) => {
-        const { args, apifyClient: client } = toolArgs;
+        const { args, apifyClient: client, mcpSessionId } = toolArgs;
         const parsed = getActorTaskArgs.parse(args);
         const task = await getTaskByIdOrName(client, parsed.taskId);
         if (!task) {
             return respondUserError(`Task ${parsed.taskId} was not found.`);
         }
 
-        const result = taskResult(task);
-        const summary = `Task "${result.name}" (ID: ${result.taskId}) runs Actor ${result.actorId}${
-            result.publishedAt ? '; published' : ''
-        }.`;
+        // The API returns only the Actor's ID. Without the name, an agent takes the Actor for a different one.
+        const actorName = await actorNameForActorId(client, task.actId, mcpSessionId);
+        const result = taskResult(task, actorName);
+        const summary = `Task "${result.name}" (ID: ${result.taskId}) runs Actor ${
+            actorName ? `${actorName} (ID: ${result.actorId})` : result.actorId
+        }${result.publishedAt ? '; published' : ''}.`;
         return respondOk([JSON.stringify(result), summary], { structuredContent: result });
     },
 } as const);

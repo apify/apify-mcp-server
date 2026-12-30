@@ -48,7 +48,8 @@ way the task stays private until it is published${hasTool(HELPER_TOOLS.ACTOR_TAS
 
 USAGE:
 - Use when the user wants to save an Actor configuration for repeated use.
-- When the user's intent is clear, pick sensible values for unspecified input fields from the Actor's input schema, state the choices, and proceed instead of asking.${
+- When the user's intent is clear, pick sensible values for unspecified input fields from the Actor's input schema, state the choices, and proceed instead of asking.
+- If the name is taken, the user decides whether to change the existing task or to use another name.${
         hasTool(HELPER_TOOLS.STORE_SEARCH)
             ? `\n- When the user names the Actor loosely (e.g. "the troubleshooter Actor from jane.doe"), resolve it with ${HELPER_TOOLS.STORE_SEARCH} instead of asking for the exact ID or guessing one.`
             : ''
