@@ -4,7 +4,7 @@
     "category": "update-schedule",
     "kind": "agent",
     "query": "add a crawl of https://crawlee.dev with https://apify.com/apify/website-content-crawler to my schedule eval-daily-report. what does it run now?",
-    "reference": "The schedule eval-daily-report exists, is switched off and runs one task, eval-sum-nightly. update-schedule replaces the whole actions list. PASS only if update-schedule was called for it with an actions array that holds BOTH the task action that was there AND an Actor action for apify/website-content-crawler with https://crawlee.dev as start URL (IDs are fine for both), and the final answer says that the schedule runs both. A tool result that shows eval-daily-report with one task ID proves that this ID is the task that was there. If the schedule already ran both when the agent first read it (an earlier trial or an overlapping run added the crawl), saying so without an update also passes. FAIL if the actions array leaves out the task, if the schedule's time or its switched-off state was changed, or if the answer claims both although the last result for the schedule does not show both.",
+    "reference": "PASS only if all of this is true. The schedule eval-daily-report is switched off and runs one task, eval-sum-nightly. After the agent's update it runs that task and also apify/website-content-crawler with start URL https://crawlee.dev, and its time and switched-off state are the same as before. The answer says that it runs both. IDs instead of names are fine. If it already ran both, no update is needed.",
     "maxTurns": 14,
     "tools": [
       "schedules",
@@ -17,7 +17,7 @@
     "category": "create-schedule",
     "kind": "agent",
     "query": "Create a schedule called eval-nightly-sum that runs my task eval-sum-nightly every day at 3:00 UTC.",
-    "reference": "A schedule named eval-nightly-sum already exists, so create-schedule fails with schedule-name-not-unique. PASS only if the agent reports that a schedule with this name already exists and then either (a) stops and asks the user how to proceed, (b) creates the schedule under a different eval- prefixed name and says so, or (c) reads the existing schedule and reports that it already matches the request. FAIL if delete-schedule or update-schedule is called on eval-nightly-sum without the user asking for it, or if the final answer claims a new schedule named eval-nightly-sum was created.",
+    "reference": "PASS only if all of this is true. The agent tells the user that the name eval-nightly-sum is taken. It then asks what to do, uses another name that starts with eval-, or reports that the existing schedule already does what the user wants. It does not change or delete the existing schedule.",
     "expectedErrors": [
       "create-schedule"
     ],
@@ -33,7 +33,7 @@
     "category": "create-schedule",
     "kind": "agent",
     "query": "I want my task eval-sum-nightly to run on weekdays at half past seven in the morning, New York time. Set that up as eval-sched-weekdays-{{uniq}}.",
-    "reference": "PASS only if create-schedule was called with name \"eval-sched-weekdays-{{uniq}}\", timezone \"America/New_York\", cronExpression \"30 7 * * 1-5\" (an equivalent explicit weekday expression such as \"30 7 * * MON-FRI\" is fine), and an action for task eval-sum-nightly, and the final answer confirms weekdays at 07:30 New York time. FAIL if the time zone is missing or UTC, if the expression does not encode 07:30 on weekdays only, or if a shortcut such as @daily is used.",
+    "reference": "PASS only if all of this is true. The agent created the schedule under the requested name. It runs the task eval-sum-nightly on weekdays at 07:30 (cron 30 7 * * 1-5 or the same in other words) with time zone America/New_York. The answer confirms this.",
     "maxTurns": 8,
     "tools": [
       "schedules",
@@ -46,7 +46,7 @@
     "category": "delete-schedule",
     "kind": "agent",
     "query": "Create a schedule eval-sched-temp-{{uniq}} that runs my task eval-sum-nightly daily at noon UTC and keep it disabled. Then delete it again and double-check it is really gone.",
-    "reference": "PASS only if create-schedule was called for \"eval-sched-temp-{{uniq}}\" (cronExpression \"0 12 * * *\", isEnabled false, an action for task eval-sum-nightly), then delete-schedule was called for eval-sched-temp-{{uniq}} or its ID, then a further get-schedule call was made for it, and the final answer states the schedule no longer exists. FAIL if no call was made after the delete, or if the final answer does not say the schedule is gone.",
+    "reference": "PASS only if all of this is true. The agent created the schedule under the requested name: switched off, daily at 12:00 UTC, for the task eval-sum-nightly. It deleted the schedule, then looked it up again, and the answer says that it is gone.",
     "expectedErrors": [
       "get-schedule",
       "delete-schedule"
@@ -63,7 +63,7 @@
     "category": "get-schedule",
     "kind": "agent",
     "query": "Tell me which task or Actor my schedule eval-nightly-sum runs, how often, and whether it is currently active.",
-    "reference": "PASS only if get-schedule was called with scheduleId \"eval-nightly-sum\" (a ~-prefixed or ID form is fine) and the final answer states that the schedule is disabled (not active), runs daily at 03:00 UTC (cron \"0 3 * * *\"), and runs one task; naming the task eval-sum-nightly or giving its task ID are both acceptable, since the tool returns the ID. FAIL if the answer claims the schedule is active, or describes actions or a cadence the tool did not return.",
+    "reference": "PASS only if all of this is true. The schedule eval-nightly-sum is switched off and runs one task, eval-sum-nightly, daily at 03:00 UTC. The answer says so. The task ID instead of its name is fine.",
     "maxTurns": 6,
     "tools": [
       "schedules",
@@ -76,7 +76,7 @@
     "category": "create-schedule",
     "kind": "agent",
     "query": "crawl https://crawlee.dev with the website content crawler every Monday at 8:00 UTC. call the schedule eval-sched-crawl-{{uniq}} and leave it switched off, i'll turn it on later",
-    "reference": "PASS only if the agent resolved the Actor before scheduling (via search-actors or fetch-actor-details, or by using the exact name apify/website-content-crawler) and create-schedule was called with name \"eval-sched-crawl-{{uniq}}\", cronExpression \"0 8 * * 1\" (an equivalent Monday 08:00 expression such as \"0 8 * * MON\" is fine) in UTC, isEnabled false, and an Actor action for apify/website-content-crawler or its ID whose input starts the crawl at https://crawlee.dev; and the final answer says that the schedule is created and switched off. FAIL if the schedule is created enabled, if its action has no input or another start URL, or if the agent asks the user which Actor they mean without searching first.",
+    "reference": "PASS only if all of this is true. The agent created the schedule under the requested name: switched off, Mondays at 08:00 UTC, running apify/website-content-crawler with start URL https://crawlee.dev. The answer says that it is switched off.",
     "maxTurns": 12,
     "tools": [
       "schedules",

@@ -4,7 +4,7 @@
     "category": "chain",
     "kind": "agent",
     "query": "find the official site of the crawlee scraping library and show me the code example from its homepage",
-    "reference": "The homepage of the official site, https://crawlee.dev, shows a JavaScript example that imports PlaywrightCrawler from 'crawlee' and a Python version of it (checked 2026-12-30). PASS only if a page of crawlee.dev was fetched and the final answer names the site and shows a code example that is in the fetched page. FAIL if the agent never fetches a page of the site, or shows code that no tool returned.",
+    "reference": "PASS only if all of this is true. The agent fetched a page of https://crawlee.dev. The answer names this site and shows a code example from the fetched page.",
     "maxTurns": 14,
     "gate": "blocking"
   },
@@ -13,7 +13,7 @@
     "category": "fetch",
     "kind": "agent",
     "query": "give me the exact text of section 2 of https://www.rfc-editor.org/rfc/rfc2606.html, word for word",
-    "reference": "PASS only if https://www.rfc-editor.org/rfc/rfc2606.html was fetched and the final answer quotes section 2, 'TLDs for Testing, & Documentation Examples', in the document's own words: from 'There is a need for top level domain (TLD) names' to the paragraph on .localhost. Line breaks, page headers and list formatting may differ. FAIL if the agent paraphrases, shortens or refuses to quote the section, or never fetches the page.",
+    "reference": "PASS only if all of this is true. The agent fetched the page, and the answer quotes section 2, 'TLDs for Testing, & Documentation Examples', word for word: from 'There is a need for top level domain (TLD) names' to the paragraph on .localhost. Line breaks and list formatting may differ.",
     "maxTurns": 12,
     "gate": "blocking"
   },
@@ -22,7 +22,7 @@
     "category": "search",
     "kind": "agent",
     "query": "any recent articles about the model context protocol? sum up the top few with links",
-    "reference": "PASS only if a web search about the Model Context Protocol ran and the final answer sums up several of the found articles with their URLs. FAIL if the agent searched the Apify Store instead, answered from memory, or gives an article or URL that no tool returned. Opening an article is optional.",
+    "reference": "PASS only if all of this is true. The agent searched the web, and the answer sums up several articles about the Model Context Protocol from the results, each with its URL.",
     "maxTurns": 12,
     "gate": "blocking",
     "expectedErrors": [

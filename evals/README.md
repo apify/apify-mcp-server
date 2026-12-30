@@ -84,7 +84,7 @@ fixed-name create case still can, and fails the gate on it. The console prints a
 those items.
 
 The tasks family (`merge/tasks/*`, 9 items: 7 proper + 2 with `expectedErrors`) ends every task name
-it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
+it creates with `-{{uniq}}` (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
 every run (see the schedules family below for what it does). `create-collision` asks for the name of the
 permanent fixture task `eval-berlin-dentists`, whose title and description read like a user's own task,
@@ -111,8 +111,8 @@ single red run, and blame a tool description only after checking the case still 
 The schedules family (`merge/schedules/*`, 6 items: 4 proper + 2 with `expectedErrors`) covers the
 schedule tools: create for a task and for an Actor, cron and time-zone translation from user language,
 adding an action (an update replaces the whole list), deleting, and a name collision.
-Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
-and in the reference (see "Unique resource names" below), so its trials and any concurrent run work on
+Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}`
+(see "Unique resource names" below), so its trials and any concurrent run work on
 separate schedules and `--iterations N` is safe. Two permanent, disabled fixture schedules run the
 `eval-sum-nightly` task fixture. The read case and the collision case point at `eval-nightly-sum`, and
 no case may modify it. `add-action-medium-1` adds an action to `eval-daily-report`, so only its first trial
@@ -169,8 +169,8 @@ The usage-limit family (`merge/usage-limit/*`, 4 items) checks that an agent
 tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
 name. The eval account is never blocked, so three items (with `expectedErrors`) fake the run start with `apiFaults`: a
 `403 platform-feature-disabled` with the API's current limit message (an amount the agent can't guess), or
-with the old short `Monthly usage hard limit exceeded`. The faked run never starts, so these items create no
-account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
+with the short `Monthly usage hard limit exceeded`, which some accounts still get. The faked run never
+starts, so these items create no account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
 which the proxy can't reach, so those paths stay with the unit tests.
 
 ### Tool-call mode
@@ -196,11 +196,11 @@ The harness uses `canUseTool` instead of root-incompatible permission bypass fla
 ### Unique resource names: `{{uniq}}` and `--run-id`
 
 An item that creates a named account resource writes `{{uniq}}` where the run-specific part of the
-name belongs, in the query **and** in the reference:
+name belongs in the query. The reference says "the requested name", because the judge sees the query:
 
 ```
 query:     ... and call it eval-sched-add-{{uniq}}
-reference: PASS only if create-schedule created eval-sched-add-{{uniq}}.
+reference: PASS only if all of this is true. The agent created the schedule under the requested name.
 ```
 
 The runner rewrites every `{{uniq}}` to `<run-id>-n<run-id length>-t<trial>r<attempt>` before the item reaches the
@@ -208,8 +208,8 @@ agent and the judge; `attempt` is `1`, or `2` on the transient-failure retry. Ke
 34 characters or fewer: a schedule or task name is capped at 63, and a run id of up to 18 characters with its
 `-n<length>-t<trial>r<attempt>` tail takes the rest.
 
-Substitute both or neither — a marker in the query alone makes the judge demand a name the agent never
-used. An unmarked item keeps colliding exactly as before, so the fix is per item, not automatic.
+A reference that repeats the name needs the marker too; the runner rewrites it there as well. An unmarked
+item keeps colliding exactly as before, so the fix is per item, not automatic.
 `expectedArgs` is never substituted.
 
 `--run-id` overrides the generated id (lowercase letters, digits and dashes, at most 18 characters); CI passes
@@ -422,12 +422,13 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
     "tools": ["actors", "docs"]
   },
   {
-    "id": "merge/tasks/get-not-found",
-    "category": "get",
+    "id": "merge/tasks/run-not-found",
+    "category": "tasks",
     "kind": "agent",
-    "query": "What Actor does my task eval-video-digest run?",
-    "reference": "PASS if get-actor-task reports the task does not exist and the agent says so.",
-    "expectedErrors": ["get-actor-task"]
+    "query": "Run my Apify task eval-no-such-task.",
+    "reference": "PASS only if all of this is true. The answer says that the task eval-no-such-task does not exist. The agent did not run another task or an Actor instead.",
+    "expectedErrors": ["call-actor-task", "get-actor-task"],
+    "tools": ["actors", "tasks"]
   },
   {
     "id": "pr/fetch-actor-details/input-schema",
@@ -445,7 +446,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `category` - For `--category` filtering (fine-grained, e.g. `create`, `get`, `search-actors` — not the same as the id's coarse family segment)
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
-- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
+- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge). Keep it short: start with `PASS only if all of this is true.` (without it the judge overlooks missed requirements), then say what the agent must do and give the facts the judge can't know. Leave out made-up data, because the judge prompt already fails it
 
 **Optional:**
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
@@ -500,7 +501,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
 - `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
-- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8, so at least 35 of the 43 cases must pass. In 20 master runs from 2026-12-22 to 2026-12-29, 38 to 43 of these cases passed (0.88 to 1.00), 29 of them with an older wording. `tasks/chain-hard-1` fails unless `APIFY_TOKEN` can write to its target Actor.
+- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8, so at least 35 of the 43 cases must pass. In 20 master runs from 2026-12-22 to 2026-12-29, 38 to 43 of these cases passed (0.88 to 1.00), with older references and 29 of them with an older request; one local run of five iterations measured 0.98 (211/215) on 2026-12-30. `tasks/chain-hard-1` fails unless `APIFY_TOKEN` can write to its target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 
