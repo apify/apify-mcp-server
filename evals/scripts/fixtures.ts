@@ -4,7 +4,7 @@
  * Fixtures for the `merge/tasks/*`, `merge/schedules/*` and `merge/storage/*` agent evals.
  *
  * Deletes the schedules and tasks a run left behind (delete rule in `sweep.ts`), then resets the
- * permanent read-only task and schedule fixtures, creating them if missing. Schedules go before
+ * permanent task and schedule fixtures, creating them if missing. Schedules go before
  * tasks and the task fixture before the schedule fixture, because the fixture schedule runs the
  * fixture task. Last, seeds the named dataset and key-value store fixtures if their content is missing.
  *
