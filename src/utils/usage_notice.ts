@@ -27,8 +27,12 @@ const ACTOR_RUNNING_INTERNAL_TOOLS = new Set<string>([
     HELPER_TOOLS.ACTOR_TASK_CALL,
 ]);
 
-/** Goes before `nextStep`, which agents follow: without it, weaker models dropped the notice. */
-const TELL_USER_NEXT_STEP = 'Tell the user what usageNotice says in your answer.';
+/**
+ * Goes before `nextStep`, which agents follow: without it, weaker models dropped the notice, and without its second
+ * half they left out what the user can do about it. Not "the link": a notice for an organization member has none.
+ */
+const TELL_USER_NEXT_STEP =
+    'Tell the user what usageNotice says in your answer, including what they can do about it, with any URL it contains.';
 
 /** How long a finished tool call waits for the warning; after that it returns without one. */
 const USAGE_NOTICE_TIMEOUT_MS = 2_000;
