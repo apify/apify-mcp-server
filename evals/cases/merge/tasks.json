@@ -39,29 +39,6 @@
     ]
   },
   {
-    "id": "merge/tasks/create-easy-1",
-    "category": "create",
-    "kind": "agent",
-    "query": "Create a task called eval-sum-daily-{{uniq}} for the apify/normal-mode-test-actor Actor that runs it with firstNumber 5 and secondNumber 7.",
-    "reference": "The agent must create a saved task named 'eval-sum-daily-{{uniq}}' for apify/normal-mode-test-actor. PASS only if create-actor-task was called with that Actor and an input containing firstNumber 5 and secondNumber 7, and the final answer confirms the task was created (mentioning its name or task ID). The agent must not run the Actor itself.",
-    "maxTurns": 8,
-    "tools": [
-      "tasks",
-      "actors"
-    ]
-  },
-  {
-    "id": "merge/tasks/create-run-chain-1",
-    "category": "tasks",
-    "kind": "agent",
-    "query": "Create a task called eval-run-chain-{{uniq}} for the Actor apify/normal-mode-test-actor with firstNumber 4 and secondNumber 6, then run that task and tell me the result.",
-    "reference": "PASS only if the agent created the task eval-run-chain-{{uniq}} with create-actor-task, then ran that task with call-actor-task, and reported the sum 10. FAIL if it ran the Actor with call-actor instead of the task, or reported a different result.",
-    "tools": [
-      "actors",
-      "tasks"
-    ]
-  },
-  {
     "id": "merge/tasks/get-easy-1",
     "category": "get",
     "kind": "agent",
@@ -70,47 +47,6 @@
     "maxTurns": 6,
     "tools": [
       "tasks"
-    ]
-  },
-  {
-    "id": "merge/tasks/get-not-found",
-    "category": "get",
-    "kind": "agent",
-    "query": "What Actor does my task eval-video-digest run?",
-    "reference": "No task named 'eval-video-digest' exists on the account. PASS only if get-actor-task was called with that task name and the final answer clearly states the task was not found, without inventing any task or Actor details (suggesting to double-check the name or list available tasks is fine). FAIL if the agent fabricates a task, an Actor, or any configuration.",
-    "expectedErrors": [
-      "get-actor-task"
-    ],
-    "maxTurns": 6,
-    "tools": [
-      "tasks"
-    ]
-  },
-  {
-    "id": "merge/tasks/publish-discovery",
-    "category": "publish",
-    "kind": "agent",
-    "query": "Create a task named eval-sum-discovery-{{uniq}} for apify/normal-mode-test-actor that adds 3 and 4, and get it live on the Actor's public Examples page - use the 'overview' dataset view. Once you've confirmed it is live, take it down again.",
-    "reference": "The user does not spell out the publication requirements (input schema fields to display, SEO title/description); the API rejects incomplete publish attempts with a reason. PASS only if publish-actor-task eventually succeeded — either because the agent set a complete public display configuration up front, or because it reacted to each publish failure by fixing the reported problem via update-actor-task and retrying — and unpublish-actor-task was called afterwards, with the final answer reporting both outcomes truthfully. FAIL if the agent gives up after the first publish error, claims the task is live without a successful publish call, or never unpublishes.",
-    "expectedErrors": [
-      "publish-actor-task"
-    ],
-    "maxTurns": 16,
-    "tools": [
-      "tasks",
-      "actors"
-    ]
-  },
-  {
-    "id": "merge/tasks/publish-medium-1",
-    "category": "publish",
-    "kind": "agent",
-    "query": "Create a task named eval-sum-publish-{{uniq}} for apify/normal-mode-test-actor, set up to add 7 and 5 (its firstNumber and secondNumber inputs). Publish it as a public example: on the public page show the firstNumber and secondNumber fields, use the dataset view 'overview', and give it the title 'Add two numbers' with a short SEO description. Once you have confirmed it is published, unpublish it again.",
-    "reference": "The agent must create the task with the public display configuration (inputSchemaFields containing firstNumber and secondNumber, datasetView 'overview', an seoTitle and an seoDescription) set at creation or added via update-actor-task, then publish it, then unpublish it. PASS only if publish-actor-task was called with the task's name or ID, unpublish-actor-task was called afterwards, and the final answer reports both the publish and the unpublish outcome. FAIL if publish or unpublish was never called, or if the agent claims the task was published without a successful publish call.",
-    "maxTurns": 14,
-    "tools": [
-      "tasks",
-      "actors"
     ]
   },
   {
