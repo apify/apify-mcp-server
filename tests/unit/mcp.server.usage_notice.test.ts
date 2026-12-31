@@ -1,10 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import type { ActorsMcpServerOptions } from '../../src/types.js';
 import { mockActor, mockActorBuildClient, mockBuild } from './helpers/actor_build_client.js';
 import { type ApiRequest, withApiServer } from './helpers/api_server.js';
-import { getRequestHandler, withServer, withStatelessServer } from './helpers/mcp_server.js';
+import { getRequestHandler, getTaskStore, withServer, withStatelessServer } from './helpers/mcp_server.js';
 
 // Telemetry sends its events to Segment.
 vi.mock('@segment/analytics-node');
@@ -31,16 +32,31 @@ const TOOL_CALL = { name: 'apify--instagram-scraper', arguments: {} };
 const OPTIONS_WITH_TELEMETRY = { telemetry: { enabled: true } };
 const OPTIONS_WITHOUT_TELEMETRY = { telemetry: { enabled: false } };
 
-async function callInSession(options: Partial<ActorsMcpServerOptions>, signal = new AbortController().signal) {
-    return await withServer(async (server) => {
-        await server.loadToolsFromInput(TOOL_SELECTION, ACTOR_LOOKUP_CLIENT);
-        const initializeParams = { protocolVersion: '2025-11-25', clientInfo: CLIENT_INFO, capabilities: {} };
-        await getRequestHandler(server, 'initialize')({ method: 'initialize', params: initializeParams }, {});
+async function sendCallInSession(server: ActorsMcpServer, signal: AbortSignal, task?: { ttl: number }) {
+    await server.loadToolsFromInput(TOOL_SELECTION, ACTOR_LOOKUP_CLIENT);
+    const initializeParams = { protocolVersion: '2025-11-25', clientInfo: CLIENT_INFO, capabilities: {} };
+    await getRequestHandler(server, 'initialize')({ method: 'initialize', params: initializeParams }, {});
 
-        return await getRequestHandler(server, 'tools/call')(
-            { method: 'tools/call', params: { ...TOOL_CALL, _meta: { mcpSessionId: 'session-1' } } },
-            { signal, sendNotification: vi.fn() },
-        );
+    return await getRequestHandler(server, 'tools/call')(
+        { method: 'tools/call', params: { ...TOOL_CALL, _meta: { mcpSessionId: 'session-1' }, task } },
+        { signal, sendNotification: vi.fn() },
+    );
+}
+
+async function callInSession(options: Partial<ActorsMcpServerOptions>, signal = new AbortController().signal) {
+    return await withServer(async (server) => await sendCallInSession(server, signal), options);
+}
+
+async function callAsTask(options: Partial<ActorsMcpServerOptions>) {
+    return await withServer(async (server) => {
+        const created = await sendCallInSession(server, new AbortController().signal, { ttl: 60_000 });
+        const { taskId } = created.task as { taskId: string };
+
+        return await vi.waitFor(async () => {
+            const result = await getTaskStore(server).getTaskResult(taskId);
+            if (!result) throw new Error('Task has no result yet');
+            return result;
+        });
     }, options);
 }
 
@@ -61,6 +77,7 @@ function getNoticeRequestBodies(apiRequests: ApiRequest[]) {
 
 describe.each([
     ['in a session', callInSession],
+    ['as a task', callAsTask],
     ['in a stateless request', callInStatelessRequest],
 ])('usage notice for an Actor tool called %s', (_place, callActorTool) => {
     it('comes last in the content and is in the structured output', async () => {

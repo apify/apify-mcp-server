@@ -66,32 +66,6 @@ describe('usage notice on an Actor tool result', () => {
         vi.restoreAllMocks();
     });
 
-    it('comes last in a task result', async () => {
-        vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(ACTOR_RESULT as never);
-
-        await withServer(async (server) => {
-            await loadActorTool(server);
-            const params = {
-                name: 'test-actor-tool',
-                arguments: {},
-                _meta: { mcpSessionId: 's1' },
-                task: { ttl: 60_000 },
-            };
-
-            const { task } = (await getRequestHandler(server, 'tools/call')(
-                { method: 'tools/call', params },
-                { signal: new AbortController().signal, sendNotification: vi.fn() },
-            )) as { task: { taskId: string } };
-            const result = await vi.waitFor(async () => {
-                const stored = await getTaskStore(server).getTaskResult(task.taskId);
-                if (!stored) throw new Error('Task has no result yet');
-                return stored;
-            });
-
-            expect(result.content).toEqual([...ACTOR_RESULT.content, { type: 'text', text: NOTICE }]);
-        }, serverOptions());
-    });
-
     it('records a task cancelled while the notice is requested as a finished run', async () => {
         vi.spyOn(actorExecutor, 'executeActorTool').mockResolvedValue(ACTOR_RESULT as never);
         let resolveTaskId!: (taskId: string) => void;
