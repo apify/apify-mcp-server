@@ -10,6 +10,7 @@ import {
     APIFY_ERROR_TYPE_INVALID_INPUT,
     APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
     APIFY_ERROR_TYPE_PLATFORM_FEATURE_DISABLED,
+    APIFY_ERROR_TYPE_PUBLIC_ACTOR_DISABLED,
 } from '../const.js';
 
 // Helpers that read or classify an error received from the Apify API by its `type`. Kept in one leaf
@@ -42,6 +43,14 @@ export function isCannotPublishTaskError(error: unknown): error is ApifyApiError
  */
 export function isActorInputValidationError(error: unknown): error is ApifyApiError {
     return error instanceof ApifyApiError && error.type === APIFY_ERROR_TYPE_INVALID_INPUT;
+}
+
+/**
+ * True when the account cannot run this public Actor. Separate from `isUsageLimitError`, which also sets the failure
+ * category and sends the usage-limit event.
+ */
+export function isPublicActorDisabledError(error: unknown): error is ApifyApiError {
+    return error instanceof ApifyApiError && error.type === APIFY_ERROR_TYPE_PUBLIC_ACTOR_DISABLED;
 }
 
 /** apify-core's hard-limit messages for paid and Free plans both say "monthly usage". */
