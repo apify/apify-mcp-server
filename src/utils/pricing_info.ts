@@ -143,7 +143,7 @@ type SimplifiedResult = {
 export const FREE_ACTOR_TEXT = 'Runs are charged for Apify platform usage.';
 const UNKNOWN_PRICING_TEXT = 'Pricing information is not available.';
 const EVENTS_UNAVAILABLE_TEXT = 'Pricing information for events is not available.';
-const EVENT_DESCRIPTION_LIMIT = 5;
+const MAX_EVENTS_WITH_DESCRIPTIONS = 5;
 const EVENT_DESCRIPTIONS_OMITTED_NOTE = 'Event descriptions were omitted because this Actor has many pricing events.';
 
 function resolveTier<T>(map: Record<string, T>, userTier: PricingTier): { tier: string; value: T } {
@@ -198,7 +198,7 @@ function hasMultipleTiers(map: Record<string, unknown> | undefined): boolean {
 }
 
 function shouldOmitEventDescriptions(eventCount: number): boolean {
-    return eventCount > EVENT_DESCRIPTION_LIMIT;
+    return eventCount > MAX_EVENTS_WITH_DESCRIPTIONS;
 }
 
 function convertMinutesToGreatestUnit(minutes: number): { value: number; unit: string } {

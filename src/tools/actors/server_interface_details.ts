@@ -306,7 +306,7 @@ function formatOperationLine(
  * The first lines of `count` operation lines within `maxLength`; when not all fit, the lines that do, then
  * `… and N more`. The cut line is kept even when no line fits.
  */
-function cutOperationLines(lines: readonly string[], count: number, maxLength: number): string {
+function truncateOperationLines(lines: readonly string[], count: number, maxLength: number): string {
     const index = lines.join('\n');
     if (lines.length === count && index.length <= maxLength) return index;
     // Room for the cut line with the largest count it can show.
@@ -376,5 +376,5 @@ export function buildServerActorToolDescription(
     if (operationLines.length === operationCount && lines.length <= CLIENT_DESCRIPTION_MAX_LENGTH) return lines;
     const tail = hasDetailsTool ? `\n${listHint}` : '';
     const room = CLIENT_DESCRIPTION_MAX_LENGTH - head.length - tail.length;
-    return `${head}${cutOperationLines(operationLines, operationCount, room)}${tail}`;
+    return `${head}${truncateOperationLines(operationLines, operationCount, room)}${tail}`;
 }

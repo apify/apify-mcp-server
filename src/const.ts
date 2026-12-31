@@ -2,7 +2,7 @@
 export const ACTOR_README_MAX_LENGTH = 5_000;
 // Max total chars for an enum/items.enum to show in full; over this it's dropped entirely.
 export const ACTOR_ENUM_MAX_LENGTH = 2000;
-export const ACTOR_MAX_DESCRIPTION_LENGTH = 500;
+export const ACTOR_DESCRIPTION_MAX_LENGTH = 500;
 
 // apify/code-runtime's README documents an exact API contract (method names/shapes) that the
 // auto-generated summary can omit — always return its full README. Hardcoded by Actor name

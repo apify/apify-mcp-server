@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_MAX_DESCRIPTION_LENGTH, ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
+import { ACTOR_DESCRIPTION_MAX_LENGTH, ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
 import {
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -524,7 +524,7 @@ describe('a pay-per-event description over the Actor text cap', () => {
         ['complete', pricingInfoToString],
         ['simplified', (info: PricingInfo) => pricingInfoToSimplifiedString(info, 'FREE')],
     ])('is printed whole in %s mode', (_, format) => {
-        const eventDescription = `Charged per review. ${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH)}`;
+        const eventDescription = `Charged per review. ${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH)}`;
         const info = {
             pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
             pricingPerEvent: {

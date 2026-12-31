@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_MAX_DESCRIPTION_LENGTH } from '../../src/const.js';
+import { ACTOR_DESCRIPTION_MAX_LENGTH } from '../../src/const.js';
 import { formatInlineActorText } from '../../src/utils/actor_text.js';
 
 describe('Actor text printed inline', () => {
@@ -23,15 +23,15 @@ describe('Actor text printed inline', () => {
     });
 
     it('cuts a text over the cap at the last complete sentence and ends it with an ellipsis', () => {
-        const text = `Complete sentence. ${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH)}`;
+        const text = `Complete sentence. ${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH)}`;
 
         expect(formatInlineActorText(text)).toBe('Complete sentence.…');
     });
 
     it('does not end a cut text with half of a character', () => {
-        const text = `${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH - 1)}😀 more`;
+        const text = `${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH - 1)}😀 more`;
 
-        expect(formatInlineActorText(text)).toBe(`${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH - 1)}…`);
+        expect(formatInlineActorText(text)).toBe(`${'x'.repeat(ACTOR_DESCRIPTION_MAX_LENGTH - 1)}…`);
     });
 });
 
