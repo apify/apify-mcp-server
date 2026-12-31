@@ -59,7 +59,7 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET,
     title: 'Get key-value store record',
     description: dedent`
-        Read one file or other record in a key-value store by its key, for example OUTPUT or report.json.
+        Read one file or other record in a key-value store by its key, for example report.json.
         A key the user names is enough: the store does not have to be listed first.
         Takes a store ID or name, or a runId to read from that run's default store.
         The response preserves the original Content-Encoding; most clients handle decompression automatically.

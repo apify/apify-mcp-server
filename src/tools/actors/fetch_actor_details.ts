@@ -124,7 +124,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         ? `\nIt does not connect to an MCP server Actor; ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its MCP tools.`
         : '';
     const widget = hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET)
-        ? `\nIt returns data with no UI; when the user asks to see an Actor, ${HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET} shows it to them.`
+        ? `\nThis tool returns data only. When the user asks to see an Actor, ${HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET} shows it in an interactive UI.`
         : '';
     const source = hasTool(HELPER_TOOLS.ACTOR_VERSION_GET)
         ? `\nIt does not return an Actor's code; ${HELPER_TOOLS.ACTOR_VERSION_GET} reads the source files of an Actor the user can modify, for example the Dockerfile (runtime version) or the dependency list.`
