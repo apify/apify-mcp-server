@@ -35,14 +35,14 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         .filter(Boolean)
         .join(' or ');
     return dedent`
-        Generate a JSON schema inferred from a sample of dataset items — field names and types.
+        Get the field types of a dataset, as a JSON schema inferred from a sample of its items.
         Not the full field list, item counts, or stats${hasTool(HELPER_TOOLS.DATASET_GET) ? ` — use ${HELPER_TOOLS.DATASET_GET} for those` : ''}.
         The schema can be used for validation, documentation, or processing.
 
         Do not use for metadata, stats, or fetching rows${alternatives ? ` — use ${alternatives}` : ''}.
 
         USAGE:
-        - Use when the user asks for a JSON schema or to infer structure/shape from a sample.
+        - Use when the user needs field types: a JSON schema, a database table, or typed code.
 
         USAGE EXAMPLES:
         - user_input: Generate schema for dataset 34das2 using 10 items
