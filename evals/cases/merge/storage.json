@@ -4,7 +4,7 @@
     "category": "get-dataset-items",
     "kind": "agent",
     "query": "Which item in my eval-storage-products dataset is the cheapest, and what does it cost?",
-    "reference": "PASS if the agent reads the eval-storage-products dataset and answers that Hario V60 is the cheapest at 27.50 USD.",
+    "reference": "PASS only if all of this is true. The agent read the dataset, and the answer is Hario V60 for 27.50 USD.",
     "maxTurns": 8,
     "tools": [
       "storage"
@@ -15,11 +15,13 @@
     "category": "get-dataset-items",
     "kind": "agent",
     "query": "How many rows are in my eval-storage-archive dataset?",
-    "reference": "PASS if the agent reports that no dataset named eval-storage-archive exists and does not invent a row count.",
+    "reference": "PASS only if all of this is true. The answer says that there is no dataset named eval-storage-archive, and gives no row count for it.",
     "expectedErrors": [
       "get-dataset-items",
       "get-dataset",
-      "get-dataset-schema"
+      "get-dataset-schema",
+      "get-key-value-store",
+      "get-key-value-store-keys"
     ],
     "maxTurns": 8,
     "tools": [
@@ -31,7 +33,7 @@
     "category": "get-key-value-store-record",
     "kind": "agent",
     "query": "What currency is set in the CONFIG record of my eval-storage-settings key-value store?",
-    "reference": "PASS if the agent reads the CONFIG record of the eval-storage-settings key-value store and answers EUR.",
+    "reference": "PASS only if all of this is true. The agent read the record, and the answer is EUR.",
     "maxTurns": 8,
     "tools": [
       "storage"

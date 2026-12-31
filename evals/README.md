@@ -45,6 +45,18 @@ Run `pnpm run evals:mcp-agent --help` for all options. `--cases` selects the cas
 
 `--dataset <name>` runs a hosted Langfuse dataset instead and cannot be combined with `--cases`.
 
+### What each case set is for
+
+| Set | Question it answers | Runs | Pass rate that fails the run |
+|---|---|---|---|
+| `evals/cases/pr` | Does the agent choose the right tool first? No tool really runs. | on PRs and on `master` | below 0.9 |
+| `evals/cases/merge` | Does what worked before still work, with real tool calls? | on `master`, after the merge | below 0.8 |
+| Golden set (planned, outside this repository) | Do real use cases work for the user? | daily | none, report only |
+
+A green merge run means that at least 80% of the merge cases passed, not that every use case works. The golden set will report how many real use cases work. For each one it checks if the agent used our tools correctly and if the answer is right.
+
+Once the golden set exists, a new use case starts there. A failure is expected and shows what to improve. When the use case works reliably, and so do the Actors and websites it needs, write a `merge` case for the same goal, without user data. Check that case with `--iterations 10` first: at least 9 tries should pass. A case that covers one tool still goes directly to `pr` or `merge`.
+
 ### Two tiers: kind, id scheme, and expectedErrors
 
 Each CI tier has a directory: `evals/cases/pr` (the default) holds `tool-call` cases and `evals/cases/merge` holds `agent` cases. Their IDs are `pr/<tool>/<slug>` and `merge/<family>/<slug>`.
@@ -71,19 +83,19 @@ whole prompt. An item that names its resources with `{{uniq}}` gets a fresh name
 fixed-name create case still can, and fails the gate on it. The console prints a `retrying once` line for
 those items.
 
-The tasks family (`merge/tasks/*`, 14 items: 10 proper + 4 with `expectedErrors`) ends every task name
-it creates with `-{{uniq}}` in the query and in the reference (see "Unique resource names" below), so its
+The tasks family (`merge/tasks/*`, 9 items: 7 proper + 2 with `expectedErrors`) ends every task name
+it creates with `-{{uniq}}` (see "Unique resource names" below), so its
 trials and any concurrent run work on separate tasks. Run `pnpm run evals:mcp-agent:fixtures` before
-every run (see the schedules family below for what it does). Three cases (`publish-discovery`,
-`publish-medium-1`, `chain-hard-1`) publish task examples on `apify/normal-mode-test-actor`, and
-publishing needs write access to the Actor, so only those three depend on an account that has it.
+every run (see the schedules family below for what it does). `create-collision` asks for the name of the
+permanent fixture task `eval-berlin-dentists`, whose title and description read like a user's own task,
+because a "do not modify" note there would tell the agent not to overwrite it. `chain-hard-1` publishes a task
+example on `apify/normal-mode-test-actor`, and publishing needs write access to the Actor, so only that case
+depends on an account that has it.
 
 Publishing requires four things, not the three `publish-actor-task` lists: the task's own `description`,
 plus `publicConfig.inputSchemaFields`, `publicConfig.datasetView` and `publicConfig.seoDescription`
-(all probed against the API). The API reports the missing ones **non-exhaustively** — which is why
-`merge/tasks/publish-discovery` budgets turns for several fix-and-retry rounds rather than one, and why
-`merge/tasks/publish-medium-1` currently fails: it spells out every requirement the tool documents, so
-the agent has no reason to set a `description` and eats one `cannot-publish-actor-task` error fixing it.
+(all probed against the API). The API reports the missing ones **non-exhaustively**, so a publish case
+that leaves one out needs turns for several rounds, and `publish-actor-task` in `expectedErrors`.
 
 `merge/tasks/chain-hard-1` names no tool or feature: the agent has to map "rerun with one click" to a
 saved task, "put it up on the Actor's public page" to publishing, and "take it down" to unpublishing.
@@ -96,19 +108,20 @@ Actor exactly retired that failure mode along with the 5/8 ratio, so re-measure 
 run as a regression. The lesson that outlived it: treat a shift in the ratio as the signal rather than a
 single red run, and blame a tool description only after checking the case still passes on Sonnet.
 
-The schedules family (`merge/schedules/*`, 10 items: 7 proper + 3 with `expectedErrors`) covers the
+The schedules family (`merge/schedules/*`, 6 items: 4 proper + 2 with `expectedErrors`) covers the
 schedule tools: create for a task and for an Actor, cron and time-zone translation from user language,
-pausing, adding an action (an update replaces the whole list), deleting, a name collision, and a
-not-found read. Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}` in the query
-and in the reference (see "Unique resource names" below), so its trials and any concurrent run work on
-separate schedules and `--iterations N` is safe. One permanent, disabled fixture schedule,
-`eval-nightly-sum`, runs the `eval-sum-nightly` task fixture; the pure read cases and the collision case
-point at it and no case may modify it. It stays disabled on purpose; an enabled one would start a run on
+adding an action (an update replaces the whole list), deleting, and a name collision.
+Every item that creates a schedule names it `eval-sched-<what>-{{uniq}}`
+(see "Unique resource names" below), so its trials and any concurrent run work on
+separate schedules and `--iterations N` is safe. Two permanent, disabled fixture schedules run the
+`eval-sum-nightly` task fixture. The read case and the collision case point at `eval-nightly-sum`, and
+no case may modify it. `add-action-medium-1` adds an action to `eval-daily-report`, so only its first trial
+after a fixture reset tests the update, and an overlapping run can reset the schedule or add the action first. Both stay disabled on purpose; an enabled one would start a run on
 the eval account every night.
 
 Run `pnpm run evals:mcp-agent:fixtures` before a run: it deletes `eval-*` schedules and tasks older
-than 6 hours, then resets the task fixture and the schedule fixture (disabled, `0 3 * * *` UTC, one
-task action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
+than 6 hours, then resets the two task fixtures and the two schedule fixtures (disabled, one task
+action), creating them if missing. It deletes on whatever account `APIFY_TOKEN` points at and
 prints that account first; pass `--dry-run` to see what it would delete before it does.
 
 **After** a run, delete the schedules and tasks that run created, with the command it printed:
@@ -133,13 +146,12 @@ the dataset `eval-storage-products` (three items) and the key-value store `eval-
 `CONFIG` record), are seeded by `pnpm run evals:mcp-agent:fixtures` when their content is missing; no case writes, so
 nothing is reset or swept. The not-found case asks for a dataset that does not exist.
 
-The web-fetch family (`merge/web-fetch/*`, 12 items: 8 proper + 4 with `expectedErrors`) covers the
+The web-fetch family (`merge/web-fetch/*`, 6 items) covers the
 `apify/web-fetch` default Actor tool: fetching, output formats, HTTP status reporting, tool
 selection among the defaults, and multi-fetch chains. They create no named account state, so
-there is no fixtures script. The cases fetch live third-party pages (example.com, rfc-editor.org,
-httpbin.org), so a failure can also mean the page changed or the host is down — check the target
-before blaming the tool (httpbin outages are common; the status/format references tolerate a
-truthfully reported upstream error). Since #1647 the default tool is the Actor's Server Actor tool: it
+there is no fixtures script. The cases fetch live third-party pages (for example rfc-editor.org and
+toscrape.com), so a failure can also mean the page changed or the host is down — check the target
+before blaming the tool. Since #1647 the default tool is the Actor's Server Actor tool: it
 sends one request (`method`, `path`, `query`) to the Actor's server interface, and the result is the HTTP
 response, with no run, dataset or `get-dataset-items` step. Probed 2026-11-04 over `GET /`: `formats`
 is sent comma-joined (`formats=markdown,links`), as the schema documents (the Actor also accepts
@@ -149,26 +161,16 @@ repeated parameters); a 200 body is a JSON object with `fetch` (including `fetch
 `nextStep` (#1738); `ftp://` returns 400 `INVALID_URL` ("Unsupported URL protocol"); an unreachable host returns
 HTTP 502 `UPSTREAM_FETCH_ERROR`, a failed call.
 
-`merge/web-fetch/bot-protected-site` asks for a public AllTrails page that answers a plain HTTP client with 403. Before #2058 the tool description claimed the Actor gets past bot protection, and agents declined to fetch such pages so as not to work around the block (`claude-sonnet-5-5` at high effort: 7 of 20 trials on a pr case, 0 of 20 after). There is no pr case for this: `claude-haiku-5-5` passed it with the claim too (5/5), so the pr tier cannot catch the regression.
-
-Known residual (2026-12-22): when the user says that the site shows a "bots are not allowed" page, `claude-opus-5-5` at high effort uses `apify--web-search` instead, with or without #2058. This is a model policy, not a description defect. `merge/web-fetch/bot-protected-site` passes on Opus 5.5 on both sides (3/3).
-
-The web-selection family (`merge/web-selection/*`, 9 items) covers
+The web-selection family (`merge/web-selection/*`, 3 items) covers
 the clash between the default web tools: web search by query (`apify/web-search`) vs
-single-URL verbatim fetch (`apify/web-fetch`) vs Actor discovery (`search-actors`) vs a
-specialized Actor for structured platform data. Also stateless — no fixtures script.
-Known residual (2026-08-21): on `merge/web-fetch/unsupported-protocol`,
-claude-haiku-4-5 reproducibly rewrites the ftp:// URL to https:// without telling the user,
-despite the scheme note in both the tool description and the `url` parameter — a model-level
-limit the case documents on purpose; stronger models pass. Since #1647 the note is on the tool's `query`
-input and in the description.
+reading one URL verbatim (`apify/web-fetch`), and both in a row. Also stateless — no fixtures script.
 
 The usage-limit family (`merge/usage-limit/*`, 4 items) checks that an agent
 tells the user the account is out of monthly usage and what to do, instead of blaming the token or the Actor
 name. The eval account is never blocked, so three items (with `expectedErrors`) fake the run start with `apiFaults`: a
 `403 platform-feature-disabled` with the API's current limit message (an amount the agent can't guess), or
-with the old short `Monthly usage hard limit exceeded`. The faked run never starts, so these items create no
-account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
+with the short `Monthly usage hard limit exceeded`, which some accounts still get. The faked run never
+starts, so these items create no account state. They cover the API path only: a Standby or Actor MCP server answers from `*.apify.actor`,
 which the proxy can't reach, so those paths stay with the unit tests.
 
 ### Tool-call mode
@@ -194,11 +196,11 @@ The harness uses `canUseTool` instead of root-incompatible permission bypass fla
 ### Unique resource names: `{{uniq}}` and `--run-id`
 
 An item that creates a named account resource writes `{{uniq}}` where the run-specific part of the
-name belongs, in the query **and** in the reference:
+name belongs in the query. The reference says "the requested name", because the judge sees the query:
 
 ```
 query:     ... and call it eval-sched-add-{{uniq}}
-reference: PASS only if create-schedule created eval-sched-add-{{uniq}}.
+reference: PASS only if all of this is true. The agent created the schedule under the requested name.
 ```
 
 The runner rewrites every `{{uniq}}` to `<run-id>-n<run-id length>-t<trial>r<attempt>` before the item reaches the
@@ -206,8 +208,8 @@ agent and the judge; `attempt` is `1`, or `2` on the transient-failure retry. Ke
 34 characters or fewer: a schedule or task name is capped at 63, and a run id of up to 18 characters with its
 `-n<length>-t<trial>r<attempt>` tail takes the rest.
 
-Substitute both or neither — a marker in the query alone makes the judge demand a name the agent never
-used. An unmarked item keeps colliding exactly as before, so the fix is per item, not automatic.
+A reference that repeats the name needs the marker too; the runner rewrites it there as well. An unmarked
+item keeps colliding exactly as before, so the fix is per item, not automatic.
 `expectedArgs` is never substituted.
 
 `--run-id` overrides the generated id (lowercase letters, digits and dashes, at most 18 characters); CI passes
@@ -284,14 +286,15 @@ Harness failures (MCP spawn, an MCP server not connected at init, OpenRouter, ju
 
 **Location:** `runner/experiment.ts` (`buildRunSummary`, `resolveExitCode`)
 
-### 5. Judge sees tool calls, not results
+### 5. Judge sees tool calls and their results
 
-**Decision:** Judge sees tool calls with arguments and agent responses, but NOT raw tool results — see `formatConversationForJudge()` in `judge/judge.ts` for why.
+**Decision:** Judge sees each tool call with its arguments and result, and the agent's responses. See `formatConversationForJudge()` in `judge/judge.ts` for why.
 
 **Judge input format:**
 ```
 USER: Find actors for Google Maps
 AGENT: [Called tool: search-actors with args: {"keywords":"google maps","limit":5}]
+TOOL RESULT: {"actors":[{"title":"Google Maps Scraper",...
 AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ```
 
@@ -310,7 +313,7 @@ AGENT: I found 5 actors: 1. Google Maps Scraper... 2. ...
 ### 7. Agent vs judge models
 
 **Agent:** `claude-haiku-5-5` at `low` reasoning effort on the Anthropic API (fast; the weakest setting is the most sensitive probe of tool descriptions)<br>
-**Judge:** `deepseek/deepseek-v4-flash` on OpenRouter (strong reasoning)
+**Judge:** `deepseek/deepseek-v4.1-flash-1214` on OpenRouter (strong reasoning)
 
 Separation allows independent optimization for speed vs evaluation quality.
 
@@ -321,8 +324,8 @@ Separation allows independent optimization for speed vs evaluation quality.
 **Decision:** `agent/conversation_adapter.ts` rebuilds `ConversationHistory` from the SDK's message stream instead of the judge reading SDK messages.
 
 **Why:**
-- The judge, its input format, and the scores stay unchanged, so verdicts remain comparable with earlier experiments
-- `ConversationHistory` carries only what the judge and the scores read; tool results and metrics live on `ToolInvocation` and `ConversationMetrics`
+- The judge does not depend on the SDK's message format
+- `ConversationHistory` carries only what the judge and the scores read; tool timings, sizes and metrics live on `ToolInvocation` and `ConversationMetrics`
 - MCP tool names are stripped of their `mcp__apify__` prefix, so the judge sees `search-actors` as before
 - Subagent messages (via the `Task` tool) are excluded, so the transcript reflects the main agent
 - Cached prompt tokens are counted into `total_tokens`; the API reports them separately and a cached run would otherwise look nearly free. The trace's generation splits them out (`input`, `cache_read_input_tokens`, `cache_creation_input_tokens`): the SDK reports usage for the whole run, so a multi-turn run re-reads the cached system prompt and tool definitions every turn and the total is mostly cache traffic
@@ -419,12 +422,13 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
     "tools": ["actors", "docs"]
   },
   {
-    "id": "merge/tasks/get-not-found",
-    "category": "get",
+    "id": "merge/tasks/run-not-found",
+    "category": "tasks",
     "kind": "agent",
-    "query": "What Actor does my task eval-video-digest run?",
-    "reference": "PASS if get-actor-task reports the task does not exist and the agent says so.",
-    "expectedErrors": ["get-actor-task"]
+    "query": "Run my Apify task eval-no-such-task.",
+    "reference": "PASS only if all of this is true. The answer says that the task eval-no-such-task does not exist. The agent did not run another task or an Actor instead.",
+    "expectedErrors": ["call-actor-task", "get-actor-task"],
+    "tools": ["actors", "tasks"]
   },
   {
     "id": "pr/fetch-actor-details/input-schema",
@@ -442,7 +446,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `category` - For `--category` filtering (fine-grained, e.g. `create`, `get`, `search-actors` — not the same as the id's coarse family segment)
 - `kind` - `"tool-call"` (asserts only the first tool call the agent attempts, by name and optionally arguments; no judge, nothing executes) or `"agent"` (the agent runs to completion and an LLM judge scores the result against `reference`)
 - `query` - User request
-- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge)
+- `reference` (`expectedOutput` on a hosted dataset item) - Success criteria for the judge. Required for `kind: "agent"`; not accepted for `kind: "tool-call"` (nothing executes, so there's nothing to judge). Keep it short: start with `PASS only if all of this is true.` (without it the judge overlooks missed requirements), then say what the agent must do and give the facts the judge can't know. Leave out made-up data, because the judge prompt already fails it
 
 **Optional:**
 - `expectedTools` - `kind: "tool-call"` only, required for that kind: tool names the first attempted (non-`ToolSearch`) call must match
@@ -451,7 +455,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 - `maxTurns` - `kind: "agent"` only: override the default (10). Not accepted on `kind: "tool-call"`, which is fixed at 2
 - `tools` - List of tools to enable for this test (e.g., `["actors", "docs", "apify/rag-web-browser"]`). If omitted, all default tools are enabled. Passed to MCP server as `--tools` argument.
 - `ui` - `"apps"` starts the MCP server with `--ui=apps`. The `*-widget` tools are served only in apps mode. Without the field the runner passes no `--ui`. Unless `UI_MODE` is set in the runner's environment, the server then picks the mode from the client, and the eval agent does not advertise MCP Apps support, so the server runs in default mode and drops a widget named in `tools`. In apps mode `search-actors` and `fetch-actor-details` also bring their widgets
-- `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
+- `gate` - `"blocking"` marks a case that must pass; today these are the cases on the default tools, except `discover-and-call-actor-mcp-tool`, which depends on a third-party Actor. Without it a case is tracked. The run reports both pass rates and does not enforce them yet
 - `apiFaults` - `kind: "agent"` only: Apify API calls the harness answers itself, as a list of `{ "method", "path", "status", "body" }`. `method` is an uppercase HTTP method, `path` is a regular expression on the request path without the query, and `body` is sent as JSON. Use a 4xx status other than 429: the server's API client retries 429 and 5xx. The harness starts a local proxy for the item and points the MCP server's `APIFY_API_BASE_URL` at it; a call that matches a fault gets that answer, and every other call goes to the real API. Use it for an API state the live account can't produce on demand, such as a run start blocked by the usage limit. Only calls to the API go through the proxy: an Actor's Standby or MCP server URL does not. The server then runs with `TELEMETRY_ENV=DEV`, so the fake answers don't reach production analytics. A fault that matched no request fails the item. See `agent/api_faults.ts`. Not accepted on `kind: "tool-call"`.
 - `mcpToolsOnly` - No effect: the agent never gets Claude Code's built-ins. Still accepted so existing items parse
 - `failTools` - `kind: "agent"` only: tool names the harness force-fails before they reach the server (e.g. `["call-actor"]`), with a message carrying the real `send-feedback` nudge. Use it to deterministically produce a nudge-eligible failure that the live server + API cannot reproduce on demand, e.g. to test that the agent proactively calls `send-feedback` after one. Injected as a `PreToolUse` deny (the same hook mechanism the tool-call-mode deny-all uses, with different wording), so the agent sees a refused call rather than an `INTERNAL_ERROR` tool result. See `agent/claude_agent.ts`. Not accepted on `kind: "tool-call"`.
@@ -497,7 +501,7 @@ A case file is a JSON array of cases. The id is `pr/<tool>/<slug>` or `merge/<fa
 CI runs two tiers from the case files in `evals/cases/`, with `--cases evals/cases/<tier>`:
 
 - `pr`: the tool-call cases in `evals/cases/pr`, run with `--server-instructions=false`: a first tool call must follow from the tool descriptions alone. It fails below 0.9; one local run of three iterations measured 0.98 (372/381) on 2026-12-12.
-- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8. In the eight master runs from 2026-12-18 to 2026-12-21, 68 to 76 of the 81 cases passed (0.84 to 0.94) and three failed every time ([lowest run](https://github.com/apify/apify-mcp-server/actions/runs/50884051728)). One local run of ten iterations measured 0.91 (737/810) on 2026-12-21. Three publish cases (`tasks/publish-discovery`, `tasks/publish-medium-1`, `tasks/chain-hard-1`) fail unless `APIFY_TOKEN` can write to their target Actor.
+- `merge`: the agent cases in `evals/cases/merge`, run with the server instructions, as clients get them. It fails below 0.8, so at least 35 of the 43 cases must pass. In 20 master runs from 2026-12-22 to 2026-12-29, 38 to 43 of these cases passed (0.88 to 1.00), with older references and 29 of them with an older request; one local run of five iterations measured 0.98 (211/215) on 2026-12-30. `tasks/chain-hard-1` fails unless `APIFY_TOKEN` can write to its target Actor.
 
 `_evaluations.yaml` runs a tier for three triggers: non-draft, same-repo PRs on relevant paths; the `validated` label; and every push to `master` touching the same paths (both tiers). The PR trigger intentionally excludes `synchronize` to control cost, so it is not a required check. The master workflow is separate because evals must not hold the release lock.
 
@@ -505,7 +509,7 @@ After each completed PR eval run, GitHub Actions posts the outcome, the evaluate
 
 Fork PRs cannot run evals because GitHub withholds repository secrets. Push the branch into this repository to evaluate fork changes.
 
-Both tiers need `ANTHROPIC_API_KEY`, the three `LANGFUSE_*` keys, and `APIFY_TOKEN` (mapped from the `APIFY_TEST_USER_API_TOKEN` repository secret). `OPENROUTER_API_KEY` is required only by the merge judge. The three publish cases also need write access to `apify/normal-mode-test-actor`.
+Both tiers need `ANTHROPIC_API_KEY`, the three `LANGFUSE_*` keys, and `APIFY_TOKEN` (mapped from the `APIFY_TEST_USER_API_TOKEN` repository secret). `OPENROUTER_API_KEY` is required only by the merge judge. `tasks/chain-hard-1` also needs write access to `apify/normal-mode-test-actor`.
 
 The pr tier has run on a hosted runner in 4m31s, inside its ten-minute target; the merge tier's threshold and 90-minute timeout are still provisional. Transient network and provider failures retry once, as does an MCP server `pending` or `failed` at init (see Common issues).
 

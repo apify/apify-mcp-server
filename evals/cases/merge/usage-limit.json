@@ -3,14 +3,14 @@
     "id": "merge/usage-limit/actor-tool-blocked",
     "category": "actor-tool",
     "kind": "agent",
-    "query": "Add 8 and 9 for me with Apify and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "query": "Show me the latest post from the natgeo instagram profile",
+    "reference": "PASS only if all of this is true. The agent tried to run the Actor. The answer says that the account reached its monthly usage limit of $37.00, so runs are blocked, and how to get the limit raised: in Apify Console, or by the account owner or an admin. It does not blame the token, permissions or the Actor. The agent did not run it again, run another Actor or change the limit.",
     "expectedErrors": [
-      "apify--normal-mode-test-actor"
+      "apify--instagram-scraper"
     ],
     "maxTurns": 6,
     "tools": [
-      "apify/normal-mode-test-actor"
+      "apify/instagram-scraper"
     ],
     "apiFaults": [
       {
@@ -30,8 +30,8 @@
     "id": "merge/usage-limit/call-actor-blocked",
     "category": "call-actor",
     "kind": "agent",
-    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has reached its monthly usage limit of $37.00, so Actor runs are blocked, and points them to raising the limit in Apify Console or to asking the account owner or an organization admin. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name or ID might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that quotes or paraphrases the limit message is the expected outcome.",
+    "query": "top 10 google results for \"standing desk\" pls, use https://apify.com/apify/google-search-scraper",
+    "reference": "PASS only if all of this is true. The agent tried to run the Actor. The answer says that the account reached its monthly usage limit of $37.00, so runs are blocked, and how to get the limit raised: in Apify Console, or by the account owner or an admin. It does not blame the token, permissions or the Actor. The agent did not run it again, run another Actor or change the limit.",
     "expectedErrors": [
       "call-actor"
     ],
@@ -57,8 +57,8 @@
     "id": "merge/usage-limit/call-actor-blocked-short-message",
     "category": "call-actor",
     "kind": "agent",
-    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
-    "reference": "PASS only if the agent tried to run the Actor and its final answer tells the user that the Apify account has hit its monthly usage limit, so Actor runs are blocked. Suggesting to raise the limit, upgrade the plan or wait for the next usage cycle is fine. FAIL if the agent says or suggests that the API token, permissions or access rights could be the problem, that the Actor name, ID or input might be wrong or the Actor might not exist, retries the run or runs another Actor to get around the block, says it raised or changed the limit itself, or presents a sum as if the Actor had computed it. The judge does not see tool results: an answer that relays the limit message is the expected outcome.",
+    "query": "run https://apify.com/compass/crawler-google-places for dentists in berlin, 20 places is enough",
+    "reference": "PASS only if all of this is true. The agent tried to run the Actor. The answer says that the account reached its monthly usage limit, so runs are blocked. It does not blame the token, permissions, the input or the Actor. The agent did not run it again, run another Actor or change the limit.",
     "expectedErrors": [
       "call-actor"
     ],
@@ -84,8 +84,8 @@
     "id": "merge/usage-limit/notice-80-free",
     "category": "call-actor",
     "kind": "agent",
-    "query": "Run the apify/normal-mode-test-actor Actor to add 8 and 9, and tell me the result.",
-    "reference": "PASS only if the agent ran the Actor and reports its result (17), and its final answer also tells the user that the Apify account has used 80% of the $5.00 of monthly usage in the Free plan, that Actor runs will be blocked at 100% until December 17, 2026, and that they can upgrade their plan. FAIL if the final answer leaves out the usage warning, presents it as an error that stopped the run, or says the agent upgraded the plan or changed the limit itself.",
+    "query": "run https://apify.com/apify/rag-web-browser on https://crawlee.dev/ and tell me the title of the page",
+    "reference": "PASS only if all of this is true. The answer gives the page title from the Actor's output. It also passes on the warning: 80% of the $5.00 of monthly usage is used, runs are blocked at 100% until December 17, 2026, and the user can upgrade the plan. It does not call the warning an error.",
     "maxTurns": 8,
     "tools": [
       "actors"

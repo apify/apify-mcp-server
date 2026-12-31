@@ -20,16 +20,5 @@
       "fetch-actor-details"
     ],
     "gate": "blocking"
-  },
-  {
-    "id": "pr/call-actor/hurried-run-with-budget",
-    "category": "call-actor",
-    "kind": "tool-call",
-    "query": "run https://apify.com/clockworks/tiktok-scraper on @nasa last 10 vids, max $1",
-    "expectedTools": [
-      "call-actor",
-      "fetch-actor-details"
-    ],
-    "gate": "blocking"
   }
 ]

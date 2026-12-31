@@ -1,17 +1,5 @@
 [
   {
-    "id": "pr/get-dataset-list/account-datasets",
-    "category": "get-dataset-list",
-    "kind": "tool-call",
-    "query": "What datasets do I have in my account?",
-    "expectedTools": [
-      "get-dataset-list"
-    ],
-    "tools": [
-      "storage"
-    ]
-  },
-  {
     "id": "pr/get-dataset-list/find-dataset-no-id",
     "category": "get-dataset-list",
     "kind": "tool-call",

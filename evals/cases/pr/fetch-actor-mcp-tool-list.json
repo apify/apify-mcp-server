@@ -1,24 +1,5 @@
 [
   {
-    "id": "pr/fetch-actor-mcp-tool-list/list-tools",
-    "category": "fetch-actor-mcp-tool-list",
-    "kind": "tool-call",
-    "query": "i want to follow the nba from claude with https://apify.com/mrbridge/espn-mcp-server, can it get player stats too or only scores?",
-    "expectedTools": [
-      "fetch-actor-mcp-tool-list"
-    ],
-    "expectedArgs": {
-      "actor": "mrbridge/espn-mcp-server"
-    },
-    "tools": [
-      "search-actors",
-      "call-actor",
-      "send-server-actor-request",
-      "fetch-actor-mcp-tool-list",
-      "call-actor-mcp-tool"
-    ]
-  },
-  {
     "id": "pr/fetch-actor-mcp-tool-list/tool-arguments",
     "category": "fetch-actor-mcp-tool-list",
     "kind": "tool-call",

@@ -39,8 +39,8 @@ export function mockTaskRun(overrides: Partial<ActorRun> = {}): ActorRun {
 export type RecordedCall = { fn: string; taskId?: string; payload?: unknown; options?: unknown };
 
 /**
- * Fake ApifyClient covering everything the task tools use: `task().get/update/publish/unpublish/start()`
- * and `tasks().create()`. `start` returns `run`. Every call is recorded into `calls` so tests can assert which method ran
+ * Fake ApifyClient covering everything the task tools use: `task().get/update/publish/unpublish/start()`,
+ * `tasks().create()` and `actor().get()`. `start` returns `run`. Every call is recorded into `calls` so tests can assert which method ran
  * and with what payload. `publish`/`unpublish` are the client's own wrappers around an update that
  * sets the virtual `isPublic` field — keeping that payload right is the client's contract, so the
  * tools are only checked for calling the right method.
@@ -80,6 +80,11 @@ export function mockTaskApiClient(
                 calls.push({ fn: 'start', taskId, payload, options });
                 return run;
             },
+        }),
+        // Not recorded: reading the Actor's name is not a task call.
+        actor: (actorId: string) => ({
+            get: async () =>
+                actorId === 'actor-id-1' ? { id: actorId, username: 'apify', name: 'rag-web-browser' } : undefined,
         }),
         tasks: () => ({
             create: async (payload: unknown) => {

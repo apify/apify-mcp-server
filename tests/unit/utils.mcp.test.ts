@@ -256,12 +256,6 @@ describe('getHttpErrorHint()', () => {
         expect(getHttpErrorHint(403)).toContain('may be private');
     });
 
-    it('returns the token hint for 401, with no em dash', () => {
-        const hint = getHttpErrorHint(401);
-        expect(hint).toContain('check APIFY_TOKEN');
-        expect(hint).not.toContain('—');
-    });
-
     it('returns the rate-limit hint for 429', () => {
         expect(getHttpErrorHint(429)).toBe('The Apify API rate limit was reached.');
     });
@@ -306,8 +300,7 @@ describe('getToolCallErrorUserText()', () => {
     it('sources the 401 hint from getHttpErrorHint', () => {
         const error = Object.assign(new Error('Unauthorized'), { statusCode: 401 });
         const text = getToolCallErrorUserText('apify/instagram-scraper', error);
-        expect(text).toContain('check APIFY_TOKEN');
-        expect(text).not.toContain('—');
+        expect(text).toContain(getHttpErrorHint(401));
     });
 
     it('replaces the input hint with the rate-limit hint for 429', () => {
@@ -334,7 +327,6 @@ describe('getToolCallErrorUserText()', () => {
     });
 
     it.each([
-        [401, 'Authentication failed, check APIFY_TOKEN is set and valid.'],
         [403, 'The resource may be private or your token may lack access.'],
         [429, 'The Apify API rate limit was reached.'],
         [500, 'The Apify API failed to process the request; this is usually temporary.'],

@@ -26,6 +26,8 @@ export type ConversationTurn = {
     toolCalls: {
         name: string;
         arguments: Record<string, unknown>;
+        /** Result or error text as the agent saw it; unset when the run stopped before the result */
+        result?: string;
     }[];
     /** Agent text, set only on a turn that made no tool calls */
     finalResponse?: string;
@@ -111,11 +113,11 @@ function blocksOf(content: unknown): ContentBlock[] {
 }
 
 /**
- * Error text as the model saw it. A failed result is usually a string or text blocks;
+ * Result text as the model saw it. A result is usually a string or text blocks;
  * `JSON.stringify` on those would quote and escape them, which is what Langfuse then shows
  * as one `\n`-riddled line instead of a readable message.
  */
-function errorTextOf(content: unknown): string {
+function resultTextOf(content: unknown): string {
     if (typeof content === 'string') return content;
 
     const texts = blocksOf(content)
@@ -131,6 +133,8 @@ type PendingToolUse = {
     arguments: unknown;
     isMcpTool: boolean;
     startedAt?: number;
+    /** The judge's record of this call, which receives the result text. */
+    toolCall: ConversationTurn['toolCalls'][number];
 };
 
 /**
@@ -189,7 +193,7 @@ export function adaptSdkConversation(
 
             const textParts: string[] = [];
             const thinkingParts: string[] = [];
-            const toolCalls: { name: string; arguments: Record<string, unknown> }[] = [];
+            const toolCalls: ConversationTurn['toolCalls'] = [];
 
             for (const block of blocks) {
                 if (block.type === 'text') {
@@ -198,12 +202,14 @@ export function adaptSdkConversation(
                     thinkingParts.push(block.thinking);
                 } else if (block.type === 'tool_use') {
                     const name = stripToolPrefix(block.name);
-                    toolCalls.push({ name, arguments: (block.input ?? {}) as Record<string, unknown> });
+                    const toolCall = { name, arguments: (block.input ?? {}) as Record<string, unknown> };
+                    toolCalls.push(toolCall);
                     pendingToolUses.set(block.id, {
                         name,
                         arguments: block.input,
                         isMcpTool: isMcpToolName(block.name),
                         startedAt: messageTime,
+                        toolCall,
                     });
                 }
             }
@@ -242,6 +248,7 @@ export function adaptSdkConversation(
                 if (block.type !== 'tool_result') continue;
                 const pending = pendingToolUses.get(block.tool_use_id);
                 if (!pending) continue;
+                pending.toolCall.result = resultTextOf(block.content);
 
                 const serialized = JSON.stringify(block.content ?? null);
                 const resultBytes = Buffer.byteLength(serialized, 'utf8');
@@ -252,7 +259,7 @@ export function adaptSdkConversation(
                     toolName: pending.name,
                     success,
                     result: success ? block.content : undefined,
-                    error: success ? undefined : errorTextOf(block.content),
+                    error: success ? undefined : resultTextOf(block.content),
                     resultBytes,
                 };
                 toolInvocations.push({

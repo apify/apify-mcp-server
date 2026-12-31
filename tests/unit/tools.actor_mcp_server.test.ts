@@ -737,7 +737,8 @@ describe('reaching the MCP server through a task', () => {
         const { apifyClient: taskClient } = mockTaskApiClient(
             mockTask({ actId: actorId, standbyUrl, actorStandby: taskStandby }),
         );
-        return { ...actorClient, apifyClient: Object.assign(actorClient.apifyClient, taskClient) };
+        // Only the task lookup: the task fake's own `actor()` would replace this Actor's.
+        return { ...actorClient, apifyClient: Object.assign(actorClient.apifyClient, { task: taskClient.task }) };
     }
 
     it("uses the MCP path of the task's own Standby build, leaving the cached Actor as it was", async () => {
