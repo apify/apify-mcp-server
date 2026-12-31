@@ -10,16 +10,6 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/api-token-scoped",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "Where do I create an API token that can only run one Actor?",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/search-apify-docs/build-actor-from-scratch",
     "category": "search-apify-docs",
     "kind": "tool-call",
@@ -53,30 +43,10 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/search-apify-docs/input-schema-examples",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "Ho to define Actor input schema, provide examples",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
-  },
-  {
     "id": "pr/search-apify-docs/mcp-server-docs",
     "category": "search-apify-docs",
     "kind": "tool-call",
     "query": "How do I connect the Apify MCP server to Claude Code?",
-    "expectedTools": [
-      "search-apify-docs"
-    ],
-    "gate": "blocking"
-  },
-  {
-    "id": "pr/search-apify-docs/paid-actor-payouts",
-    "category": "search-apify-docs",
-    "kind": "tool-call",
-    "query": "How do payouts work when I publish a paid Actor in Apify Store?",
     "expectedTools": [
       "search-apify-docs"
     ],

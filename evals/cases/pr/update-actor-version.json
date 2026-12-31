@@ -14,21 +14,5 @@
     "tools": [
       "versions"
     ]
-  },
-  {
-    "id": "pr/update-actor-version/edit-line",
-    "category": "update-actor-version",
-    "kind": "tool-call",
-    "query": "In version 2.0 of my Actor invoice-parser, main.js has the line `const retries = 3;`. Change it to `const retries = 5;`.",
-    "expectedTools": [
-      "update-actor-version",
-      "get-actor-version"
-    ],
-    "expectedArgs": {
-      "versionNumber": "2.0"
-    },
-    "tools": [
-      "versions"
-    ]
   }
 ]

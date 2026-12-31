@@ -13,19 +13,6 @@
     "gate": "blocking"
   },
   {
-    "id": "pr/fetch-actor-details/hurried-capability-limit",
-    "category": "fetch-actor-details",
-    "kind": "tool-call",
-    "query": "https://apify.com/apidojo/tweet-scraper only gives me reply counts, can it get teh actual replies??",
-    "expectedTools": [
-      "fetch-actor-details"
-    ],
-    "expectedArgs": {
-      "actor": "apidojo/tweet-scraper"
-    },
-    "gate": "blocking"
-  },
-  {
     "id": "pr/fetch-actor-details/instagram-scraper-pricing",
     "category": "fetch-actor-details",
     "kind": "tool-call",

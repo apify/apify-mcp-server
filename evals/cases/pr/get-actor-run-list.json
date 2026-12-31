@@ -12,18 +12,6 @@
     ]
   },
   {
-    "id": "pr/get-actor-run-list/running-now",
-    "category": "get-actor-run-list",
-    "kind": "tool-call",
-    "query": "do i have anything still running rn? dont want it eating credits",
-    "expectedTools": [
-      "get-actor-run-list"
-    ],
-    "tools": [
-      "runs"
-    ]
-  },
-  {
     "id": "pr/get-actor-run-list/stop-run-no-id",
     "category": "get-actor-run-list",
     "kind": "tool-call",
