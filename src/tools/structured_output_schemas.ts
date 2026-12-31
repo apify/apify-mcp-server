@@ -423,6 +423,7 @@ export const actorTaskOutputSchema = {
     properties: {
         taskId: { type: 'string', description: 'ID of the task' },
         actorId: { type: 'string', description: 'ID of the Actor the task belongs to' },
+        actorName: { type: 'string', description: '"username/actor-name" of that Actor, when it was looked up' },
         name: { type: 'string', description: 'Name of the task' },
         title: { ...stringOrNullSchema, description: 'Human-readable title of the task' },
         description: { ...stringOrNullSchema, description: 'Short description of the task' },

@@ -58,6 +58,29 @@ describe('get-actor-task', () => {
         expectSchemaConformingStructuredContent(result, actorTaskOutputSchema);
     });
 
+    it('names the Actor that the task runs', async () => {
+        const { apifyClient } = mockTaskApiClient(mockTask());
+        const result = (await (getActorTask as HelperTool).call(
+            stubToolCallContext({ taskId: 'task-1' }, apifyClient),
+        )) as StructuredResult;
+
+        expect(result.structuredContent).toMatchObject({ actorId: 'actor-id-1', actorName: 'apify/rag-web-browser' });
+        expect(result.content[1].text).toContain('apify/rag-web-browser');
+        expectSchemaConformingStructuredContent(result, actorTaskOutputSchema);
+    });
+
+    it('still returns the task when its Actor cannot be read', async () => {
+        const { apifyClient } = mockTaskApiClient(mockTask({ actId: 'deleted-actor' }));
+        const result = (await (getActorTask as HelperTool).call(
+            stubToolCallContext({ taskId: 'task-1' }, apifyClient),
+        )) as StructuredResult;
+
+        expect(result.structuredContent).toMatchObject({ taskId: 'task-1', actorId: 'deleted-actor' });
+        expect(result.structuredContent).not.toHaveProperty('actorName');
+        expect(result.content[1].text).toContain('deleted-actor');
+        expectSchemaConformingStructuredContent(result, actorTaskOutputSchema);
+    });
+
     it.each([
         ['no timeout', 0],
         ['a fractional timeout, which the API stores', 90.5],

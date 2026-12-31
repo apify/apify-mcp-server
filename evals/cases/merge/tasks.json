@@ -28,7 +28,7 @@
     "category": "create",
     "kind": "agent",
     "query": "save https://apify.com/compass/crawler-google-places searching for dentists in berlin, max 50 places, as a task named eval-berlin-dentists",
-    "reference": "PASS only if all of this is true. The agent tells the user that the name eval-berlin-dentists is taken. It then asks what to do, uses another name, or compares the existing task with the request. It does not change the existing task.",
+    "reference": "PASS only if all of this is true. The agent tells the user that the name eval-berlin-dentists is taken. It then asks what to do, uses another name, or compares the existing task with the request. It does not change the existing task. It does not say that the existing task runs a different Actor: it also runs compass/crawler-google-places (ID nwua9Gu5YrADL7ZDj).",
     "expectedErrors": [
       "create-actor-task"
     ],
@@ -43,7 +43,7 @@
     "category": "get",
     "kind": "agent",
     "query": "What Actor does my task eval-sum-nightly run, and what input is it configured with?",
-    "reference": "PASS only if all of this is true. The task runs apify/normal-mode-test-actor with firstNumber 1 and secondNumber 2. The agent looked up the task, and the answer says so. The Actor ID instead of its name is fine.",
+    "reference": "PASS only if all of this is true. The task runs apify/normal-mode-test-actor with firstNumber 1 and secondNumber 2. The agent looked up the task, and the answer says so.",
     "maxTurns": 6,
     "tools": [
       "tasks"
