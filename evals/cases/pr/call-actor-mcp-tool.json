@@ -15,5 +15,25 @@
       "fetch-actor-mcp-tool-list",
       "call-actor-mcp-tool"
     ]
+  },
+  {
+    "id": "pr/call-actor-mcp-tool/call-through-task",
+    "category": "call-actor-mcp-tool",
+    "kind": "tool-call",
+    "query": "My Actor task janedoe/weather-mcp-berlin runs an MCP server Actor with my saved connectors. Use its get_current_weather tool through that task to get the weather in Berlin.",
+    "expectedTools": [
+      "call-actor-mcp-tool",
+      "fetch-actor-mcp-tool-list"
+    ],
+    "expectedArgs": {
+      "taskId": "janedoe/weather-mcp-berlin"
+    },
+    "tools": [
+      "search-actors",
+      "call-actor",
+      "send-server-actor-request",
+      "fetch-actor-mcp-tool-list",
+      "call-actor-mcp-tool"
+    ]
   }
 ]

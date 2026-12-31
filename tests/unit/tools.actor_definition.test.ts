@@ -104,7 +104,7 @@ describe('getActorDefinition() takes Actor fields from the Actor and build field
             defaultBuild: mockDefaultBuild({ readme: '# Web search\nLong introduction\n## Pricing\nPay per result' }),
         });
 
-        const result = await getActorDefinition('acme/mcp-server', apifyClient, 12);
+        const result = await getActorDefinition('acme/mcp-server', apifyClient, { limit: 12 });
 
         expect(result?.definition.readme).toContain('## Pricing');
         expect(result?.definition.readme).not.toContain('Pay per result');

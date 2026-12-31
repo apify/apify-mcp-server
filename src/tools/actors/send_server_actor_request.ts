@@ -39,6 +39,7 @@ import { redactApiCallArgs } from '../api/apify_api_request.js';
 import { API_METHODS, type ApiMethod, isRecord } from '../api/apify_api_spec.js';
 import { parseBaseMimeType } from '../storage/storage_helpers.js';
 import { anyJsonBodySchema, serverActorRequestOutputSchema } from '../structured_output_schemas.js';
+import { TASK_ID_DESCRIPTION } from '../tasks/task_helpers.js';
 import { resolveActorForServerTool } from './server_actor_resolution.js';
 
 const queryValue = z.union([z.string(), z.number(), z.boolean()]);
@@ -52,7 +53,11 @@ const sendServerActorRequestArgs = z.object({
         .string()
         .min(1)
         .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-        .describe('The Actor: its ID, or its name in the "username/name" form, such as "apify/web-fetch".'),
+        .optional()
+        .describe(
+            'The Actor: its ID, or its name in the "username/name" form, such as "apify/web-fetch". Provide exactly one of actor or taskId.',
+        ),
+    taskId: z.string().min(1).max(RESOURCE_ID_OR_NAME_MAX_LENGTH).optional().describe(TASK_ID_DESCRIPTION),
     method: z
         .enum(API_METHODS)
         .describe('HTTP method: GET, POST, PUT, PATCH, or DELETE. The Actor accepts or rejects it.'),
@@ -376,7 +381,7 @@ function buildRequestRecoveryText({
     operations,
 }: {
     status: number;
-    actorName: string;
+    actorName: string | undefined;
     loadedToolNames: readonly string[];
     hasErrorMessage: boolean;
     operations: readonly string[] | undefined;
@@ -385,14 +390,19 @@ function buildRequestRecoveryText({
     if (status === 503) return 'The Actor Server is temporarily unavailable.';
     if (![400, 404, 405, 422].includes(status)) return undefined;
     // Listed here so the agent can retry without first looking the operations up.
-    const documentation =
-        formatDocumentedOperations(operations) +
-        (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
-            ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
-            : 'The Actor README may describe its HTTP endpoints.');
-    return hasErrorMessage
-        ? `The Actor Server error may name the expected HTTP method, path, or parameters. ${documentation}`
-        : documentation;
+    const documentedOperations = formatDocumentedOperations(operations);
+    let documentation = documentedOperations.trimEnd();
+    if (actorName !== undefined) {
+        documentation =
+            documentedOperations +
+            (loadedToolNames.includes(HELPER_TOOLS.ACTOR_GET_DETAILS)
+                ? `${HELPER_TOOLS.ACTOR_GET_DETAILS} with ${JSON.stringify({ actor: actorName, output: { serverInterface: true } })} lists the documented HTTP operations.`
+                : 'The Actor README may describe its HTTP endpoints.');
+    }
+    const errorHint = hasErrorMessage
+        ? 'The Actor Server error may name the expected HTTP method, path, or parameters.'
+        : undefined;
+    return [errorHint, documentation].filter(Boolean).join(' ') || undefined;
 }
 
 /** The tool response for what the Actor Server sent back, with the session token masked. */
@@ -403,7 +413,8 @@ function buildResponse(
         apifyToken: token,
         loadedToolNames,
         operations,
-    }: Pick<InternalToolArgs, 'apifyToken' | 'loadedToolNames'> & { operations?: readonly string[] },
+        taskId,
+    }: Pick<InternalToolArgs, 'apifyToken' | 'loadedToolNames'> & { operations?: readonly string[]; taskId?: string },
 ): ToolResponse {
     const { status } = response;
     const contentType = response.contentType?.replaceAll(token, REDACTION_PLACEHOLDER);
@@ -453,7 +464,7 @@ function buildResponse(
     const errorMessage = status >= 400 && body ? getReadableErrorMessage(body) : undefined;
     const recoveryText = buildRequestRecoveryText({
         status,
-        actorName: request.actorName,
+        actorName: taskId === undefined ? request.actorName : undefined,
         loadedToolNames,
         hasErrorMessage: errorMessage !== undefined,
         operations,
@@ -539,9 +550,11 @@ export async function executeSendServerActorRequest(
         webServerMcpPath: getActorMCPServerPath(definition),
     });
     if (!interfaces.server) {
-        return withActorTelemetry(
-            respondUserError(buildNoServerInterfaceText(definition.actorFullName, interfaces, loadedToolNames)),
-        );
+        const text =
+            args.taskId === undefined
+                ? buildNoServerInterfaceText(definition.actorFullName, interfaces, loadedToolNames)
+                : `Task ${args.taskId} does not expose an HTTP API with a schema.`;
+        return withActorTelemetry(respondUserError(text));
     }
     const target = buildRequestUrl(
         info,
@@ -574,6 +587,7 @@ export async function executeSendServerActorRequest(
                 apifyToken,
                 loadedToolNames,
                 operations: definition.webServerOperations,
+                taskId: args.taskId,
             }),
             response.status,
         );
@@ -585,9 +599,10 @@ export async function executeSendServerActorRequest(
 }
 
 /** The logged arguments: the body can carry secrets, and an Actor Server can take a credential under any query name. */
-export function redactServerActorRequestArgs({ actor, query, ...rest }: Record<string, unknown>) {
+export function redactServerActorRequestArgs({ actor, taskId, query, ...rest }: Record<string, unknown>) {
     return {
         actor,
+        taskId,
         ...redactApiCallArgs(rest),
         ...(query !== undefined && {
             query: isRecord(query)
@@ -631,6 +646,7 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
         Send one HTTP request to an Actor Server, the live HTTP API of a Server Actor.
         The Actor's API schema (OpenAPI) and README describe its endpoints.${details}
         Give the method, the path, and optionally query parameters and a JSON body; the Actor Server's host and your Apify API token are added for you.
+        Give taskId instead of actor to send through one of the Actor's tasks.
         Only an Actor with an Actor Server and an API schema takes requests here; the Actor accepts or rejects the method and path.
         A request to a single-tenant Actor Server can start a run of the Actor in your account, kept until its idle timeout; a multi-tenant Actor Server charges per event.
         ${SERVER_REQUEST_TRANSPORT_NOTE}
