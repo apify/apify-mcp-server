@@ -13,6 +13,7 @@ import {
 } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
 import type { ConsoleLinkContext } from '../../types.js';
+import { formatInlineActorText } from '../../utils/actor_text.js';
 import {
     buildConsoleDatasetUrl,
     buildConsoleKeyValueStoreUrl,
@@ -495,11 +496,12 @@ function pollHint(runId: string): string {
  * Render an upstream `statusMessage` as a clearly-attributed suffix (` Actor status: "..."`).
  * Attribution prevents readers from mistaking the upstream message (which can be stale relative
  * to elapsed time) for our own narrative; the trailing period is stripped so the surrounding
- * template's period doesn't produce `..`.
+ * template's period doesn't produce `..`. The message is printed on one line, with its double
+ * quotes as single quotes so it stays inside the quotes.
  */
 function statusMessageLine(statusMessage: string | null | undefined): string {
     if (!statusMessage) return '';
-    const trimmed = stripTrailingChars(statusMessage.trim(), '.');
+    const trimmed = stripTrailingChars(formatInlineActorText(statusMessage).trim(), '.').replaceAll('"', "'");
     if (!trimmed) return '';
     return ` Actor status: "${trimmed}".`;
 }

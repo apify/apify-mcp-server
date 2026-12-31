@@ -8,6 +8,7 @@ import { ACTOR_ENUM_MAX_LENGTH, ACTOR_MAX_DESCRIPTION_LENGTH } from '../const.js
 import { SchemaTooLargeError } from '../errors.js';
 import { MAX_TOOL_NAME_LENGTH } from '../mcp/const.js';
 import type { ActorInputSchema, SchemaProperties } from '../types.js';
+import { truncateActorText } from '../utils/actor_text.js';
 import { createAjv, fixZodSchemaRequired } from '../utils/ajv.js';
 import {
     addGlobsProperties,
@@ -297,18 +298,8 @@ function isWithinEnumLimit(values: unknown): boolean {
     );
 }
 
-/** Cut at the last complete sentence in the cap, or the last complete word if there is none. */
 function shortenDescription(description: string): string {
-    const truncated = description.slice(0, ACTOR_MAX_DESCRIPTION_LENGTH);
-    const remainder = description.slice(ACTOR_MAX_DESCRIPTION_LENGTH);
-    const sentenceEnd =
-        [...truncated.matchAll(/[.!?](?=\s)/g)].at(-1)?.index ??
-        (/[.!?]$/.test(truncated) && /^\s/.test(remainder) ? truncated.length - 1 : undefined);
-    const shortened =
-        sentenceEnd === undefined
-            ? `${/^\s/.test(remainder) ? truncated.trimEnd() : truncated.replace(/\s+\S*$/, '')}…`
-            : truncated.slice(0, sentenceEnd + 1);
-    return `${shortened}\n\n[Description truncated]`;
+    return `${truncateActorText(description)}\n\n[Description truncated]`;
 }
 
 /** `enumTitles` label `enum` or `enumSuggestedValues` values by position, so they go when no list is left. */

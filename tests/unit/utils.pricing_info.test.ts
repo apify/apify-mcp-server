@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
+import { ACTOR_MAX_DESCRIPTION_LENGTH, ACTOR_PRICING_MODEL, HELPER_TOOLS } from '../../src/const.js';
 import {
     type PricingInfo,
     pricingInfoToSimplifiedString,
@@ -113,6 +113,20 @@ const singleTierPayPerEvent = {
                 eventTieredPricingUsd: {
                     FREE: { tieredEventPriceUsd: 0.004 },
                 },
+            },
+        },
+    },
+} as unknown as PricingInfo;
+
+// An event whose title and description span several lines.
+const multiLineEventPayPerEvent = {
+    pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+    pricingPerEvent: {
+        actorChargeEvents: {
+            scraped: {
+                eventTitle: 'Scraped\nplace',
+                eventDescription: 'A Google Maps place\n\nscraped',
+                eventPriceUsd: 0.004,
             },
         },
     },
@@ -242,6 +256,18 @@ describe('pricingInfoToString (complete mode)', () => {
     it('E8: FREE actor', () => {
         expect(pricingInfoToString(freeActor)).toBe('Runs are charged for Apify platform usage.');
         expect(pricingInfoToString(null)).toBe('Runs are charged for Apify platform usage.');
+    });
+
+    it('prints the unit name on the line of the price', () => {
+        expect(pricingInfoToString({ ...multiTierDatasetItem, unitName: 'page\nresult' } as PricingInfo)).toBe(
+            'This Actor has tiered pricing per 1000 page results: FREE: $5, BRONZE: $4, GOLD: $2.',
+        );
+    });
+
+    it('prints the title and description of an event on its line', () => {
+        expect(pricingInfoToString(multiLineEventPayPerEvent)).toBe(
+            'This Actor is paid per event:\n' + '  - **Scraped place**: A Google Maps place scraped ($0.004 per event)',
+        );
     });
 });
 
@@ -455,6 +481,31 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
         );
     });
 
+    it('prints the unit name on the line of the price', () => {
+        const info = { ...multiTierDatasetItem, unitName: 'page\nresult' } as PricingInfo;
+
+        expect(pricingInfoToSimplifiedString(info, 'FREE')).toMatch(/^This Actor costs \$5 per 1000 page results\./);
+    });
+
+    it('prints the title and description of an event on its line', () => {
+        expect(pricingInfoToSimplifiedString(multiLineEventPayPerEvent, 'FREE')).toBe(
+            'This Actor is paid per event:\n' + '  - **Scraped place**: A Google Maps place scraped ($0.004 per event)',
+        );
+    });
+
+    it('prints the title of an event on its line when event descriptions are omitted', () => {
+        const { pricingPerEvent } = longPayPerEvent as unknown as {
+            pricingPerEvent: { actorChargeEvents: Record<string, object> };
+        };
+        const events = pricingPerEvent.actorChargeEvents;
+        const info = {
+            ...longPayPerEvent,
+            pricingPerEvent: { actorChargeEvents: { ...events, a: { ...events.a, eventTitle: 'Re\nsult' } } },
+        } as unknown as PricingInfo;
+
+        expect(pricingInfoToSimplifiedString(info, 'FREE')).toContain('\n  - **Re sult**: $0.0037 per event\n');
+    });
+
     // Notes are result text, and a session may not serve the details tool.
     it.each([multiTierPayPerEvent, longPayPerEvent])(
         'appends the structured note without naming the details tool',
@@ -465,4 +516,22 @@ describe('pricingInfoToSimplifiedString (simplified mode)', () => {
             expect(text).not.toContain(HELPER_TOOLS.ACTOR_GET_DETAILS);
         },
     );
+});
+
+describe('a pay-per-event description over the Actor text cap', () => {
+    // The end of the text often says when the event is charged.
+    it.each([
+        ['complete', pricingInfoToString],
+        ['simplified', (info: PricingInfo) => pricingInfoToSimplifiedString(info, 'FREE')],
+    ])('is printed whole in %s mode', (_, format) => {
+        const eventDescription = `Charged per review. ${'x'.repeat(ACTOR_MAX_DESCRIPTION_LENGTH)}`;
+        const info = {
+            pricingModel: ACTOR_PRICING_MODEL.PAY_PER_EVENT,
+            pricingPerEvent: {
+                actorChargeEvents: { review: { eventTitle: 'Review', eventDescription, eventPriceUsd: 0.001 } },
+            },
+        } as unknown as PricingInfo;
+
+        expect(format(info)).toContain(eventDescription);
+    });
 });
