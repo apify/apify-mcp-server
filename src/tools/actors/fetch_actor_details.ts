@@ -123,6 +123,12 @@ function buildDescription({ hasTool }: ToolDescriptionContext): string {
     const mcpToolList = hasTool(HELPER_TOOLS.ACTOR_MCP_TOOL_LIST)
         ? `\nIt does not connect to an MCP server Actor; ${HELPER_TOOLS.ACTOR_MCP_TOOL_LIST} lists its MCP tools.`
         : '';
+    const widget = hasTool(HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET)
+        ? `\nThis tool returns data only. When the user asks to see an Actor, ${HELPER_TOOLS.ACTOR_GET_DETAILS_WIDGET} shows it in an interactive UI.`
+        : '';
+    const source = hasTool(HELPER_TOOLS.ACTOR_VERSION_GET)
+        ? `\nIt does not return an Actor's code; ${HELPER_TOOLS.ACTOR_VERSION_GET} reads the source files of an Actor the user can modify, for example the Dockerfile (runtime version) or the dependency list.`
+        : '';
     return dedent`Get detailed information about an Actor by its ID or full name (format: "username/name", e.g., "apify/rag-web-browser").
 
 Requires the exact ID or full name — do not construct a plausible-looking name and call this tool with it.${
@@ -142,7 +148,7 @@ Use 'output' to control returned information:
 - Common patterns: inputSchema only, description + readme, serverInterface: true (every operation in full when they fit, an index of them otherwise) or "GET /search" (one operation in full) for Server Actors
 
 The 'readme' field returns the summary when available, full README otherwise.
-Use when querying Actor details, documentation, or input requirements.${mcpToolList}
+Use when querying Actor details, documentation, or input requirements.${mcpToolList}${source}${widget}
 
 EXAMPLES:
 - What does apify/web-fetch do?

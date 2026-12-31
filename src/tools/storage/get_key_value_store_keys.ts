@@ -35,7 +35,7 @@ const getKeyValueStoreKeysArgs = z.object({
 function buildDescription({ hasTool }: ToolDescriptionContext): string {
     return dedent`
         List the files and other records in a key-value store — the key and size of each, not their values.
-        ${hasTool(HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET) ? `Use ${HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET} to read one.\n` : ''}Use exclusiveStartKey and limit to paginate.
+        ${hasTool(HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET) ? `When the user names the record, ${HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET} reads it without this list.\n` : ''}Use exclusiveStartKey and limit to paginate.
 
         USAGE:
         - Use when the user asks what is in a store or what a run saved there.

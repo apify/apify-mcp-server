@@ -59,14 +59,14 @@ export const getKeyValueStoreRecord: ToolEntry = Object.freeze({
     name: HELPER_TOOLS.KEY_VALUE_STORE_RECORD_GET,
     title: 'Get key-value store record',
     description: dedent`
-        Get the value stored under a specific key in a key-value store — a single record, not a listing of all keys.
-        Requires the exact key name.
+        Read one file or other record in a key-value store by its key, for example report.json.
+        A key the user names is enough: the store does not have to be listed first.
         Takes a store ID or name, or a runId to read from that run's default store.
         The response preserves the original Content-Encoding; most clients handle decompression automatically.
         A record over ${MAX_INLINE_BYTES} bytes is returned as a link to download it, not as its value.
 
         USAGE:
-        - Use when you need to retrieve a specific record (JSON, text, or binary) from a store.
+        - Use when the user names a record or file, or asks for the input of a run.
 
         USAGE EXAMPLES:
         - user_input: Get record INPUT from store abc123
