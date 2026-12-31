@@ -149,6 +149,7 @@ describe('usage notice for a cancelled call of an Actor tool', () => {
                     userId: 'user-1',
                     properties: { tool_status: TOOL_STATUS.SUCCEEDED },
                 });
+                expect(await getTaskStore(server).getTask(taskId)).toHaveProperty('status', 'cancelled');
             }, OPTIONS_WITH_TELEMETRY);
         }, responseBodies);
     });
