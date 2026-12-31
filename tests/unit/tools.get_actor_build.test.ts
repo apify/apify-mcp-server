@@ -6,19 +6,13 @@ import { getActorBuildToolOutputSchema } from '../../src/tools/structured_output
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
 import { VERBATIM_LINKS_NUDGE } from '../../src/utils/console_link.js';
 import { respondAborted } from '../../src/utils/mcp.js';
-import { getUserInfoCached } from '../../src/utils/userid_cache.js';
 import {
     expectSchemaConformingStructuredContent,
     expectSoftFailInvalidInput,
     mockApifyClient,
-    mockUserInfo,
     stubToolCallContext,
     type TextToolResult,
 } from './helpers/tool_context.js';
-
-vi.mock('../../src/utils/userid_cache.js', () => ({
-    getUserInfoCached: vi.fn(),
-}));
 
 const getMock = vi.fn();
 const buildMock = vi.fn(() => ({ get: getMock }));
@@ -82,17 +76,21 @@ describe('get-actor-build', () => {
         expect(content[1].text).toContain('Build 0.1.12 of Actor actor-1 is SUCCEEDED.');
     });
 
-    it('adds the build Console link for Console UI token sessions', async () => {
+    // A failed account lookup also gives a personal link, so only an organization link proves the lookup.
+    it('links to the build in Console for a Console session in an organization', async () => {
         getMock.mockResolvedValue(mockBuild());
-        vi.mocked(getUserInfoCached).mockResolvedValue(mockUserInfo());
+        const client = mockApifyClient({
+            build: buildMock,
+            user: () => ({ get: async () => ({ id: 'org-1', organizationOwnerUserId: 'user-1' }) }),
+        });
 
         const result = (await (getActorBuild as HelperTool).call({
-            ...stubToolCallContext({ buildId: 'build-1' }, stubClient),
+            ...stubToolCallContext({ buildId: 'build-1' }, client),
             apifyToken: 'apify_ui_test',
         })) as TextToolResult;
         const { content, structuredContent } = result;
 
-        const consoleUrl = 'https://console.apify.com/actors/actor-1/builds/0.1.12';
+        const consoleUrl = 'https://console.apify.com/organization/org-1/actors/actor-1/builds/0.1.12';
         expect((structuredContent as { build: { apifyConsoleUrl?: string } }).build.apifyConsoleUrl).toBe(consoleUrl);
         expect(content).toHaveLength(3);
         expect(content[2].text).toBe(`Apify Console: ${consoleUrl}\n${VERBATIM_LINKS_NUDGE}`);
@@ -213,6 +211,23 @@ describe('get-actor-build', () => {
             });
 
             // Per MCP spec a cancelled request gets no response body, even though the build resolved.
+            expect(result).toEqual(respondAborted());
+        });
+
+        it('returns the empty aborted response when the request is cancelled during the wait', async () => {
+            const controller = new AbortController();
+            getMock
+                .mockResolvedValueOnce(mockBuild({ status: 'RUNNING', finishedAt: undefined }))
+                .mockImplementationOnce(() => {
+                    queueMicrotask(() => controller.abort()); // After the wait starts, not before it.
+                    return new Promise(() => {});
+                });
+
+            const result = await (getActorBuild as HelperTool).call({
+                ...stubToolCallContext({ buildId: 'build-1' }, stubClient),
+                signal: controller.signal,
+            });
+
             expect(result).toEqual(respondAborted());
         });
     });
