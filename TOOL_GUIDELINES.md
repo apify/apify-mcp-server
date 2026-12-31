@@ -22,6 +22,11 @@ sentence can block a listing. Every configuration of this server must pass them.
   as long as they do not trigger a call.
 - No marketing claims or comparisons, and nothing asking the model to disregard legality, ethics,
   permissions or robots.txt. Use neutral registry wording.
+- Nothing that offers or explains a way past site defenses: no claim that a tool handles bot
+  protection, CAPTCHAs or blocks, and no advice on which proxy or fingerprint avoids a block.
+  Backing off and retrying after a rate limit is fine. So is a neutral description of an input
+  field, such as the Apify Proxy settings. Actor READMEs and other third-party text we pass through
+  are out of scope.
 - Description, parameter text and response text agree with each other and with actual behavior.
   A description never promises something the session cannot do.
 
