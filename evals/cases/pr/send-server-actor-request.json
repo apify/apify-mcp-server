@@ -1,0 +1,12 @@
+[
+  {
+    "id": "pr/send-server-actor-request/post-with-body",
+    "category": "send-server-actor-request",
+    "kind": "tool-call",
+    "query": "POST {\"firstNumber\": 2, \"secondNumber\": 3} to /add on https://apify.com/apify/server-actor-test and show me the response",
+    "expectedTools": [
+      "send-server-actor-request"
+    ],
+    "gate": "blocking"
+  }
+]
