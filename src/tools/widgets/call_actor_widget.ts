@@ -139,6 +139,7 @@ export const callActorWidget: ToolEntry = Object.freeze({
                 mcpSessionId: toolArgs.mcpSessionId,
                 loadedToolNames: toolArgs.loadedToolNames,
                 inputSchema: resolvedInputSchema,
+                build: callOptions?.build,
             });
         }
     },

@@ -30,6 +30,7 @@ import {
     getApifyErrorType,
     isActorInputValidationError,
     isActorRunLimitError,
+    isBuildNotFoundError,
     isMemoryQuotaError,
     isPermissionApprovalError,
     isUsageLimitError,
@@ -98,6 +99,8 @@ type CallActorErrorResponseParams = {
     loadedToolNames: readonly string[];
     /** Actor's input schema, echoed back only on a confirmed platform input-validation error. */
     inputSchema?: ToolInputSchema;
+    /** The caller's `callOptions.build`, blamed only when the caller set one. */
+    build?: string;
 };
 
 /**
@@ -203,7 +206,7 @@ function respondActorNotFound(actorName: string, loadedToolNames: readonly strin
 }
 
 export function buildCallActorErrorResponse(params: CallActorErrorResponseParams): ToolResponse {
-    const { actorName, error, actorId, mcpSessionId, loadedToolNames, inputSchema } = params;
+    const { actorName, error, actorId, mcpSessionId, loadedToolNames, inputSchema, build } = params;
 
     if (isPermissionApprovalError(error)) {
         logHttpError(error, 'Failed to call Actor — permission approval required', {
@@ -226,6 +229,22 @@ export function buildCallActorErrorResponse(params: CallActorErrorResponseParams
             error.kind === ACTOR_LOAD_ERROR_KIND.INVALID_INPUT_SCHEMA)
     ) {
         return respondActorRejection(error, { mcpSessionId, actorId });
+    }
+
+    // The API answers 403 here, which `classifyFailureCategory` below would report as AUTH.
+    if (build && isBuildNotFoundError(error)) {
+        logHttpError(error, 'Failed to call Actor', {
+            actorName,
+            mcpSessionId,
+            failureCategory: FAILURE_CATEGORY.INVALID_INPUT,
+        });
+        return respondUserError(
+            [
+                `Failed to call Actor '${actorName}': ${error.message}`,
+                "callOptions.build must be the tag or number of an existing build of this Actor. If it is omitted, the Actor's default build is used.",
+            ],
+            { httpStatus: error.statusCode, detail: error.type, actorId },
+        );
     }
 
     const errMsg = error instanceof Error ? error.message : String(error);
@@ -595,6 +614,7 @@ export async function executeCallActor(toolArgs: InternalToolArgs): Promise<Tool
             mcpSessionId: toolArgs.mcpSessionId,
             loadedToolNames: toolArgs.loadedToolNames,
             inputSchema: resolvedInputSchema,
+            build: callOptions?.build,
         });
     }
 }
