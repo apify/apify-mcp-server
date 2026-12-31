@@ -16,6 +16,8 @@ All notable changes to this project will be documented in this file.
 - Say that the web search query input is an object ([#2146](https://github.com/apify/apify-mcp-server/pull/2146)) ([053c7b3](https://github.com/apify/apify-mcp-server/commit/053c7b39876e03e6804521acc6e3bb971622f4b9)) by [@jirispilka](https://github.com/jirispilka)
 - Point rejected tokens to OAuth in tool and resource errors ([#2136](https://github.com/apify/apify-mcp-server/pull/2136)) ([67921de](https://github.com/apify/apify-mcp-server/commit/67921dedc9eead3c84604aa42b4342522a42d13f)) by [@jirispilka](https://github.com/jirispilka)
 - Return a task&#x27;s memory, timeout and build from the task tools ([#2159](https://github.com/apify/apify-mcp-server/pull/2159)) ([aed3866](https://github.com/apify/apify-mcp-server/commit/aed3866126f2f19435366037df5f5d9b6deeca24)) by [@jirispilka](https://github.com/jirispilka)
+- Return the Actor&#x27;s name with a saved task ([#2164](https://github.com/apify/apify-mcp-server/pull/2164)) ([7fb18a6](https://github.com/apify/apify-mcp-server/commit/7fb18a61f20c171d65b67ad0c45f7aed0d5e7bd3)) by [@jirispilka](https://github.com/jirispilka)
+- Point agents to the right tool for records, types and source ([#2171](https://github.com/apify/apify-mcp-server/pull/2171)) ([801a4f1](https://github.com/apify/apify-mcp-server/commit/801a4f1b2a3c262dde7fc9402cf72707894a5862)) by [@jirispilka](https://github.com/jirispilka)
 
 
 <!-- git-cliff-unreleased-end -->
