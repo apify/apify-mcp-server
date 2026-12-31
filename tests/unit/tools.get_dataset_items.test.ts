@@ -244,6 +244,40 @@ describe('get-dataset-items', () => {
         expect(structuredContent.nextStep).toContain(HELPER_TOOLS.DATASET_GET_ITEMS);
     });
 
+    // The API drops items that `fields` leaves empty when clean=true, so the same miss is `[{}]` or an empty page.
+    it.each([
+        ['empty objects', { fields: 'titel' }, [{}]],
+        ['an empty page with clean=true', { fields: 'titel', clean: true }, []],
+    ])('says that no requested field was returned when the API returns %s', async (_label, args, items) => {
+        const result = await (getDatasetItems as HelperTool).call(
+            stubToolCallContext(
+                { datasetId: 'DsWkzbQMuFYuam3YF', ...args },
+                stubApifyClient(() => ({ items, total: 1 })),
+                { loadedToolNames: [HELPER_TOOLS.DATASET_GET_ITEMS] },
+            ),
+        );
+        const { content, structuredContent } = result as TextToolResult & {
+            structuredContent: Record<string, unknown>;
+        };
+
+        expect(structuredContent).toMatchObject({ items, itemCount: items.length, totalItemCount: 1 });
+        expect(structuredContent.summary).toContain('None of the requested fields');
+        expect(structuredContent.nextStep).toContain('without `fields`');
+        expect(content[1].text).toBe(`${structuredContent.summary}\n${structuredContent.nextStep}`);
+    });
+
+    it('does not report missing fields when an item has one of them', async () => {
+        const result = await (getDatasetItems as HelperTool).call(
+            stubToolCallContext(
+                { datasetId: 'DsWkzbQMuFYuam3YF', fields: 'sum' },
+                stubApifyClient(() => ({ items: [{}, { sum: 7 }], total: 2 })),
+            ),
+        );
+        const { structuredContent } = result as { structuredContent: Record<string, unknown> };
+
+        expect(structuredContent.summary).not.toContain('requested fields');
+    });
+
     it('does not echo the desc input parameter in structuredContent', async () => {
         const result = await (getDatasetItems as HelperTool).call(
             stubToolCallContext({ datasetId: 'DsWkzbQMuFYuam3YF', desc: true }, stubApifyClient()),

@@ -109,7 +109,7 @@ const getDatasetItemsArgs = z.object({
             Comma-separated list of fields to include in results.
             Fields in output are sorted as specified.
             Use dot notation for nested objects (e.g. "metadata.url"); the server auto-flattens parent prefixes and returns flat keys, unless the parent itself is listed (e.g. "metadata,metadata.url" returns metadata whole).
-            A dotted path to or through an array (e.g. "results.url") returns nothing: select its top-level field (e.g. "results") for every element.
+            A dotted path to a whole object or array, or to a field of every array element (e.g. "results.url"), returns nothing: select its top-level field (e.g. "results") to get all of it.
             Items that have none of the requested fields come back as {}, or are dropped when clean=true.
         `),
     omit: z.string().optional().describe('Comma-separated list of fields to exclude from results.'),
@@ -213,6 +213,8 @@ export const getDatasetItems: ToolEntry = Object.freeze({
             totalItemCount: v.total,
             offset,
             limit: effectiveLimit,
+            fields,
+            hasOnlyEmptyItems: v.items.every((item) => Object.keys(item as object).length === 0),
             loadedToolNames,
         });
         return buildStorageResponse({ structuredContent, summary, nextStep, apifyConsoleUrl });
