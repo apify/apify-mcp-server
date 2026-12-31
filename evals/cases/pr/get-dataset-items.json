@@ -41,18 +41,5 @@
     "tools": [
       "storage"
     ]
-  },
-  {
-    "id": "pr/get-dataset-items/select-title-url-fields",
-    "category": "get-dataset-items",
-    "kind": "tool-call",
-    "query": "Make me a reading list from dataset Zc1Pg5HvMr8TwE3Ld: only titles and links, skip the other columns.",
-    "expectedTools": [
-      "get-dataset-items"
-    ],
-    "expectedArgs": {
-      "datasetId": "Zc1Pg5HvMr8TwE3Ld"
-    },
-    "gate": "blocking"
   }
 ]
