@@ -1,6 +1,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { describe, expect, it, vi } from 'vitest';
+import { Analytics } from '@segment/analytics-node';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TOOL_STATUS } from '../../src/const.js';
 import type { ActorsMcpServer } from '../../src/mcp/server.js';
 import type { ActorsMcpServerOptions } from '../../src/types.js';
 import { mockActor, mockActorBuildClient, mockBuild } from './helpers/actor_build_client.js';
@@ -15,6 +17,7 @@ const NOTICE_REQUEST = 'POST /unstable/users/me/usage-notice';
 
 const RUN = { id: 'run-1', actId: 'actor-1', status: 'SUCCEEDED' };
 const API_RESPONSE_BODIES = {
+    'GET /v2/users/me': { data: { id: 'user-1' } },
     'POST /v2/actors/apify~instagram-scraper/runs': { data: RUN },
     'GET /v2/actor-runs/run-1': { data: RUN },
     [NOTICE_REQUEST]: { data: { notice: NOTICE } },
@@ -27,6 +30,7 @@ const ACTOR_LOOKUP_CLIENT = mockActorBuildClient({
 }).apifyClient;
 
 const CLIENT_INFO = { name: 'claude-code', version: '1.0.0' };
+const SESSION_META = { mcpSessionId: 'session-1' };
 const TOOL_CALL = { name: 'apify--instagram-scraper', arguments: {} };
 
 const OPTIONS_WITH_TELEMETRY = { telemetry: { enabled: true } };
@@ -38,7 +42,7 @@ async function sendCallInSession(server: ActorsMcpServer, signal: AbortSignal, t
     await getRequestHandler(server, 'initialize')({ method: 'initialize', params: initializeParams }, {});
 
     return await getRequestHandler(server, 'tools/call')(
-        { method: 'tools/call', params: { ...TOOL_CALL, _meta: { mcpSessionId: 'session-1' }, task } },
+        { method: 'tools/call', params: { ...TOOL_CALL, _meta: SESSION_META, task } },
         { signal, sendNotification: vi.fn() },
     );
 }
@@ -47,16 +51,15 @@ async function callInSession(options: Partial<ActorsMcpServerOptions>, signal = 
     return await withServer(async (server) => await sendCallInSession(server, signal), options);
 }
 
+async function startTask(server: ActorsMcpServer) {
+    const created = await sendCallInSession(server, new AbortController().signal, { ttl: 60_000 });
+    return (created.task as { taskId: string }).taskId;
+}
+
 async function callAsTask(options: Partial<ActorsMcpServerOptions>) {
     return await withServer(async (server) => {
-        const created = await sendCallInSession(server, new AbortController().signal, { ttl: 60_000 });
-        const { taskId } = created.task as { taskId: string };
-
-        return await vi.waitFor(async () => {
-            const result = await getTaskStore(server).getTaskResult(taskId);
-            if (!result) throw new Error('Task has no result yet');
-            return result;
-        });
+        const taskId = await startTask(server);
+        return await vi.waitFor(async () => getTaskStore(server).getTaskResult(taskId));
     }, options);
 }
 
@@ -115,6 +118,9 @@ describe.each([
 });
 
 describe('usage notice for a cancelled call of an Actor tool', () => {
+    // The tests above send telemetry events too.
+    beforeEach(() => vi.clearAllMocks());
+
     // The API returns a notice only once, and nobody reads the result of a cancelled call.
     it('is not requested', async () => {
         await withApiServer(async (apiRequests) => {
@@ -122,5 +128,28 @@ describe('usage notice for a cancelled call of an Actor tool', () => {
 
             expect(getNoticeRequestBodies(apiRequests)).toEqual([]);
         }, API_RESPONSE_BODIES);
+    });
+
+    it('does not make a finished task count as failed when the task is cancelled during the request', async () => {
+        const { promise: noticeResponse, resolve: sendNotice } = Promise.withResolvers();
+        const responseBodies = { ...API_RESPONSE_BODIES, [NOTICE_REQUEST]: noticeResponse };
+
+        await withApiServer(async (apiRequests) => {
+            await withServer(async (server) => {
+                const taskId = await startTask(server);
+                await vi.waitFor(() => expect(getNoticeRequestBodies(apiRequests)).toHaveLength(1));
+
+                const cancelParams = { taskId, _meta: SESSION_META };
+                await getRequestHandler(server, 'tasks/cancel')({ method: 'tasks/cancel', params: cancelParams }, {});
+                sendNotice(API_RESPONSE_BODIES[NOTICE_REQUEST]);
+
+                const track = vi.mocked(Analytics.prototype.track);
+                await vi.waitFor(() => expect(track).toHaveBeenCalledOnce());
+                expect(track.mock.calls[0][0]).toMatchObject({
+                    userId: 'user-1',
+                    properties: { tool_status: TOOL_STATUS.SUCCEEDED },
+                });
+            }, OPTIONS_WITH_TELEMETRY);
+        }, responseBodies);
     });
 });
