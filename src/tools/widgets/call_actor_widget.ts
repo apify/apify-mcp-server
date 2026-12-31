@@ -32,7 +32,9 @@ const callActorWidgetArgsSchema = z
         actor: z
             .string()
             .max(RESOURCE_ID_OR_NAME_MAX_LENGTH)
-            .describe('The name of the Actor to call. Format: "username/name" (e.g., "apify/rag-web-browser").'),
+            .describe(
+                'The Actor to call: its ID, or its name in the "username/name" form (e.g., "apify/rag-web-browser").',
+            ),
         input: anyJsonObjectSchema.describe('The input JSON to pass to the Actor. Required.'),
         callOptions: callOptionsSchema
             .optional()

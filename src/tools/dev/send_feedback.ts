@@ -98,7 +98,9 @@ export const sendFeedbackArgsSchema = z.object({
         .max(200)
         .optional()
         .catch(undefined)
-        .describe('Optional. The Actor involved, e.g. apify/rag-web-browser.'),
+        .describe(
+            'Optional. The Actor involved: its ID, or its name in the "username/name" form (e.g., "apify/rag-web-browser").',
+        ),
     actorRunId: z
         .string()
         .max(APIFY_RUN_ID_LENGTH)
