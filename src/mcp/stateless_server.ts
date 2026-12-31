@@ -35,6 +35,7 @@ import type {
     ActorStore,
     ApifyRequestParams,
     CallDiagnostics,
+    PlatformUrls,
     SERVER_MODE,
     TelemetryEnv,
     ToolEntry,
@@ -81,6 +82,7 @@ export interface StatelessMcpServerHost {
     readonly telemetryEnabled: boolean;
     readonly telemetryEnv: TelemetryEnv;
     readonly options: ActorsMcpServerOptions;
+    readonly platformUrls: PlatformUrls;
     readonly promptService: ReturnType<typeof createPromptService>;
     resolveApifyToken(meta?: ApifyRequestParams['_meta']): string | undefined;
     getStatelessServerInstructions(requestUrl?: string): string;
@@ -219,6 +221,7 @@ class StatelessMcpServer {
                 clientParam: this.host.options.clientParam,
                 telemetryEnabled: this.host.telemetryEnabled,
                 transportType: this.host.options.transportType,
+                platformUrls: this.host.platformUrls,
             });
 
             try {
@@ -234,6 +237,7 @@ class StatelessMcpServer {
                     clientContext,
                     tools: snapshot.tools,
                     allowUnauthMode,
+                    platformUrls: this.host.platformUrls,
                     signal,
                 });
 

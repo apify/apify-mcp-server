@@ -155,6 +155,15 @@ describe('accepts a Server Actor URL only on the Server Actor domain', () => {
                 /Actor abc123 has no valid standby URL/,
             );
         });
+
+        // The server's apiBaseUrl option wins over APIFY_API_BASE_URL.
+        it('accepts a loopback host when the passed API origin is local', async () => {
+            const standbyUrl = 'http://127.0.0.1:8003';
+
+            await expect(
+                getActorMCPServerURL({ id: 'abc123', standbyUrl }, '/mcp', 'http://localhost:3333'),
+            ).resolves.toBe(`${standbyUrl}/mcp`);
+        });
     });
 
     describe('with a local API', () => {
