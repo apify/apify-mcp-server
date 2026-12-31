@@ -19,7 +19,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ApifyClient, REQUEST_ORIGIN } from '../../src/apify_client.js';
 import { APIFY_AI_CLIENT_NAME, FAILURE_CATEGORY, HELPER_TOOLS, TOOL_STATUS } from '../../src/const.js';
 import { connectMCPClient } from '../../src/mcp/client.js';
-import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC } from '../../src/mcp/const.js';
+import { EXTERNAL_TOOL_CALL_TIMEOUT_MSEC, MAX_ACTOR_MCP_RESPONSE_BYTES } from '../../src/mcp/const.js';
 import { actorDefinitionCache } from '../../src/state.js';
 import {
     callActorMcpTool,
@@ -101,8 +101,9 @@ function waitForAbort(signal: AbortSignal): Promise<{ content: []; tools: [] }> 
 /**
  * The Actor's MCP server, by path: `/mcp` serves `REMOTE_RESULTS` and `REMOTE_TOOL_PAGES` (an unknown tool or
  * cursor is a JSON-RPC error), `/mcp-broken-pages` fails the second page, `/mcp-endless` never runs out of
- * cursors, `/mcp-slow` answers only once the request is cancelled, and `/mcp-unknown-tool` rejects every tool
- * name with an internal error.
+ * cursors, `/mcp-slow` answers only once the request is cancelled, `/mcp-unknown-tool` rejects every tool
+ * name with an internal error, and `/mcp-json` answers in JSON bodies instead of event streams. The `repeat` tool
+ * returns a text of `length` characters.
  */
 function createRemoteServer(path: string | undefined): Server {
     const server = new Server({ name: 'example-mcp-server', version: '1.0.0' }, { capabilities: { tools: {} } });
@@ -110,6 +111,9 @@ function createRemoteServer(path: string | undefined): Server {
         remoteCalls.push({ name: params.name, arguments: params.arguments });
         if (path === '/mcp-slow') return waitForAbort(extra.signal);
         if (path === '/mcp-unknown-tool') throw new McpError(ErrorCode.InternalError, `Unknown tool: ${params.name}`);
+        if (params.name === 'repeat') {
+            return { content: [{ type: 'text', text: 'x'.repeat(Number(params.arguments?.length)) }] };
+        }
         const result = REMOTE_RESULTS[params.name];
         if (!result) throw new McpError(ErrorCode.InvalidParams, `Tool ${params.name} not found`);
         return result;
@@ -203,7 +207,10 @@ beforeAll(async () => {
             return;
         }
         const remote = createRemoteServer(path);
-        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+        const transport = new StreamableHTTPServerTransport({
+            sessionIdGenerator: undefined,
+            enableJsonResponse: path === '/mcp-json',
+        });
         res.on('close', () => void remote.close());
         void remote.connect(transport).then(async () => transport.handleRequest(req, res));
     });
@@ -612,6 +619,39 @@ describe('MCP connection headers', () => {
         for (const { headers } of seen) {
             expect(headers).toMatchObject({ authorization: `Bearer ${TOKEN}`, 'x-apify-request-origin': 'APIFY_AI' });
         }
+    });
+});
+
+describe('MCP response byte limit', () => {
+    it.each([
+        ['an event stream', '/mcp'],
+        ['a JSON body', '/mcp-json'],
+    ])('fails a call whose result in %s is over the limit, as a soft fail', async (_label, webServerMcpPath) => {
+        seedActor('apify/large-mcp-server', { definition: { webServerMcpPath } });
+
+        const result = await execute(executeCallActorMcpTool, {
+            tool: 'repeat',
+            actor: 'apify/large-mcp-server',
+            arguments: { length: MAX_ACTOR_MCP_RESPONSE_BYTES },
+        });
+
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toContain(`${MAX_ACTOR_MCP_RESPONSE_BYTES}-byte limit`);
+        expect(result.toolTelemetry).toMatchObject({
+            toolStatus: TOOL_STATUS.SOFT_FAIL,
+            failureCategory: FAILURE_CATEGORY.INTERNAL_ERROR,
+        });
+    });
+
+    it('counts each response on its own, so results under the limit pass on one connection', async () => {
+        const client = await connectMCPClient(`${standbyUrl}/mcp`, { token: TOKEN });
+        const length = Math.ceil(MAX_ACTOR_MCP_RESPONSE_BYTES * 0.6);
+
+        for (let call = 0; call < 2; call++) {
+            const result = await client?.callTool({ name: 'repeat', arguments: { length } });
+            expect(result?.content).toEqual([{ type: 'text', text: 'x'.repeat(length) }]);
+        }
+        await client?.close();
     });
 });
 

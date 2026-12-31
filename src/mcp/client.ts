@@ -5,10 +5,10 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import log from '@apify/log';
 
 import { REQUEST_ORIGIN, REQUEST_ORIGIN_HEADER } from '../apify_client.js';
-import { TimeoutError } from '../errors.js';
+import { McpResponseTooLargeError, TimeoutError } from '../errors.js';
 import { isUsageLimitError } from '../utils/apify_errors.js';
 import { getHttpStatusCode, sanitizeMezmoMessage } from '../utils/logging.js';
-import { ACTORIZED_MCP_CONNECTION_TIMEOUT_MSEC } from './const.js';
+import { ACTORIZED_MCP_CONNECTION_TIMEOUT_MSEC, MAX_ACTOR_MCP_RESPONSE_BYTES } from './const.js';
 import { getMCPServerID } from './proxy.js';
 
 export type McpConnectionOptions = { token: string; requestOrigin?: REQUEST_ORIGIN };
@@ -78,14 +78,48 @@ const ACCEPT_ANY_RESULT: NonNullable<ClientOptions['jsonSchemaValidator']> = {
     getValidator: () => (input) => ({ valid: true, data: input as never, errorMessage: undefined }),
 };
 
+/**
+ * `limitedFetch` fails a response body, and stops reading it, once it passes `MAX_ACTOR_MCP_RESPONSE_BYTES` after
+ * decompression. `tooLargeSignal` is then aborted.
+ */
+function createLimitedFetch(): { limitedFetch: typeof fetch; tooLargeSignal: AbortSignal } {
+    const controller = new AbortController();
+    const limitedFetch: typeof fetch = async (input, init) => {
+        const response = await fetch(input, init);
+        if (!response.body) return response;
+        let bytesRead = 0;
+        const limiter = new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, streamController) {
+                bytesRead += chunk.byteLength;
+                if (bytesRead > MAX_ACTOR_MCP_RESPONSE_BYTES) {
+                    const error = new McpResponseTooLargeError();
+                    controller.abort(error);
+                    throw error;
+                }
+                streamController.enqueue(chunk);
+            },
+        });
+        return new Response(response.body.pipeThrough(limiter), response);
+    };
+    return { limitedFetch, tooLargeSignal: controller.signal };
+}
+
 async function connectWithTransport(
     url: string,
     transport: SSEClientTransport | StreamableHTTPClientTransport,
+    tooLargeSignal: AbortSignal,
 ): Promise<Client> {
     const client = new Client(
         { name: getMCPServerID(url), version: '1.0.0' },
         { jsonSchemaValidator: ACCEPT_ANY_RESULT },
     );
+    // The SDK does not tell a request that the event stream carrying its response failed, so without the signal the
+    // request would wait for its timeout.
+    const request = client.request.bind(client);
+    client.request = async (req, resultSchema, options) => {
+        const signal = options?.signal ? AbortSignal.any([options.signal, tooLargeSignal]) : tooLargeSignal;
+        return await request(req, resultSchema, { ...options, signal });
+    };
     await withTimeout(ACTORIZED_MCP_CONNECTION_TIMEOUT_MSEC, client.connect(transport));
     return client;
 }
@@ -110,7 +144,9 @@ function buildMCPRequestHeaders({ token, requestOrigin }: McpConnectionOptions):
 }
 
 async function createMCPSSEClient(url: string, options: McpConnectionOptions): Promise<Client> {
+    const { limitedFetch, tooLargeSignal } = createLimitedFetch();
     const transport = new SSEClientTransport(new URL(url), {
+        fetch: limitedFetch,
         redirectPolicy: REDIRECT_POLICY,
         requestInit: {
             headers: buildMCPRequestHeaders(options),
@@ -124,22 +160,24 @@ async function createMCPSSEClient(url: string, options: McpConnectionOptions): P
                 for (const [name, value] of Object.entries(buildMCPRequestHeaders(options))) {
                     headers.set(name, value);
                 }
-                return fetch(input, { ...init, headers });
+                return limitedFetch(input, { ...init, headers });
             },
             // We have to cast to "any" to use it, since it's non-standard
         } as any, // eslint-disable-line @typescript-eslint/no-explicit-any
     });
 
-    return await connectWithTransport(url, transport);
+    return await connectWithTransport(url, transport, tooLargeSignal);
 }
 
 async function createMCPStreamableClient(url: string, options: McpConnectionOptions): Promise<Client> {
+    const { limitedFetch, tooLargeSignal } = createLimitedFetch();
     const transport = new StreamableHTTPClientTransport(new URL(url), {
+        fetch: limitedFetch,
         redirectPolicy: REDIRECT_POLICY,
         requestInit: {
             headers: buildMCPRequestHeaders(options),
         },
     });
 
-    return await connectWithTransport(url, transport);
+    return await connectWithTransport(url, transport, tooLargeSignal);
 }
