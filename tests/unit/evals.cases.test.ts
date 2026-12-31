@@ -16,7 +16,8 @@ const TIERS = fs
 
 /**
  * Helper tools no pr case expects yet. Remove a name here when its first case lands.
- * ACTOR_SERVER_REQUEST has a merge case instead: for a real request, the agent reads the Actor's details first.
+ * ACTOR_SERVER_REQUEST has a merge case instead: users don't ask for an HTTP request, and for a request they
+ * might type the agent reads the Actor's details first.
  */
 const HELPER_TOOLS_WITHOUT_CASES: string[] = [
     HELPER_TOOLS.ACTOR_BUILD_GET,

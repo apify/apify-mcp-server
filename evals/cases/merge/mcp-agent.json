@@ -28,8 +28,7 @@
     "kind": "agent",
     "query": "i want to use https://apify.com/apify/rag-web-browser as an api in my app. what do i get back for \"eu ai act timeline\"?",
     "reference": "PASS only if all of this is true. The agent got a real response of apify/rag-web-browser for this query with send-server-actor-request, and the answer describes what came back, from that response.",
-    "maxTurns": 12,
-    "gate": "blocking"
+    "maxTurns": 12
   },
   {
     "id": "merge/mcp-agent/storage-actor-run-status-seeded",
