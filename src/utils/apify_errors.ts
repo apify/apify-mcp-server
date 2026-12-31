@@ -3,6 +3,7 @@ import { ApifyApiError } from 'apify-client';
 
 import {
     APIFY_ERROR_TYPE_ACTOR_DISABLED,
+    APIFY_ERROR_TYPE_BUILD_NOT_FOUND,
     APIFY_ERROR_TYPE_CANNOT_PUBLISH_ACTOR_TASK,
     APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
     APIFY_ERROR_TYPE_CONCURRENT_RUNS_LIMIT_EXCEEDED,
@@ -10,6 +11,7 @@ import {
     APIFY_ERROR_TYPE_INVALID_INPUT,
     APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
     APIFY_ERROR_TYPE_PLATFORM_FEATURE_DISABLED,
+    APIFY_ERROR_TYPE_UNKNOWN_BUILD_TAG,
 } from '../const.js';
 
 // Helpers that read or classify an error received from the Apify API by its `type`. Kept in one leaf
@@ -42,6 +44,14 @@ export function isCannotPublishTaskError(error: unknown): error is ApifyApiError
  */
 export function isActorInputValidationError(error: unknown): error is ApifyApiError {
     return error instanceof ApifyApiError && error.type === APIFY_ERROR_TYPE_INVALID_INPUT;
+}
+
+/** True when the Actor has no build with the requested tag (`unknown-build-tag`) or number (`build-not-found`). */
+export function isBuildNotFoundError(error: unknown): error is ApifyApiError {
+    return (
+        error instanceof ApifyApiError &&
+        (error.type === APIFY_ERROR_TYPE_UNKNOWN_BUILD_TAG || error.type === APIFY_ERROR_TYPE_BUILD_NOT_FOUND)
+    );
 }
 
 /** apify-core's hard-limit messages for paid and Free plans both say "monthly usage". */

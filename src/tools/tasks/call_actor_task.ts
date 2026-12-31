@@ -3,11 +3,11 @@ import { z } from 'zod';
 
 import log from '@apify/log';
 
-import { HELPER_TOOLS } from '../../const.js';
+import { FAILURE_CATEGORY, HELPER_TOOLS } from '../../const.js';
 import type { InternalToolArgs, ToolDescriptionContext, ToolEntry } from '../../types.js';
 import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
-import { isMemoryQuotaError } from '../../utils/apify_errors.js';
+import { isBuildNotFoundError, isMemoryQuotaError } from '../../utils/apify_errors.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { respondAborted, respondUserError } from '../../utils/mcp.js';
 import { abortRunOnSignal, buildStartRunResponse, fetchActorRunData } from '../actors/actor_run_response.js';
@@ -97,6 +97,19 @@ export const callActorTask: ToolEntry = Object.freeze({
         try {
             actorRun = await client.task(task.id).start(parsed.input, parsed.callOptions);
         } catch (error) {
+            // The API rejects a missing build tag/number with HTTP 403, which the shared handler
+            // would turn into a private-resource/token-access hint and classify as AUTH.
+            if (isBuildNotFoundError(error)) {
+                const hint = parsed.callOptions?.build
+                    ? "Check `callOptions.build`, or omit it to use the task's configured build."
+                    : "The task's saved build setting may reference a build tag or number that does not exist.";
+                return respondUserError(`Failed to start Actor task '${parsed.taskId}': ${error.message}\n${hint}`, {
+                    category: FAILURE_CATEGORY.INVALID_INPUT,
+                    httpStatus: error.statusCode,
+                    detail: error.message,
+                    actorId: task.actId,
+                });
+            }
             // The memory limit comes back as a 402, which the shared handler reads as a payment error
             // and drops call-actor's callOptions.memory hint. Other start errors read fine there.
             if (!isMemoryQuotaError(error)) throw error;

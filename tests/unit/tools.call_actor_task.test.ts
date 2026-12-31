@@ -2,7 +2,12 @@ import { ApifyApiError } from 'apify-client';
 import type { AxiosResponse } from 'axios';
 import { describe, expect, it } from 'vitest';
 
-import { APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS, APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED } from '../../src/const.js';
+import {
+    APIFY_ERROR_TYPE_BUILD_NOT_FOUND,
+    APIFY_ERROR_TYPE_CANNOT_START_ACTOR_RUNS,
+    APIFY_ERROR_TYPE_MEMORY_LIMIT_EXCEEDED,
+    APIFY_ERROR_TYPE_UNKNOWN_BUILD_TAG,
+} from '../../src/const.js';
 import { actorRunOutputSchema } from '../../src/tools/structured_output_schemas.js';
 import { callActorTask } from '../../src/tools/tasks/call_actor_task.js';
 import type { HelperTool, InternalToolArgs } from '../../src/types.js';
@@ -97,6 +102,46 @@ describe('call-actor-task explains a run that would go over the memory limit', (
 
         await expect(callTool({ taskId: 'task-1' }, apifyClient)).rejects.toBe(error);
     });
+});
+
+describe('call-actor-task explains a missing build without blaming access', () => {
+    it.each([
+        ['unknown-build-tag', APIFY_ERROR_TYPE_UNKNOWN_BUILD_TAG, 'no-such-tag'],
+        ['build-not-found', APIFY_ERROR_TYPE_BUILD_NOT_FOUND, '99.99.99999'],
+    ])(
+        'names callOptions.build and records INVALID_INPUT for %s when callOptions.build is set',
+        async (_label, errorType, build) => {
+            const { apifyClient } = mockStartRejectedClient(errorType, 403);
+            const result = await callTool({ taskId: 'task-1', waitSecs: 0, callOptions: { build } }, apifyClient);
+
+            expectSoftFailInvalidInput(result);
+            expect(result.toolTelemetry).toMatchObject({ failureHttpStatus: 403 });
+            const text = result.content.map(({ text: t }) => t).join('\n');
+            expect(text).toContain('callOptions.build');
+            expect(text.toLowerCase()).not.toContain('private');
+            expect(text.toLowerCase()).not.toContain('token');
+            expect(text.toLowerCase()).not.toContain('access');
+        },
+    );
+
+    it.each([
+        ['unknown-build-tag', APIFY_ERROR_TYPE_UNKNOWN_BUILD_TAG],
+        ['build-not-found', APIFY_ERROR_TYPE_BUILD_NOT_FOUND],
+    ])(
+        'does not blame callOptions.build or access for %s when callOptions.build is omitted',
+        async (_label, errorType) => {
+            const { apifyClient } = mockStartRejectedClient(errorType, 403);
+            const result = await callTool({ taskId: 'task-1', waitSecs: 0 }, apifyClient);
+
+            expectSoftFailInvalidInput(result);
+            expect(result.toolTelemetry).toMatchObject({ failureHttpStatus: 403 });
+            const text = result.content.map(({ text: t }) => t).join('\n');
+            expect(text).not.toContain('callOptions.build');
+            expect(text.toLowerCase()).not.toContain('private');
+            expect(text.toLowerCase()).not.toContain('token');
+            expect(text.toLowerCase()).not.toContain('access');
+        },
+    );
 });
 
 describe('call-actor-task stops on cancellation', () => {
