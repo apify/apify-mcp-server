@@ -104,6 +104,7 @@ function selectContents(files: readonly SourceFile[], paths: readonly string[], 
     const notFoundPaths: string[] = [];
     const seenPaths = new Set<string>();
     let remainingBytes = MAX_INLINE_BYTES;
+    let singleLineOmitted: number | undefined;
     for (const requestedPath of paths) {
         const path = posix.normalize(requestedPath);
         if (seenPaths.has(path)) continue;
@@ -117,6 +118,9 @@ function selectContents(files: readonly SourceFile[], paths: readonly string[], 
         const bytes = range ? Buffer.byteLength(range.content) : file.contentBytes;
         if (bytes > remainingBytes) {
             omittedPaths.push(path);
+            if (range && range.startLine === range.endLine) {
+                singleLineOmitted = range.startLine;
+            }
             continue;
         }
         contents.push(range ?? { path, content: file.content, encoding: file.encoding });
@@ -124,6 +128,7 @@ function selectContents(files: readonly SourceFile[], paths: readonly string[], 
     }
     return {
         contents,
+        singleLineOmitted,
         ...(omittedPaths.length > 0 && { omittedPaths }),
         ...(notFoundPaths.length > 0 && { notFoundPaths }),
     };
@@ -137,6 +142,7 @@ function formatOmittedSentences(
     files: readonly SourceFile[],
     omittedPaths: readonly string[],
     lineRange: LineRange | undefined,
+    singleLineOmitted: number | undefined,
 ): string {
     const filesByPath = new Map(files.map((file) => [file.path, file]));
     const omittedFiles = omittedPaths.flatMap((path) => filesByPath.get(path) ?? []);
@@ -149,7 +155,12 @@ function formatOmittedSentences(
         returnableFiles.some((file) => !isOverLimit(file)) && 'for a file alone',
         returnableFiles.some(isOverLimit) && 'for part of a file with startLine and lineCount',
     ].filter(Boolean);
-    const hint = lineRange ? 'ask for fewer lines with lineCount' : `ask ${remedies.join(', or ')}`;
+    const hint =
+        singleLineOmitted !== undefined
+            ? `line ${singleLineOmitted} is over the ${INLINE_LIMIT_KIB} KiB limit and this tool cannot return it`
+            : lineRange
+              ? 'ask for fewer lines with lineCount'
+              : `ask ${remedies.join(', or ')}`;
     return [
         returnableFiles.length > 0 &&
             `Left out over the ${INLINE_LIMIT_KIB} KiB limit: ${returnableFiles.map(({ path }) => path).join(', ')}; ${hint}.`,
@@ -216,6 +227,7 @@ export const getActorVersion: ToolEntry = Object.freeze({
                 extractSourceFiles(version, `Version ${version.versionNumber} of ${fullName}`),
             );
             const { buildTag } = version;
+            const { singleLineOmitted, ...selectedContents } = selectContents(files, paths, lineRange);
             const structuredContent = {
                 actorId: actor.id,
                 fullName,
@@ -223,14 +235,14 @@ export const getActorVersion: ToolEntry = Object.freeze({
                 ...(buildTag && { buildTag }),
                 revision: buildFilesRevision(files),
                 files: files.map(({ path, sizeBytes, hash }) => ({ path, sizeBytes, hash })),
-                ...selectContents(files, paths, lineRange),
+                ...selectedContents,
             };
             const { omittedPaths, notFoundPaths } = structuredContent;
             const tag = buildTag ? ` (build tag ${buildTag})` : '';
             // Names the requested files that did not come back, for a caller that reads only the text.
             const summary = [
                 `Read version ${version.versionNumber}${tag} of ${fullName}.`,
-                omittedPaths && formatOmittedSentences(files, omittedPaths, lineRange),
+                omittedPaths && formatOmittedSentences(files, omittedPaths, lineRange, singleLineOmitted),
                 notFoundPaths &&
                     `Not found: ${notFoundPaths.join(', ')}; check the paths against files (folders are not files).`,
             ]
