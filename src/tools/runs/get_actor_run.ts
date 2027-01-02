@@ -3,8 +3,14 @@ import { z } from 'zod';
 
 import { APIFY_RUN_ID_LENGTH, HELPER_TOOLS } from '../../const.js';
 import { buildActorRunWidgetMeta } from '../../resources/widgets.js';
-import type { ConsoleLinkContext, HelperTool, InternalToolArgs, ToolEntry } from '../../types.js';
-import { TOOL_TYPE } from '../../types.js';
+import type {
+    ConsoleLinkContext,
+    HelperTool,
+    InternalToolArgs,
+    ToolDescriptionContext,
+    ToolEntry,
+} from '../../types.js';
+import { ALL_TOOLS_PRESENT, TOOL_TYPE } from '../../types.js';
 import { buildZodToolInput } from '../../utils/ajv.js';
 import { getConsoleLinkContext } from '../../utils/console_link.js';
 import { buildUsageMeta, respondAborted, respondOk, type ToolResponse } from '../../utils/mcp.js';
@@ -32,11 +38,15 @@ export const getActorRunArgs = z.object({
         `),
 });
 
-const GET_ACTOR_RUN_DESCRIPTION = `Get detailed information about a specific Actor run.
+function buildDescription({ hasTool }: ToolDescriptionContext): string {
+    const nextStepExample = hasTool(HELPER_TOOLS.DATASET_GET_ITEMS)
+        ? ` (e.g. "Use ${HELPER_TOOLS.DATASET_GET_ITEMS} with datasetId=...")`
+        : '';
+    return `Get detailed information about a specific Actor run.
 
 Returns run result: status, storages (datasets/keyValueStores alias map), output (links to results, when the Actor defines outputs), stats, summary, nextStep.
 - summary describes the past (e.g. "SUCCEEDED in 22s. 47 items; 3 fields available.").
-- nextStep prescribes one primary follow-up action with identifiers interpolated (e.g. "Use get-dataset-items with datasetId=...").
+- nextStep prescribes one primary follow-up action with identifiers interpolated${nextStepExample}.
 - waitSecs (0–${WAIT_SECS_MAX}, default ${WAIT_SECS_DEFAULT}) waits up to that many seconds for terminal status before returning.
 
 USAGE:
@@ -46,6 +56,7 @@ USAGE:
 USAGE EXAMPLES:
 - user_input: Show details of run y2h7sK3Wc
 - user_input: Wait for run y2h7sK3Wc to finish`;
+}
 
 // -----------------------------------------------------------------------------
 // Response builders
@@ -116,7 +127,8 @@ export const getActorRun: ToolEntry = Object.freeze({
     type: TOOL_TYPE.INTERNAL,
     name: HELPER_TOOLS.ACTOR_RUNS_GET,
     title: 'Get Actor run',
-    description: GET_ACTOR_RUN_DESCRIPTION,
+    description: buildDescription(ALL_TOOLS_PRESENT),
+    buildDescription,
     inputSchema,
     ajvValidate,
     outputSchema: actorRunOutputSchema,

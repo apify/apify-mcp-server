@@ -85,6 +85,9 @@ function normalizeInput(input: Input): NormalizedInput {
 /** send-feedback's only category — selecting it is the same opt-in as the literal name. */
 const SEND_FEEDBACK_CATEGORY = 'dev' satisfies ToolCategory;
 
+/** Category whose selection triggers the auto-injected run/storage bundle without an Actor runner. */
+const RUNS_CATEGORY = 'runs' satisfies ToolCategory;
+
 /**
  * True when `input` explicitly names send-feedback or `dev` — lifts the client blocklist below.
  * A `toolNamesToInput` restore counts: it can only list tools the session was already served.
@@ -273,21 +276,23 @@ export function getToolsForServerMode(
      */
     const resultNames = new Set(result.map((entry) => entry.name));
     const hasActorTools = result.some((entry) => entry.type === TOOL_TYPE.ACTOR);
-    // get-actor-run's nextStep templates point at get-dataset-items/get-key-value-store-record.
-    const hasGetActorRun = resultNames.has(HELPER_TOOLS.ACTOR_RUNS_GET);
+    // Selecting the `runs` category implies a runs workflow whose nextStep templates point at
+    // get-dataset-items/get-key-value-store-record. Selecting `get-actor-run` alone must not pull
+    // in abort-actor-run (destructiveHint: true) or unrequested storage tools.
+    const hasRunsCategory = selectors?.includes(RUNS_CATEGORY) ?? false;
     // call-actor-widget starts a run, same as call-actor, so it also wants the bundle.
     const hasCallActorWidget = resultNames.has(HELPER_TOOLS.ACTOR_CALL_WIDGET);
     // get-actor-run-widget calls get-dataset-items internally for its own preview fetch.
     const hasGetActorRunWidget = resultNames.has(HELPER_TOOLS.ACTOR_RUNS_GET_WIDGET);
 
-    // call-actor, call-actor-task, direct Actor tools and get-actor-run are the non-widget run tools; any
-    // of them justifies the full bundle. get-actor-run-widget alone skips get-actor-run (it polls itself);
-    // call-actor-widget alone still gets it.
+    // call-actor, call-actor-task, direct Actor tools and the `runs` category are the non-widget
+    // run triggers; any of them justifies the full bundle. get-actor-run-widget alone skips
+    // get-actor-run (it polls itself); call-actor-widget alone still gets it.
     const hasNonWidgetRunTool =
         resultNames.has(HELPER_TOOLS.ACTOR_CALL) ||
         resultNames.has(HELPER_TOOLS.ACTOR_TASK_CALL) ||
         hasActorTools ||
-        hasGetActorRun;
+        hasRunsCategory;
     let toolsToInject: readonly ToolEntry[] = [];
     if (hasNonWidgetRunTool) {
         toolsToInject = AUTO_INJECTED_TOOLS;
