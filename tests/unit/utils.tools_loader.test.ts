@@ -331,6 +331,30 @@ describe('delete-actor selection (in no category)', () => {
     );
 });
 
+describe('get-actor-run explicit selection', () => {
+    it.each(['default', 'apps'] as const)(
+        'serves only get-actor-run without abort or storage tools for tools=get-actor-run in %s mode',
+        (mode) => {
+            const toolNames = getToolsForServerMode({ tools: [HELPER_TOOLS.ACTOR_RUNS_GET] }, [], mode).map(
+                (t) => t.name,
+            );
+            expect(toolNames).toEqual([HELPER_TOOLS.ACTOR_RUNS_GET]);
+        },
+    );
+
+    it.each(['default', 'apps'] as const)(
+        'serves only the selected read tools for tools=get-actor-run,get-dataset-items in %s mode',
+        (mode) => {
+            const toolNames = getToolsForServerMode(
+                { tools: [HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.DATASET_GET_ITEMS] },
+                [],
+                mode,
+            ).map((t) => t.name);
+            expect(toolNames).toEqual([HELPER_TOOLS.ACTOR_RUNS_GET, HELPER_TOOLS.DATASET_GET_ITEMS]);
+        },
+    );
+});
+
 // `api` is not a default category, so a session gets apify-api-write only with tools=api or by naming it.
 describe('api category selection', () => {
     const API_CATEGORY_TOOL_NAMES = [
